@@ -11,7 +11,8 @@ if (!/if \(el\.style\.transform !== next\) el\.style\.transform = next/.test(cod
 }
 
 // 断言 2：宽度写入也有守卫
-if (!/if \(el\.style\.width !== nw \+ 'px'\) el\.style\.width = nw/.test(code)) {
+// 守卫现在多了一层「拖拽中不覆写」（resizingRef），所以不锚死 if 开头，只要求「值未变跳过」这个模式还在
+  if (!/el\.style\.width !== nw \+ 'px'\) el\.style\.width = nw/.test(code)) {
   throw new Error('width 没有守卫——反复写会触发布局重算')
 }
 

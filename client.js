@@ -78,7 +78,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-11-27.26'
+    const BUILD = '2026-11-27.27'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -4401,6 +4401,9 @@ function WhaleMark(props) {
       const [dragW, setDragW] = React.useState(readDragW)
       // 是否正在拖拽调宽：只用来切 data-dragging（关过渡），不是每帧变量
       const [resizing, setResizing] = React.useState(false)
+      // 给 place() 用的镜像：place 在 effect 闭包里，读不到最新 state
+      const resizingRef = React.useRef(false)
+      React.useEffect(() => { resizingRef.current = resizing }, [resizing])
       // 两个形态各自量一次高度：垂直居中要用「自己」的高度，不能用另一态的高度
       const [sizes, setSizes] = React.useState({ rail: 0, card: 0 })
       const [menu, setMenu] = React.useState(null)
@@ -4668,7 +4671,9 @@ const rowLimit = mode === 'compact' ? Math.min(compactRowLimit(allRows), rowsByH
           // 宽度必须显式给：node 是 position:fixed + left:0 靠 transform 定位的，
           // 不写宽就变成「内容撑开」，右侧会溢出被窗口裁掉字（真机踩过）。
           const nw = Math.round(w)
-          if (el.style.width !== nw + 'px') el.style.width = nw + 'px'
+          // 拖拽中不要覆写宽度：place() 用的是 state 里的旧 dragW，
+          // 一次无关的重渲染（token 轮询 / 时间滴答 / 会话推送）就会把用户拖出来的宽度打回旧值。
+          if (!resizingRef.current && el.style.width !== nw + 'px') el.style.width = nw + 'px'
           const x = dock.side === 'right' ? rightLine(w) : leftLine(w)
           // 兜底：无论量到什么，卡片都不能跑到窗口左边外面去（真机踩过被裁）
           const safeX = Math.max(EDGE, Math.min(x, Math.max(EDGE, vw - w - EDGE)))
@@ -5282,7 +5287,8 @@ const rowLimit = mode === 'compact' ? Math.min(compactRowLimit(allRows), rowsByH
       }
 
       const applyWidth = (el, w) => {
-        if (el !== null && el !== undefined) el.style.width = Math.round(w) + 'px'
+        // 拖拽中不写：同上，用旧 state 会打回用户拖出来的宽度
+        if (el !== null && el !== undefined && !resizingRef.current) el.style.width = Math.round(w) + 'px'
       }
       const scheduleWrite = (el, x, y) => {
         pendingRef.current = { el, x, y }
@@ -5869,7 +5875,7 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
           { className: PREFIX + '-shell' },
           h(
             'div',
-            { className: PREFIX + '-card', 'data-density': density, 'data-mode': mode, 'data-panel-flash': panelFlash ? '1' : undefined, role: 'complementary', 'aria-label': t('title') },
+            { className: PREFIX + '-card', 'data-density': density, 'data-mode': mode, 'data-panel-flash': panelFlash ? '1' : undefined, 'data-dragging': resizing ? '1' : undefined, 'data-dock': dock.side, role: 'complementary', 'aria-label': t('title') },
             // 皮肤装饰层：HUD 四角 + 全息虹彩边 + 玻璃高光 + 极光 + 闪光层。
             // **只在生物仪表下渲染**：切回原版时这些节点根本不存在，
             // 不用靠 CSS 去藏（少一层 DOM，也就没有「切了还在」这类 bug）。
