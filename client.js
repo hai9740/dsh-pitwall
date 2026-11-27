@@ -78,7 +78,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-11-27.21'
+    const BUILD = '2026-11-27.23'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -1021,6 +1021,23 @@ const BOOT_AT = Date.now()
 .${PREFIX}-node[data-fx="lite"] .${PREFIX}-sbar{animation:none!important;will-change:auto}
 .${PREFIX}-node[data-fx="lite"] .${PREFIX}-row[data-fresh="1"]{animation:none;will-change:auto}
 .${PREFIX}-node[data-fx="lite"]{--pw-dur-2:120ms;--pw-dur-3:160ms;--pw-dur-4:200ms}
+/* lite 档：装饰层直接不渲染。
+   原来只关了 data-fresh 那几样，走光/全息/光带/极光/培养孔全在跑——
+   实测 lite 17→13 个动画，等于没关。这些东西只是「好看」，不承载状态语义。 */
+.${PREFIX}-node[data-fx="lite"] .bio-rowbeam,
+.${PREFIX}-node[data-fx="lite"] .bio-holo,
+.${PREFIX}-node[data-fx="lite"] .bio-gloss,
+.${PREFIX}-node[data-fx="lite"] .bio-aurora,
+.${PREFIX}-node[data-fx="lite"] .bio-wellgrid{display:none}
+/* 状态点承载语义，不能隐藏，但停掉循环动画（形状本身已经能区分状态） */
+/* 状态点承载语义，不能隐藏，但停掉循环动画（形状本身已经能区分状态）。
+   !important 是必要的：皮肤层的在跑规则是 (0,6,0)，比这里的 (0,4,0) 高，
+   不加就关不掉（实测 lite 档里两个 bio-wave 一直在跑）。 */
+.${PREFIX}-node[data-fx="lite"] .${PREFIX}-dot[data-run="1"]::before,
+.${PREFIX}-node[data-fx="lite"] .${PREFIX}-dot[data-run="1"]::after{animation:none!important;opacity:0!important}
+/* 徽章呼吸 + 窄条的 DNA 双螺旋：纯装饰，lite 档一律静态 */
+.${PREFIX}-node[data-fx="lite"] .${PREFIX}-badge,
+.${PREFIX}-node[data-fx="lite"] .${PREFIX}-dna i{animation:none!important}
 /* 系统级「减少动态效果」不再用 @media 拦：那条 !important 会连用户手动选的「完整」一起杀掉，
    结果菜单写着完整、屏幕上一个动画都不动（真机实测 10 帧全静止）。
    现在完全由 data-fx 决定——readFx() 在系统要求减少动效时本来就返回 off，
