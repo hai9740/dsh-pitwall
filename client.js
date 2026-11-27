@@ -78,7 +78,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-11-27.03'
+    const BUILD = '2026-11-27.04'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -1286,7 +1286,18 @@ const BOOT_AT = Date.now()
   font-family:ui-monospace,Consolas,monospace;opacity:.72;
 }[data-skin]:not([data-skin="none"]) .dsh-pitwall-hit{
   background:rgba(127,217,180,.16);color:#CFF6E4;border-radius:2px;
-}[data-skin]:not([data-skin="none"]) .dsh-pitwall-ttl{font-size:12.5px;font-weight:500;color:var(--bio-ink)}
+  }
+/* 皮肤只改字号：原来这里整段写了 font-weight:500 + color:var(--bio-ink)，
+   和基础层的 [data-phase] 染色同为 (0,3,0) 特异性、又写在后面，
+   结果五个状态的标题全变成同一色、data-cur 的 700 也被压回 500。
+   现在把状态染色用皮肤自己的色重写一遍（[data-skin] 多一层属性 = (0,4,0)，稳赢基础层）。 */
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-ttl{font-size:12.5px}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-row:not([data-phase]) .dsh-pitwall-ttl{color:var(--bio-ink)}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-row[data-phase="wait"] .dsh-pitwall-ttl{color:var(--bio-amber)}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-row[data-phase="fail"] .dsh-pitwall-ttl{color:var(--bio-rose)}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-row[data-phase="idle"] .dsh-pitwall-ttl{color:var(--bio-ink-3)}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-row[data-phase="done"] .dsh-pitwall-ttl{opacity:.92}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-row[data-cur] .dsh-pitwall-ttl{font-weight:700}
 [data-skin]:not([data-skin="none"]) .dsh-pitwall-sub{font-size:10.5px;color:var(--bio-ink-2)}
 [data-skin]:not([data-skin="none"]) .dsh-pitwall-sub b[data-tone="bad"]{color:var(--bio-rose);font-weight:500}
 [data-skin]:not([data-skin="none"]) .dsh-pitwall-sub b[data-tone="warn"]{color:var(--bio-amber);font-weight:500}
@@ -2858,6 +2869,14 @@ const tok = r.state !== null && r.state !== undefined && r.state.total > 0 ? Str
       return Math.min(wanted, room)
     }
 
+    /* 唯一的宽度出口：三处调用都走它。
+       之前 `mode === 'compact' ? Math.min(COMPACT_W, cardWidthOf(vw, dragW)) : ...` 抄了三遍，
+       compact 档下会把用户拖出来的宽度悄悄吃掉（min(264, 460) = 264），改一处漏两处。 */
+    function cardWOf(mode, vw, dragW) {
+      const room = cardWidthOf(vw, dragW)
+      return mode === 'compact' ? Math.min(COMPACT_W, room) : room
+    }
+
     /**
      * 该用哪一态：rail（窄条）/ compact（中间态）/ full（满宽）。
      *
@@ -2872,9 +2891,12 @@ const tok = r.state !== null && r.state !== undefined && r.state.total > 0 ? Str
      * @param leftEdge 卡片左边起点（贴左＝会话栏右边，贴右＝窗口宽减卡宽）
      * @param dockSide 'left' | 'right'
      */
-    function modeOf(expanded, vw, dockSide, sidebarRight, widthPref) {
+    function modeOf(expanded, vw, dockSide, sidebarRight, widthPref, hasDragW) {
       if (!expanded) return 'rail'
       // 手动指定宽度时优先听用户的：auto 才按空间自动判断
+      // 用户拖过宽度就听用户的：不再让 compact 档把宽度卡在 264（拖了没反应），
+      // 也不再让 mode 与 dragW 各说各话。宽度统一由 cardWOf 收。
+      if (hasDragW) return 'full'
       if (widthPref === 'full') return 'full'
       if (widthPref === 'compact') return 'compact'
       // 卡片实际能占多宽：贴左时右边是窗口边，贴右时左边是会话栏
@@ -4479,7 +4501,7 @@ function WhaleMark(props) {
         const busy = (chipCounts.run || 0) + (chipCounts.wait || 0) + (chipCounts.fail || 0)
         pollMsRef.current = busy > 0 ? TOKEN_REFRESH_MS : TOKEN_REFRESH_IDLE_MS
       }, [chipCounts.run, chipCounts.wait, chipCounts.fail])
-      const mode = modeOf(expanded, vw, dock.side, sidebarEdge, widthPref)
+      const mode = modeOf(expanded, vw, dock.side, sidebarEdge, widthPref, dragW > 0)
       // 中间态：在跑/等我/失败的一个都不能少，剩余名额才补最近的空闲；满宽固定 10 条
       // 行数按「可用高度」算：卡片封顶后如果还按固定 14 行，多出的行会被裁掉。
 // 注意别用 overflow:auto 去滚动补偿——实测滚动容器要多花约 15ms/帧（33ms vs 17ms）。
@@ -4490,7 +4512,7 @@ const rowLimit = mode === 'compact' ? Math.min(compactRowLimit(allRows), rowsByH
       // ── 位置：transform 由这里统一写，React 不管，免得和拖动直写打架 ──
       React.useLayoutEffect(() => {
         if (dragRef.current !== null) return
-        const cardW = mode === 'compact' ? Math.min(COMPACT_W, cardWidthOf(vw, dragW)) : cardWidthOf(vw, dragW)
+        const cardW = cardWOf(mode, vw, dragW)
         const rightLine = (w) => Math.max(EDGE, vw - w - EDGE)
         const leftLine = (w) => Math.max(EDGE, Math.min(sidebarEdge > 0 ? sidebarEdge + EDGE : EDGE, Math.max(EDGE, vw - w - EDGE)))
         // 形态指纹：展开与否 / 停靠侧 / 是否居中 / 视口 / 宽度形态。任一项变了才重新定心，
@@ -5131,7 +5153,7 @@ const rowLimit = mode === 'compact' ? Math.min(compactRowLimit(allRows), rowsByH
       // 展开/收起/中间态切换时形态立刻变，宽度同步跟上（place 里也会写，两处保险）
       React.useLayoutEffect(() => {
         applyWidth(railRef.current, RAIL_W)
-        applyWidth(cardRef.current, mode === 'compact' ? Math.min(COMPACT_W, cardWidthOf(vw, dragW)) : cardWidthOf(vw, dragW))
+        applyWidth(cardRef.current, cardWOf(mode, vw, dragW))
       }, [expanded, mode, vw])
 
       const setHint = (side) => {
@@ -5447,7 +5469,7 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
       }
       if (others === 0 && !keepAlive) return null
 
-      const cardW = mode === 'compact' ? Math.min(COMPACT_W, cardWidthOf(vw, dragW)) : cardWidthOf(vw, dragW)
+      const cardW = cardWOf(mode, vw, dragW)
       const focusIndex = rows.findIndex((row) => row.id === focusId)
 
       // 收缩态要「一眼看出 + 伸手可及」：
