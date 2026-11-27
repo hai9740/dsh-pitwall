@@ -78,7 +78,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-11-27.08'
+    const BUILD = '2026-11-27.10'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -2888,6 +2888,10 @@ const tok = r.state !== null && r.state !== undefined && r.state.total > 0 ? Str
        compact 档下会把用户拖出来的宽度悄悄吃掉（min(264, 460) = 264），改一处漏两处。 */
     function cardWOf(mode, vw, dragW) {
       const room = cardWidthOf(vw, dragW)
+      // 用户拖过宽度：宽度完全听用户的，mode 只决定「表头用满版还是窄版」。
+      // 这两件事必须拆开：之前 mode=compact 会把宽度 clamp 到 264，
+      // 结果拖到 400 反而缩小；而不 clamp 又会让满版表头挤在 240px 里把标题压成 0。
+      if (dragW > 0) return room
       return mode === 'compact' ? Math.min(COMPACT_W, room) : room
     }
 
@@ -2905,14 +2909,14 @@ const tok = r.state !== null && r.state !== undefined && r.state.total > 0 ? Str
      * @param leftEdge 卡片左边起点（贴左＝会话栏右边，贴右＝窗口宽减卡宽）
      * @param dockSide 'left' | 'right'
      */
-    function modeOf(expanded, vw, dockSide, sidebarRight, widthPref, hasDragW) {
+    function modeOf(expanded, vw, dockSide, sidebarRight, widthPref, dragW) {
       if (!expanded) return 'rail'
       // 手动指定宽度时优先听用户的：auto 才按空间自动判断
       // 用户拖过宽度就听用户的：不再让 compact 档把宽度卡在 264（拖了没反应），
       // 也不再让 mode 与 dragW 各说各话。宽度统一由 cardWOf 收。
-      if (hasDragW) return 'full'
-      if (widthPref === 'full') return 'full'
-      if (widthPref === 'compact') return 'compact'
+      // 拖出来的宽度决定档位：< 满宽就用窄版表头（隐藏心电图、缩短标题区），
+      // 否则表头按满版布局挤在 240px 里——标题变 0 宽、关闭键被 overflow 裁掉。
+      if (dragW > 0) return dragW >= CARD_MAX_W ? 'full' : 'compact'
       // 卡片实际能占多宽：贴左时右边是窗口边，贴右时左边是会话栏
       const available = dockSide === 'right'
         ? vw - EDGE * 2
@@ -4519,7 +4523,7 @@ function WhaleMark(props) {
         const busy = (chipCounts.run || 0) + (chipCounts.wait || 0) + (chipCounts.fail || 0)
         pollMsRef.current = busy > 0 ? TOKEN_REFRESH_MS : TOKEN_REFRESH_IDLE_MS
       }, [chipCounts.run, chipCounts.wait, chipCounts.fail])
-      const mode = modeOf(expanded, vw, dock.side, sidebarEdge, widthPref, dragW > 0)
+      const mode = modeOf(expanded, vw, dock.side, sidebarEdge, widthPref, dragW)
       // 中间态：在跑/等我/失败的一个都不能少，剩余名额才补最近的空闲；满宽固定 10 条
       // 行数按「可用高度」算：卡片封顶后如果还按固定 14 行，多出的行会被裁掉。
 // 注意别用 overflow:auto 去滚动补偿——实测滚动容器要多花约 15ms/帧（33ms vs 17ms）。
