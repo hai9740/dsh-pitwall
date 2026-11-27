@@ -78,7 +78,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-11-27.25'
+    const BUILD = '2026-11-27.26'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -1011,6 +1011,11 @@ const BOOT_AT = Date.now()
 @keyframes ${PREFIX}-sweep{0%{transform:translate3d(-140%,0,0);opacity:0}22%{opacity:1}100%{transform:translate3d(280%,0,0);opacity:0}}
 @keyframes ${PREFIX}-burst{0%{transform:scale(.9);opacity:.85}100%{transform:scale(3.4);opacity:0}}
 .${PREFIX}-node[data-fx="off"] *, .${PREFIX}-node[data-fx="off"]{animation:none!important;transition:none!important;will-change:auto!important}
+/* off 档的伪元素动画：**故意不整体关**。
+   试过 [data-fx="off"] *::before, *::after{animation:none}，确实能把剩下的 3 个循环关掉，
+   但它同时关掉了皮肤装饰的动画实现（深绿完成行的细金边、赛博失败行的扫描线），
+   连带 5 组测试全红。收益 3 个动画不值这个代价——
+   要关就逐条点名关（像下面状态点那样），不要用通配。 */
 /* lite 档：完成态只留底色，关掉扫光/像素星/爆发——弱机上这几样是白烧 GPU；
    状态带的像素填充与硬闪也一起停掉（只留静态格子） */
 .${PREFIX}-node[data-fx="lite"] .${PREFIX}-row[data-fresh="1"]::before,
@@ -1367,6 +1372,14 @@ const BOOT_AT = Date.now()
   border:1.2px solid rgba(127,217,180,.55);
   animation:bio-wave 3.4s var(--bio-ease-out) infinite;
 }
+
+  /* 卡住行停水纹（第二版）：上面那份写在水纹规则之前、同为 (0,6,0)，被压回去了。
+     这里放在之后 + !important —— 实测原来 ::after 的透明度还在 0.001→0.224 地涨，
+     方框外面套着一圈还在荡的薄荷环，跟「它不动了」正好相反。 */
+  [data-skin]:not([data-skin="none"]) .dsh-pitwall-row[data-stall="1"] .dsh-pitwall-dot[data-run="1"]::before,
+  [data-skin]:not([data-skin="none"]) .dsh-pitwall-row[data-stall="1"] .dsh-pitwall-dot[data-run="1"]::after{
+    animation:none!important;opacity:0!important;
+  }
   /* 卡住的行：它确实不动了，界面也不该再动。
      点从「转动的环」变成菊花状的静止方框，水纹和走光一并停掉。 */
   [data-skin]:not([data-skin="none"]) .dsh-pitwall-row[data-stall="1"] .dsh-pitwall-dot[data-run="1"]{
@@ -1381,6 +1394,19 @@ const BOOT_AT = Date.now()
   [data-skin]:not([data-skin="none"]) .dsh-pitwall-row[data-stall="1"] .bio-rowbeam{display:none}
   /* 标题也给个提示色：一眼能看出这条不是正常在跑 */
   [data-skin]:not([data-skin="none"]) .dsh-pitwall-row[data-stall="1"] .dsh-pitwall-ttl{color:var(--bio-amber)}
+
+  /* 卡住的行：基础层也生效（上面那组只在皮肤下，原版皮肤之前完全没反应）。
+     状态点从「转动的环」变成静止方框，两圈水纹一起停 —— 它确实不动了，界面也不该再动。 */
+  .${PREFIX}-row[data-stall="1"] .${PREFIX}-dot[data-run="1"]{
+    border-radius:2px;
+    background:transparent;
+    box-shadow:inset 0 0 0 1.5px var(--pw-state, currentColor);
+    animation:none!important;
+  }
+  .${PREFIX}-row[data-stall="1"] .${PREFIX}-dot[data-run="1"]::before,
+  .${PREFIX}-row[data-stall="1"] .${PREFIX}-dot[data-run="1"]::after{
+    animation:none!important;opacity:0!important;
+  }
 
 /* 第二圈水纹：用负延迟错开半个周期，两圈交替才是涟漪。
    只加一条规则，不新增元素（::after 一直空着）。 */
@@ -2951,7 +2977,19 @@ const tok = r.state !== null && r.state !== undefined && r.state.total > 0 ? Str
       // 也不再让 mode 与 dragW 各说各话。宽度统一由 cardWOf 收。
       // 拖出来的宽度决定档位：< 满宽就用窄版表头（隐藏心电图、缩短标题区），
       // 否则表头按满版布局挤在 240px 里——标题变 0 宽、关闭键被 overflow 裁掉。
-      if (dragW > 0) return dragW >= CARD_MAX_W ? 'full' : 'compact'
+      // 用「夹紧到可用空间之后」的宽度定档：
+  // 否则老 dragW=460 + 窄窗口（vw=300）会得到 280 的卡宽却走满版表头，标题被压成 0。
+  if (dragW > 0) {
+    const room = Math.max(80, dockSide === 'right'
+      ? vw - EDGE * 2
+      : vw - (sidebarRight > 0 ? sidebarRight + EDGE : EDGE) - EDGE)
+    return Math.min(dragW, room) >= CARD_MAX_W ? 'full' : 'compact'
+  }
+    // 手动指定宽度（菜单里的「宽版/窄版」）：auto 才按空间算。
+    // 这两条上一轮被整块替换删掉了，导致宽度按钮成了死控件——点「窄版」写进了 localStorage，
+    // 卡宽却一直是 344；重启也回不来。补回来。
+    if (widthPref === 'full') return 'full'
+    if (widthPref === 'compact') return 'compact'
       // 卡片实际能占多宽：贴左时右边是窗口边，贴右时左边是会话栏
       const available = dockSide === 'right'
         ? vw - EDGE * 2
