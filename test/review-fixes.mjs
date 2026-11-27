@@ -62,6 +62,10 @@ try {
       if (btn) { btn.click(); return true }
       return false
     })
+    if (!hid) {
+      // 跳过不能算通过：以前这里只写了 if，菜单项没找到时整条断言直接消失，测试照样绿
+      check(false, '找到「隐藏这条」菜单项')
+    }
     if (hid) {
       await page.waitForTimeout(500)
       const kept = await page.evaluate(() => ({
@@ -214,7 +218,108 @@ try {
     }
   }
 
-  // ── 断言 4：cardWOf 单一出口 —— 三处抄写必须已经收成一个函数
+  // ── 断言 4：真拖拽（pointer 事件，不是只种 localStorage）
+  // 之前四条宽度断言都是「种一个 dragw 再读结果」，等于只测了计算、没测交互。
+  // 复审指出：pointercancel 收尾、拖动中重渲染、data-dragging 挂哪个节点，全都没覆盖。
+  {
+    const { ctx, page } = await openBoard({
+      browser, port: PORT, settle: 1400, hour: 14,
+      context: { viewport: { width: 1000, height: 760 }, deviceScaleFactor: 1 },
+      beforeMount: async (p) => {
+        await p.evaluate(() => {
+          localStorage.clear()
+          localStorage.setItem('dsh-pitwall:expanded', '1')
+          localStorage.setItem('dsh-pitwall:width', 'full')
+          localStorage.setItem('dsh-pitwall:skin', 'biotech')
+          localStorage.setItem('dsh-pitwall:hinted', '1')
+          localStorage.setItem('dsh-pitwall:filter', 'all')
+          localStorage.setItem('dsh-pitwall:showall', '1')
+          localStorage.setItem('dsh-pitwall:dock', JSON.stringify({ side: 'left', center: false, top: 8 }))
+          const n = Date.now()
+          window.__set(['a', 'b'], {
+            a: { id: 'a', title: 'A', cwd: 'D:/x', updatedAt: n, blank: false, origin: 'user' },
+            b: { id: 'b', title: 'B', cwd: 'D:/x', updatedAt: n - 1000, blank: false, origin: 'user' },
+          }, new Map([['a', { running: true }]]))
+        })
+      },
+    })
+    await page.waitForTimeout(600)
+
+    const handle = await page.evaluate(() => {
+      const r = document.querySelector('.dsh-pitwall-resizer')
+      if (!r) return null
+      const b = r.getBoundingClientRect()
+      return { x: Math.round(b.x + b.width / 2), y: Math.round(b.y + b.height / 2) }
+    })
+    check(handle !== null, '存在调宽把手')
+
+    if (handle) {
+      const w0 = await page.evaluate(() => Math.round(document.querySelector('.dsh-pitwall-card').getBoundingClientRect().width))
+      await page.mouse.move(handle.x, handle.y)
+      await page.mouse.down()
+      await page.mouse.move(handle.x + 60, handle.y, { steps: 4 })
+      await page.waitForTimeout(120)
+
+      const during = await page.evaluate(() => {
+        const card = document.querySelector('.dsh-pitwall-card')
+        return {
+          w: Math.round(card.getBoundingClientRect().width),
+          onCard: card.hasAttribute('data-dragging'),
+          dock: card.getAttribute('data-dock'),
+        }
+      })
+      check(during.w > w0, '拖动中宽度跟随（' + w0 + ' → ' + during.w + '）')
+      check(during.onCard === true, 'data-dragging 落在卡片节点上（不是 rail）')
+      check(during.dock === 'left', '卡片带 data-dock（把手靠它决定贴哪边）')
+
+      // 关键：拖动中触发一次无关重渲染，宽度不能被打回
+      await page.evaluate(() => {
+        const seg = document.querySelector('.dsh-pitwall-seg')
+        if (!seg) return
+        const btn = Array.prototype.find.call(seg.querySelectorAll('button'), (x) => (x.textContent || '').trim() === '本工作区')
+        if (btn) btn.click()
+      })
+      await page.waitForTimeout(260)
+      const afterRender = await page.evaluate(() => Math.round(document.querySelector('.dsh-pitwall-card').getBoundingClientRect().width))
+      check(afterRender === during.w, '拖动中一次重渲染没有把宽度打回（' + during.w + ' → ' + afterRender + '）')
+
+      await page.mouse.up()
+      await page.waitForTimeout(260)
+      const ended = await page.evaluate(() => ({
+        dragging: document.querySelector('.dsh-pitwall-card').hasAttribute('data-dragging'),
+        stored: localStorage.getItem('dsh-pitwall:dragw'),
+      }))
+      check(ended.dragging === false, '松手后 data-dragging 已清')
+      check(ended.stored !== null, '松手后宽度已写盘（' + ended.stored + '）')
+
+      // pointercancel 收尾：派发后监听器必须摘干净，之后的鼠标移动不能再改宽度
+      const before = await page.evaluate(() => Math.round(document.querySelector('.dsh-pitwall-card').getBoundingClientRect().width))
+      const h2 = await page.evaluate(() => {
+        const r = document.querySelector('.dsh-pitwall-resizer')
+        if (!r) return null
+        const b = r.getBoundingClientRect()
+        return { x: Math.round(b.x + b.width / 2), y: Math.round(b.y + b.height / 2) }
+      })
+      if (h2) {
+        await page.mouse.move(h2.x, h2.y)
+        await page.mouse.down()
+        await page.mouse.move(h2.x + 30, h2.y, { steps: 3 })
+        await page.waitForTimeout(100)
+        await page.evaluate(() => { window.dispatchEvent(new PointerEvent('pointercancel', { bubbles: true })) })
+        await page.waitForTimeout(200)
+        await page.mouse.up()
+        const w1 = await page.evaluate(() => Math.round(document.querySelector('.dsh-pitwall-card').getBoundingClientRect().width))
+        // 再移动鼠标：监听器若没摘，宽度会继续变
+        await page.mouse.move(h2.x + 200, h2.y)
+        await page.waitForTimeout(200)
+        const w2 = await page.evaluate(() => Math.round(document.querySelector('.dsh-pitwall-card').getBoundingClientRect().width))
+        check(w1 === w2, 'pointercancel 后监听器已摘干净（再移动鼠标宽度不变：' + w1 + ' → ' + w2 + '）')
+      }
+    }
+    await ctx.close()
+  }
+
+  // ── 断言 5：cardWOf 单一出口 —— 三处抄写必须已经收成一个函数
   {
     const fs = await import('node:fs')
     const code = fs.readFileSync('D:/Documents/deepseek-harness/default-workspace/dsh-pitwall-src/client.js', 'utf8')
