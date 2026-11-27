@@ -78,7 +78,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-11-27.20'
+    const BUILD = '2026-11-27.21'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -4344,6 +4344,8 @@ function WhaleMark(props) {
       const [widthPref, setWidthPref] = React.useState(readWidthPref)
       // 用户拖过的宽度（0 = 没拖过，走三档偏好）
       const [dragW, setDragW] = React.useState(readDragW)
+      // 是否正在拖拽调宽：只用来切 data-dragging（关过渡），不是每帧变量
+      const [resizing, setResizing] = React.useState(false)
       // 两个形态各自量一次高度：垂直居中要用「自己」的高度，不能用另一态的高度
       const [sizes, setSizes] = React.useState({ rail: 0, card: 0 })
       const [menu, setMenu] = React.useState(null)
@@ -4456,6 +4458,10 @@ function WhaleMark(props) {
         }, () => fail(t('renameFailed')))
       }
 
+      // 拖拽调宽：**拖拽期间只写 DOM，不 setState**。
+      // 原来每次 pointermove 都 setDragW → 整个组件重渲染 → buildRows 遍历全部会话
+      // （300 会话时每帧算一遍标题/时间），而且 transform 过渡没关，表现为拖尾、松手还在滑。
+      // 现在：拖的时候直接改 el.style.width（浏览器只重排一次），松手才落状态并写盘。
       const startResize = (event) => {
         try {
           event.preventDefault()
@@ -4467,21 +4473,39 @@ function WhaleMark(props) {
         const side = dock.side === 'right' ? -1 : 1
         const startX = event.clientX
         const startW = rect.width
+        let lastW = Math.round(startW)
+        // 复古：复用现成的 data-dragging（CSS 里已经写好 transition:none）
+        const host = typeof el.closest === 'function' ? el.closest('.dsh-pitwall-node') : null
         const onMove = (e) => {
           const next = Math.round(startW + (e.clientX - startX) * side)
-          const clamped = Math.max(DRAG_MIN_W, Math.min(DRAG_MAX_W, next))
-          setDragW(clamped)
+          lastW = Math.max(DRAG_MIN_W, Math.min(DRAG_MAX_W, next))
+          if (host !== null && host !== undefined) host.style.setProperty('--pw-resize-w', lastW + 'px')
+          el.style.width = lastW + 'px'
         }
-        const onUp = () => {
+        let done = false
+        const cleanup = () => {
           window.removeEventListener('pointermove', onMove)
-          window.removeEventListener('pointerup', onUp)
-          setDragW((w) => {
-            writeDragW(w)
-            return w
-          })
+          window.removeEventListener('pointerup', finish)
+          window.removeEventListener('pointercancel', finish)
+          if (host !== null && host !== undefined) {
+            setResizing(false)
+            host.style.removeProperty('--pw-resize-w')
+          }
         }
+        // pointerup 与 pointercancel 走同一条收尾：
+        // 触控/笔/系统手势中断时只有 cancel、没有 up，不接的话监听器永远钉在 window 上，
+        // 之后每次鼠标移动都会改宽度，卡片跟着光标自己变形，只能重启恢复。
+        const finish = () => {
+          if (done) return
+          done = true
+          cleanup()
+          setDragW(lastW)
+          writeDragW(lastW)
+        }
+        setResizing(true)
         window.addEventListener('pointermove', onMove)
-        window.addEventListener('pointerup', onUp)
+        window.addEventListener('pointerup', finish)
+        window.addEventListener('pointercancel', finish)
       }
 
       const jumpToCurrent = () => {
@@ -5581,6 +5605,8 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
           'data-hour': hourKind() || undefined,
           ref: railRef,
           'data-active': expanded ? '0' : '1',
+          // 拖拽调宽中：CSS 用它关掉 transition（否则每个 pointermove 都会被过渡重新定向，表现为拖尾）
+          'data-dragging': resizing ? '1' : undefined,
           'data-fx': fx,
           'aria-hidden': expanded ? 'true' : undefined,
           inert: expanded ? '' : undefined,

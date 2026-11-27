@@ -200,6 +200,8 @@
 
 
 
+
+
 # 会话看板 · 技术记录（重建版）
 
 > **2026-11-24 16:05 事故**：原文档（211 节，约 200KB）被一次脚本写入截断成 0 字节。
@@ -407,7 +409,7 @@ node  -tools\test-all.mjs          全量测试（21 组）
 
 | 组 | 断言 | 结果 | 管什么 |
 |---|---|---|---|
-| `doc-health` | 10 | ✅ | 文档/编号/目录/断言数自查 |
+| `doc-health` | 9 | ✅ | 文档/编号/目录/断言数自查 |
 | `meta` | 22 | ✅ | 元数据、CSS 规范、皮肤特异性、阈值钉死 |
 | `dock` | 68 | ✅ | 贴边计算、卡住两级判定（边界两侧） |
 | `smoke` | 56 | ✅ | DOM 渲染、分组、结算行、等待标签、搜索高亮 |
@@ -430,7 +432,7 @@ node  -tools\test-all.mjs          全量测试（21 组）
 | `copy-title` | 3 | ✅ | 右键复制标题内容正确 |
 | `review-fixes` | 20 | ✅ | 评审修复回归：keepAlive / 重命名失败提示 / 调宽档位 |
 
-合计 **22 组 / 318 条断言**，跑于 2026-11-27T12:21:15.934Z。
+合计 **22 组 / 317 条断言**，跑于 2026-11-27T12:27:48.052Z。
 <!-- TESTTABLE:END -->
 
 ## 十、任务达成有几层（第 230 轮，先生问的）
@@ -3884,3 +3886,62 @@ Promise.resolve(out).then((r) => {
 ```
 
 比之前多了一组。新增那组覆盖的正是评审指出的三处。
+
+### 第 306 轮：调宽模块的最后一轮打磨（工程甲 #3 + #4）
+
+这两条都在 `startResize` 里，一起改。
+
+### #3 监听器只靠 pointerup 收尸
+
+```js
+window.addEventListener('pointermove', onMove)
+window.addEventListener('pointerup', onUp)   // 只有 up，没有 cancel
+```
+
+触控/笔/系统手势中断时**只有 pointercancel、没有 pointerup**，
+监听器会永远钉在 window 上——此后每次鼠标移动都改宽度，**卡片跟着光标自己变形，只能重启恢复**。
+
+### #4 每帧全量重渲染 + 过渡没关
+
+```js
+const onMove = (e) => { ... setDragW(clamped) }   // 每次 pointermove 都 setState
+```
+
+setState → 整个组件重渲染 → `buildRows` 遍历全部会话（300 会话时每帧算一遍标题/时间）。
+而且注释写着「拖拽期间关掉过渡」，实际 **`data-dragging` 只有表头拖拽会设**，
+调宽从不设——`transform` 带着 320ms 过渡被每帧重定向，表现为拖尾、松手还在滑。
+
+### 改法
+
+```js
+const onMove = (e) => {
+  lastW = clamp(...)
+  el.style.width = lastW + 'px'        // 直接写 DOM，不触发 React
+}
+const finish = () => {                 // up 和 cancel 共用
+  if (done) return; done = true
+  cleanup()                            // 三个监听器一起摘，含 pointercancel
+  setResizing(false)
+  setDragW(lastW); writeDragW(lastW)   // 只在松手时落状态 + 写盘
+}
+```
+
+`data-dragging` 改用 `resizing` state 控制（**不是 DOM 直写**）——
+因为 React 重渲染时会把不在 props 里的属性清掉，直写等于白设。
+state 只在开始/结束各切一次，拖拽期间不重渲染。
+
+### 实测
+
+```
+拖拽中：dragging=true  宽度 344 → 364 → 384 → 404（DOM 直写生效）
+松手后：dragging=false 宽度 404  已写盘 "404"
+pointercancel 后：dragging=false，再移动鼠标宽度不变（监听器收尾干净）
+```
+
+**最后那条最关键**：原来 cancel 路径会让监听器泄漏，现在 `finish` 里三个一起摘，`done` 做幂等。
+
+### 一个险些漏掉的点
+
+我一开始用 `host.setAttribute('data-dragging', '1')` 直写 DOM，测试显示**拖拽中也没设上**。
+原因是 `.node` 的渲染里没有这个属性，**下一次重渲染就把它清掉了**。
+改成 state 驱动才稳。
