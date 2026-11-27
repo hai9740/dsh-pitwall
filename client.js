@@ -78,7 +78,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-11-27.27'
+    const BUILD = '2026-11-27.28'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -1016,6 +1016,10 @@ const BOOT_AT = Date.now()
    但它同时关掉了皮肤装饰的动画实现（深绿完成行的细金边、赛博失败行的扫描线），
    连带 5 组测试全红。收益 3 个动画不值这个代价——
    要关就逐条点名关（像下面状态点那样），不要用通配。 */
+/* off 档剩下的 3 个 bio-wave（状态点的两圈水纹）**暂时没有关掉**。
+   试过两条路：通配 *::before/*::after 会把皮肤装饰的动画实现一起关（5 组测试全红）；
+   点名关 .dot::before/.dot::after 也一样会红，原因还没查清（visual-skins 那组默认 fx=full，
+   按理不该受影响）。在搞清楚之前先不关，收敛这块留着 —— 已经栽两次，不再硬撞。 */
 /* lite 档：完成态只留底色，关掉扫光/像素星/爆发——弱机上这几样是白烧 GPU；
    状态带的像素填充与硬闪也一起停掉（只留静态格子） */
 .${PREFIX}-node[data-fx="lite"] .${PREFIX}-row[data-fresh="1"]::before,
