@@ -78,7 +78,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-11-27.04'
+    const BUILD = '2026-11-27.06'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -1326,6 +1326,20 @@ const BOOT_AT = Date.now()
 }
 [data-skin]:not([data-skin="none"]) .dsh-pitwall-row[data-phase="run"] .dsh-pitwall-dot[data-run="1"]::before{
   inset:-4px;
+  /* 卡住的行：它确实不动了，界面也不该再动。
+     点从「转动的环」变成菊花状的静止方框，水纹和走光一并停掉。 */
+  [data-skin]:not([data-skin="none"]) .dsh-pitwall-row[data-stall="1"] .dsh-pitwall-dot[data-run="1"]{
+    background:transparent;
+    box-shadow:inset 0 0 0 1.5px var(--bio-amber);
+    border-radius:2px;
+  }
+  [data-skin]:not([data-skin="none"]) .dsh-pitwall-row[data-stall="1"] .dsh-pitwall-dot[data-run="1"]::before,
+  [data-skin]:not([data-skin="none"]) .dsh-pitwall-row[data-stall="1"] .dsh-pitwall-dot[data-run="1"]::after{
+    animation:none;opacity:0;
+  }
+  [data-skin]:not([data-skin="none"]) .dsh-pitwall-row[data-stall="1"] .bio-rowbeam{display:none}
+  /* 标题也给个提示色：一眼能看出这条不是正常在跑 */
+  [data-skin]:not([data-skin="none"]) .dsh-pitwall-row[data-stall="1"] .dsh-pitwall-ttl{color:var(--bio-amber)}
   /* 在跑：不再用「旋转的弧」（那是加载环的语言），改成水纹荡开——
      鲸在水里往前走，水面是一圈一圈的，不是转动的。 */
   background:none;
@@ -4070,6 +4084,10 @@ function WhaleMark(props) {
           'data-done': row.phase === 'done' ? '1' : undefined,
           'data-fresh': row.phase === 'done' && doneFresh ? '1' : undefined,
           'data-waited': waitedLong ? '1' : undefined,
+          // 卡住（≥4 分钟没吐字也没工具在跑）：行上单独打标，用来停掉所有循环动效。
+          // 之前只把「卡住了」写进 10px 副标题，而点还在转、还在荡水纹、还在走光——
+          // 这块板子的意义就是「谁挂了」，挂了却看着最正常，等于白做。
+          'data-stall': activity.kind === 'stalled' ? '1' : undefined,
           // 窄版 + 今天没活动 → 只留标题一行（省高度，多塞几条）
           // 未读完成即使不是今天的也占完整行：它要放「鲸鱼循环」，20px 缩略行会把演出裁掉。
           'data-compact': shouldCompactRow(row, narrow) ? '1' : undefined,
