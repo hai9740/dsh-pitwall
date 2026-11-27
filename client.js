@@ -78,7 +78,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-11-27.06'
+    const BUILD = '2026-11-27.08'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -1326,6 +1326,12 @@ const BOOT_AT = Date.now()
 }
 [data-skin]:not([data-skin="none"]) .dsh-pitwall-row[data-phase="run"] .dsh-pitwall-dot[data-run="1"]::before{
   inset:-4px;
+  /* 在跑：不再用「旋转的弧」（那是加载环的语言），改成水纹荡开——
+     鲸在水里往前走，水面是一圈一圈的，不是转动的。 */
+  background:none;
+  border:1.2px solid rgba(127,217,180,.55);
+  animation:bio-wave 3.4s var(--bio-ease-out) infinite;
+}
   /* 卡住的行：它确实不动了，界面也不该再动。
      点从「转动的环」变成菊花状的静止方框，水纹和走光一并停掉。 */
   [data-skin]:not([data-skin="none"]) .dsh-pitwall-row[data-stall="1"] .dsh-pitwall-dot[data-run="1"]{
@@ -1340,12 +1346,6 @@ const BOOT_AT = Date.now()
   [data-skin]:not([data-skin="none"]) .dsh-pitwall-row[data-stall="1"] .bio-rowbeam{display:none}
   /* 标题也给个提示色：一眼能看出这条不是正常在跑 */
   [data-skin]:not([data-skin="none"]) .dsh-pitwall-row[data-stall="1"] .dsh-pitwall-ttl{color:var(--bio-amber)}
-  /* 在跑：不再用「旋转的弧」（那是加载环的语言），改成水纹荡开——
-     鲸在水里往前走，水面是一圈一圈的，不是转动的。 */
-  background:none;
-  border:1.2px solid rgba(127,217,180,.55);
-  animation:bio-wave 3.4s var(--bio-ease-out) infinite;
-}
 
 /* 第二圈水纹：用负延迟错开半个周期，两圈交替才是涟漪。
    只加一条规则，不新增元素（::after 一直空着）。 */
