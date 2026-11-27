@@ -1,0 +1,381 @@
+﻿/**
+ * 元数据一致性检查：package.json / locale 文案是否还跟得上实际功能。
+ *
+ * 为什么需要：功能改了十几轮，描述文案很容易停在第一版
+ * （曾经还写着「对话栏右侧」，实际早已是「会话栏外侧、可贴左贴右」）。
+ */
+import fs from 'node:fs'
+const CLIENT_SRC = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'client.js'), 'utf8')
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const here = path.dirname(fileURLToPath(import.meta.url))
+const root = path.join(here, '..')
+const read = (rel) => fs.readFileSync(path.join(root, rel), 'utf8')
+
+let failed = 0
+const check = (name, fn) => {
+  try {
+    fn()
+    console.log(`✓ ${name}`)
+  } catch (e) {
+    failed += 1
+    console.log(`✗ ${name} — ${e.message}`)
+  }
+}
+
+const pkg = JSON.parse(read('package.json'))
+const zh = JSON.parse(read('locale/zh.json'))
+const en = JSON.parse(read('locale/en.json'))
+const client = read('client.js')
+const detail = read('docs/DETAIL.md')
+
+check('package.json 的 files 带上了 test 目录', () => {
+  if (!pkg.files.includes('test')) throw new Error('files 里没有 test')
+})
+
+check('版本号不是最初的 0.1.0（功能已大改过）', () => {
+  if (pkg.version === '0.1.0') throw new Error('版本还停在 0.1.0')
+  if (!/^\d+\.\d+\.\d+$/.test(pkg.version)) throw new Error('版本格式不对: ' + pkg.version)
+})
+
+check('描述不再写「对话栏右侧」（实际是会话栏外侧、可贴左右）', () => {
+  const texts = [pkg.description, zh.meta.description, en.meta.description]
+  for (const t of texts) {
+    if (t.includes('对话栏右侧')) throw new Error('还在写「对话栏右侧」: ' + t.slice(0, 40))
+  }
+})
+
+check('描述覆盖了核心能力（失败态 / token / 上下文）', () => {
+  const d = zh.meta.description
+  for (const kw of ['token', '上下文']) {
+    if (!d.includes(kw)) throw new Error('描述缺关键词: ' + kw)
+  }
+  if (!/挂|失败/.test(d)) throw new Error('描述没提失败态')
+})
+
+check('DETAIL.md 覆盖了各主要功能章节', () => {
+  for (const kw of ['拖动与吸附', '动效', '演示开关', '键盘与无障碍', '数据从哪来', '已知边界']) {
+    if (!detail.includes(kw)) throw new Error('DETAIL 缺章节: ' + kw)
+  }
+})
+
+check('client.js 里没有遗留的调试输出', () => {
+  if (/console\.log\(/.test(client)) throw new Error('client.js 里有 console.log')
+  if (/\bDIAG\b/.test(client)) throw new Error('client.js 里有 DIAG 调试标记')
+})
+
+// 构建标记：DSH 缓存客户端模块时，靠它确认加载的是哪一版
+check('有构建标记 data-build（排查缓存问题要用）', () => {
+  const m = /const BUILD = '([^']+)'/.exec(client)
+  if (m === null) throw new Error('缺少 BUILD 常量')
+  if (!/^\d{4}-\d{2}-\d{2}\.\d+$/.test(m[1])) throw new Error('BUILD 格式应为 YYYY-MM-DD.N: ' + m[1])
+  if (!/'data-build': BUILD/.test(client)) throw new Error('BUILD 没有挂到节点上')
+})
+
+check('README 记录了各测试脚本', () => {
+  const readme = read('README.md')
+  for (const f of ['smoke.mjs', 'host.mjs', 'dock.mjs', 'audit.mjs']) {
+    if (!readme.includes(f)) throw new Error('README 没提 ' + f)
+  }
+})
+
+// ── 动画流畅性：只许动合成属性 ────────────────────────────────────
+// 这台是海光 C86 + 4GB 显卡，一次整块重绘就能看出卡。
+// transform / opacity 交给合成器；background-position、box-shadow、
+// width/height/left/top 都会重新光栅化或重排，帧率直接掉。
+// transform / opacity 交给合成器；clip-path 也只裁不改布局，同样走合成层。
+// background-position、box-shadow、width/height/left/top 都会重新光栅化或重排，帧率直接掉。
+const COMPOSITE_ONLY = new Set([
+  // CSS 独立的 translate / scale / rotate 属性同样由合成器处理（不是 left/top）
+  'translate', 'scale', 'rotate', 'transform', 'opacity', 'clip-path',
+])
+
+/** 从 CSS 里切出每个 @keyframes 的块体（花括号配对）。 */
+function extractKeyframes(css) {
+  const out = []
+  const re = /@keyframes\s+([\w-]+)\s*\{/g
+  let m
+  while ((m = re.exec(css)) !== null) {
+    const start = m.index + m[0].length
+    let depth = 1
+    let i = start
+    while (i < css.length && depth > 0) {
+      if (css[i] === '{') depth += 1
+      else if (css[i] === '}') depth -= 1
+      i += 1
+    }
+    out.push({ name: m[1], body: css.slice(start, i - 1) })
+  }
+  return out
+}
+
+// 源码里的 CSS 是模板字符串，选择器写成 `${PREFIX}-xxx`；
+// 分析前先把插值换成固定串，否则正则一遇到 `${` 就断。
+const CSS_SRC = client.split('${PREFIX}').join('pwp')
+
+// 皮肤里少数关键帧不得不用非合成属性——每一个都必须讲得出「为什么不会掉帧」。
+// 名字里带这些前缀/后缀的帧 + 属性组合才放行；新加的一律按规矩改成 transform/opacity。
+const KEYFRAME_ALLOW = new Map([
+  ['bio-travel', 'offset-distance'],  // 面板边框走光，全屏只有 1 条
+  ['bio-rowtravel', 'offset-distance'],   // 走光方块沿 1px 边框巡游，最多 4 行（beamIds 上限 4）
+  ['bio-ecg', 'stroke-dashoffset'],       // 心电线描一次，面板里只有 1 条
+  ['bio-ecg-beat', 'stroke-dashoffset'], // 完成时表头心电跳一下：1 条 34px 线，0.95s 只跳一次
+  ['bio-glitch', 'text-shadow'],          // 失败行 3.4s 里只闪 0.1s，一屏最多 1-2 行
+])
+
+check('所有 @keyframes 只动 transform / opacity（否则掉帧）', () => {
+  const frames = extractKeyframes(CSS_SRC)
+  if (frames.length === 0) throw new Error('一个 @keyframes 都没找到，检查逻辑有问题')
+  const bad = []
+  for (const f of frames) {
+    // 只抓 CSS 声明（`属性:` 形式）；0%/50% 这类选择器后面跟的是 `{`，不会误判
+    const props = [...f.body.matchAll(/([a-z][a-z-]*)\s*:/g)].map((x) => x[1])
+    for (const p of props) {
+      if (!COMPOSITE_ONLY.has(p)) {
+        if (KEYFRAME_ALLOW.get(f.name) === p) continue
+        bad.push(`${f.name} → ${p}`)
+      }
+    }
+  }
+  if (bad.length > 0) {
+    throw new Error('这些关键帧动了非合成属性，会掉帧: ' + [...new Set(bad)].join(', '))
+  }
+  console.log(`    （检查了 ${frames.length} 个 @keyframes）`)
+})
+
+check('will-change 不常驻（否则白吃显存）', () => {
+  // node 整体靠 transform 定位，常驻 will-change 是必需的（不提升反而每帧抖）。
+  // 其余情况 will-change 只该出现在条件选择器里（动画瞬时态 / 动效档位），不能无条件常驻。
+  const blocks = [...CSS_SRC.matchAll(/([^{}]+)\{([^{}]*will-change[^{}]*)\}/g)]
+  for (const b of blocks) {
+    const selector = b[1].trim()
+    const body = b[2]
+    // 重置成 auto 是无害的（反而在清理合成层）
+    if (/will-change:\s*auto/.test(body)) continue
+    if (selector === '.pwp-node' || selector.endsWith('pwp-node')) continue
+    // 带任何条件（data-* 属性选择器）就是只在特定态生效，可以接受
+    if (/\[data-/.test(selector)) continue
+    throw new Error('will-change 挂在了无条件常驻选择器上: ' + selector.slice(0, 90))
+  }
+})
+
+// ── 状态色源联动：状态带 / 圆点 / 标题必须同源 ──────────────────────
+// 「联动」靠的是同一个 --pw-state 被多处引用，不是在各处各写一遍颜色。
+// 各写一遍的话，改一处忘一处就花了；所以这里锁死「同源」这个结构。
+// 徽章 2026-11-20 已移除，原来那套 currentColor 检查作废。
+check('状态色同源：五个 phase 都有 --pw-state，且状态带/圆点/星都引用它', () => {
+  for (const phase of ['run', 'wait', 'fail', 'done']) {
+    const re = new RegExp(`\\.pwp-row\\[data-phase="${phase}"\\]\\{\\s*--pw-state:`)
+    if (!re.test(CSS_SRC)) throw new Error(`缺 data-phase="${phase}" 的 --pw-state 定义`)
+  }
+  // 状态带是像素格，变量写在 repeating-linear-gradient 里，所以只要求「引用到了」
+  const railBlock = (CSS_SRC.match(/\.pwp-sbar\{[^}]*\}/) || [''])[0]
+  if (!railBlock.includes('var(--pw-state)')) {
+    throw new Error('状态带没有引用 --pw-state')
+  }
+  if (!/\.pwp-dot\{[^}]*background:var\(--pw-state\)/.test(CSS_SRC)) {
+    throw new Error('圆点没有引用 --pw-state')
+  }
+  // 徽章拿掉后，完成态的像素星挪到了圆点 ::before —— 也必须吃同一个变量
+  const star = (CSS_SRC.match(/\.pwp-row\[data-phase="done"\] \.pwp-dot::before\{[^}]*\}/) || [''])[0]
+  if (!star.includes('var(--pw-state)')) {
+    throw new Error('完成态像素星没有引用 --pw-state（会和状态带颜色脱节）')
+  }
+})
+
+// ── 无限动画必须克制：列表里每行都挂就是合成器一直满转 ────────────
+// 同类插件实测过：12 行全挂无限动画 1.298s，改成只挂 1 个后 0.243s（差 5 倍）。
+// 规矩：行内无限动画只允许出现在 wait / fail 两档（少见且紧急），
+// 「在跑」往往同时好几个，绝不能每行都动。
+check('无限动画只给 wait / fail，不在跑的行不许常驻动', () => {
+  // 先去掉 CSS 注释再扫——否则注释里的「在跑」字样会被当成选择器误抓
+  const cssNoComment = CSS_SRC.replace(/\/\*[\s\S]*?\*\//g, '')
+  const blocks = [...cssNoComment.matchAll(/([^{}]+)\{([^{}]*animation:[^{}]*infinite[^{}]*)\}/g)]
+  for (const b of blocks) {
+    const selector = b[1].trim()
+    // 窄条只有一根，常驻呼吸可以接受
+    // 窄条只有一根，常驻呼吸可以接受（原来只按 pwp- 前缀判，实际类名是 dsh-pitwall-railstat）
+    if (selector.includes('railstat') || selector.includes('data-busy')) continue
+    // 取数加载条：只在「还没拿到数据」那几秒存在，取完就卸载，不是常驻
+    if (selector.includes('pwp-pxload')) continue
+    // 小窗方点：未读完成的脉冲（第 191 轮先生明确要「完成未读要一直有动效」）。
+  // 上限 6 个点、且只动 transform/opacity，成本固定，不随会话数增长。
+  if (selector.includes('raildot')) continue
+  // DNA 双螺旋：只在收起窄条渲染一次（有在跑会话时），不是列表每行，成本固定
+    if (selector.includes('pwp-dna')) continue
+    // 在跑圆点的 R5 渐变环（先生选的）：替换原来静止的方块。虽然每行一个，
+    // 但这是用户明确要的视觉标识，且只动 transform；原本「在跑不许动」的顾虑
+    // 是怕 7 个会话同时呼吸成噪音，而旋转环语义清晰、不算噪音。
+    if (selector.includes('pwp-dot[data-run') || selector.includes('dsh-pitwall-dot[data-run')) continue
+    // 皮肤的行级走光：JS 侧 beamIds 已限制「最多 4 条在跑行」，不随行数增长
+    if (selector.includes('bio-rowbeam')) continue
+    // 面板边框走光：整个面板只有 1 条，且只在「有会话在跑」时才有意义
+    if (selector.includes('bio-beam')) continue
+    // 培养孔方格：固定 8 格、只在面板里出现一次，是「活着」的底噪
+    if (selector.includes('bio-wellgrid')) continue
+    // 雷达扫描：全屏只有 1 个（收起态/样张），且只转一根锥形渐变
+    if (selector.includes('bio-radar')) continue
+    // 扫描线：样张里的可选档（真机未接），全屏 1 条
+    if (selector.includes('bio-scan')) continue
+    // 收起态雷达：整个看板只有 1 个（窄条里），且只在有在跑时渲染
+    if (selector.includes('pwp-radar') || selector.includes('dsh-pitwall-radar')) continue
+    // 赛博在跑点的方形脉冲：状态信号（在跑），全屏最多几行，同走光一档
+    if (selector.includes('bio-cyber-box')) continue
+    // 心电线：面板里 1 条，描边流动（stroke-dashoffset 已在 KEYFRAME_ALLOW 说明）
+    if (selector.includes('bio-ecg')) continue
+    // 皮肤的面板级装饰（.bio-*）全屏只有一份，与「每行一个」是两回事：放行。
+    // 判据：属于皮肤装饰，且没有挂在行/圆点上——行级的一律不放行。
+    if (/\.bio-[\\w-]/.test(selector) && !/pwp-row|dsh-pitwall-row|pwp-dot|dsh-pitwall-dot/.test(selector)) continue
+    // 样张演示类（.d-dot/.d-run…）：只存在于皮肤文档页，真机不渲染这些节点
+    if (/\.d-(dot|run|wait|fail|done)\b/.test(selector)) continue
+    // 皮肤的面板级装饰（.bio-*）全屏只有一份，与「每行一个」是两回事：放行。
+    // 判据：属于皮肤装饰，且没有挂在行/圆点上——行级的一律不放行。
+    if (/\.bio-[\w-]/.test(selector) && !/pwp-row|dsh-pitwall-row|pwp-dot|dsh-pitwall-dot/.test(selector)) continue
+    const allowed = /data-phase="wait"|data-phase="fail"/.test(selector)
+    if (!allowed) {
+      throw new Error('无限动画挂到了不该动的选择器上（每行都动会吃满合成器）: ' + selector.slice(0, 90))
+    }
+  }
+})
+
+check('状态带只在 wait / fail 动（在跑静态）', () => {
+  // 等我 / 失败都必然带无限动画（像素逐格填充 / 硬闪）；
+  // 在跑绝不能带，否则同时 7 个会话一起动就是纯噪音。
+  if (!/data-phase="wait"\]\s+\.pwp-sbar(::after)?\{[^}]*animation:/.test(CSS_SRC)) {
+    throw new Error('等我的状态带没有动画')
+  }
+  if (!/data-phase="fail"\]\s+\.pwp-sbar(::after)?\{[^}]*animation:/.test(CSS_SRC)) {
+    throw new Error('失败的状态带没有动画')
+  }
+  if (/data-phase="(run|idle|done)"\]\s+\.pwp-sbar(::after)?\{[^}]*animation:/.test(CSS_SRC)) {
+    throw new Error('在跑/空闲/已达成 的状态带挂了动画——他们常常同时好几个，会叠加成噪音')
+  }
+})
+
+// ── 主题适配身份（2026-11-20 先生要求：颜色适配当前主题）────────────
+// 原先锁的是 A 版固定墨绿，但那样看板永远绿、跟 DSH 深灰主题脱节。
+// 现在锁「不写死品牌色 / 从主题派生」——主题切深切浅，看板自动跟着走。
+check('配色适配主题（不写死品牌色，从主题变量派生）', () => {
+  // 不许再把 --dsw-alias-* 重定义成固定色（那是上一版脱节的根因）
+  if (/--dsw-alias-brand-primary:\s*#/.test(CSS_SRC)) {
+    throw new Error('品牌色被写死了——看板不会跟随 DSH 主题')
+  }
+  if (/--dsw-alias-card-fill:\s*#/.test(CSS_SRC)) {
+    throw new Error('卡面底色被写死了——看板不会跟随 DSH 主题')
+  }
+  // 必须从主题 brand 派生描边/底色
+  if (!/--pw-tint:color-mix\(in srgb,var\(--dsw-alias-brand-primary/.test(CSS_SRC)) {
+    throw new Error('描边/底色没有从主题 brand 派生')
+  }
+  // A 版的结构指纹仍在：双层描边 + 8px 圆角 + 品牌光点
+  if (!/box-shadow:inset 0 0 0 1px var\(--pw-tint-line\)/.test(CSS_SRC)) {
+    throw new Error('培养皿双层描边丢了（A 版结构指纹）')
+  }
+  if (!/\.pwp-h::before\{content:'';display:inline-block;width:6px/.test(CSS_SRC)) {
+    throw new Error('品牌光点丢了（A 版结构指纹）')
+  }
+  // 不许出现任何上一版的硬编码荧光绿
+  if (/94,242,192|#5ef2c0|#080d0c/.test(CSS_SRC)) {
+    throw new Error('还残留上一版写死的墨绿/荧光绿')
+  }
+})
+
+// 同一个主题变量的 fallback 不该随手写好几个值——除下列「有意区分」的语义：
+// border 类（边框 vs 分隔线）、state-*-primary（亮色圆点 vs 暗色文字）、state-*-secondary（底色 vs 描边）
+const INTENTIONAL_MULTI = new Set([
+  '--dsw-alias-border-l2',
+  '--dsw-alias-border-l3',
+  '--dsw-alias-state-warn-primary',
+  '--dsw-alias-state-error-primary',
+  '--dsw-alias-state-success-primary',
+  '--dsw-alias-brand-primary',
+  '--dsw-alias-state-error-secondary',
+])
+
+check('主题变量 fallback 没有随手写的多余差异', () => {
+  const refs = client.match(/var\(--dsw-alias-[a-z0-9-]+(?:,[^)]+)?\)/g) || []
+  const byVar = {}
+  for (const v of refs) {
+    const name = (v.match(/var\((--[a-z0-9-]+)/) || [])[1]
+    if (!name) continue
+    ;(byVar[name] = byVar[name] || new Set()).add(v)
+  }
+  const offenders = Object.entries(byVar)
+    .filter(([name, set]) => set.size > 1 && !INTENTIONAL_MULTI.has(name))
+    .map(([name, set]) => `${name}（${set.size} 种）`)
+  if (offenders.length > 0) throw new Error('这些变量有多个 fallback: ' + offenders.join(', '))
+})
+
+// 皮肤专用规则必须抬特异性：client CSS 里凡是 [data-skin="xxx"] 打头的选择器，
+// 必须用 :not(...) 再抬一级，否则和皮肤基础规则特异性打平、又被后注入的皮肤 CSS 盖掉。
+// 第八轮踩过这个坑（赛博失败行整条静默失效），这里守住。
+check('client 里的皮肤专用规则都抬过特异性（带 :not()）', () => {
+  // 只看皮肤块之前的那段：皮肤块本身是后注入的，同特异性也能赢，不在本检查范围
+  const skinAt = CSS_SRC.indexOf('SKIN:BEGIN')
+  const basePart = skinAt > 0 ? CSS_SRC.slice(0, skinAt) : CSS_SRC
+  const noComment = basePart.replace(/\/\*[\s\S]*?\*\//g, '')
+  const blocks = [...noComment.matchAll(/([^{}]+)\{/g)]
+  const bad = []
+  for (const b of blocks) {
+    const sel = b[1].trim()
+    if (!sel.startsWith('[data-skin="')) continue
+    // 只看"皮肤专用覆盖"：以 [data-skin="x"] 开头、且不是 :not 形态
+    if (sel.indexOf('[data-skin="') !== 0) continue
+    if (sel.indexOf(':not(') >= 0) continue
+    bad.push(sel.slice(0, 60))
+  }
+  if (bad.length > 0) throw new Error('这些皮肤规则没抬特异性（缺 :not()）: ' + bad.join(' | '))
+})
+// 阈值这类参数，行为测试容易在边界上不可分辨——这里在源码层再钉一道。
+check('分批展开步长固定为 10', () => {
+  if (!/const MORE_BATCH = 10\b/.test(CSS_SRC + CLIENT_SRC)) throw new Error('MORE_BATCH 不是 10（改它要同步 smoke 与文档 §七十八）')
+})
+
+check('待办分级阈值固定为 3（1-2 轻 / 3+ 明显）', () => {
+  if (!/needCount >= 3 \? '2' : needCount > 0 \? '1'/.test(CLIENT_SRC)) throw new Error('待办分级阈值变了（见 §五十四 / 文档「收起态待办分级」）')
+})
+
+// 列表行数与宽度这些常量，改一位就整屏变样；在源码层钉住。
+// 无限动画必须有上限：一条未读行带 7 个动画，不限额时会随未读数线性叠加。
+// 这条锁住「上限存在」这件事本身——之前鲸鱼循环就是漏了它。
+// 实测：full 8 个动画 → lite 4 个 → off 0 个。这条锁住「三档真的分级」，
+// 防止以后有人加动画时绕过 fx 判断，把 lite/off 变成摆设。
+check('动效档位必须真的能关（lite 有规则 / off 全关）', () => {
+  if (!/\[data-fx="lite"\]/.test(CLIENT_SRC)) throw new Error('找不到 [data-fx="lite"] 的关闭规则')
+  if (!/\[data-fx="off"\]/.test(CLIENT_SRC)) throw new Error('找不到 [data-fx="off"] 的关闭规则')
+  const offBlock = /\[data-fx="off"\]\s*\*?[^{]*\{([^}]*animation:\s*none[^}]*)\}/.exec(CLIENT_SRC)
+  if (!offBlock) throw new Error('off 档没有 animation:none 兜底')
+})
+
+check('无限动画必须限额（beam 4 / avatar 3 / unread 3 / loop 3）', () => {
+  const want = [
+    [/beamCount < 4/, '在跑走光上限 4'],
+    [/avatarCount < 3/, '等我头像上限 3'],
+    [/unreadCount < 3/, '未读呼吸上限 3'],
+    [/loopCount < 3/, '鲸鱼循环上限 3'],
+  ]
+  const bad = want.filter(([re]) => !re.test(CLIENT_SRC)).map(([, msg]) => msg)
+  if (bad.length > 0) throw new Error('缺上限或值被改：' + bad.join('、'))
+})
+
+check('列表行数常量未被动过（14 / 3 / 8 / 264）', () => {
+  const want = [
+    [/const MAX_ROWS = 14\b/, 'MAX_ROWS 应为 14（缩略后能多装，别让 body 空着）'],
+    [/const COMPACT_ROWS = 3\b/, 'COMPACT_ROWS 应为 3（下限；今天有几条活动就显示几条）'],
+    [/const PIN_MAX = 8\b/, 'PIN_MAX 应为 8（最多置顶数）'],
+    [/const COMPACT_W = 264\b/, 'COMPACT_W 应为 264（窄档宽度）'],
+  ]
+  const bad = want.filter(([re]) => !re.test(CLIENT_SRC)).map(([, msg]) => msg)
+  if (bad.length > 0) throw new Error(bad.join('；'))
+})
+
+// 这条过滤决定了「什么样的会话会有 token/分支/计划等状态数据」。
+// 调松会让空会话占位，调紧会让有量的会话丢状态——两头都出过问题。
+check('stateMap 只收有活动的会话（total>0 / failed / plan / ctx / todos）', () => {
+  const re = /if \(total > 0 \|\| entry\.failed \|\| entry\.plan \|\| entry\.ctx !== null \|\| entry\.todos !== null\) map\.set\(id, entry\)/
+  if (!re.test(CLIENT_SRC)) throw new Error('readStatePayload 的取舍条件变了（见文档 §一百一十六）')
+})
+
+console.log(failed === 0 ? '\n元数据一致性全部通过。' : `\n有 ${failed} 项不一致。`)
+process.exitCode = failed === 0 ? 0 : 1

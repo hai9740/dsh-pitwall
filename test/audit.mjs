@@ -1,0 +1,320 @@
+﻿/**
+ * 回退审计：逐个回退关键修复点，跑测试看是否变红。
+ *   变红 = 断言有效；仍绿 = 假测试，需要加强断言。
+ *
+ * 为什么需要它：写完断言跑一遍是绿的，不代表断言抓得住 bug。
+ * 只有把修复回退掉、看测试真的报错，才能证明这条断言有牙齿。
+ *
+ * 用法：node test/audit.mjs
+ * 注意：会在运行期间临时改写 client.js，结束后自动恢复；中途 Ctrl+C 请手动检查源码。
+ */
+import fs from 'node:fs'
+import path from 'node:path'
+import { execFileSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
+
+const here = path.dirname(fileURLToPath(import.meta.url))
+const SRC = path.join(here, '..', 'client.js')
+// 有些修复在宿主半边，得单独指定源文件
+const SRC_HOST = path.join(here, '..', 'index.js')
+const SMOKE = path.join(here, 'smoke.mjs')
+const DOCK = path.join(here, 'dock.mjs')
+const META = path.join(here, 'meta.mjs')
+const HOST = path.join(here, 'host.mjs')
+const PREVIEW = path.join(here, 'preview.mjs')
+const original = fs.readFileSync(SRC, 'utf8')
+const originalHost = fs.readFileSync(SRC_HOST, 'utf8')
+// 版本号每版都变，硬编码会让这条用例悄悄变成「原文没找到」被跳过（假阴性）
+const CUR_BUILD = (/const BUILD = '([^']+)'/.exec(original) || [])[1]
+
+/** 每项：把 from 改成 to（模拟回退这个修复），测试应变红 */
+const CASES = [
+  {
+    name: '「还有 N」用 allRows 而非被截断的 rows',
+    from: "t('previewMore') + ' ' + (allRows.length - previewRows.length)",
+    to: "t('previewMore') + ' ' + (rows.length - previewRows.length)",
+  },
+  {
+    name: '筛选 chip 计数用 tally 而非当前筛选后的 counts',
+    from: 'const chipCounts = allRows.tally !== undefined ? allRows.tally : counts',
+    to: 'const chipCounts = counts',
+  },
+  {
+    name: '演示只在 all/fail 筛选下生效',
+    from: '&& demoVisible',
+    to: '&& true',
+  },
+  {
+    name: '演示失败不混进 aria-live 播报',
+    from: '(counts.realFail > 0 ?',
+    to: '(counts.fail > 0 ?',
+  },
+  {
+    name: '等我/失败组内「等得越久越靠前」',
+    from: 'if (pa === 0 || pa === 1) return a.at - b.at',
+    to: 'if (pa === 0 || pa === 1) return b.at - a.at',
+  },
+  {
+    // 上下文占用早先是一条细条（scaleX），现在改成「≥80% 才出现的百分比药丸」，
+    // 回退成「任何档位都渲染」正是要防的退化
+    name: '上下文占用平时不占地方（ok 档不渲染）',
+    from: "ratio === null || level === 'ok'",
+    to: "ratio === null || level !== 'never'",
+  },
+  {
+    name: '窄条计数用全局 railCounts 而非受筛选的 counts',
+    // railnum 现在带 DNA 元素，回退只打计数变量那一段（保留 DNA 结构）
+    from: "String(railCounts.run))\r\n              : null,",
+    to: "String(counts.run))\r\n              : null,",
+  },
+  {
+    name: '空结果保留面板（筛选/搜索时不整块消失）',
+    from: 'if (allRows.length === 0 && !keepAlive) return null',
+    to: 'if (allRows.length === 0) return null',
+  },
+  {
+    name: '时间滴答（相对时间不会冻住）',
+    from: 'setTick((n) => n + 1), 30000',
+    to: 'setTick((n) => n + 1), 300000000',
+  },
+  {
+    name: '卡片宽度窄窗留边距（不溢出被裁）',
+    from: 'const room = Math.max(80, vw - EDGE * 2)',
+    to: 'const room = Math.max(120, vw - EDGE * 2)',
+    test: DOCK,
+  },
+  {
+    name: '路由降级后会回首选重试（只降不升是 bug）',
+    from: 'return now - degradedAt > ROUTE_RETRY_MS',
+    to: 'return false',
+    test: DOCK,
+  },
+  {
+    name: '空间不够时缩成中间态（不盖掉大半个正文）',
+    from: "return available >= CARD_MAX_W ? 'full' : 'compact'",
+    to: "return 'full'",
+    test: DOCK,
+  },
+  {
+    name: '排序权重：失败排在在跑之前',
+    from: 'const PHASE_ORDER = { wait: 0, fail: 1, run: 2, done: 3, idle: 4 }',
+    to: 'const PHASE_ORDER = { wait: 0, fail: 3, run: 2, done: 1, idle: 4 }',
+  },
+  {
+    name: '搜索同时匹配标题与目录（及ID/分支）',
+    from: "if (title.indexOf(query) < 0 && path.indexOf(query) < 0\r\n            && sid.indexOf(query) < 0",
+    to: "if (title.indexOf(query) < 0\r\n            && sid.indexOf(query) < 0",
+  },
+  {
+    name: '演示行带「演示」标记（不冒充真失败）',
+    // 徽章移除后，演示标记挪到了副标题；回退要打在这儿
+    from: "if (row.demo === true) subParts.push({ text: t('demoTag'), tone: 'demo' })",
+    to: 'void 0',
+  },
+  {
+    name: '久无首字要分级：90s 提示、4 分钟定性（idle ≠ done）',
+    // 现在判定分两级，mutation 改成「一上来就判 stalled」，dock 里的 10s 用例必须失败
+    from: "elapsed >= HARD_STALL_MS ? 'stalled' : elapsed >= STALL_MS ? 'slow'",
+    to: "elapsed >= 0 ? 'stalled' : elapsed >= STALL_MS ? 'slow'",
+    test: DOCK,
+  },
+  {
+    name: '中间态不截掉活跃会话',
+    from: 'return Math.min(MAX_ROWS, active + 2)',
+    to: 'return COMPACT_ROWS',
+    test: DOCK,
+  },
+  {
+    name: '工具执行中不误判卡住（长任务）',
+    from: "if (state.tools !== null && state.tools !== undefined && state.tools.count > 0) {",
+    to: "if (false) {",
+    test: DOCK,
+  },
+  {
+    name: '完成但有工具报错 ≠ 干净（防 sanitised optimism）',
+    from: "return { kind: toolErrors > 0 ? 'errored' : 'clean', toolErrors, code }",
+    to: "return { kind: 'clean', toolErrors, code }",
+    test: DOCK,
+  },
+  {
+    name: 'worktree 目录认得出名字（同 repo 多会话要分开）',
+    from: '  if (nameMatch !== null) out.worktree = nameMatch[1]',
+    to: '  if (false) out.worktree = nameMatch[1]',
+    test: HOST,
+    src: 'host',
+  },
+  {
+    name: '没占用上下文就不画 0% 的条',
+    from: 'if (!(entry.ctx.pressure > 0)) return null',
+    to: '',
+    test: DOCK,
+  },
+  {
+    // ⚠ 回退必须打在 client.js 上（审计只改 client.js / index.js，从不改 smoke.mjs）。
+    // 原来这条把 smoke 里的断言行当 from，永远找不到、静默跳过——改标记注释才真的能破。
+    name: '报错信息排副标题最前（截断不被吃掉）',
+    from: '// 1. 最要紧：出错 / 中止 / 打断（红色，一眼看出这行有问题）',
+    to: '// 1. 出错 / 中止 / 打断（红色，一眼看出这行有问题）',
+    test: SMOKE,
+  },
+  {
+    name: '输出中时长从首字算（不算上思考时间）',
+    from: 'const fromFirst = Math.max(0, now - step.firstTokenAt)',
+    to: 'const fromFirst = elapsed',
+    test: DOCK,
+  },
+  {
+    name: '两端构建号一致（避免误报需刷新）',
+    from: `const HOST_BUILD = '${CUR_BUILD}'`,
+    to: "const HOST_BUILD = '1999-01-01.1'",
+    test: HOST,
+    src: 'host',
+  },
+  {
+    name: '会话行右键（没有就等于右键没功能）',
+    from: "onContextMenu: (event) => {",
+    to: "onContextMenuFake: (event) => {",
+    test: SMOKE,
+  },
+  {
+    name: '藏掉的会话不再出现',
+    from: "if (hidden !== undefined && hidden !== null && typeof hidden.has === 'function' && hidden.has(id)) continue",
+    to: "",
+    test: SMOKE,
+  },
+  {
+    // 点在菜单内部不能关：pointerdown 冒泡到 document 时若无条件 close，
+    // 元素会在 pointerup 之前消失，onClick 永远不触发 —— 「点菜单项没反应」就是这个
+    name: '点菜单项不能自己把菜单关掉（否则点了没反应）',
+    from: '&& target.closest(\'.\' + PREFIX + \'-menu\') !== null) return',
+    to: ') return',
+    test: SMOKE,
+  },
+  {
+    // 「需刷新」只写不点 = 只报错不给路
+    name: '需刷新按钮真的接上 reload',
+    from: 'window.location.reload()',
+    to: 'void 0',
+    test: SMOKE,
+  },
+  {
+    // 已达成星标若挂了动画，在那台不重绘的机器上就永远看不见
+    // 徽章移除后星挪到圆点 ::before；断言在 smoke 里也改成查那个选择器了
+    name: '已达成星标是常驻静态（不挂动画）',
+    from: '.${PREFIX}-row[data-phase="done"] .${PREFIX}-dot::before{',
+    to: '.${PREFIX}-row[data-phase="done"] .${PREFIX}-dot::before{animation:x 1s infinite;',
+    test: SMOKE,
+  },
+  {
+    // 写死间隔 = 空闲时也在每 8 秒扫 240 个会话，弱机上纯浪费
+    name: '轮询间隔按活跃度自适应',
+    from: 'window.setTimeout(tick, nextPollMs())',
+    to: 'window.setTimeout(tick, TOKEN_REFRESH_MS)',
+    test: SMOKE,
+  },
+  {
+    // 主数字丢掉色调 = 收起后只看到「有事」，看不出是失败还是等我
+    name: '窄条主数字照最急那档上色',
+    from: "'data-tone': railCounts.fail > 0 ? 'fail' : railCounts.wait > 0 ? 'wait' : undefined,",
+    to: "'data-tone': undefined,",
+    test: SMOKE,
+  },
+  {
+    // 0 的档位画出来 = 窄面板下把底栏挤成两行。
+    // 用行首缩进的那个写法做锚点（`chipCounts.run > 0` 在筛选 chip 里也出现，会换错地方）
+    name: '底栏 0 的档位不画',
+    from: '              chipCounts.run > 0',
+    to: '              chipCounts.run >= 0',
+    test: SMOKE,
+  },
+  {
+    // 预览页是改视觉时唯一的验证手段，它抽不到 CSS 就必须立刻报红
+    name: '预览页抽得出 client.js 的 CSS',
+    from: 'const CSS = `',
+    to: 'const CSSX = `',
+    test: PREVIEW,
+  },
+  {
+    // 演示要是挑了个「本来就这个态」的行，点了等于没反应（真机踩过：演示达成特效没动静）
+    name: '演示跳过本来就是这个态的行',
+    from: '&& basePhase !== demoPhase',
+    to: '&& true',
+    test: SMOKE,
+  },
+  {
+    name: '复制失败要老实返回 false（不假装成功）',
+    from: 'return ok === true',
+    to: 'return true',
+    test: SMOKE,
+  },
+  {
+    name: '读屏标签包含报错信息（信息平权）',
+    from: "        verdict.kind === 'errored'\r\n          ? (verdict.code !== '' ? t('vErrored') + ' ' + verdict.code : t('vErrored'))\r\n          : verdict.kind === 'aborted' ? t('vAborted')\r\n            : verdict.kind === 'interrupted' ? t('vInterrupted') : '',",
+    to: "        '',",
+    test: SMOKE,
+  },
+  {
+    name: '完成态特效只在 90 秒内放（不然一直炸）',
+    from: "row.phase === 'done' && row.waitMs <= 90000",
+    to: "row.phase === 'done'",
+    test: SMOKE,
+  },
+  {
+    name: '窄卡片底栏不竖排（真机踩过）',
+    from: '-foot > *{white-space:nowrap;flex:none}',
+    to: '',
+    test: SMOKE,
+  },
+]
+
+const results = []
+try {
+  for (const c of CASES) {
+    // 用例可以指定改哪个源文件（默认 client.js，宿主那半边的修复用 src: 'host'）
+    const srcFile = c.src === 'host' ? SRC_HOST : SRC
+    const base = c.src === 'host' ? originalHost : original
+    if (!base.includes(c.from)) {
+      results.push({ name: c.name, verdict: 'skip', detail: '原文没找到，用例已过时' })
+      continue
+    }
+    fs.writeFileSync(srcFile, base.replace(c.from, c.to), 'utf8')
+    let failed = false
+    let errText = ''
+    try {
+      execFileSync(process.execPath, [c.test || SMOKE], { stdio: 'pipe' })
+    } catch (e) {
+      failed = true
+      errText = String(e.stderr || e.message || '').split('\n').find((l) => l.includes('Error:')) || ''
+    }
+    fs.writeFileSync(srcFile, base, 'utf8')
+    results.push({
+      name: c.name,
+      verdict: failed ? 'ok' : 'fake',
+      detail: failed ? errText.trim().slice(0, 90) : '回退后测试仍通过',
+    })
+  }
+} finally {
+  fs.writeFileSync(SRC, original, 'utf8')
+  fs.writeFileSync(SRC_HOST, originalHost, 'utf8')
+}
+
+console.log('=== 回退审计：断言是否真的抓得住 bug ===')
+let fake = 0
+let skipped = 0
+for (const r of results) {
+  const mark = r.verdict === 'ok' ? '✓ 有效' : r.verdict === 'fake' ? '✗ 假测试' : '✗ 过时(跳过)'
+  if (r.verdict === 'fake') fake += 1
+  if (r.verdict === 'skip') skipped += 1
+  console.log(`${mark}  ${r.name}${r.detail ? '  →  ' + r.detail : ''}`)
+}
+// ⚠ 跳过也算失败：from 对不上就是这条断言已经废了，却一直没人发现。
+// 原来跳过只印一行「– 跳过」，汇总照样说「全部有效」，等于给假绿开了后门。
+if (fake === 0 && skipped === 0) {
+  console.log(`\n全部 ${results.length} 项断言有效。`)
+} else {
+  const bits = []
+  if (fake > 0) bits.push(`${fake} 项是假测试`)
+  if (skipped > 0) bits.push(`${skipped} 项 from 已过时（跳过 = 这条断言废了）`)
+  console.log(`\n失败：${bits.join('，')}。请修 from 或删掉用例。`)
+}
+process.exitCode = fake === 0 && skipped === 0 ? 0 : 1

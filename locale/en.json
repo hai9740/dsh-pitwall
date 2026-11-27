@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Session board",
+    "description": "A floating board outside the session sidebar (dock left or right): who needs you, who failed, who is running, how many tokens each burned, how full the context is. Click a row to switch. Collapsed state shows a status ring with a hover preview; expanded state supports search and status filters.",
+    "detail": "docs/DETAIL.md"
+  }
+}

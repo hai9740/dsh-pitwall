@@ -1,0 +1,81 @@
+// 收起态窄条的待办分级：1 条 → 慢脉冲 2.6s；5 条 → 快脉冲 1.3s（只读计算样式，不截图）
+// 挂载走共用桩 test/harness.mjs（第 112 轮迁移的第一组）
+import { startServer, launch, openBoard } from './harness.mjs'
+
+const PORT = 8975
+
+const server = await startServer(PORT)
+const browser = await launch()
+const { chromium } = await import('./harness.mjs')
+
+if (chromium === undefined || chromium === null) {
+  console.log('跳过：本机没有 playwright-core')
+  process.exit(0)
+}
+
+let failed = 0
+const check = (name, ok, detail) => {
+  if (!ok) failed += 1
+  console.log((ok ? '✓' : '✗') + ' ' + name + (detail ? ' — ' + detail : ''))
+}
+
+async function probe(waitCount) {
+  const { ctx, page } = await openBoard({
+    browser,
+    port: PORT,
+    settle: 800,
+    beforeMount: async (p) => {
+      await p.evaluate((n) => {
+        localStorage.clear()
+        localStorage.setItem('dsh-pitwall:expanded', '1')
+        localStorage.setItem('dsh-pitwall:skin', 'biotech')
+        localStorage.setItem('dsh-pitwall:demo', 'off')
+        localStorage.setItem('dsh-pitwall:fx', 'full')
+        localStorage.setItem('dsh-pitwall:fx-manual', '1')
+        localStorage.setItem('dsh-pitwall:dock', JSON.stringify({ side: 'left', center: false, top: 0 }))
+        const now = Date.now()
+        const ids = []
+        const byId = {}
+        const status = new Map()
+        for (let i = 0; i < n; i += 1) {
+          const id = 'w' + i
+          ids.push(id)
+          byId[id] = { id, title: '待办 ' + (i + 1), cwd: 'Documents/车辆管理工作', updatedAt: now - (i + 1) * 60000, blank: false, origin: 'user' }
+          status.set(id, { pendingInteraction: { kind: 'approval' } })
+        }
+        window.__set(ids, byId, status)
+      }, waitCount)
+    },
+  })
+  // 收起（Esc 是产品自己的收起快捷键）
+  await page.keyboard.press('Escape')
+  await page.waitForTimeout(700)
+  const info = await page.evaluate(() => {
+    const stat = document.querySelector('.dsh-pitwall-railstat')
+    if (!stat) return { none: true }
+    const after = getComputedStyle(stat, '::after')
+    return {
+      lv: stat.getAttribute('data-wait-lv'),
+      num: (stat.querySelector('b') || {}).textContent || null,
+      duration: after.animationDuration,
+      name: after.animationName,
+    }
+  })
+  await ctx.close()
+  return info
+}
+
+const one = await probe(1)
+const five = await probe(5)
+console.log('1 条 →', JSON.stringify(one))
+console.log('5 条 →', JSON.stringify(five))
+
+check('1 条待办 = lv1 慢脉冲', one.lv === '1' && one.duration === '2.6s', JSON.stringify(one))
+check('5 条待办 = lv2 快脉冲', five.lv === '2' && five.duration === '1.3s', JSON.stringify(five))
+check('两级脉冲快慢不同', one.duration !== five.duration)
+check('窄条主数字跟着待办数', one.num === '1' && five.num === '5', one.num + ' / ' + five.num)
+
+await browser.close()
+server.close()
+console.log(failed === 0 ? '\n收起态待办分级全部生效 ✅' : `\n有 ${failed} 项不生效`)
+process.exit(failed === 0 ? 0 : 1)

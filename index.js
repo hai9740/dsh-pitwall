@@ -1,0 +1,643 @@
+﻿/**
+ * Host half of the session-board bundle（会话看板）。
+ *
+ * 客户端那半边只拿到「会话列表 + 运行状态」，拿不到每个会话的 token、上下文占用、
+ * 失败标记这些东西，所以这里开只读路由把投影缓存里的信号掏出来：
+ *
+ *     GET /plugin/dsh-pitwall/state      （新，推荐）
+ *     GET /plugin/dsh-pitwall/tokens     （旧路径，形状一致，保留兼容）
+ *
+ * 返回：
+ *   { at, source, sessions: { [id]: {
+ *       total, buckets, last?,              // token 用量
+ *       ctx?: { surface, pressure, window } // 上下文占用
+ *       failed?, ending?,                   // 上一轮是不是挂了
+ *       plan?, goal?, todos?, model?, blank?
+ *   } } }
+ *
+ * 取数优先级（借用 dsh-session-token-badge 已跑通的那套）：
+ *   1. 官方服务：sessionQuery.listSessions() + 活动会话 sessionProjections.snapshot /
+ *      冷会话 sessionProjectionCache.cachedSnapshot，一次读多个 key
+ *   2. 兜底：直接读 <DSH_HOME>/storages/session_projcache/sessions/*.json
+ *
+ * 结果做 5 秒进程内 memo：看板 8 秒轮询一次，没必要每次都重扫会话列表。
+ */
+
+import { readdir, readFile, stat } from 'node:fs/promises'
+import { readFileSync, statSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { join } from 'node:path'
+import { zstdDecompressSync } from 'node:zlib'
+
+export const name = 'dsh-pitwall'
+export const inject = ['webServer']
+// 宿主构建标记：和 client.js 的 BUILD 一起更新。
+// 两边不一致 = 服务端是新的、浏览器还在用旧模块（缓存），排查时一眼可判。
+const HOST_BUILD = '2026-11-27.03'
+
+const ROUTES = ['/plugin/dsh-pitwall/state', '/plugin/dsh-pitwall/tokens']
+// 看板 8 秒轮询一次。TTL 必须**略大于**轮询间隔，否则每次请求都恰好过期、
+// 每次都要全量重算（实测首次 980ms、命中只要 148ms）。设 9 秒让相邻两次请求能命中，
+// 数据新鲜度不变（显示上最多还是 8 秒旧），但重算次数减半。
+const CACHE_TTL_MS = 9000
+
+/** 一次要的投影 key；顺序无所谓，少一个就少一个字段，不报错。 */const KEYS = [
+	'tokenUsage',
+	'contextPressure',
+	'conversationContinuation',
+	'plan',
+	'goal',
+	'todos',
+	'modelSelection',
+	'sessionListMetadata',
+	// 这两个是判断「真在跑 / 卡住了」的依据：turn 是否还开着、当前 step 有没有吐字
+	'turnBoundary',
+	'sessionStats',
+	// 认 worktree / 分支要用
+	'workingDirectory',
+]
+
+function home() {
+	const fromEnv = process.env.DSH_HOME
+	if (typeof fromEnv === 'string' && fromEnv !== '') return fromEnv
+	return join(homedir(), '.dsh')
+}
+
+function bucketNum(value) {
+	return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : 0
+}
+
+/** 从 usage 或 usage.totals 折出四桶；形状不认识返回 null。 */
+function bucketsOf(usage) {
+	if (usage === null || typeof usage !== 'object') return null
+	const t = usage.totals !== undefined && usage.totals !== null ? usage.totals : usage
+	return {
+		uncachedInputTokens: bucketNum(t.uncachedInputTokens) || bucketNum(t.inputTokens),
+		outputTokens: bucketNum(t.outputTokens),
+		cacheReadTokens: bucketNum(t.cacheReadTokens),
+		cacheWriteTokens: bucketNum(t.cacheWriteTokens),
+	}
+}
+
+/** 与输入框下方「会话总用量」一致的口径。 */
+function totalOf(usage) {
+	if (usage === null || typeof usage !== 'object') return 0
+	const t = usage.totals !== undefined && usage.totals !== null ? usage.totals : usage
+	const buckets = bucketsOf(usage)
+	const sum = buckets === null ? 0
+		: buckets.uncachedInputTokens + buckets.outputTokens + buckets.cacheReadTokens + buckets.cacheWriteTokens
+	if (sum > 0) return sum
+	return bucketNum(t.totalTokens)
+}
+
+/** 把投影值折成看板要用的那一坨；空对象表示这条会话没什么可说的。 */
+function entryOf(values) {
+	const entry = {}
+	if (values === null || typeof values !== 'object') return entry
+
+	const usage = values.tokenUsage
+	const total = totalOf(usage)
+	if (total > 0) {
+		entry.total = total
+		entry.buckets = bucketsOf(usage)
+		const last = usage !== null && typeof usage === 'object' ? usage.last : null
+		if (last !== null && typeof last === 'object') {
+			const lastBuckets = bucketsOf(last.buckets)
+			if (lastBuckets !== null) entry.last = { turn: last.turn, step: last.step, buckets: lastBuckets }
+		}
+	}
+
+	const pressure = values.contextPressure
+	if (pressure !== null && typeof pressure === 'object') {
+		const window = bucketNum(pressure.contextWindow)
+		if (window > 0) {
+			entry.ctx = {
+				window,
+				pressure: bucketNum(pressure.pressureTokens),
+				surface: bucketNum(pressure.surfaceTokens),
+			}
+		}
+	}
+
+	const continuation = values.conversationContinuation
+	if (continuation !== null && typeof continuation === 'object' && continuation.failedAttempt === true) {
+		entry.failed = true
+		// 注意：ending 是 session seq 数字（哪一步结束的），不是原因字符串。
+		// 之前按 string 判断所以永远取不到——别再用它当「失败原因」。
+		if (typeof continuation.ending === 'number' && Number.isFinite(continuation.ending)) {
+			entry.endedAtSeq = continuation.ending
+		}
+	}
+
+	// ── 活动状态：turn 还开着吗、当前 step 有没有吐字 ──────────────────
+	// 这是「真在跑 / 卡住了」的依据。idle ≠ done：turn 关掉不代表任务成功。
+	const boundary = values.turnBoundary
+	if (boundary !== null && typeof boundary === 'object') {
+		const openTurn = boundary.openTurnStartSeq
+		if (typeof openTurn === 'number' && Number.isFinite(openTurn)) {
+			entry.turnOpen = true
+		}
+		const stepBoundary = boundary.lastStepBoundary
+		if (stepBoundary !== null && typeof stepBoundary === 'object' && typeof stepBoundary.kind === 'string') {
+			entry.lastStepKind = stepBoundary.kind
+		}
+	}
+
+	const stats = values.sessionStats
+	if (stats !== null && typeof stats === 'object') {
+		const open = stats.openStep
+		if (open !== null && typeof open === 'object') {
+			entry.step = {
+				turn: typeof open.turn === 'number' ? open.turn : 0,
+				step: typeof open.step === 'number' ? open.step : 0,
+				// 有 startTime 但 firstTokenTime 为空 = 已发请求还没吐字（在思考 / 卡住）
+				startedAt: typeof open.startTime === 'number' ? open.startTime : 0,
+				firstTokenAt: typeof open.firstTokenTime === 'number' ? open.firstTokenTime : 0,
+			}
+		}
+		// pendingCalls：正在跑的工具（key=callId, value=开始时间戳）。
+		// 有它就是「工具执行中」，不是卡住——这两个必须分开，否则长任务会被误判成卡死。
+		const pending = stats.pendingCalls
+		if (pending !== null && typeof pending === 'object') {
+			let count = 0
+			let earliest = 0
+			for (const id of Object.keys(pending)) {
+				const at = pending[id]
+				// 只认有效时间戳：脏值跳过，免得造出 since=0 让下游误判成「在跑工具」
+				if (typeof at !== 'number' || !Number.isFinite(at) || at <= 0) continue
+				count += 1
+				if (earliest === 0 || at < earliest) earliest = at
+			}
+			if (count > 0) entry.tools = { count, since: earliest }
+		}
+	}
+
+	const plan = values.plan
+	if (plan !== null && typeof plan === 'object' && plan.active === true) entry.plan = true
+
+	const goal = values.goal
+	if (goal !== null && typeof goal === 'object' && goal.current !== null && typeof goal.current === 'object') {
+		const inner = goal.current.goal
+		if (inner !== null && typeof inner === 'object') {
+			entry.goal = {
+				objective: typeof inner.objective === 'string' ? inner.objective : '',
+				phase: typeof inner.phase === 'string' ? inner.phase : '',
+			}
+		}
+	}
+
+	const todos = values.todos
+	if (Array.isArray(todos) && todos.length > 0) {
+		let done = 0
+		let current = ''
+		for (const item of todos) {
+			if (item === null || typeof item !== 'object') continue
+			if (item.status === 'completed') done += 1
+			// 第一条未完成的待办就是「它现在在干什么」——比只给 3/5 有用得多
+			else if (current === '' && typeof item.content === 'string') current = item.content.slice(0, 80)
+		}
+		entry.todos = { done, total: todos.length }
+		if (current !== '') entry.todos.current = current
+	}
+
+	const model = values.modelSelection
+	if (model !== null && typeof model === 'object') {
+		const lastUsed = model.lastUsed
+		if (lastUsed !== null && typeof lastUsed === 'object' && typeof lastUsed.model === 'string') {
+			entry.model = {
+				provider: typeof lastUsed.provider === 'string' ? lastUsed.provider : '',
+				model: lastUsed.model,
+			}
+		}
+	}
+
+	const meta = values.sessionListMetadata
+	if (meta !== null && typeof meta === 'object' && meta.blank === true) entry.blank = true
+
+	// 工作目录：后面要拿它认 worktree / 分支，也是「本工作区」筛选的依据
+	const wd = values.workingDirectory
+	if (typeof wd === 'string' && wd !== '') entry.cwd = wd
+
+	return entry
+}
+
+/**
+ * 从会话日志（session.v4.jsonl.zstd）里抽「验证车道」信号。
+ *
+ * 为什么需要：投影里没有「这轮是正常完成还是报错中断」，只有日志里有。
+ * 参考同类产品的教训——idle ≠ done，跑完不等于跑成；没有验证就明说。
+ *
+ * 成本控制：日志是 zstd 多帧拼接，单个文件解压要几十毫秒。
+ * 所以只处理**最近改过**的日志（默认 2 小时内），并且按 mtime+size 做记忆，
+ * 没变过的文件直接跳过。
+ */
+const LOG_MAGIC = Buffer.from([0x28, 0xB5, 0x2F, 0xFD])
+const LOG_FRESH_MS = 2 * 60 * 60 * 1000
+// 分支会切换，git 缓存不能永久有效
+const GIT_TTL_MS = 60000
+// 日志只解尾部若干帧：长会话全解要 1.8 秒，而我们只要最近这轮的结果。
+// 20 帧实测足够覆盖「最后一轮 + 一些工具调用」，拿不到再退回全解（见 decodeLog）。
+const LOG_TAIL_FRAMES = 20
+
+function decodeLog(buf, tailFrames) {
+  // 日志是多帧 zstd 拼接，整体解压只能拿到第一帧，必须按 magic 切帧。
+  // 但**不能全解**：长会话的日志能到几十 MB 文本，全解一次要 1.8 秒。
+  // 我们只关心「最近这一轮怎么结束的」，所以从**尾部**往前取若干帧就够。
+  // tailFrames <= 0 表示全解（兜底用）。
+  const starts = []
+  let off = 0
+  while (off < buf.length) {
+    const idx = buf.indexOf(LOG_MAGIC, off)
+    if (idx < 0) break
+    starts.push(idx)
+    off = idx + 4
+  }
+  if (starts.length === 0) return ''
+  const take = tailFrames > 0 ? Math.min(tailFrames, starts.length) : starts.length
+  let text = ''
+  for (let i = starts.length - take; i < starts.length; i += 1) {
+    const begin = starts[i]
+    const end = i + 1 < starts.length ? starts[i + 1] : buf.length
+    try {
+      text += zstdDecompressSync(buf.subarray(begin, end)).toString('utf8')
+    } catch {}
+  }
+  return text
+}
+
+/**
+ * 从一份日志文本里提取验证信号。
+ * @returns {{lastEnd?:string, toolErrors:number, toolTotal:number, lastToolError?:string}}
+ */
+export function verifyOf(text) {
+  let lastEnd = ''
+  let toolErrors = 0
+  let toolTotal = 0
+  let lastToolError = ''
+  for (const line of text.split('\n')) {
+    if (line === '') continue
+    if (line.includes('"turn/end"')) {
+      try {
+        const o = JSON.parse(line)
+        const kind = o?.data?.reason?.kind
+        if (typeof kind === 'string') lastEnd = kind
+      } catch {}
+    } else if (line.includes('"tool/result"')) {
+      toolTotal += 1
+      try {
+        const o = JSON.parse(line)
+        const err = o?.data?.error
+        if (err !== null && err !== undefined) {
+          toolErrors += 1
+          const code = typeof err.code === 'string' ? err.code : (typeof err.name === 'string' ? err.name : '')
+          if (code !== '') lastToolError = code
+        }
+      } catch {}
+    }
+  }
+  return { lastEnd, toolErrors, toolTotal, lastToolError }
+}
+
+/**
+ * 认一下这个工作目录是不是 git worktree，以及当前分支。
+ *
+ * 为什么只做 worktree、不去解析完整 git 状态：
+ * 同类产品强调「同 repo 多会话要能分开」，而 worktree 正是这种情况的来源。
+ * 代价要压住——只读两个小文件（.git 指针 + HEAD），不跑 git 命令。
+ *
+ * @returns {{worktree?:string, branch?:string}|null}
+ */
+export function gitInfoOf(cwd, fsSync) {
+  if (typeof cwd !== 'string' || cwd === '') return null
+  const fsx = fsSync ?? { statSync, readFileSync }
+  const joinPath = (...parts) => parts.join('/').replace(/\/+/g, '/')
+  const dotGit = joinPath(cwd, '.git')
+  let kind
+  try {
+    const st = fsx.statSync(dotGit)
+    kind = st.isDirectory() ? 'repo' : 'file'
+  } catch {
+    return null
+  }
+  // 普通仓库：读 .git/HEAD
+  if (kind === 'repo') {
+    try {
+      const head = fsx.readFileSync(joinPath(dotGit, 'HEAD'), 'utf8').trim()
+      const m = /^ref:\s*refs\/heads\/(.+)$/.exec(head)
+      if (m !== null) return { branch: m[1] }
+      // 分离头：短 sha 就够认了
+      if (/^[0-9a-f]{40}$/.test(head)) return { branch: head.slice(0, 7) }
+    } catch {}
+    return null
+  }
+  // worktree：.git 是文件，内容形如 "gitdir: /path/to/main/.git/worktrees/<name>"
+  try {
+    const text = fsx.readFileSync(dotGit, 'utf8')
+    const m = /gitdir:\s*(.+)/.exec(text)
+    if (m === null) return null
+    const gitdir = m[1].trim().replace(/\\/g, '/')
+    const nameMatch = /worktrees\/([^/]+)$/.exec(gitdir)
+    const out = {}
+    if (nameMatch !== null) out.worktree = nameMatch[1]
+    try {
+      const head = fsx.readFileSync(joinPath(gitdir, 'HEAD'), 'utf8').trim()
+      const hm = /^ref:\s*refs\/heads\/(.+)$/.exec(head)
+      if (hm !== null) out.branch = hm[1]
+      else if (/^[0-9a-f]{40}$/.test(head)) out.branch = head.slice(0, 7)
+    } catch {}
+    return Object.keys(out).length > 0 ? out : null
+  } catch {
+    return null
+  }
+}
+
+/** 扫描最近改过的会话日志，返回 { [sessionId]: 验证信号 }。 */async function scanLogs(homeDir, logMemo) {
+  const root = join(homeDir, 'sessions')
+  const result = {}
+  const now = Date.now()
+  let groups
+  try {
+    groups = await readdir(root, { withFileTypes: true })
+  } catch {
+    return result
+  }
+  const seen = new Set()
+  for (const group of groups) {
+    if (!group.isDirectory()) continue
+    const groupPath = join(root, group.name)
+    let sessions
+    try {
+      sessions = await readdir(groupPath, { withFileTypes: true })
+    } catch {
+      continue
+    }
+    for (const s of sessions) {
+      if (!s.isDirectory()) continue
+      const file = join(groupPath, s.name, 'session.v4.jsonl.zstd')
+      let info
+      try {
+        info = await stat(file)
+      } catch {
+        continue
+      }
+      // 只处理最近动过的：老会话的结果早就定了，没必要每轮重解压
+      if (now - info.mtimeMs > LOG_FRESH_MS) continue
+      seen.add(file)
+      const known = logMemo.get(file)
+      if (known !== undefined && known.mtimeMs === info.mtimeMs && known.size === info.size) {
+        result[s.name] = known.verify
+        continue
+      }
+      let verify
+      try {
+        const buf = await readFile(file)
+        let text = decodeLog(buf, LOG_TAIL_FRAMES)
+        let got = verifyOf(text)
+        // 尾部帧里没有 turn/end（比如这轮特别长、跨了很多帧）就退回全解，
+        // 宁可慢这一次，也不能把「不知道」当成结论。
+        if (got.lastEnd === '') {
+          text = decodeLog(buf, 0)
+          got = verifyOf(text)
+        }
+        verify = got
+      } catch {
+        continue
+      }
+      logMemo.set(file, { mtimeMs: info.mtimeMs, size: info.size, verify })
+      result[s.name] = verify
+    }
+  }
+  for (const key of [...logMemo.keys()]) if (!seen.has(key)) logMemo.delete(key)
+  return result
+}
+
+/** 官方服务取数；服务不齐返回 null，让调用方走文件兜底。 */
+async function collectFromServices(ctx) {
+	const query = ctx.get('sessionQuery')
+	const projections = ctx.get('sessionProjections')
+	const cache = ctx.get('sessionProjectionCache')
+	const sessions = ctx.get('sessions')
+	if (query === undefined || projections === undefined || cache === undefined) return null
+	if (typeof query.listSessions !== 'function') return null
+
+	const records = await query.listSessions()
+	if (!Array.isArray(records)) return null
+
+	const result = {}
+	for (const record of records) {
+		const id = record?.header?.id
+		if (typeof id !== 'string' || id === '') continue
+		let block
+		try {
+			const live = typeof sessions?.get === 'function' ? sessions.get(id) : undefined
+			block = live !== undefined && live !== null
+				? projections.snapshot(live, KEYS)
+				: cache.cachedSnapshot(record.header, KEYS)
+		} catch {
+			continue
+		}
+		const entry = entryOf(block?.values)
+		if (Object.keys(entry).length > 0) result[id] = entry
+	}
+	return result
+}
+
+export const __internals = { bucketsOf, totalOf, entryOf, collectFromServices, verifyOf, gitInfoOf }
+
+export function apply(ctx) {
+	const dir = join(home(), 'storages', 'session_projcache', 'sessions')
+	const memo = new Map()
+	// 日志扫描的记忆（按文件 mtime+size）：没变过的日志不用重新解压
+	const logMemo = new Map()
+	// git 信息按 cwd 缓存：分支不会每 5 秒变一次，不必反复读盘
+	const gitMemo = new Map()
+	let running = null
+	let cachedAt = 0
+	let cachedBody = null
+
+	async function scanFiles() {
+		let names
+		try {
+			names = await readdir(dir)
+		} catch {
+			return {}
+		}
+		const seen = new Set()
+		const result = {}
+		for (const fileName of names) {
+			if (!fileName.endsWith('.json')) continue
+			const path = join(dir, fileName)
+			let info
+			try {
+				info = await stat(path)
+			} catch {
+				continue
+			}
+			seen.add(fileName)
+			const known = memo.get(fileName)
+			let entry = known !== undefined && known.mtimeMs === info.mtimeMs && known.size === info.size
+				? known.entry
+				: null
+			if (entry === null) {
+				try {
+					const doc = JSON.parse(await readFile(path, 'utf8'))
+					const rows = doc?.record?.rows
+					const values = {}
+					if (rows !== null && typeof rows === 'object') {
+						for (const key of KEYS) {
+							const row = rows[key]
+							if (row !== null && typeof row === 'object' && 'val' in row) values[key] = row.val
+						}
+					}
+					entry = entryOf(values)
+				} catch {
+					entry = known?.entry ?? {}
+				}
+			}
+			memo.set(fileName, { mtimeMs: info.mtimeMs, size: info.size, entry })
+			if (Object.keys(entry).length > 0) result[fileName.slice(0, -'.json'.length)] = entry
+		}
+		for (const fileName of [...memo.keys()]) if (!seen.has(fileName)) memo.delete(fileName)
+		return result
+	}
+
+	async function collect(forceFresh) {
+		if (!forceFresh && cachedBody !== null && Date.now() - cachedAt < CACHE_TTL_MS) return cachedBody
+		if (running !== null) return running
+		running = (async () => {
+			let sessions = null
+			let source = 'services'
+			try {
+				sessions = await collectFromServices(ctx)
+			} catch {
+				sessions = null
+			}
+			if (sessions === null) {
+				source = 'files'
+				sessions = await scanFiles()
+			} else {
+				// 服务快照只带它「当时请求过」的 key，新加的 turnBoundary / sessionStats
+				// 在已结束会话上可能为空。但「补字段」只在**确实缺**时才做：
+				// 全量读 233 个缓存要 387ms，不能每 8 秒都白烧一遍。
+				const ids = Object.keys(sessions)
+				let missing = 0
+				for (const id of ids) {
+					const e = sessions[id]
+					if (e.turnOpen === undefined && e.step === undefined && e.lastStepKind === undefined) missing += 1
+				}
+				// 缺得不多就不补（几个会话缺字段不值得为它读全量）；缺得多才走文件
+				if (missing > 0 && missing * 3 >= ids.length) {
+					try {
+						const fromFiles = await scanFiles()
+						let patched = 0
+						for (const [id, fileEntry] of Object.entries(fromFiles)) {
+							const live = sessions[id]
+							if (live === undefined) continue
+							for (const [k, v] of Object.entries(fileEntry)) {
+								if (live[k] === undefined) {
+									live[k] = v
+									patched += 1
+								}
+							}
+						}
+						if (patched > 0) source = 'services+files'
+					} catch {}
+				}
+			}
+			// 验证车道：从最近改过的会话日志里补「这轮是怎么结束的、有没有工具报错」。
+			// 投影里没有这些，只有日志里有；失败了也不影响主流程。
+			try {
+				const verified = await scanLogs(home(), logMemo)
+				let hit = 0
+				for (const [id, v] of Object.entries(verified)) {
+					const entry = sessions[id]
+					if (entry === undefined) continue
+					entry.verify = v
+					hit += 1
+				}
+				if (hit > 0) source = source + '+logs'
+			} catch {}
+			// 同 repo 多会话要能分开：认 worktree 与分支（只读 .git 指针 + HEAD，不跑 git 命令）
+			try {
+				// 悬浮窗会连着开几天，gitMemo 只增不减会慢慢攒垃圾。
+				// 超过上限直接清空重来——重建成本只是几次读小文件，不值得做 LRU。
+				if (gitMemo.size > 200) gitMemo.clear()
+				const nowGit = Date.now()
+				let gitHit = 0
+				for (const entry of Object.values(sessions)) {
+					const cwd = entry.cwd
+					if (typeof cwd !== 'string' || cwd === '') continue
+					const cached = gitMemo.get(cwd)
+					// 分支会切换，缓存不能永久有效；一分钟内复用就够省下重复读盘了
+					if (cached !== undefined && nowGit - cached.at < GIT_TTL_MS) {
+						if (cached.info !== null) entry.git = cached.info
+						continue
+					}
+					const info = gitInfoOf(cwd)
+					gitMemo.set(cwd, { at: nowGit, info })
+					if (info !== null) {
+						entry.git = info
+						gitHit += 1
+					}
+				}
+				if (gitHit > 0) source = source + '+git'
+			} catch {}
+			cachedBody = { at: Date.now(), source, sessions }
+			cachedAt = Date.now()
+			return cachedBody
+		})().finally(() => {
+			running = null
+		})
+		return running
+	}
+
+	const handler = async (req, res) => {
+		try {
+			// ?fresh=1 绕过缓存立即重算（用户手动刷新 / 刚操作完要看到新数据时用）
+			const fresh = typeof req.url === 'string' && /[?&]fresh=1(&|$)/.test(req.url)
+			const payload = await collect(fresh)
+			const totals = {}
+			for (const [id, entry] of Object.entries(payload.sessions)) {
+				if (typeof entry.total === 'number') totals[id] = entry.total
+			}
+			const body = JSON.stringify({
+				at: payload.at,
+				source: payload.source,
+				// 宿主构建标记：客户端拿它和自己的 BUILD 比对，
+				// 不一致就说明「服务端已更新、浏览器还在用旧模块」——缓存问题一眼可判。
+				build: HOST_BUILD,
+				sessions: payload.sessions,
+				totals,
+			})
+			res.writeHead(200, {
+				'content-type': 'application/json; charset=utf-8',
+				'cache-control': 'no-store',
+				'content-length': Buffer.byteLength(body),
+			})
+			res.end(body)
+		} catch (error) {
+			res.writeHead(500, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
+			res.end(JSON.stringify({
+				at: Date.now(),
+				source: 'error',
+				sessions: {},
+				totals: {},
+				error: String(error?.message ?? error),
+			}))
+		}
+	}
+
+	ctx.effect(
+		() => {
+			const disposers = ROUTES.map((path) => ctx.webServer.register({ kind: 'exact', path, handler }))
+			return () => {
+				for (const dispose of disposers) {
+					try {
+						if (typeof dispose === 'function') dispose()
+					} catch {}
+				}
+			}
+		},
+		'dsh-pitwall: session state routes',
+	)
+}

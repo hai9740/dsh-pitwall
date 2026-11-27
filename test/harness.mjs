@@ -1,0 +1,76 @@
+// 浏览器组的共用桩：起静态服务 + 挂载看板。七个组原来各写一份，改夹具要改七处。
+import http from 'node:http'
+import PW from 'file:///C:/Users/Administrator/.dsh/profiles/desktop/node_modules/playwright-core/index.js'
+
+const pw = PW.default || PW
+export const chromium = pw.chromium || pw.chromium
+
+export const FIXTURES = new URL('./fixtures/', import.meta.url).pathname.replace(/^\/+/, '')
+export const CLIENT = new URL('../client.js', import.meta.url).pathname.replace(/^\/+/, '')
+export const CHROME = 'C:/Users/Administrator/AppData/Local/ms-playwright/chromium-1248/chrome-win64/chrome.exe'
+
+const HTML = '<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;height:100%;background:#0b0f0d;overflow:hidden}#overlay{position:fixed;inset:0}</style></head><body><div id="overlay"></div></body></html>'
+
+// 起一个只会返回空状态的静态服务（状态数据由 seed 写 localStorage / 各组自己给 route）
+/**
+ * 起一个假宿主。
+ * payload 可选：路由 /plugin 返回的 state 载荷。
+ * 不传时返回空 sessions —— 注意空 sessions 会把 localStorage 里种的 state 冲掉，
+ * 所以想测「失败态 / token / 模型 / 目标」这类依赖 state 的功能，必须从这里给数据。
+ */
+export async function startServer(port, payload) {
+  const server = http.createServer((req, res) => {
+    if (req.url && req.url.indexOf('plugin') >= 0) {
+      res.writeHead(200, { 'content-type': 'application/json' })
+      res.end(JSON.stringify(payload !== undefined && payload !== null
+        ? Object.assign({ at: Date.now(), source: 'seed' }, payload)
+        : { at: Date.now(), source: 'seed', totals: {}, sessions: {} }))
+      return
+    }
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' })
+    res.end(HTML)
+  })
+  await new Promise((r) => server.listen(port, '127.0.0.1', r))
+  return server
+}
+
+export async function launch() {
+  return chromium.launch({ executablePath: CHROME, headless: true })
+}
+
+/**
+ * 挂载一块看板。
+ * @param {object} opts
+ * @param {import('playwright-core').Browser} opts.browser
+ * @param {number} opts.port
+ * @param {(page:any)=>Promise<void>|void} opts.beforeMount 挂载前注入（localStorage / __set / 覆盖 API）
+ * @param {object} [opts.context] 传给 newContext 的额外参数（locale / acceptDownloads / permissions）
+ * @returns {Promise<{ctx:any, page:any}>}
+ */
+export async function openBoard(opts) {
+  const { browser, port, beforeMount } = opts
+  const ctx = await browser.newContext(Object.assign({ viewport: { width: 760, height: 640 } }, opts.context || {}))
+  const page = await ctx.newPage()
+  // 把 getHours 钉在白天（14 点）：界面现在会按时间换一档背景色，
+  // 如果傍晚跑测试，断言颜色的用例会因为背景变暗而莫名失败。
+  // 需要测夜色的用例传 hour: 23；想用真实时间传 hour: null。
+  const fixedHour = opts.hour === undefined ? 14 : opts.hour
+  await page.addInitScript((h) => {
+    if (h === null || h === undefined) return
+    window.__harnessHour = h
+    Date.prototype.getHours = function () { return h }
+  }, fixedHour)
+  await page.goto('http://127.0.0.1:' + port + '/')
+  if (opts.paintVars !== false) {
+    await page.addStyleTag({ content: ':root{--dsw-alias-card-fill:#1e1e21;--dsw-alias-border-l2:rgba(255,255,255,.12);--dsw-alias-label-secondary:#9aa0a6;--dsw-alias-label-primary:#e6e6e6}' })
+  }
+  await page.addScriptTag({ path: FIXTURES + 'react.development.js' })
+  await page.addScriptTag({ path: FIXTURES + 'react-dom.development.js' })
+  await page.addScriptTag({ content: 'window.__ModuleLoader__ = { load: function (s) { window.__spec = s } }' })
+  await page.addScriptTag({ path: FIXTURES + 'boot-flip.js' })
+  if (typeof beforeMount === 'function') await beforeMount(page)
+  await page.addScriptTag({ path: CLIENT })
+  await page.evaluate(() => window.__mount())
+  await page.waitForTimeout(opts.settle || 900)
+  return { ctx, page }
+}

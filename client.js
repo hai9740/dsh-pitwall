@@ -1,0 +1,6483 @@
+﻿window.__ModuleLoader__.load({
+  id: 'dsh-pitwall',
+
+  factory(require) {
+    const React = require('react')
+    const h = React.createElement
+
+    // ── 这个插件在补什么 ───────────────────────────────────────────────────
+    // 借 Pitwall（macOS 菜单栏那块板）的思路：Agent 一多，瓶颈不是它们算得慢，
+    // 是你不知道谁停在那儿等你。DSH 没有菜单栏，就落成对话栏右侧外的一块浮窗：
+    //   · 收起态只有一枚窄条，显示「N 在跑 · M 待处理」
+    //   · 展开是看板：等我 → 在跑 → 完成未看 → 其他近期，点一行切过去
+    //   · 可以拖，松手吸附到左/右边缘（左边那条＝对话栏右边框，不是窗口左边框）；靠近中线自动回垂直居中
+    //
+    // 数据全部来自宿主已经提供的 Client 服务，不读磁盘、不猜 DOM：
+    //   useSessions     → SessionListState（ids / byId）
+    //   useSessionStatus→ Map<sessionId, { running, pendingInteraction, completionUnread }>
+    //   uiWorkspace     → openSession(sessionId) 用于切换
+    // 这就是与 dsh-session-bar 那类「扫 DOM 打标记」插件的区别：结构变了不会瞎。
+
+    const NS = 'pitwall'
+    const EXPAND_KEY = 'dsh-pitwall:expanded'
+    const DOCK_KEY = 'dsh-pitwall:dock'
+    // 卡片固定部分（表头/搜索/筛选/分组头×2/底栏）约占 300px；用来反推能放几行。
+// 250 时 500 高的窗口会溢出一截（分组头没算进去）；300 时底部出现「更多 N · 展开」
+// 按钮又把底栏撑高、末行被裁。340 留够余量（含更多按钮那一行）。
+const CARD_CHROME_H = 340
+const MAX_ROWS = 14
+    const MAX_ROWS_MORE = 40
+    // 中间态只列最近几条：它存在的意义是「没活儿时也看一眼」，不是让你翻列表
+    const COMPACT_ROWS = 3
+    /**
+     * 中间态该列几行：**在跑 / 等我 / 失败的一个都不能少**，
+     * 剩下的名额才补给最近的空闲会话。绝不能因为缩窄就把正在跑的截掉。
+     */
+    /**
+ * 这一行在空间紧的时候该不该缩成「只留标题」。
+ * 规则：今天有活动 → 完整；未读完成 → 完整（要放循环演出）；其余 → 缩略。
+ * 抽成纯函数是为了能被测试锁住——行高是 CSS 的表现，但「该不该缩」是逻辑。
+ */
+function shouldCompactRow(row, narrow) {
+  if (narrow !== true || row === null || row === undefined) return false
+  if (row.phase === 'done' && row.unread === true) return false
+  return row.isToday !== true
+}
+function compactRowLimit(rows) {
+      let active = 0
+      for (let i = 0; i < rows.length; i += 1) {
+        const r = rows[i]
+        const p = r.phase
+        if (p === 'run' || p === 'wait' || p === 'fail') active += 1
+            else if (p === 'done' && r.unread === true) active += 1
+        else if (r.isToday === true) active += 1
+      }
+      // 没活儿就少列（3 行，别占地方）；有活儿时把今天活动的全列出来，
+      // 再补 2 条「今天没活动」的缩略行（只标题），总量仍受满宽行数约束。
+      if (active === 0) return COMPACT_ROWS
+      return Math.min(MAX_ROWS, active + 2)
+    }
+    const DEMO_KEY = 'dsh-pitwall:demo'
+    // 置顶：只存 id 数组，最多 8 条（再多就不叫置顶了）
+    // 底栏统计周期：今日 / 本周 / 本月（一个位置切换，别让底栏越堆越长）
+    const PERIOD_KEY = 'dsh-pitwall:period'
+    const PIN_KEY = 'dsh-pitwall:pinned'
+    const PIN_MAX = 8
+    // 皮肤开关：默认开「生物仪表」，可在右键菜单切回原版
+    const SKIN_KEY = 'dsh-pitwall:skin'
+    const SEARCH_KEY = 'dsh-pitwall:search'
+    const FILTER_KEY = 'dsh-pitwall:filter'
+    const SHOWMORE_KEY = 'dsh-pitwall:showmore'
+    const HIDDEN_KEY = 'dsh-pitwall:hidden'
+    // 完成态「点开才清」：存 sessionId -> 确认时的 updatedAt(毫秒)。
+    // 用时间戳而不是单纯 id，是为了让「会话重跑后又完成」自动重新变未读——
+    // 新一轮的 updatedAt 会变大，旧的确认记录自然失效，不用额外清除逻辑。
+    const DONE_ACK_KEY = 'dsh-pitwall:done-ack'
+    const PREFIX = 'dsh-pitwall'
+// 面板「开机」时刻：入场动画只在这之后 2.5 秒内播，避免轮询时满屏闪。
+const BOOT_AT = Date.now()
+    // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
+    // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
+    const BUILD = '2026-11-27.03'
+
+    const RAIL_W = 44
+    const CARD_MAX_W = 344
+    // 中间态：没有需要你管的会话（在跑/待处理/失败都是 0）时用它。
+    // 此时满宽 344 列 10 个 idle 会话收益很低，缩成半宽看最近几条就够。
+    // 208 太窄——标题被挤成一个字、底栏文字竖排，所以定 264。
+    const COMPACT_W = 264
+    const EDGE = 10          // 停靠时离边缘的距离
+    const SNAP_EDGE = 56     // 松手时离边缘多近就吸附
+    const SNAP_CENTER = 76   // 松手时离垂直中线多近就回居中
+    const DRAG_THRESHOLD = 4 // 位移超过这个才算拖动，否则算点击
+
+    const DICT = {
+      zh: {
+        title: '会话看板',
+        empty: '这里还很安静 —— 开个新会话，它就会出现在这儿',
+        // 深夜才出现的一句：只在「恰好没有会话可看」的时候说，不打扰。
+        scopeWorkspace: '本工作区',
+        scopeAll: '全部',
+        collapse: '收起',
+        refresh: '刷新',
+        // 导出 CSV 的状态列：不能复用分组标题（「要你管」带情绪、「更早」是时间词），
+        // 也不能叫 csvWait/csvDone —— 那两个已经是「列名」和「导出成功提示」。
+        // 导出文件名的范围后缀：四档一分钟内导两次会撞名，用户也分不清哪个是哪个。
+        csvScopeView: '当前视图',
+        csvScopeAll: '全部',
+        csvScopeWeek: '本周完成',
+        csvScopeMonth: '本月完成',
+        csvStateWait: '待处理',
+        csvStateFail: '失败',
+        csvStateRun: '在跑',
+        csvStateDone: '已完成',
+        csvStateIdle: '空闲',
+        refreshing: '正在刷新…',
+        expand: '展开',
+        drag: '拖动',
+        running: '在跑',
+        waiting: '待处理',
+        approval: '待批准',
+        question: '待回答',
+        interaction: '待处理',
+        confirm: '待确认',
+        choice: '待选择',
+        done: '已达成',
+        idle: '空闲',
+        todayDone: '今日完成',
+        jumpCurrent: '定位当前',
+        atGroupTip: '你现在滚动到的分组',
+        undoHide: '已隐藏',
+        undoPin: '已置顶',
+        undoAction: '撤销',
+        undoTip: '回到操作之前（4 秒内有效）',
+        jumpCurrentTip: '滚到当前会话那一行并高亮一下',
+        jumpMissing: '当前会话不在当前筛选里，先切回「全部」再找',
+        todayDoneTip: '只看今天完成的（再点一次回到全部）',
+        weekDone: '本周完成',
+        weekDoneTip: '只看本周一以来完成的（再点一次回到全部）',
+        filterWeek: '本周完成',
+        monthDone: '本月完成',
+        monthDoneTip: '只看本月完成的（再点一次回到全部）',
+        filterMonth: '本月完成',
+        periodTip: '切换统计周期：今日 → 本周 → 本月',
+        filterToday: '今日完成',
+        now: '刚刚',
+        minutes: ' 分钟前',
+        hours: ' 小时前',
+        days: ' 天前',
+        newSession: '新会话',
+        init: '会话资源未就绪',
+        tokens: 'tok',
+        hint: '可拖动 · / 搜索 · Esc 收起 · 表头右键导出',
+        previewTitle: '要你管的',
+        previewRunning: '在跑',
+        previewDone: '已达成',
+        previewEmpty: '暂时没有要你管的',
+        previewMore: '还有',
+        more: '另有',
+        cannotSwitch: '该会话不可切换',
+        menuLeft: '贴左',
+        menuRight: '贴右',
+        menuCenter: '垂直居中',
+        menuReset: '复位位置',
+        menuDensity: '紧凑密度',
+        menuFx: '动效',
+        fxFull: '完整',
+        fxLite: '轻量',
+        fxOff: '关闭',
+        fxSlowHint: '这台机器偏慢，可在右键菜单把动效切「轻量」',
+        menuWidthFull: '宽版（344）',
+        menuWidthCompact: '窄版（208）',
+        menuDemoWait: '演示等我态',
+        menuDemoDone: '演示达成特效',
+        menuDemoFail: '演示失败态',
+        menuOpen: '打开会话',
+        menuRename: '重命名这条',
+        menuCopyTitle: '复制标题',
+        menuCopyPath: '复制目录路径',
+        menuCopyId: '复制会话 ID',
+        menuCopyDetail: '复制完整信息（token/模型/计划）',
+        menuHide: '隐藏这条',
+        menuHideOthers: '隐藏其它',
+        menuExportCsv: '导出当前视图',
+        menuExportAll: '导出全部（不受筛选）',
+        menuExportWeek: '导出本周完成',
+        menuExportMonth: '导出本月完成',
+        csvState: '状态',
+        csvTitle: '标题',
+        csvWait: '等了',
+        csvTokens: 'token',
+        csvCwd: '目录',
+        csvId: '会话ID',
+        csvDone: '已导出',
+        csvCopied: '宿主禁止下载，CSV 已复制到剪贴板',
+        menuGroupCopy: '复制',
+        menuGroupManage: '管理',
+        menuGroupDanger: '危险操作',
+        menuHideOthersConfirm: '再点一次确认隐藏',
+        copiedOk: '已复制',
+        copyFailed: '复制失败（剪贴板被挡）',
+        hiddenN: '已隐藏',
+        hiddenRestore: '恢复',
+        hiddenRestoreHint: '把右键藏起来的会话都放回来',
+        hiddenRestored: '已全部恢复',
+        // 默认只看本工作区，其他工作区的会话一条不显示；不提示用户会以为丢了。
+        otherScope: '其他工作区',
+        // 轮询连续失败时告诉用户「看到的是旧数据」，别让人以为会话没动静。
+        offline: '连不上宿主',
+        offlineHint: '轮询连续失败，显示的可能不是最新数据；宿主恢复后会自动接上',
+        otherScopeHint: '当前只看本工作区；点一下看全部',
+        demoTag: '演示',
+        srWaiting: '个会话待处理',
+        groupWait: '要你管',
+        groupFail: '失败了',
+        groupRun: '正在跑',
+        groupDone: '✦ 已达成',
+        groupPinned: '★ 置顶',
+        menuPin: '置顶这条',
+        menuUnpin: '取消置顶',
+        groupIdle: '更早',
+        staleBadge: '需刷新',
+        staleHint: '服务端已更新，本页还在用旧模块，刷新或重启 DSH 后生效',
+        ctxLabel: '上下文占用',
+        actThinking: '思考中',
+        actStreaming: '输出中',
+        actStalled: '卡住了',
+        actSlow: '久无响应',
+        actTools: '跑工具',
+        vErrored: '有工具报错',
+        vAborted: '被中止',
+        vInterrupted: '被打断',
+        srFailed: '个失败',
+        loading: '加载中',
+        fail: '失败',
+        filterAll: '全部',
+        railFilterTip: '点数字切筛选',
+        markAll: '全',
+        markWait: '管',
+        markRun: '跑',
+        markFail: '败',
+        filterWait: '等我',
+        filterRun: '在跑',
+        filterFail: '失败',
+        filterEmpty: '这个筛选下空空的',
+        searchPlaceholder: '搜标题/目录 · @pin 置顶 · @done 完成',
+        searchEmpty: '没找到，换个词试试？',
+        clearSearch: '清空搜索',
+        clearFilter: '看全部',
+        showMore: '展开',
+        showLess: '收起',
+        allShown: '已全部展开 · 收起',
+        hitCwd: '目录',
+        hitBranch: '分支',
+        hitId: 'ID',
+        keyHelpTitle: '快捷键',
+        // 窄版（264px）表头放不下四个字：实测文字宽会被压到 0。
+        titleShort: '看板',
+        keyHelp: '打开/关闭本表',
+        keySearch: '聚焦搜索框',
+        keyCollapse: '收起 / 关浮层',
+        keyMove: '在列表里移动',
+        keyOpen: '打开选中会话',
+        keyMenu: '更多操作（复制 / 置顶 / 隐藏）',
+        keyReset: '把面板位置复位',
+        // 导出 / 位置 / 外观 都在表头右键里，速查表不写一条等于没人知道。
+        keyHeadMenu: '导出 / 位置 / 外观都在这里',
+        toTopTip: '回到列表顶部',
+        planTag: '计划',
+        todosTag: '待办',
+      },
+      en: {
+        title: 'Session board',
+        empty: 'Quiet in here — start a session and it will show up',
+        scopeWorkspace: 'This workspace',
+        scopeAll: 'All',
+        collapse: 'Collapse',
+        refresh: 'Refresh',
+        csvScopeView: 'view',
+        csvScopeAll: 'all',
+        csvScopeWeek: 'week-done',
+        csvScopeMonth: 'month-done',
+        csvStateWait: 'Waiting',
+        csvStateFail: 'Failed',
+        csvStateRun: 'Running',
+        csvStateDone: 'Done',
+        csvStateIdle: 'Idle',
+        refreshing: 'Refreshing…',
+        expand: 'Expand',
+        drag: 'Drag',
+        running: 'Running',
+        waiting: 'Needs you',
+        approval: 'Approval',
+        question: 'Question',
+        interaction: 'Needs you',
+        confirm: 'Confirm',
+        choice: 'Choose',
+        done: 'Achieved',
+        idle: 'Idle',
+        todayDone: 'Done today',
+        jumpCurrent: 'Find current',
+        atGroupTip: 'Group you are currently scrolled to',
+        undoHide: 'Hidden',
+        undoPin: 'Pinned',
+        undoAction: 'Undo',
+        undoTip: 'Restore to before the action (4s)',
+        jumpCurrentTip: 'Scroll to the current session and flash it',
+        jumpMissing: 'Current session is filtered out; switch back to All first',
+        todayDoneTip: 'Show only what was finished today (click again for all)',
+        weekDone: 'Done this week',
+        weekDoneTip: 'Show only what was finished since Monday (click again for all)',
+        filterWeek: 'Done this week',
+        monthDone: 'Done this month',
+        monthDoneTip: 'Show only what was finished this month (click again for all)',
+        filterMonth: 'Done this month',
+        periodTip: 'Switch period: today → week → month',
+        filterToday: 'Done today',
+        now: 'just now',
+        minutes: 'm ago',
+        hours: 'h ago',
+        days: 'd ago',
+        newSession: 'New session',
+        init: 'Session services unavailable',
+        tokens: 'tok',
+        hint: 'Drag · / search · Esc collapse · right-click header to export',
+        previewTitle: 'Needs you',
+        previewRunning: 'Running',
+        previewDone: 'Done',
+        previewEmpty: 'Nothing needs you right now',
+        previewMore: 'more',
+        more: 'more',
+        cannotSwitch: 'This session cannot be opened',
+        menuLeft: 'Dock left',
+        menuRight: 'Dock right',
+        menuCenter: 'Center vertically',
+        menuReset: 'Reset position',
+        menuDensity: 'Compact density',
+        menuFx: 'Effects',
+        fxFull: 'full',
+        fxLite: 'lite',
+        fxOff: 'off',
+        fxSlowHint: 'This machine is slow — switch Effects to lite in the right-click menu',
+        menuWidthFull: 'Wide (344)',
+        menuWidthCompact: 'Narrow (208)',
+        menuDemoWait: 'Demo waiting state',
+        menuDemoDone: 'Demo achieve effect',
+        menuDemoFail: 'Demo failure state',
+        menuOpen: 'Open session',
+        menuRename: 'Rename',
+        menuCopyTitle: 'Copy title',
+        menuCopyPath: 'Copy folder path',
+        menuCopyId: 'Copy session ID',
+        menuCopyDetail: 'Copy full details (tokens/model/plan)',
+        menuHide: 'Hide this one',
+        menuHideOthers: 'Hide others',
+        menuExportCsv: 'Export current view',
+        menuExportAll: 'Export all (ignore filter)',
+        menuExportWeek: 'Export this week',
+        menuExportMonth: 'Export this month',
+        csvState: 'State',
+        csvTitle: 'Title',
+        csvWait: 'Waiting',
+        csvTokens: 'Tokens',
+        csvCwd: 'Directory',
+        csvId: 'Session ID',
+        csvDone: 'Exported',
+        csvCopied: 'Download blocked, CSV copied to clipboard',
+        menuGroupCopy: 'Copy',
+        menuGroupManage: 'Manage',
+        menuGroupDanger: 'Dangerous',
+        menuHideOthersConfirm: 'Click again to confirm',
+        copiedOk: 'Copied',
+        copyFailed: 'Copy failed (clipboard blocked)',
+        hiddenN: 'Hidden',
+        hiddenRestore: 'Restore',
+        hiddenRestoreHint: 'Bring back every session you hid',
+        hiddenRestored: 'All restored',
+        otherScope: 'other workspace',
+        offline: 'Host unreachable',
+        offlineHint: 'Polling keeps failing; what you see may be stale. It reconnects automatically.',
+        otherScopeHint: 'Showing this workspace only; click to see all',
+        demoTag: 'DEMO',
+        srWaiting: ' sessions waiting',
+        groupWait: 'Needs you',
+        groupFail: 'Failed',
+        groupRun: 'Running',
+        groupDone: '✦ Achieved',
+        groupPinned: '★ Pinned',
+        menuPin: 'Pin this session',
+        menuUnpin: 'Unpin',
+        groupIdle: 'Earlier',
+        staleBadge: 'Reload',
+        staleHint: 'Server updated; this page still runs the old module. Refresh or restart DSH.',
+        ctxLabel: 'Context used',
+        actThinking: 'Thinking',
+        actStreaming: 'Writing',
+        actStalled: 'Stalled',
+        actSlow: 'No response',
+        actTools: 'Tools',
+        vErrored: 'Tool errors',
+        vAborted: 'Aborted',
+        vInterrupted: 'Interrupted',
+        srFailed: ' failed',
+        loading: 'loading',
+        fail: 'Failed',
+        filterAll: 'All',
+        railFilterTip: 'Click the number to switch filter',
+        markAll: 'A',
+        markWait: 'W',
+        markRun: 'R',
+        markFail: 'F',
+        filterWait: 'Needs you',
+        filterRun: 'Running',
+        filterFail: 'Failed',
+        filterEmpty: 'Nothing in this filter',
+        searchPlaceholder: 'Title/path · @pin pinned · @done done',
+        searchEmpty: 'No match — try another word?',
+        clearSearch: 'Clear search',
+        clearFilter: 'Show all',
+        showMore: 'Show',
+        showLess: 'Less',
+        allShown: 'All shown · less',
+        hitCwd: 'dir',
+        hitBranch: 'branch',
+        hitId: 'ID',
+        keyHelpTitle: 'Shortcuts',
+        titleShort: 'Board',
+        keyHelp: 'Toggle this list',
+        keySearch: 'Focus search',
+        keyCollapse: 'Collapse / close',
+        keyMove: 'Move in list',
+        keyOpen: 'Open selected session',
+        keyMenu: 'More actions',
+        keyReset: 'Reset panel position',
+        keyHeadMenu: 'Export / position / look all live here',
+        toTopTip: 'Scroll back to top',
+        planTag: 'Plan',
+        todosTag: 'Todo',
+      },
+    }
+
+    // 动效参数全部收在 CSS 的 --pw-* 令牌里（见下），这里只留结构常量。
+    const CSS = `
+/* ═══════════════════════════════════════════════════════════════
+   A 版结构指纹：培养皿 · 双层描边 + 品牌光点 + 整行高亮
+   （2026-11-20 先生从六版选定；同日改为**适配 DSH 当前主题**）
+   ───────────────────────────────────────────────────────────────
+   ⚠ 不再重定义 --dsw-alias-* 为固定色！那样看板会永远墨绿，
+   跟 DSH 的深灰主题（#151517 底 / #b4ddfa 强调）完全脱节。
+   现在：颜色全部**继承 DSH 主题**，A 版只保留「结构」——
+     ① 双层描边（外框 + 内 1px，描边色从主题 brand 派生）
+     ② 8px 圆角、品牌光点、当前会话整行高亮
+     ③ 分段/筛选选中用主题 brand 实心
+   主题深/浅切换时，看板自动跟着变，不再写死任何品牌色。
+   状态色（等我橙/失败红/在跑绿/完成蓝/空闲灰）语义不变。
+   ═══════════════════════════════════════════════════════════════ */
+.${PREFIX}-node{
+  /* 从主题 brand 派生描边/底色；不支持 color-mix 时退化为 transparent，不影响可读 */
+  --pw-tint:color-mix(in srgb,var(--dsw-alias-brand-primary,#1476ff) 14%,transparent);
+  --pw-tint-soft:color-mix(in srgb,var(--dsw-alias-brand-primary,#1476ff) 7%,transparent);
+  --pw-tint-line:color-mix(in srgb,var(--dsw-alias-brand-primary,#1476ff) 28%,transparent);
+}
+.${PREFIX}-node{
+  --pw-dur-1:120ms;--pw-dur-enter:230ms;--pw-dur-leave:130ms;--pw-dur-2:180ms;--pw-dur-3:260ms;--pw-dur-4:320ms;
+  --pw-ease-std:cubic-bezier(.2,0,0,1);
+  --pw-ease-out:cubic-bezier(.2,.8,.2,1);
+  /* 位置过渡用**不过冲**的 ease-out：原 .18,.86,.26,1.06 的第4点 1.06 会先冲过头再回弹，
+     配合「每次渲染都写 transform」就表现成面板左右抖。1.0 封顶，到位即停。 */
+  --pw-ease-settle:cubic-bezier(.18,.86,.26,1);
+  position:fixed;left:0;top:0;z-index:40;box-sizing:border-box;font:inherit;
+  will-change:transform;transition:transform var(--pw-dur-4) var(--pw-ease-settle);
+}
+.${PREFIX}-node[data-dragging]{transition:none;z-index:60}
+.${PREFIX}-node[data-active="0"]{pointer-events:none}
+  .${PREFIX}-shell{transition:opacity var(--pw-dur-enter) var(--pw-ease-out),transform var(--pw-dur-enter) var(--pw-ease-out);transform-origin:center center}
+  .${PREFIX}-node[data-active="0"] .${PREFIX}-shell{opacity:0;transform:scale(.965) translateY(-3px);pointer-events:none;transition:opacity var(--pw-dur-leave) cubic-bezier(.4,0,1,1),transform var(--pw-dur-leave) cubic-bezier(.4,0,1,1)}
+/* 培养皿外壳：双层描边（1px 外框 + 内发光 inset），不用彩色投影
+   ——技能禁彩色阴影，且 DSH 浮层不重绘，静态描边才稳 */
+/* 调宽把手：右边缘 6px，贴右时挪到左边。透明——只做热区，不画出来。 */
+/* 调宽把手要相对卡片定位：皮肤层有 position:relative，无皮肤模式没有，这里补上 */
+.${PREFIX}-card{position:relative}
+/* 重命名浮层：压在卡片中央，不改变行高和布局 */
+
+.${PREFIX}-rename{
+  position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:20;
+  display:flex;align-items:center;padding:8px;border-radius:10px;
+  background:var(--bio-surface,rgba(18,26,22,.96));border:1px solid rgba(127,217,180,.4);
+  box-shadow:0 8px 28px rgb(0 0 0 / .5);
+}
+.${PREFIX}-rename input{
+  width:220px;padding:6px 9px;border-radius:6px;font:inherit;font-size:12.5px;
+  color:var(--bio-ink,inherit);background:var(--bio-well,rgba(0,0,0,.3));
+  border:1px solid rgba(127,217,180,.3);outline:none;
+}
+.${PREFIX}-rename input:focus{border-color:rgba(127,217,180,.7)}
+.${PREFIX}-resizer{
+  position:absolute;top:0;bottom:0;right:0;width:6px;
+  cursor:ew-resize;z-index:6;background:transparent;
+}
+.${PREFIX}-card[data-dock="right"] .${PREFIX}-resizer{right:auto;left:0;cursor:ew-resize}
+/* 悬停时给一条极淡的提示，不然用户不知道这里能拖 */
+.${PREFIX}-resizer:hover{background:linear-gradient(90deg,transparent,rgba(127,217,180,.18))}
+.${PREFIX}-card[data-dock="right"] .${PREFIX}-resizer:hover{background:linear-gradient(270deg,transparent,rgba(127,217,180,.18))}
+.${PREFIX}-rail,.${PREFIX}-card{pointer-events:auto;box-sizing:border-box;font:inherit;background:var(--dsw-alias-card-fill,#fff);border:1px solid var(--dsw-alias-border-l2,var(--pw-tint-line));box-shadow:inset 0 0 0 1px var(--pw-tint-soft),0 6px 20px rgb(0 0 0 / .4)}
+.${PREFIX}-rail{display:flex;flex-direction:column;align-items:center;gap:6px;width:${RAIL_W}px;padding:9px 0;border-radius:12px;user-select:none;cursor:grab;touch-action:none}
+.${PREFIX}-rail:hover{box-shadow:inset 0 0 0 1px var(--pw-tint-line),0 8px 26px rgb(0 0 0 / .48)}
+/* ── 收缩态：单一前注意通道（只用色相表状态）+ 大数字 ─────────────
+   参考 racc 的认知设计：状态只走「颜色」一个通道，形状/大小/位置编码别的维度。
+   之前那版把「弧长 + 颜色 + 数字」三重编码挤进 26px 圆里，字必然看不清。 */
+/* 窄版自适应：今天没活动的行只留标题一行，把高度省给今天有活动的。 */
+.${PREFIX}-row[data-compact="1"]{padding-top:1px;padding-bottom:1px;min-height:0}
+/* ⚠ 皮肤段的 [data-skin]:not(...) .row 与基础层同特异性且更靠后，会盖掉这里的 padding；
+   所以要改行内边距，必须自己带上 [data-skin] 前缀抬到 5 段。 */
+[data-skin]:not([data-skin="none"]) .${PREFIX}-row[data-narrow="1"]:not([data-compact="1"]){padding-top:5px;padding-bottom:5px}
+/* 今天 → 更早 之间来一道淡分隔：不加分组头（占高度），只靠 1px 边 + 4px 间隙分层 */
+/* 空状态的操作按钮：基础层用宿主品牌色（蓝），皮肤下会突兀冒蓝块。
+   和 [data-done] 底色被盖掉是同一类：基础规则用宿主色，皮肤忘了配对覆盖。 */
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-emptyact{
+  color:var(--bio-mint);
+  background:rgba(143,227,192,.12);
+}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-emptyact:hover{
+  background:rgba(143,227,192,.2);
+}
+[data-skin]:not([data-skin="none"]) .${PREFIX}-row[data-narrow="1"]:not([data-compact="1"]) + .${PREFIX}-row[data-narrow="1"][data-compact="1"]{
+  margin-top:5px;
+  border-top:1px solid rgba(150,210,185,.14);
+}
+/* 缩略行 20px 时，点比行还抢眼：再收一档 */
+/* 缩略行改用细竖条：20px 行里 8px 圆点看不清颜色，竖条 2px 宽却更清楚，还省横向空间 */
+[data-skin]:not([data-skin="none"]):not([data-skin="cyber"]) .${PREFIX}-row[data-compact="1"] .${PREFIX}-dot{
+  width:2px;height:12px;border-radius:1px;transform:none;flex:0 0 auto;
+}
+[data-skin]:not([data-skin="none"]) .${PREFIX}-row[data-narrow="1"][data-compact="1"]{padding-top:1px;padding-bottom:1px;min-height:0}
+.${PREFIX}-row[data-compact="1"] .${PREFIX}-sub{display:none}
+.${PREFIX}-row[data-compact="1"] .${PREFIX}-ttl{font-size:11.5px;line-height:1.25;opacity:.66}
+.${PREFIX}-row[data-compact="1"]:hover .${PREFIX}-ttl{opacity:1}
+.${PREFIX}-row[data-compact="1"] .${PREFIX}-dot{transform:scale(.78)}
+.${PREFIX}-railstat{display:flex;flex-direction:column;align-items:center;gap:2px;line-height:1}
+.${PREFIX}-railstat b{font-size:17px;font-weight:700;line-height:1;color:var(--dsw-alias-label-primary,#222);font-variant-numeric:tabular-nums}
+/* 色条：贴在数字上方，颜色即状态；有多个状态时并列显示几条 */
+.${PREFIX}-railstat u{display:flex;gap:2px;height:3px}
+.${PREFIX}-railstat u i{display:block;width:14px;height:3px;border-radius:2px}
+.${PREFIX}-railstat[data-idle="1"] b{color:var(--dsw-alias-label-secondary,#8a8f98);font-weight:600}
+/* 主数字照最急的那档上色：有失败就是红的，只有等我才是橙的。
+   （原来永远白色，收起后只看得出「有事」看不出「急到什么程度」） */
+.${PREFIX}-railstat[data-tone="fail"] b{color:var(--dsw-alias-state-error-primary,#e5484d)}
+.${PREFIX}-railstat[data-tone="wait"] b{color:var(--dsw-alias-state-warn-primary,#f5a524)}
+.${PREFIX}-railstat[data-ping="1"] u{animation:${PREFIX}-ping var(--pw-dur-4) var(--pw-ease-out) 1}
+.${PREFIX}-rail[data-busy="1"] .${PREFIX}-railstat b{animation:${PREFIX}-breathe 2s ease-in-out infinite}
+.${PREFIX}-railnum{display:flex;align-items:center;gap:4px;font-size:11px;font-weight:600;line-height:1;color:var(--dsw-alias-label-secondary,#8a8f98);font-variant-numeric:tabular-nums}
+.${PREFIX}-railnum i{display:block;width:6px;height:6px;border-radius:0;background:var(--dsw-alias-state-success-primary,#12a150)}
+
+/* 小窗方点：未读完成 / 等我，一个点一条会话，可直接点开（不靠 hover）。 */
+.${PREFIX}-raildots{display:flex;flex-direction:column;align-items:center;gap:3px;margin-top:2px}
+.${PREFIX}-raildot{width:14px;height:14px;padding:0;border:0;border-radius:3px;cursor:pointer;background:var(--pw-state,#8a8f98);opacity:.92;transition:transform var(--pw-dur-2) var(--pw-ease-out)}
+.${PREFIX}-raildot:hover{transform:scale(1.25);opacity:1}
+.${PREFIX}-raildot[data-dot="wait"]{background:var(--dsw-alias-state-warn-primary,#f5a524)}
+.${PREFIX}-raildot[data-dot="fail"]{background:var(--dsw-alias-state-error-primary,#e5484d)}
+.${PREFIX}-raildot[data-dot="today"]{background:var(--pw-tint-line,rgba(150,210,185,.28));box-shadow:inset 0 0 0 1px rgba(150,210,185,.35)}
+.${PREFIX}-raildot[data-dot="unread"]{background:linear-gradient(150deg,#FFE9A8,#E8B93B);box-shadow:0 0 0 1px rgba(232,185,59,.55);animation:${PREFIX}-raildot-pulse 2.4s ease-in-out infinite}
+@keyframes ${PREFIX}-raildot-pulse{
+  0%,100%{transform:scale(1);opacity:1}
+  50%{transform:scale(1.16);opacity:.82}
+}/* 预览用「透明 padding 当桥」：卡片本体靠内层圆角块画，
+   外层多留 10px 透明边，把窄条与卡片之间的缝补上——鼠标横穿时 hover 不断、预览不闪。 */
+.${PREFIX}-preview{position:absolute;top:-6px;padding:6px 10px;background:transparent;border:0;box-shadow:none;opacity:0;pointer-events:none;transition:opacity var(--pw-dur-2) var(--pw-ease-std),transform var(--pw-dur-2) var(--pw-ease-std);z-index:1}
+.${PREFIX}-preview[data-side="right"]{right:calc(100% - 2px);transform:translateX(6px)}
+.${PREFIX}-preview[data-side="left"]{left:calc(100% - 2px);transform:translateX(-6px)}
+.${PREFIX}-pv-card{min-width:212px;max-width:260px;padding:7px;border-radius:12px;background:var(--dsw-alias-card-fill,#fff);border:1px solid var(--dsw-alias-border-l2,rgba(0,0,0,.12));box-shadow:0 14px 36px rgb(0 0 0 / .22)}
+.${PREFIX}-rail:hover .${PREFIX}-preview,.${PREFIX}-preview:hover,.${PREFIX}-rail:focus-visible .${PREFIX}-preview,.${PREFIX}-preview:focus-within{opacity:1;pointer-events:auto;transform:translateX(0)}
+.${PREFIX}-preview h4{margin:2px 4px 5px;font-size:10px;font-weight:600;letter-spacing:.3px;color:var(--dsw-alias-label-secondary,#8a8f98)}
+.${PREFIX}-preview button{all:unset;display:flex;align-items:center;gap:6px;box-sizing:border-box;width:100%;cursor:pointer;padding:5px 6px;border-radius:7px;transition:background var(--pw-dur-1) linear}
+.${PREFIX}-preview button:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.06))}
+.${PREFIX}-preview .${PREFIX}-pv-dot{width:6px;height:6px;border-radius:50%;flex:none}
+.${PREFIX}-preview .${PREFIX}-pv-txt{flex:1;min-width:0;font-size:11px;line-height:15px;color:var(--dsw-alias-label-primary,#222);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.${PREFIX}-preview .${PREFIX}-pv-age{flex:none;font-size:9px;line-height:1;color:var(--dsw-alias-label-secondary,#8a8f98);font-variant-numeric:tabular-nums}
+.${PREFIX}-preview .${PREFIX}-pv-empty{padding:6px 6px 4px;font-size:10px;color:var(--dsw-alias-label-secondary,#8a8f98)}
+.${PREFIX}-preview .${PREFIX}-pv-more{padding:3px 6px 1px;font-size:9px;color:var(--dsw-alias-label-tertiary,#9aa0a8)}
+/* 卡片必须封顶：会话多时原来会把卡片撑到比视口还高，底栏直接被裁掉。 */
+/* 窄版（264px）表头一共 262px：心电图和把手都是可省的——
+   表头整块本来就能拖（cursor:grab），心电图纯装饰。省下来给标题。 */
+.${PREFIX}-card[data-mode="compact"] .${PREFIX}-ecg,
+.${PREFIX}-card[data-mode="compact"] .${PREFIX}-grip{display:none}
+.${PREFIX}-card{max-height:calc(100vh - 20px)}
+.${PREFIX}-card{display:flex;flex-direction:column;border-radius:8px;overflow:hidden;box-shadow:inset 0 0 0 1px var(--pw-tint-soft),0 14px 36px rgb(0 0 0 / .42)}
+.${PREFIX}-node[data-dragging] .${PREFIX}-rail,.${PREFIX}-node[data-dragging] .${PREFIX}-card{cursor:grabbing;box-shadow:inset 0 0 0 1px var(--pw-tint-line),0 24px 52px rgb(0 0 0 / .55)}
+.${PREFIX}-rail:focus-visible,.${PREFIX}-card:focus-visible,.${PREFIX}-row:focus-visible,.${PREFIX}-seg button:focus-visible,.${PREFIX}-x:focus-visible,.${PREFIX}-menu button:focus-visible{outline:2px solid var(--dsw-alias-brand-primary,#1476ff);outline-offset:2px}
+.${PREFIX}-badge{display:flex;flex-direction:column;align-items:center;gap:1px;line-height:1}
+.${PREFIX}-badge i{display:block;width:7px;height:7px;border-radius:50%;margin-bottom:1px}
+.${PREFIX}-badge b{font-size:12px;font-weight:600;color:var(--dsw-alias-label-primary,#222);font-variant-numeric:tabular-nums}
+.${PREFIX}-chev{width:6px;height:6px;border-right:1.5px solid var(--dsw-alias-label-secondary,#8a8f98);border-bottom:1.5px solid var(--dsw-alias-label-secondary,#8a8f98);transform:rotate(135deg);margin-top:2px}
+.${PREFIX}-head{display:flex;align-items:center;gap:3px;padding:10px 8px 9px 7px;border-bottom:1px solid var(--dsw-alias-border-l2,var(--pw-tint-line));cursor:grab;touch-action:none;user-select:none;background:linear-gradient(180deg,var(--pw-tint-soft),transparent)}
+.${PREFIX}-head:active{cursor:grabbing}
+.${PREFIX}-grip{flex:none;width:10px;display:flex;flex-direction:column;gap:2px;align-items:center;opacity:.7;padding:2px 0}
+.${PREFIX}-grip span{display:block;width:3px;height:3px;border-radius:50%;background:var(--dsw-alias-brand-primary,#1476ff)}
+.${PREFIX}-head:hover .${PREFIX}-grip{opacity:1}
+/* 品牌名前一颗荧光培养点，A 版的身份标记 */
+.${PREFIX}-h::before{content:'';display:inline-block;width:6px;height:6px;border-radius:50%;margin-right:6px;vertical-align:1px;background:var(--dsw-alias-brand-primary,#1476ff);box-shadow:0 0 0 3px var(--pw-tint)}
+.${PREFIX}-h{font-size:13px;font-weight:600;color:var(--dsw-alias-label-primary,#222);flex:1;min-width:0;display:flex;align-items:center;gap:5px}
+  /* 标题里有鲸鱼 SVG，text-overflow 对「图标+文字」混合块不生效，会被硬切（真机截到「会话看」）。
+     所以文字单独包一层 .htxt 承担省略号，SVG 固定不缩。 */
+  .${PREFIX}-htxt{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* 分段控件：选中态用荧光绿实心，像培养皿里被点亮的样本 */
+.${PREFIX}-seg{display:flex;flex-direction:row;gap:2px;flex:none;margin-right:2px;background:var(--pw-tint-soft);border:1px solid var(--pw-tint);border-radius:6px;padding:2px}
+.${PREFIX}-seg button{all:unset;cursor:pointer;font-size:10px;line-height:1;min-height:18px;padding:3px 5px;border-radius:4px;color:var(--dsw-alias-label-secondary,#8a8f98);transition:background var(--pw-dur-1) linear,color var(--pw-dur-1) linear}
+.${PREFIX}-seg button[data-on]{background:var(--dsw-alias-brand-primary,#1476ff);color:var(--dsw-alias-card-fill,#fff);font-weight:600;box-shadow:none}
+/* 小图标：1em 大小、居中对齐、颜色跟按钮文字 */
+/* 图标尺寸固定，不用 1em：实测跟着按钮字号走会出现 12/13/10 三种，看着不齐 */
+.${PREFIX}-ico{display:block;flex:none;width:12px;height:12px}
+.${PREFIX}-foot .${PREFIX}-ico{width:10px;height:10px}
+.${PREFIX}-x{all:unset;cursor:pointer;width:24px;height:24px;flex:none;display:grid;place-items:center;border-radius:6px;color:var(--dsw-alias-label-secondary,#8a8f98);font-size:13px;line-height:1;transition:background var(--pw-dur-1) linear}
+.${PREFIX}-x:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.06))}
+.${PREFIX}-w{all:unset;cursor:pointer;width:24px;height:24px;flex:none;display:grid;place-items:center;border-radius:6px;color:var(--dsw-alias-label-secondary,#8a8f98);font-size:12px;line-height:1;transition:background var(--pw-dur-1) linear}
+.${PREFIX}-w:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.06));color:var(--dsw-alias-label-primary,#222)}
+.${PREFIX}-hint{padding:5px 10px 6px;font-size:10px;line-height:14px;color:var(--dsw-alias-label-secondary,#8a8f98);border-bottom:1px solid var(--dsw-alias-border-l2,rgba(0,0,0,.08));animation:${PREFIX}-in var(--pw-dur-3) var(--pw-ease-out)}
+.${PREFIX}-body{overflow:hidden;padding:6px;animation:${PREFIX}-in var(--pw-dur-3) var(--pw-ease-out);
+  /* 宿主/浏览器默认开着滚动锚定：内容一变高就替你把 scrollTop 挪一下补偿。
+     列表自己也在做位移动画，两套补偿叠加＝看着内容在往上/下飘，关掉它。 */
+  overflow-anchor:none}
+.${PREFIX}-row{position:relative;display:flex;align-items:center;gap:8px;padding:8px 8px 9px 16px;margin-bottom:3px;border-radius:6px;cursor:pointer;min-width:0;background:var(--pw-tint-soft);border:1px solid var(--pw-tint);transition:background var(--pw-dur-1) linear,transform var(--pw-dur-2) var(--pw-ease-std)}
+  /* 行入场：新挂载的行淡入并上移 3px 归位。React 按 key 复用元素，
+     animation 只在首次挂载时播 —— 所以只有「新出现的行」会动，已有行不会每次刷新都闪。 */
+  /* 入场动画只在面板刚打开的头 2.5 秒内播（node 上挂 data-boot）。
+     之后轮询或切筛选新出现的行不再发光——否则数据一刷，满屏一直在闪。 */
+  .${PREFIX}-node[data-boot="1"] .${PREFIX}-row{animation:${PREFIX}-rowin 210ms var(--pw-ease-out) 1 both;animation-delay:calc(var(--row-i,0) * 26ms)}
+  /* 分组标题：从上方落下（-in），行从下方滑入（rowin）——
+     一条从上面来、一条从下面来，中间那行文字才像是「被托住」的。 */
+  .${PREFIX}-node[data-boot="1"] .${PREFIX}-group{
+    animation:${PREFIX}-in 210ms var(--pw-ease-out) 1 both;
+    animation-delay:calc(var(--row-i,0) * 26ms);
+  }
+
+  /* 卡片本身也从「一下子出现」改成「轻轻放大出来」。
+     定位在 .shell 外层，所以这里用 transform 不会顶掉位置。 */
+  .${PREFIX}-node[data-boot="1"] .${PREFIX}-card{
+    animation:${PREFIX}-cardin 300ms var(--pw-ease-out) 1 both;
+  }
+  @keyframes ${PREFIX}-cardin{
+    from{opacity:0;transform:scale(.955)}
+    to{opacity:1;transform:scale(1)}
+  }
+  @keyframes ${PREFIX}-rowin{from{opacity:0;transform:translateY(3px)}to{opacity:1;transform:translateY(0)}}
+/* ── 状态色源：一处定义，状态带/徽章/圆点/标题全从这里取 ───────────
+   写在这个规则里（纯 CSS，不是 React 内联变量——那个踩过坑不可靠），
+   子孙元素用 var(--pw-state) 继承，天然同色同拍。 */
+.${PREFIX}-row{--pw-state:var(--dsw-alias-border-l3,#c8ccd4)}
+.${PREFIX}-row[data-phase="run"]{--pw-state:var(--dsw-alias-state-success-primary,#12a150)}
+.${PREFIX}-row[data-phase="wait"]{--pw-state:var(--dsw-alias-state-warn-primary,#f5a524)}
+.${PREFIX}-row[data-phase="fail"]{--pw-state:var(--dsw-alias-state-error-primary,#e5484d)}
+/* 赛博皮肤独有：失败行「坏块扫描线」（静态渐变，不走动画）。
+   生物仪表 / 深绿用破膜视觉，三套一眼可辨。 */
+/* 皮肤专用规则必须用 :not() 抬特异性（(0,3,1)），否则被后注入的皮肤 CSS 盖掉。
+   test/meta.mjs 第 39 项守着这条；test/visual-skins.mjs 验效果。 */
+[data-skin="cyber"]:not([data-skin="biotech"]) .${PREFIX}-row[data-phase="fail"]{
+  background:repeating-linear-gradient(90deg, rgba(255,92,92,.10) 0 2px, transparent 2px 7px), rgba(22,12,14,.55);
+  box-shadow:inset 0 0 0 1px rgba(255,92,92,.40);
+}
+.${PREFIX}-row[data-phase="done"]{--pw-state:var(--dsw-alias-brand-primary,#1476ff)}
+/* ── 状态带：像素格条 ──────────────────────────────────────────────
+   不是实心竖条，而是 4px 方块 + 2px 缝切出来的像素格，像 8-bit 血条。
+   宽度 / 缝宽都在预览页按 1x 实际大小比过：
+     3px 宽 + 1px 缝 → 读成「细虚线」，不像血条
+     5px 宽 + 2px 缝 → 方块感清楚，1x 下也认得出   ← 选它
+   等我 / 失败再宽 1px（6px）表示「要你处理」，颜色之外多一层形状区分。 */
+.${PREFIX}-sbar{
+  position:absolute;left:2px;top:5px;bottom:5px;width:5px;border-radius:0;
+  background:repeating-linear-gradient(180deg,var(--pw-state) 0 4px,transparent 4px 6px);
+  opacity:.9;overflow:hidden;
+}
+.${PREFIX}-row[data-phase="idle"] .${PREFIX}-sbar{opacity:.28}
+/* 父层再叠一道实心：给「等我」的逐格填充当底，也让在跑/完成更实 */
+.${PREFIX}-sbar::before{content:'';position:absolute;inset:0;background:var(--pw-state);opacity:.22}
+/* 像素格逐格点亮（等我专用）。用 clip-path 从下往上裁，
+   一格格跳（steps）而不是平滑长——平滑就不像素了。 */
+.${PREFIX}-sbar::after{content:'';position:absolute;inset:0;background:var(--pw-state);transform:scaleY(0);transform-origin:bottom center}
+.${PREFIX}-row[data-phase="wait"] .${PREFIX}-sbar::after{
+  will-change:transform,opacity;
+  animation:${PREFIX}-pixel-fill 1.7s steps(6,end) infinite;
+}
+/* ⚠ 无限动画只给「等我 / 失败」——这两档少见且最需要提醒。
+   「在跑」往往同时有好几个（实测见过 7 个），每个都挂无限动画 =
+   合成器一直满转、纯属噪音。同类插件实测过：12 行全挂动画 1.298s vs 静态 0.243s。 */
+.${PREFIX}-row[data-phase="wait"] .${PREFIX}-sbar{width:6px;opacity:1}
+/* 失败：整条在闪（steps 让它一跳一跳地闪，不是呼吸） */
+.${PREFIX}-row[data-phase="fail"] .${PREFIX}-sbar{width:6px;opacity:1;will-change:opacity;animation:${PREFIX}-pixel-blink .9s steps(2,end) infinite}
+.${PREFIX}-row[data-phase="done"] .${PREFIX}-sbar{width:5px;opacity:1}
+/* 当前会话：状态带外再包一圈同色描边，像素风的「选中框」 */
+/* 当前会话：培养皿里那一枚被照亮的细胞——整行荧光描边 + 淡绿底
+   （静态，不靠动画：这台机器不重绘） */
+.${PREFIX}-row[data-cur]{border-color:var(--pw-tint-line);background:var(--pw-tint);box-shadow:inset 0 0 0 1px var(--pw-tint)}
+.${PREFIX}-row[data-cur] .${PREFIX}-sbar{opacity:1;box-shadow:0 0 0 1px var(--pw-state)}
+/* 失败行底色：**别用主题变量**——它在某些主题下是实心红，
+   配上「失败标题转红」就成了红底红字，整行标题直接隐形（真机踩到，一片大红块）。
+   这里写死低透明度红，保证任何主题下都是「浅红底 + 红字」，读得出来。 */
+.${PREFIX}-row[data-fail="1"]{background:rgba(229,72,77,.10)}
+.${PREFIX}-row[data-fail="1"]::after{content:'';position:absolute;inset:0;border-radius:9px;border:1px solid var(--dsw-alias-state-error-primary,#e5484d);opacity:0;pointer-events:none;animation:${PREFIX}-failflash var(--pw-dur-4) var(--pw-ease-out) 1}
+/* ── 完成态：「达成」演出 ──────────────────────────────────────────
+   刚跑完的那一行要像打完一场仗：底色亮一下、光带扫过、圆点炸开、右侧盖章。
+   只在 data-fresh=1（90 秒内完成）时放，否则每次重渲染都在炸。
+
+   流畅性铁律（这台是海光 C86 + 4GB 显卡，一次整块重绘就能看出卡）：
+     · 只动 transform / opacity —— 走合成层，不重排不重绘
+     · 绝不用 background-position（整块重绘）、box-shadow 扩散（大范围重绘）、
+       width/height/left/top（触发布局）
+     · will-change 只在动画期间挂：动画结束由 data-fresh 自然摘掉，
+       否则合成层常驻会白吃显存 */
+.${PREFIX}-row[data-done="1"]{background:linear-gradient(90deg,rgba(20,118,255,.10),rgba(20,118,255,0) 72%)}
+/* 光带要飞出行的边界，靠 overflow:hidden 裁；
+   同时只保留背景过渡——transform 的过渡会和 achieve 动画抢同一属性、导致抖动 */
+.${PREFIX}-row[data-fresh="1"]{
+  overflow:hidden;transition:background var(--pw-dur-1) linear;will-change:transform;
+  animation:${PREFIX}-achieve .68s var(--pw-ease-out) 1;
+}
+.${PREFIX}-row[data-fresh="1"]::before{
+  content:'';position:absolute;top:0;bottom:0;left:0;width:58%;pointer-events:none;
+  background:linear-gradient(105deg,transparent 32%,rgba(120,200,255,.5) 50%,transparent 68%);
+  opacity:0;will-change:transform,opacity;
+  animation:${PREFIX}-sweep .8s var(--pw-ease-out) .05s 1 both;
+}
+/* 达成章：右上角一枚八向像素星。硬边 clip-path 画出来，
+   用 steps 逐帧放大——像老游戏里掉宝的那颗星，不是现代图标。 */
+.${PREFIX}-row[data-fresh="1"]::after{
+  content:'';position:absolute;right:7px;top:0;width:14px;height:14px;
+  background:var(--dsw-alias-brand-primary,#1476ff);pointer-events:none;
+  clip-path:polygon(50% 0,62% 36%,100% 50%,62% 64%,50% 100%,38% 64%,0 50%,38% 36%);
+  opacity:0;will-change:transform,opacity;
+  animation:${PREFIX}-pixel-star 1s steps(5,end) .18s 1 both;
+}
+/* 星外面再崩一小撮像素屑：四颗 1px 方块散开就够有爆发感，不必画满八个方向。
+   挂在 .txt 上而不是 .ttl——ttl 有 overflow:hidden 会把飞出去的部分裁掉。 */
+.${PREFIX}-txt{position:relative}
+.${PREFIX}-row[data-fresh="1"] .${PREFIX}-txt::after{
+  content:'';position:absolute;left:-3px;top:7px;width:2px;height:2px;
+  background:var(--dsw-alias-brand-primary,#1476ff);opacity:0;pointer-events:none;
+  will-change:transform,opacity;
+  animation:${PREFIX}-pixel-spark .6s steps(3,end) .08s 1 both;
+}
+/* 完成态的圆点：底色变品牌色，内嵌对勾 */
+.${PREFIX}-dot[data-done="1"]{position:relative;background:var(--dsw-alias-brand-primary,#1476ff)}
+/* 扩散光环：方框描边朝外撑开，和状态带的格子同一套「硬边」语言 */
+.${PREFIX}-dot[data-done="1"]::before{
+  content:'';position:absolute;inset:-1px;border-radius:0;
+  border:1.5px solid var(--dsw-alias-brand-primary,#1476ff);
+  opacity:0;pointer-events:none;
+}
+.${PREFIX}-dot[data-done="1"][data-fresh="1"]::before{
+  will-change:transform,opacity;
+  animation:${PREFIX}-burst .72s steps(4,end) .08s 1 both;
+}
+/* 完成态：实心方块中心留一颗白点（6px 里塞不下 ✓ 字形，像素风就该用方块说话） */
+.${PREFIX}-dot[data-done="1"]::after{
+  content:'';position:absolute;inset:2px;background:var(--dsw-alias-card-fill,#fff);
+}
+/* 徽章拿掉后，「完成」的像素星挪到圆点外圈：常驻静态，不靠动画
+   （这台机器不重绘，动画版的星永远看不到）。 */
+.${PREFIX}-dot[data-done="1"]{position:relative;overflow:visible}
+.${PREFIX}-row[data-phase="done"] .${PREFIX}-dot::before{
+  content:'';position:absolute;left:-2px;top:-2px;width:9px;height:9px;
+  background:var(--pw-state);opacity:.55;pointer-events:none;
+  clip-path:polygon(50% 0,62% 36%,100% 50%,62% 64%,50% 100%,38% 64%,0 50%,38% 36%);
+}
+/* 副标题 tone：等了多久（橙/红）、演示标记（灰，低调但认得出） */
+.${PREFIX}-sub b[data-tone="warn"]{color:var(--dsw-alias-state-warn-primary,#b06a00)}
+.${PREFIX}-sub b[data-tone="bad"]{color:var(--dsw-alias-state-error-primary,#d33)}
+.${PREFIX}-sub b[data-tone="demo"]{color:var(--dsw-alias-label-tertiary,#9aa0a8);font-weight:500}
+/* 上下文细条：2px 在深色底上像一条装饰线，读不出「这是用量」。加到 3px 并给底色描边。
+   ⚠ 轨道要比填充暗：轨道用 rgba(0,0,0,.10) 在深色卡片上几乎透明，
+   填充又是半透明蓝叠加 → 看起来填充比轨道还暗，进度条像倒过来的（真机看过）。 */
+/* 上下文占用：**平时不渲染**，只在 ≥80% / ≥95% 时冒一个小百分比药丸。
+   之前是细条，怎么摆都像「下划线/分隔线」（真机和预览页都试过三种位置），
+   而「上下文快满了」本来就是偶发预警——安静的时候不该占视觉预算。 */
+.${PREFIX}-ctx{
+  flex:none;display:inline-flex;align-items:center;gap:3px;font-size:9px;line-height:1;font-weight:600;
+  padding:2px 4px;border-radius:4px;white-space:nowrap;
+  font-variant-numeric:tabular-nums;
+}
+/* 上下文环：conic-gradient 按百分比填充，中心用 mask 挖空。
+   不用 SVG：这只是 10px 的指示器。 */
+.${PREFIX}-ctxring{
+  flex:none;width:10px;height:10px;border-radius:50%;
+  background:conic-gradient(currentColor calc(var(--p, 0) * 1%), transparent 0);
+  -webkit-mask:radial-gradient(circle, transparent 3px, #000 3.4px);
+  mask:radial-gradient(circle, transparent 3px, #000 3.4px);
+}
+.${PREFIX}-ctx[data-level="warn"]{color:var(--dsw-alias-state-warn-primary,#b06a00);background:rgba(245,165,36,.16)}
+.${PREFIX}-ctx[data-level="danger"]{color:var(--dsw-alias-state-error-primary,#e33);background:rgba(229,72,77,.18)}
+.${PREFIX}-search{padding:7px 8px 1px}
+.${PREFIX}-search input{box-sizing:border-box;width:100%;height:26px;padding:0 8px;border-radius:7px;border:1px solid var(--dsw-alias-border-l2,rgba(0,0,0,.12));background:var(--dsw-alias-interactive-bg-active,rgba(0,0,0,.06));color:var(--dsw-alias-label-primary,#222);font:inherit;font-size:11px;outline:none;transition:border-color var(--pw-dur-1) linear,background var(--pw-dur-1) linear}
+.${PREFIX}-search input::placeholder{color:var(--dsw-alias-label-tertiary,#9aa0a8)}
+.${PREFIX}-search input:focus{border-color:var(--dsw-alias-brand-primary,#1476ff);background:var(--dsw-alias-card-fill,#fff)}
+.${PREFIX}-filters{display:flex;gap:4px;padding:8px 8px 3px;flex-wrap:wrap}.${PREFIX}-filters button{all:unset;cursor:pointer;font-size:10px;line-height:1;min-height:20px;padding:4px 8px;border-radius:999px;color:var(--dsw-alias-label-secondary,#8a8f98);background:var(--pw-tint-soft);border:1px solid var(--pw-tint);transition:background var(--pw-dur-1) linear,color var(--pw-dur-1) linear}
+.${PREFIX}-filters button[data-on]{background:var(--dsw-alias-brand-primary,#1476ff);color:var(--dsw-alias-card-fill,#fff);font-weight:600;border-color:transparent;box-shadow:none}
+.${PREFIX}-filters button[data-fail="1"]{color:var(--dsw-alias-state-error-primary,#d33)}
+.${PREFIX}-more{all:unset;cursor:pointer;font-size:10px;line-height:1;padding:3px 6px;border-radius:6px;color:var(--dsw-alias-brand-primary,#1476ff);white-space:nowrap}
+/* 「另有 168」里的数字压一档：它是「你看不见的东西有多少」，不该比可见内容还抢眼 */
+.${PREFIX}-dim{font-weight:400;opacity:.65}
+.${PREFIX}-more:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.06))}
+.${PREFIX}-badge[data-ping="1"]{animation:${PREFIX}-ping var(--pw-dur-3) var(--pw-ease-out) 1}
+.${PREFIX}-card[data-density="compact"] .${PREFIX}-row{padding:4px 8px}
+/* 中间态（没有需要你管的会话时）：半宽、只列最近几条，
+   搜索框与状态筛选条在这么窄的宽度里没意义，直接收起来。
+   ⚠ 副标题不能收：那行字才是「这条在干什么」（报错/卡住/待办/目录），
+   收掉就只剩标题，看板最值钱的信息没了。宽度不够让它自己截断就行。 */
+.${PREFIX}-card[data-mode="compact"] .${PREFIX}-search,
+.${PREFIX}-card[data-mode="compact"] .${PREFIX}-filters{display:none}
+/* 中间态让行内 token 让位：标题和副标题比一个数字重要（底栏的合计 token 不受影响，
+   所以必须限定在 .row 里，否则会把底栏那行合计也一起藏掉——踩过） */
+.${PREFIX}-card[data-mode="compact"] .${PREFIX}-row .${PREFIX}-tok{display:none}
+/* 中间态再收掉徽章里的「等了多久」：状态词必须留，耗时是次要信息，
+   264px 下它能把标题挤成「整理 ETC 发…」（预览页看得很清楚）。
+   ⚠ 只藏视觉那一段，aria-label 仍用完整字符串，读屏不受影响。 */
+.${PREFIX}-card[data-mode="compact"] .${PREFIX}-wage{display:none}
+.${PREFIX}-row:hover{background:var(--pw-tint-soft);border-color:var(--pw-tint-line)}
+.${PREFIX}-row:active{transform:scale(.99)}
+/* 圆点缩小到 6px：状态带已经把颜色讲清楚了，圆点退成辅助，
+   只保留它在跑呼吸、等我 ping、完成打勾这几个专属动作 */
+/* 圆点 5px：状态带已经把状态讲清楚了（同一色），圆点再大就是两个绿块打架 */
+.${PREFIX}-dot{width:5px;height:5px;border-radius:0;flex:none;background:var(--pw-state);opacity:.9}
+/* 在跑：R5 渐变环（先生从图标画廊选的），取代实心方块。
+   12px 才看得清渐变，所以这一档圆点放大到 10px；其余档保持 5px 静态形状。
+   ⚠ 动画在这台机器不重绘也没关系——环的形状本身就是"在转"的语义，静态也读得出。 */
+.${PREFIX}-dot[data-run="1"]{
+  width:10px;height:10px;border-radius:50%;background:transparent;opacity:1;
+  background:conic-gradient(from 0deg,
+    var(--pw-tint-line),var(--dsw-alias-brand-primary,#1476ff),
+    var(--pw-tint-line),var(--dsw-alias-brand-primary,#1476ff));
+  -webkit-mask:radial-gradient(farthest-side,transparent 54%,#000 56%);
+  mask:radial-gradient(farthest-side,transparent 54%,#000 56%);
+  animation:${PREFIX}-spin 1.4s linear infinite;
+}
+/* ⚠ 状态区分不能只靠动画：实测这个 overlay 里 CSS 动画几乎不重绘（12 帧全同），
+   所以每档再给一个**静态形状**差异，动画在跑是加分、不跑也认得出：
+     在跑＝实心方块  等我＝上下两块（中间一道缝）  失败＝空心框  已达成＝中心留白点 */
+.${PREFIX}-dot[data-ping="1"]{
+  background:linear-gradient(180deg,var(--pw-state) 0 2px,transparent 2px 3px,var(--pw-state) 3px 5px);
+}
+.${PREFIX}-dot[data-fail="1"]{background:transparent;box-shadow:inset 0 0 0 1.5px var(--pw-state);opacity:1}
+/* 圆点不再挂无限呼吸：在跑的会话常有好几个，全都呼吸等于一直占着合成器。
+   「在跑」靠状态带和徽章的颜色已经说清了，不必让它一直动。 */
+.${PREFIX}-dot[data-ping="1"]{animation:${PREFIX}-ping var(--pw-dur-3) var(--pw-ease-out) 1}
+.${PREFIX}-txt{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+/* ── 标题：比原来大一档、加粗、字距收紧（中文一行能多塞两三个字）──
+   状态不靠装饰，靠「标题本身的颜色和字重」——这是最省的联动：
+   不新增任何元素、不动任何动画，只让文字跟着状态走。 */
+/* 文字变色统一用最短那档（120ms）：seg / filters / 标题都该一样灵敏，
+   之前标题单独用了 180ms，同类反馈两套节奏，hover 时会有「慢半拍」的错觉。 */
+.${PREFIX}-ttl{font-size:13px;line-height:18px;font-weight:600;letter-spacing:-.01em;color:var(--dsw-alias-label-primary,#222);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:color var(--pw-dur-1) linear}
+/* 当前会话：最重，一眼认出「我在这儿」 */
+.${PREFIX}-row[data-cur] .${PREFIX}-ttl{font-weight:700}
+/* 等我：标题转橙——这行在等你，必须第一眼看到 */
+.${PREFIX}-row[data-phase="wait"] .${PREFIX}-ttl{color:var(--dsw-alias-state-warn-primary,#b06a00)}
+/* 失败：标题转红，最刺眼的一档 */
+.${PREFIX}-row[data-phase="fail"] .${PREFIX}-ttl{color:var(--dsw-alias-state-error-primary,#d33)}
+/* 已达成：翻篇了，压一档 */
+.${PREFIX}-row[data-phase="done"] .${PREFIX}-ttl{opacity:.9}
+/* 空闲：退到次要，不抢在跑/等我的风头 */
+.${PREFIX}-row[data-phase="idle"] .${PREFIX}-ttl{font-weight:500;color:var(--dsw-alias-label-secondary,#8a8f98)}
+.${PREFIX}-sub{font-size:10px;line-height:13px;color:var(--dsw-alias-label-secondary,#8a8f98);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* 副标题里的「要紧部分」单独染色：报错红、卡住橙。整行截断时至少开头能看出不对劲。 */
+.${PREFIX}-sub b{font-weight:600}
+.${PREFIX}-sub b[data-tone="bad"]{color:var(--dsw-alias-state-error-primary,#e5484d)}
+.${PREFIX}-sub b[data-tone="warn"]{color:var(--dsw-alias-state-warn-primary,#b06a00)}
+.${PREFIX}-tok{flex:none;font-size:10px;line-height:1;color:var(--dsw-alias-label-secondary,#8a8f98);font-variant-numeric:tabular-nums;letter-spacing:.2px;white-space:nowrap;padding-right:2px;transition:opacity var(--pw-dur-1) linear}
+.${PREFIX}-tok[data-flash="1"]{opacity:.35}
+/* 取数中：R5 渐变环（先生从图标画廊选的）。取代原三格像素条。
+   conic 三色从主题 brand 派生（单一色相改明度），mask 挖空成环，
+   只动 transform，深浅主题自动适配。 */
+  .${PREFIX}-pxload{
+  flex:none;position:relative;width:14px;height:14px;border-radius:50%;
+  /* 圆环（先生认的那个形态）：conic 拖尾渐变——尾 .16 → 中 .66 → 头推到近白。
+     头部那点亮白就是“在发光”的感觉，不用 filter（filter 在动画元素上每帧重算模糊，太贵）。
+     原来 4 段交替看着像四块拼接，拖尾是连续过渡，还带方向感。 */
+  background:conic-gradient(from 0deg,
+    rgba(143,227,192,.16) 0deg,
+    rgba(143,227,192,.20) 55deg,
+    rgba(143,227,192,.36) 150deg,
+    rgba(143,227,192,.66) 250deg,
+    #8FE3C0 320deg,
+    #DFF8EC 352deg,
+    #FFFFFF 360deg);
+  -webkit-mask:radial-gradient(farthest-side,transparent 56%,#000 58%);
+  mask:radial-gradient(farthest-side,transparent 56%,#000 58%);
+  /* 转速带缓动：一圈里两头慢、中间快，去掉机械感 */
+  animation:${PREFIX}-spin 1.15s cubic-bezier(.45,.05,.55,.95) infinite;
+}
+
+/* 外圈：反向旋转的细光弧。内圈顺时针 1.15s，外圈逆时针 1.9s，
+   两个速度不成整数比，所以一直在错位、不会「卡在同一个节奏上」。 */
+  .${PREFIX}-pxload::before{
+    content:"";position:absolute;inset:-3px;border-radius:50%;pointer-events:none;
+    background:conic-gradient(from 180deg, transparent 0 250deg, rgba(143,227,192,.55) 320deg, rgba(223,248,236,.8) 352deg, transparent 360deg);
+    -webkit-mask:radial-gradient(farthest-side, transparent 76%, #000 80%);
+    mask:radial-gradient(farthest-side, transparent 76%, #000 80%);
+    animation:${PREFIX}-spin 1.9s linear infinite reverse;
+  }
+/* Y2 DNA 双螺旋：窄条「在跑数」位置。只在 run>0 时渲染，无需再按 data-busy 门控。
+   44px 窄条里空间紧——做成 8px 宽的两条链 + 两根横档，比单纯两条线更像螺旋。 */
+.${PREFIX}-dna{position:relative;width:9px;height:16px;flex:none}
+.${PREFIX}-dna i{position:absolute;top:0;width:5px;height:16px;
+  border-left:1.5px solid var(--dsw-alias-brand-primary,#1476ff);border-radius:4px;
+  animation:${PREFIX}-dnaL 1.6s ease-in-out infinite}
+.${PREFIX}-dna i:first-child{left:0}
+.${PREFIX}-dna i:last-child{left:4px;animation-name:${PREFIX}-dnaR;opacity:.7}
+.${PREFIX}-dna::before,.${PREFIX}-dna::after{content:'';position:absolute;left:1px;width:8px;height:1px;
+  background:var(--pw-tint-line)}
+.${PREFIX}-dna::before{top:5px}
+.${PREFIX}-dna::after{top:10px}
+/* ── 状态徽章已移除（2026-11-20，先生定的）────────────────────────
+   状态不再靠文字标签，改由三处特效联动：
+     ① 状态带 sbar：颜色 + 像素格 + 等我逐格填充 + 失败闪
+     ② 圆点 dot：实心 / 上下两块 / 空心 / 留白点（形状区分，动画不跑也认得出）
+     ③ 标题 ttl：跟我 / 失败染色，已完成压一档
+   等了多久并入副标题开头，演示标记也挪到副标题（避免误判）。
+   ✅ 好处：右侧不再占 ~60px，标题能显示更长。
+   ⚠ 读屏 aria-label 仍带完整状态文字，信息平权不打折。 */
+.${PREFIX}-empty{padding:18px 12px;text-align:center;font-size:11px;color:var(--dsw-alias-label-secondary,#8a8f98)}
+/* 状态分组标题：让 10 条会话读成「3 类」，而不是 10 个独立项 */
+.${PREFIX}-group{display:flex;align-items:center;gap:5px;padding:8px 8px 3px;font-size:10px;font-weight:600;letter-spacing:.4px;color:var(--dsw-alias-label-tertiary,#9aa0a8)}
+.${PREFIX}-group u{display:block;width:5px;height:5px;border-radius:0;flex:none}
+.${PREFIX}-group b{font-weight:600;color:var(--dsw-alias-label-secondary,#8a8f98);font-variant-numeric:tabular-nums}
+.${PREFIX}-group:first-child{padding-top:2px}
+.${PREFIX}-emptyact{all:unset;cursor:pointer;display:inline-block;margin-top:8px;padding:4px 10px;border-radius:999px;font-size:10px;line-height:1;color:var(--dsw-alias-brand-primary,#1476ff);background:var(--dsw-alias-bg-multi-select,rgba(20,118,255,.12));transition:background var(--pw-dur-1) linear}
+.${PREFIX}-emptyact:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.06))}
+/* 「需刷新」提示：服务端已更新但本页还是旧模块时出现 */
+/* 「需刷新」是按钮：cursor 要从 help 改成 pointer，并给 hover/active 反馈，让人知道能点 */
+.${PREFIX}-stale{all:unset;cursor:pointer;font-size:9px;line-height:1;padding:3px 6px;border-radius:999px;color:var(--dsw-alias-state-warn-primary,#b06a00);background:rgba(245,165,36,.14);transition:background var(--pw-dur-1) linear}
+.${PREFIX}-stale:hover{background:rgba(245,165,36,.26)}
+/* 底栏里的 token：排到操作类之后并靠右。只作用在底栏，
+   否则会把会话行里的 token 也推到最右（那会改变行的排布）。 */
+.${PREFIX}-foot .${PREFIX}-tok{order:7;margin-left:auto}
+.${PREFIX}-foot{padding:8px 10px 9px;font-size:10px;color:var(--dsw-alias-label-secondary,#8a8f98);border-top:1px solid var(--dsw-alias-border-l2,var(--pw-tint-line));display:flex;gap:6px;align-items:center;flex-wrap:wrap;background:var(--pw-tint-soft)}
+/* 快捷键速查：fixed 铺满视口居中，不参与卡片布局（放基础 CSS，三套皮肤通用） */
+.${PREFIX}-keys{position:fixed;inset:0;z-index:80;display:flex;align-items:center;justify-content:center;background:rgba(6,10,8,.62)}
+.${PREFIX}-keys-panel{min-width:230px;max-width:88%;padding:12px 14px 14px;border-radius:10px;background:rgba(16,24,20,.97);box-shadow:inset 0 0 0 1px rgba(127,217,180,.22),0 10px 30px rgba(0,0,0,.5)}
+.${PREFIX}-keys-head{display:flex;align-items:center;justify-content:space-between;font-size:11px;font-weight:600;color:var(--dsw-alias-state-success-primary,#12a150);margin-bottom:8px}
+.${PREFIX}-keys-x{background:none;border:0;color:inherit;cursor:pointer;font-size:14px;line-height:1;padding:0 2px;opacity:.7}
+.${PREFIX}-keys-row{display:flex;align-items:center;gap:10px;padding:3px 0;font-size:11px;color:var(--dsw-alias-label-secondary,#8a8f98)}
+.${PREFIX}-keys-k{min-width:62px;padding:1px 6px;border-radius:4px;text-align:center;font-family:ui-monospace,Consolas,monospace;font-size:10px;background:rgba(127,217,180,.14);color:var(--dsw-alias-state-success-primary,#12a150)}
+/* 底栏每一项都不能被挤成竖排：窄卡片下宁可换行，也不要一个字一行 */
+.${PREFIX}-foot > *{white-space:nowrap;flex:none}
+/* 中间态更窄，底栏再收一点，尽量让合计 token 挤进第一行 */
+.${PREFIX}-card[data-mode="compact"] .${PREFIX}-foot{padding:5px 8px 6px;gap:5px;font-size:9px}
+.${PREFIX}-flash{padding:5px 12px;font-size:10px;line-height:14px;color:var(--dsw-alias-state-warn-primary,#b06a00);border-top:1px solid var(--dsw-alias-border-l2,rgba(0,0,0,.08));animation:${PREFIX}-in var(--pw-dur-2) var(--pw-ease-out)}
+.${PREFIX}-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.${PREFIX}-snap{position:fixed;top:0;bottom:0;width:3px;border-radius:2px;background:var(--dsw-alias-brand-primary,#1476ff);opacity:0;pointer-events:none;z-index:59;transition:opacity var(--pw-dur-2) var(--pw-ease-std)}
+.${PREFIX}-snap[data-on="1"]{opacity:.6}
+.${PREFIX}-menu{position:fixed;z-index:70;min-width:132px;padding:4px;border-radius:10px;background:var(--dsw-alias-card-fill,#fff);border:1px solid var(--dsw-alias-border-l2,rgba(0,0,0,.12));box-shadow:0 12px 30px rgb(0 0 0 / .22);animation:${PREFIX}-in var(--pw-dur-2) var(--pw-ease-out)}
+.${PREFIX}-menu button{all:unset;display:block;width:100%;box-sizing:border-box;cursor:pointer;font-size:11px;line-height:1;padding:7px 9px;border-radius:7px;color:var(--dsw-alias-label-primary,#222)}
+.${PREFIX}-menu button:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.06))}
+.${PREFIX}-menu button[data-on]{color:var(--dsw-alias-state-error-primary,#d33);font-weight:600}
+@keyframes ${PREFIX}-in{from{opacity:0;transform:translate3d(0,-3px,0)}to{opacity:1;transform:translate3d(0,0,0)}}
+/* 呼吸放慢到 2.4s：1.6s 在多个会话同时跑时会一直占着合成器，慢一点更不打扰也更省 */
+@keyframes ${PREFIX}-breathe{0%,100%{opacity:1}50%{opacity:.5}}
+@keyframes ${PREFIX}-ping{0%{transform:scale(.6);opacity:.4}60%{transform:scale(1.5);opacity:1}100%{transform:scale(1);opacity:1}}
+@keyframes ${PREFIX}-failflash{0%{opacity:0}30%{opacity:.9}70%{opacity:0}100%{opacity:0}}
+/* ── 像素特效的四个关键帧 ────────────────────────────────────────
+   像素味的来源不是「画得像方块」，是 steps() 逐格跳 + 硬边 + 不插值。
+   所以这几个一律 steps()，没有一个用 ease。 */
+/* 等我：状态带从下往上逐格点亮。clip-path 只裁不改布局，走合成层 */
+@keyframes ${PREFIX}-pixel-fill{
+  0%{transform:scaleY(0);opacity:1}
+  62%{transform:scaleY(1);opacity:1}
+  84%{transform:scaleY(1);opacity:1}
+  100%{transform:scaleY(1);opacity:0}
+}
+/* 失败：整条硬闪（steps 2 让它只有开/关两态，像报警灯而不是呼吸灯） */
+@keyframes ${PREFIX}-pixel-blink{0%,49%{opacity:1}50%,100%{opacity:.35}}
+/* 达成星：逐帧放大再收，5 帧一封 */
+@keyframes ${PREFIX}-pixel-star{
+  0%{transform:scale(.2);opacity:0}
+  20%{transform:scale(1.5);opacity:1}
+  40%{transform:scale(1);opacity:1}
+  75%{transform:scale(1);opacity:1}
+  100%{transform:scale(.4);opacity:0}
+}
+/* 像素屑：向左上崩一小段再消失 */
+@keyframes ${PREFIX}-pixel-spark{
+  0%{transform:translate3d(0,0,0);opacity:0}
+  22%{opacity:1}
+  100%{transform:translate3d(-7px,-11px,0);opacity:0}
+}
+/* 取数像素条：三格逐格长出来再清空 */
+@keyframes ${PREFIX}-pixel-load{0%{clip-path:inset(0 100% 0 0)}72%{clip-path:inset(0 0 0 0)}100%{clip-path:inset(0 0 0 100%)}}
+/* R5 渐变环（先生选的「取数中」图标）：conic 渐变 + mask 挖空，只动 transform。
+   颜色全部从主题 brand 派生，跟随深浅主题。 */
+@keyframes ${PREFIX}-spin{to{transform:rotate(360deg)}}
+/* Y2 DNA 双螺旋（先生选的「在跑」图标）：两条链左右摆动 + 横档。
+   只动 transform（scaleX/translateX），主题 brand 与次色各一条链。 */
+@keyframes ${PREFIX}-dnaL{0%,100%{transform:translateX(-2px) scaleX(.65)}50%{transform:translateX(2px) scaleX(.65)}}
+@keyframes ${PREFIX}-dnaR{0%,100%{transform:translateX(2px) scaleX(.65)}50%{transform:translateX(-2px) scaleX(.65)}}
+/* 完成态演出：全部只走 transform / opacity，帧率才不会掉 */
+@keyframes ${PREFIX}-achieve{0%{transform:scale(.985)}52%{transform:scale(1.008)}100%{transform:scale(1)}}
+@keyframes ${PREFIX}-sweep{0%{transform:translate3d(-140%,0,0);opacity:0}22%{opacity:1}100%{transform:translate3d(280%,0,0);opacity:0}}
+@keyframes ${PREFIX}-burst{0%{transform:scale(.9);opacity:.85}100%{transform:scale(3.4);opacity:0}}
+.${PREFIX}-node[data-fx="off"] *, .${PREFIX}-node[data-fx="off"]{animation:none!important;transition:none!important;will-change:auto!important}
+/* lite 档：完成态只留底色，关掉扫光/像素星/爆发——弱机上这几样是白烧 GPU；
+   状态带的像素填充与硬闪也一起停掉（只留静态格子） */
+.${PREFIX}-node[data-fx="lite"] .${PREFIX}-row[data-fresh="1"]::before,
+.${PREFIX}-node[data-fx="lite"] .${PREFIX}-row[data-fresh="1"]::after,
+.${PREFIX}-node[data-fx="lite"] .${PREFIX}-dot[data-fresh="1"]::before,
+.${PREFIX}-node[data-fx="lite"] .${PREFIX}-txt[data-spark]::after{animation:none;opacity:0;will-change:auto}
+.${PREFIX}-node[data-fx="lite"] .${PREFIX}-sbar::after,
+.${PREFIX}-node[data-fx="lite"] .${PREFIX}-sbar{animation:none!important;will-change:auto}
+.${PREFIX}-node[data-fx="lite"] .${PREFIX}-row[data-fresh="1"]{animation:none;will-change:auto}
+.${PREFIX}-node[data-fx="lite"]{--pw-dur-2:120ms;--pw-dur-3:160ms;--pw-dur-4:200ms}
+/* 系统级「减少动态效果」不再用 @media 拦：那条 !important 会连用户手动选的「完整」一起杀掉，
+   结果菜单写着完整、屏幕上一个动画都不动（真机实测 10 帧全静止）。
+   现在完全由 data-fx 决定——readFx() 在系统要求减少动效时本来就返回 off，
+   用户手动选完整则走他自己的选择。语义不变，但可覆盖、可验证。 */
+
+/* ══════ SKIN:BEGIN ══════ */
+[data-skin]:not([data-skin="none"]){
+  /* 面：半透明近黑偏绿；只用 1px 发丝边 + 顶部内高光立起来，不靠大阴影 */
+  --bio-void:#070B09;
+  --bio-surface:rgba(19,27,23,.74);
+  --bio-surface-2:rgba(13,19,16,.70);
+  --bio-well:rgba(8,12,10,.55);
+  --bio-row:rgba(150,210,185,.038);
+  --bio-row-hover:rgba(150,210,185,.072);
+  /* 线：低对比，全靠 1px 说话 */
+  --bio-hair:rgba(160,198,182,.10);
+  --bio-hair-2:rgba(160,198,182,.18);
+  /* 字 */
+  --bio-ink:#E7EFEB;  --bio-ink-2:#9AA9A4;  --bio-ink-3:#67746F;
+  /* 唯一强调：低饱和薄荷（偏青绿，不是荧光绿） */
+  --bio-mint:#7FD9B4;
+  --bio-mint-2:#A6E8CA;
+  --bio-mint-soft:rgba(127,217,180,.12);
+  --bio-mint-line:rgba(127,217,180,.26);
+  /* 状态：降饱和，只做区分 */
+  --bio-amber:#C9A87C;
+  --bio-rose:#C98A8F;
+  --bio-cyan:#8FB9C9;
+  --bio-amber-ring:rgba(201,168,124,.30);
+  --bio-rose-ring:rgba(201,138,143,.30);
+  /* 夜深了：只把「面」压暗一档，字和强调色一律不动 */
+  --bio-cyan-ring:rgba(143,185,201,.30);
+  /* 尺寸/曲线 */
+  --bio-r-lg:14px; --bio-r-md:10px; --bio-r-sm:7px;
+  --bio-ease:cubic-bezier(.22,.8,.2,1);
+  --bio-ease-out:cubic-bezier(.16,1,.3,1);
+  /* 庆祝色（RGB 三元组，配 rgba() 用）：生物仪表用金，赛博换成电蓝 */
+  --bio-celebrate:255,211,122;
+}
+
+/* ══════════ 〇·三 第三套：深绿（JADE） ══════════
+   先生最早那句「深色稍微偏绿一点，再透明一点」的直接落地：
+   面比生物仪表更绿、更薄，光更收敛，不加额外装饰。 */
+[data-skin="jade"]{
+  --bio-surface:rgba(14,32,25,.66);
+  --bio-surface-2:rgba(9,23,18,.62);
+  --bio-well:rgba(6,16,12,.52);
+  --bio-row:rgba(138,226,186,.048);
+  --bio-row-hover:rgba(138,226,186,.085);
+  --bio-mint:#7FE3B4;
+  --bio-ink-2:rgba(214,242,229,.62);
+  --bio-celebrate:141,240,196;
+}
+/* 深绿的独有识别：完成行换「翡翠底 + 细金边」（其余两套没有）。
+   静态 box-shadow —— meta 测试禁止关键帧动阴影，这里不涉及动画。 */
+[data-skin="jade"] .dsh-pitwall-row[data-phase="done"]{
+  background:linear-gradient(180deg,rgba(26,70,50,.55) 0%,rgba(14,40,29,.42) 100%);
+  box-shadow:inset 0 0 0 1px rgba(255,211,122,.42);
+}
+[data-skin="jade"] .dsh-pitwall-row[data-phase="done"] .dsh-pitwall-ttl{
+  color:#D8F5E6;
+}[data-skin="jade"] .dsh-pitwall-card{
+  box-shadow:inset 0 0 0 1px rgba(127,227,180,.10),0 8px 26px rgba(0,0,0,.46);
+}
+/* ══════════ 〇 第二套皮肤：赛博仪表（CYBER） ══════════
+   同一套结构、同一套动画，只换令牌 + 两处性格：
+     · 冷蓝（青 / 电蓝）代替薄荷绿，状态色往蓝紫偏
+     · 更小的圆角（4px 而不是 14px）、更硬的边、加一层 3px 扫描线
+   因为所有规则都写在 [data-skin]:not([data-skin="none"]) 下，切皮肤等于换一组变量，不重写结构。 */
+[data-skin="cyber"]:not([data-skin="biotech"]){
+  --bio-void:#05070C;
+  --bio-ink:#E4ECF6; --bio-ink-2:#94A6BC; --bio-ink-3:#5E6E85;
+  --bio-mint:#6FD3F2; --bio-mint-2:#A7E8FF;
+  --bio-amber:#C9B36C; --bio-rose:#D98A9C; --bio-cyan:#8FC9E8;
+  --bio-mint-ring:rgba(111,211,242,.34);
+  --bio-amber-ring:rgba(201,179,108,.32);
+  --bio-rose-ring:rgba(217,138,156,.32);
+  --bio-cyan-ring:rgba(143,201,232,.32);
+  --bio-hair:rgba(150,190,225,.10);
+  --bio-hair-2:rgba(150,190,225,.18);
+  --bio-r-lg:4px; --bio-r-md:3px; --bio-r-sm:2px;
+  --bio-celebrate:111,211,242;
+  --bio-celebrate:111,211,242;
+}
+/* 扫描线：一层 3px 的重复渐变，静态不耗帧；只在赛博下出现 */
+[data-skin="cyber"] .dsh-pitwall-card::before{
+  content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:1;
+  background:repeating-linear-gradient(0deg,
+    rgba(120,190,255,.045) 0 1px, transparent 1px 3px);
+}
+/* HUD 角在赛博里改直角、加长一点，像瞄准框 */
+/* 赛博的「硬」：卡片与行都收成小圆角，边框冷一档，像机柜面板 */
+[data-skin="cyber"] .dsh-pitwall-card{border-radius:6px}
+[data-skin="cyber"] .dsh-pitwall-row{border-radius:4px}
+[data-skin="cyber"] .dsh-pitwall-seg button,[data-skin="cyber"] .dsh-pitwall-filters button{border-radius:3px}
+[data-skin="cyber"] .dsh-pitwall-card{
+  box-shadow:inset 0 0 0 1px rgba(111,211,242,.10), 0 18px 40px rgba(0,0,0,.55);
+}
+[data-skin="cyber"] .bio-corner{width:12px;height:12px;opacity:.7}
+[data-skin="cyber"] .bio-corner::before{width:12px}
+[data-skin="cyber"] .bio-corner::after{height:12px}
+
+/* ══════════ ① 面板：玻璃 + HUD 角标 + 1px 走光 ══════════
+   A/出处：magicui border-beam —— 外层 1px 透明边框，用两层 mask 求交只留边框；
+   内层一个方块沿 offset-path: rect(... round 14px) 巡游，就是「边框上一段光在走」。
+   这里改成只在「有会话在跑」时走，省电也省眼。 */
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-card,
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-rail{
+  position:relative;
+  background:
+    linear-gradient(180deg, rgba(46,62,54,.60) 0%, rgba(28,39,34,.58) 42%, rgba(18,26,22,.66) 100%);
+  border:1px solid var(--bio-hair-2);
+  border-radius:var(--bio-r-lg);
+  box-shadow:
+    inset 0 1px 0 rgba(255,255,255,.10),
+    inset 0 0 0 1px rgba(255,255,255,.02),
+    0 26px 70px -34px rgba(0,0,0,.85);
+  color:var(--bio-ink);
+  font-variant-numeric:tabular-nums;
+}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-card{overflow:hidden}
+
+/* ── 走光：这一版把它从「面板」挪到「在跑的那一行」 ──────────────────────
+   面板上跑光只是装饰；挂在「在跑」的行上，它就是状态本身：
+   这一行还在动 → 框上有一段光在走；停下来光就没了，不用读字也知道谁活着。
+   技术同 A（magicui/border-beam）：双层 mask 求交只留 1px 边框，
+   内层 44px 的光沿 offset-path: rect(... round 10px) 巡游。
+   成本控制：最多同时 4 行带光（buildRows 已把在跑的排前面），每行 1 个元素。 */
+.bio-rowbeam{
+  position:absolute;inset:0;border-radius:inherit;pointer-events:none;
+  border:1px solid transparent;
+  -webkit-mask:linear-gradient(#000,#000) padding-box, linear-gradient(#000,#000) border-box;
+  -webkit-mask-composite:xor; mask-composite:exclude;
+  opacity:0;transition:opacity .4s var(--bio-ease);
+  z-index:2;
+}
+[data-phase="run"] > .bio-rowbeam{opacity:1}
+.bio-rowbeam i{
+  position:absolute;width:60px;height:1px;
+  background:linear-gradient(90deg, transparent, color-mix(in srgb, var(--pw-state, var(--bio-mint)) 65%, white), color-mix(in srgb, var(--pw-state, var(--bio-mint)) 65%, white), transparent);
+  offset-path:rect(0 auto auto 0 round 10px);
+  offset-distance:0%;
+  animation:bio-rowtravel 4.4s linear infinite;
+  animation-delay:var(--d, 0s);
+}
+/* 面板那条光降级为「容器还活着」的辅信号：只有全程没有在跑的行时才走 */
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-card .bio-beam{
+  position:absolute;inset:0;border-radius:inherit;pointer-events:none;
+  border:1px solid transparent;
+  -webkit-mask:linear-gradient(#000,#000) padding-box, linear-gradient(#000,#000) border-box;
+  -webkit-mask-composite:xor; mask-composite:exclude;
+  opacity:0;transition:opacity .5s var(--bio-ease);
+}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-card[data-busy="1"][data-quiet="1"] .bio-beam{opacity:1}
+[data-skin]:not([data-skin="none"]) .bio-beam i{
+  position:absolute;width:64px;height:1px;
+  background:linear-gradient(90deg, transparent, var(--bio-mint), transparent);
+  offset-path:rect(0 auto auto 0 round 14px);
+  offset-distance:0%;
+  animation:bio-travel 8s linear infinite;
+}
+
+/* HUD 四角：instrument 味的那一小笔 */
+.bio-corner{position:absolute;width:9px;height:9px;pointer-events:none;opacity:.55;color:var(--bio-mint)}
+.bio-corner::before,.bio-corner::after{content:"";position:absolute;background:currentColor}
+.bio-corner::before{width:9px;height:1px}
+.bio-corner::after{width:1px;height:9px}
+.bio-corner[data-at="tl"]{left:5px;top:5px}
+.bio-corner[data-at="tr"]{right:5px;top:5px}.bio-corner[data-at="tr"]::before{right:0}.bio-corner[data-at="tr"]::after{right:0}
+.bio-corner[data-at="bl"]{left:5px;bottom:5px}.bio-corner[data-at="bl"]::before{bottom:0}.bio-corner[data-at="bl"]::after{bottom:0}
+.bio-corner[data-at="br"]{right:5px;bottom:5px}.bio-corner[data-at="br"]::before{right:0;bottom:0}.bio-corner[data-at="br"]::after{right:0;bottom:0}
+
+/* ══════════ ② 磨砂颗粒 ══════════
+   C/出处：magicui noise-texture —— feTurbulence(fractalNoise) → saturate(0) → feFunc 线性斜率。
+   把它压成 data-URI 的内联 SVG、平铺 140px，整块面板盖 3.5% 不透明度：质感全靠它，不是靠渐变。 */
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-card::after,
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-rail::after{
+  content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
+  opacity:.035;
+  background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='140' height='140'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/><feColorMatrix type='saturate' values='0'/></filter><rect width='140' height='140' filter='url(%23n)'/></svg>");
+  background-repeat:repeat;background-size:140px 140px;
+}
+
+/* ══════════ ③ 表头 ══════════ */
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-head{
+  padding:11px 10px 10px 11px;
+  border-bottom:1px solid var(--bio-hair);
+  background:linear-gradient(180deg, rgba(255,255,255,.03), transparent);
+}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-h{font-size:12.5px;font-weight:600;letter-spacing:.01em;color:var(--bio-ink)}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-h::before{display:none}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-grip span{background:var(--bio-ink-3);opacity:1}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-grip{opacity:.66}
+.bio-brand{display:inline-flex;align-items:center;flex:none;margin-right:7px;color:var(--bio-mint);opacity:.9}
+.bio-brand svg{display:block}
+
+/* 分段：ghost */
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-seg{background:rgba(255,255,255,.028);border:1px solid var(--bio-hair);border-radius:8px;padding:2px;gap:1px}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-seg button{color:var(--bio-ink-2);border-radius:6px;padding:3px 7px}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-seg button[data-on]{
+  background:var(--bio-mint-soft);border:1px solid var(--bio-mint-line);color:var(--bio-mint-2);
+  font-weight:600;padding:2px 6px;border-radius:6px;
+}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-x,[data-skin]:not([data-skin="none"]) .dsh-pitwall-w{color:var(--bio-ink-3);border-radius:7px}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-x:hover,[data-skin]:not([data-skin="none"]) .dsh-pitwall-w:hover{background:rgba(255,255,255,.055);color:var(--bio-ink)}
+
+/* ══════════ ④ 搜索：取样针 + 聚焦扫底 ══════════ */
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-search{position:relative}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-search input{
+  background:rgba(255,255,255,.03);border:1px solid var(--bio-hair);border-radius:var(--bio-r-sm);
+  color:var(--bio-ink);font-size:11.5px;padding-left:23px;
+  background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='13' height='13' viewBox='0 0 24 24' fill='none' stroke='%237FD9B4' stroke-width='1.5' stroke-linecap='round'><path d='M7 3.4v5a5 5 0 0 0 10 0v-5'/><path d='M12 13.4v7.2'/><circle cx='12' cy='10.4' r='.9'/></svg>");
+  background-repeat:no-repeat;background-position:7px 50%;
+}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-search input::placeholder{color:var(--bio-ink-3)}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-search input:focus{outline:none;border-color:var(--bio-mint-line);background-color:rgba(255,255,255,.05)}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-search::after{
+  content:"";position:absolute;left:7px;right:7px;bottom:0;height:1px;opacity:0;
+  background:linear-gradient(90deg,transparent,var(--bio-mint),transparent);
+  transform:scaleX(0);transform-origin:left center;
+}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-search:focus-within::after{animation:bio-focus .46s var(--bio-ease-out) 1;opacity:1}
+
+/* ══════════ ⑤ 筛选 ══════════ */
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-filters button{
+  background:transparent;border:1px solid var(--bio-hair);color:var(--bio-ink-2);
+  border-radius:999px;padding:3px 9px;font-size:10.5px;
+}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-filters button:hover{border-color:var(--bio-hair-2);color:var(--bio-ink)}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-filters button[data-on]{background:var(--bio-mint-soft);border-color:var(--bio-mint-line);color:var(--bio-mint-2)}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-filters button[data-fail]{border-color:var(--bio-rose-ring);color:var(--bio-rose)}
+
+/* ══════════ ⑥ 列表底：稀疏「培养孔」方格 ══════════
+   D/出处：magicui animated-grid-pattern —— 一格格随机亮起再熄灭，只有 opacity。
+   这里只给 8 格（弱机），36px 一格，压在列表底下 4% 不透明度，不抢字。 */
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-body{position:relative;padding:6px 6px 7px;background:var(--bio-well)}
+[data-skin]:not([data-skin="none"]) .bio-wellgrid{
+  position:absolute;inset:0;pointer-events:none;overflow:hidden;opacity:.75;
+  background-image:
+    linear-gradient(90deg, rgba(160,198,182,.05) 1px, transparent 1px),
+    linear-gradient(180deg, rgba(160,198,182,.05) 1px, transparent 1px);
+  background-size:38px 38px;
+  -webkit-mask-image:radial-gradient(120% 90% at 50% 0%, #000 20%, transparent 78%);
+  mask-image:radial-gradient(120% 90% at 50% 0%, #000 20%, transparent 78%);
+}
+[data-skin]:not([data-skin="none"]) .bio-wellgrid i{
+  position:absolute;width:19px;height:19px;border-radius:2px;background:rgba(127,217,180,.22);
+  opacity:0;animation:bio-cell 9s var(--bio-ease) infinite;
+}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-row{
+  --pw-state:var(--bio-ink-3);
+  position:relative;z-index:1;overflow:hidden;
+  background:var(--bio-row);border:1px solid transparent;border-radius:var(--bio-r-md);
+  margin-bottom:4px;padding:8px 9px 9px 11px;
+}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-row:hover{background:var(--bio-row-hover);border-color:var(--bio-hair)}
+/* 悬停一道斜光扫过一次（不循环） */
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-row::after{
+  content:"";position:absolute;inset:0;pointer-events:none;opacity:0;
+  background:linear-gradient(104deg, transparent 36%, rgba(255,255,255,.09) 48%, transparent 60%);
+  transform:translateX(-62%);
+}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-row:hover::after{animation:bio-sweep .66s var(--bio-ease) 1}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-row[data-cur="1"]{
+  background:linear-gradient(90deg, var(--bio-mint-soft), rgba(255,255,255,.026) 64%);
+  border-color:var(--bio-mint-line);
+}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-row[data-phase="run"]{--pw-state:var(--bio-mint)}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-row[data-phase="wait"]{--pw-state:var(--bio-amber)}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-row[data-phase="fail"]{--pw-state:var(--bio-rose)}
+/* 完成态底色：原来只有「无皮肤」时才有品牌蓝底（[data-done] 那条），
+   皮肤下被 .row 的 --bio-row 整条盖掉了，等于那层白做。这里补一层极淡薄荷，
+   让「这条已经完了」有一点底色区分，但不抢当前行的高亮。 */
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-row[data-phase="done"]{
+  --pw-state:var(--bio-cyan);
+  background:linear-gradient(90deg, rgba(143,227,192,.055), var(--bio-row) 58%);
+}
+/* 搜索命中：只染文字，不加 padding/边框，行高不变 */
+/* 搜索命中 ID/分支时副标题补的 ID 片段：等宽、偏暗，不抢标题 */
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-sub [data-tone="idhit"]{
+  font-family:ui-monospace,Consolas,monospace;opacity:.72;
+}[data-skin]:not([data-skin="none"]) .dsh-pitwall-hit{
+  background:rgba(127,217,180,.16);color:#CFF6E4;border-radius:2px;
+}[data-skin]:not([data-skin="none"]) .dsh-pitwall-ttl{font-size:12.5px;font-weight:500;color:var(--bio-ink)}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-sub{font-size:10.5px;color:var(--bio-ink-2)}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-sub b[data-tone="bad"]{color:var(--bio-rose);font-weight:500}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-sub b[data-tone="warn"]{color:var(--bio-amber);font-weight:500}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-tok{color:var(--bio-ink-3);font-size:10px}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-row:hover .dsh-pitwall-tok{color:var(--bio-ink-2)}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-ctx{
+  border-radius:999px;padding:0 5px;font-size:9.5px;
+  background:rgba(201,168,124,.10);border:1px solid var(--bio-amber-ring);color:var(--bio-amber);
+}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-ctx[data-level="danger"]{background:rgba(201,138,143,.10);border-color:var(--bio-rose-ring);color:var(--bio-rose)}
+
+/* ══════════ ⑦ 状态点（不要竖线，状态全在这一点上） ══════════ */
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-sbar{display:none !important}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-dot{
+  position:relative;flex:none;width:9px;height:9px;border-radius:50%;
+  background:var(--pw-state);
+  box-shadow:0 0 0 1px rgba(255,255,255,.12), inset 0 1px 0 rgba(255,255,255,.3);
+  -webkit-mask:none;mask:none;animation:none;
+}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-dot::before{
+  content:"";position:absolute;inset:-4px;border-radius:50%;border:1px solid transparent;pointer-events:none;
+}
+/* 在跑：外圈一道 3.4s/圈 的弧 + 一颗卫星点绕它转 */
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-row[data-phase="run"] .dsh-pitwall-dot[data-run="1"]{
+  background:radial-gradient(circle at 50% 46%, rgba(9,14,12,.92) 0 26%, rgba(9,14,12,.42) 40%, transparent 54%), var(--bio-mint);
+}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-row[data-phase="run"] .dsh-pitwall-dot[data-run="1"]::before{
+  inset:-4px;
+  /* 在跑：不再用「旋转的弧」（那是加载环的语言），改成水纹荡开——
+     鲸在水里往前走，水面是一圈一圈的，不是转动的。 */
+  background:none;
+  border:1.2px solid rgba(127,217,180,.55);
+  animation:bio-wave 3.4s var(--bio-ease-out) infinite;
+}
+
+/* 第二圈水纹：用负延迟错开半个周期，两圈交替才是涟漪。
+   只加一条规则，不新增元素（::after 一直空着）。 */
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-row[data-phase="run"] .dsh-pitwall-dot[data-run="1"]::after{
+  content:"";position:absolute;inset:-4px;border-radius:50%;pointer-events:none;
+  border:1.2px solid rgba(127,217,180,.4);
+  animation:bio-wave 3.4s var(--bio-ease-out) infinite;
+  animation-delay:-1.7s;
+}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-row[data-phase="wait"] .dsh-pitwall-dot{border-radius:50% 50% 46% 54%/48% 44% 56% 52%}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-row[data-phase="wait"] .dsh-pitwall-dot[data-ping="1"]::before{
+  border-color:var(--bio-amber-ring);animation:bio-wave 2.8s ease-out infinite;
+}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-row[data-phase="fail"] .dsh-pitwall-dot[data-fail="1"]{
+  background:transparent;box-shadow:inset 0 0 0 1.25px var(--bio-rose);
+  clip-path:polygon(48% 0,100% 14%,86% 52%,100% 94%,50% 100%,10% 86%,16% 46%,0 12%);
+  animation:bio-blink-soft 3.4s ease-in-out infinite;
+}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-row[data-phase="done"] .dsh-pitwall-dot[data-done="1"]{
+  width:8px;height:8px;border-radius:2px;transform:rotate(45deg);
+  background:var(--bio-cyan);box-shadow:0 0 0 1px var(--bio-cyan-ring);
+}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-row[data-phase="done"] .dsh-pitwall-dot::before{background:none;-webkit-mask:none;mask:none;border-color:var(--bio-cyan-ring)}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-row[data-phase="done"] .dsh-pitwall-dot[data-fresh="1"]::before{animation:bio-wave 1s var(--bio-ease-out) 1}
+/* ══════════ ⑧ 底栏 + 数字翻牌 ══════════ */
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-foot{
+  border-top:1px solid var(--bio-hair);padding-top:7px;font-size:10.5px;color:var(--bio-ink-3);
+  background:linear-gradient(180deg, transparent, rgba(0,0,0,.10));
+}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-foot b{color:var(--bio-ink-2);font-weight:500}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-more{color:var(--bio-ink-2);border-radius:6px;padding:1px 5px;border:1px solid transparent}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-more:hover{color:var(--bio-mint-2);background:var(--bio-mint-soft);border-color:var(--bio-mint-line)}
+
+/* 翻牌数字：一位一个窗口，换数时向上滚一格（只动 transform） */
+.bio-flap{display:inline-flex;gap:1px;vertical-align:-2px}
+.bio-flap span{
+  position:relative;display:inline-block;overflow:hidden;
+  width:8px;height:13px;line-height:13px;text-align:center;
+  font-variant-numeric:tabular-nums;
+}
+.bio-flap span i{position:absolute;left:0;right:0;display:block;font-style:normal;transition:transform .38s var(--bio-ease-out)}
+
+/* ══════════ ⑨ 收起态：雷达 ══════════
+   E/出处：react-bits Radar —— 环形 + 刻度（每 1°、5°/15° 加长）+ 扫描尾迹（指数衰减）+ 回波点。
+   这里的取舍：环/刻度用一张静态 SVG（0 成本），只有「扫描线」在转（conic-gradient），
+   回波点用 animation-delay 跟扫描同步——扫过才亮，不是无脑闪。 */
+.bio-radar{position:relative;width:64px;height:64px;flex:none;display:grid;place-items:center;color:var(--bio-ink-3)}
+.bio-radar .bio-radar-grid{position:absolute;inset:0;width:100%;height:100%;opacity:.92;color:rgba(127,217,180,.55)}
+.bio-radar .bio-radar-sweep{
+  position:absolute;inset:3px;border-radius:50%;pointer-events:none;
+  background:conic-gradient(from 0deg, rgba(127,217,180,0) 0 300deg, rgba(127,217,180,.05) 334deg, rgba(127,217,180,.16) 352deg, rgba(166,232,202,.85) 358.6deg, rgba(127,217,180,0) 360deg);
+  -webkit-mask:radial-gradient(circle, #000 62%, transparent 100%);
+  mask:radial-gradient(circle, #000 62%, transparent 100%);
+  animation:bio-load 6s linear infinite;
+  opacity:0;
+}
+.bio-radar[data-busy="1"] .bio-radar-sweep{opacity:1}
+.bio-radar .bio-blip{
+  position:absolute;left:50%;top:50%;width:4px;height:4px;margin:-2px 0 0 -2px;
+  border-radius:50%;background:var(--bio-mint);box-shadow:0 0 6px 1px rgba(127,217,180,.75);opacity:0;
+  transform:rotate(var(--a)) translateY(calc(-1 * var(--r)));
+  animation:bio-blip 6s linear infinite;
+  animation-delay:var(--d);
+}
+.bio-radar .bio-core{
+  position:relative;z-index:2;font-size:15px;font-weight:600;line-height:1;
+  color:var(--bio-mint);letter-spacing:-.02em;
+}
+.bio-radar[data-tone="wait"] .bio-core{color:var(--bio-amber)}
+.bio-radar[data-tone="fail"] .bio-core{color:var(--bio-rose)}
+.bio-radar[data-tone="idle"] .bio-core{color:var(--bio-ink-3)}
+.bio-radar .bio-core small{display:block;font-size:8px;font-weight:500;color:var(--bio-ink-3);letter-spacing:.06em;margin-top:1px}
+
+/* ══════════ ⑩ 动效 ══════════ */
+@keyframes bio-travel{from{offset-distance:0%}to{offset-distance:100%}}
+@keyframes bio-rowtravel{from{offset-distance:0%}to{offset-distance:100%}}
+@keyframes bio-load{from{transform:rotate(0)}to{transform:rotate(360deg)}}
+/* 波纹只有一种：从自身扩开、同时淡出。
+   三个状态共用它，只用「时长」表达语义差异：
+     在跑 3.4s（一直在游） / 等我 2.8s（在喊你） / 完成 1.6s（跃出水面那一下）。 */
+@keyframes bio-wave{0%{transform:scale(1);opacity:.5}72%{opacity:.16}100%{transform:scale(1.9);opacity:0}}
+@keyframes bio-blink-soft{0%,100%{opacity:1}50%{opacity:.5}}
+/* 在跑的水纹：一圈慢慢荡开，比完成态（1.6s 快扩散）慢一倍，
+   扩散上限也压在 1.9 倍——再大就压到相邻行了（行高只有 44px）。 */
+@keyframes bio-sweep{0%{opacity:0;transform:translateX(-62%)}32%{opacity:1}100%{opacity:0;transform:translateX(62%)}}
+@keyframes bio-focus{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+@keyframes bio-cell{0%,100%{opacity:0}4%{opacity:.5}18%{opacity:0}100%{opacity:0}}
+@keyframes bio-blip{0%{opacity:0}2%{opacity:.95}16%{opacity:0}100%{opacity:0}}
+@keyframes bio-scanline{0%{transform:translateY(-46px)}100%{transform:translateY(760px)}}
+@keyframes bio-ecg{0%{stroke-dashoffset:100}100%{stroke-dashoffset:-26}}
+
+/* 扫描线（可选特效，默认关）：一条 1px 亮线 + 它拖的淡尾 */
+.bio-scan{position:absolute;inset:0;pointer-events:none;overflow:hidden;border-radius:inherit;opacity:0}
+.bio-scan[data-on="1"]{opacity:1}
+.bio-scan i{
+  position:absolute;left:0;right:0;height:46px;
+  background:linear-gradient(180deg, transparent, rgba(127,217,180,.05) 68%, rgba(127,217,180,.26) 94%, rgba(166,232,202,.75) 99%, transparent 100%);
+  animation:bio-scanline 7.5s linear infinite;
+}
+
+/* 示波器脉搏：底栏一条 26×10 的折线，有心跳时走一遍（描边动画，不重排） */
+.bio-ecg{display:inline-flex;align-items:center;flex:none;color:var(--bio-mint);opacity:0;transition:opacity .3s var(--bio-ease)}
+.bio-ecg[data-on="1"]{opacity:.85}
+.bio-ecg path{stroke-dasharray:26 74;stroke-dashoffset:100;animation:bio-ecg 3.2s linear infinite}
+
+/* ══════════ ⑩ 艺术层（v4 新增） ══════════
+   四处「有意思但不吵」的手艺：
+     · 全息虹彩边：整块 conic 彩虹在 mask 里自转（只动 transform，走合成层）
+     · 细胞团：SVG gooey 滤镜把 4 个飘动的点融成一团原生质（像显微镜下的细胞群）
+     · 极光流动：表头背后两团低饱和柔光缓慢互穿（径向渐变平移，不重排）
+     · 失败故障：RGB 分离 + 两帧抖动，只在失败那一行，3.4s 里闪 0.1s
+   另有两样交给 JS（页面里可点）：状态词解码、数字 3D 翻牌。 */
+
+/* 全息虹彩边：mask 只留 1px 环，环内一团 conic 在转 */
+.bio-holo{
+  position:absolute;inset:0;border-radius:inherit;pointer-events:none;overflow:hidden;
+  padding:1px;opacity:.8;
+  -webkit-mask:linear-gradient(#000,#000) content-box, linear-gradient(#000,#000);
+  -webkit-mask-composite:xor; mask-composite:exclude;
+}
+.bio-holo i{
+  position:absolute;left:-60%;top:-60%;width:220%;height:220%;
+  background:conic-gradient(from 0deg,
+    rgba(127,217,180,1), rgba(143,200,220,.95), rgba(190,160,230,.9),
+    rgba(220,150,180,.85), rgba(215,180,130,.9), rgba(127,217,180,1));
+  animation:bio-spin 16s linear infinite;
+}
+.bio-gloss{position:absolute;inset:0;border-radius:inherit;pointer-events:none;overflow:hidden;opacity:.5}
+.bio-gloss i{position:absolute;top:-40%;left:-40%;width:38%;height:180%;transform:rotate(18deg);background:linear-gradient(90deg,transparent,rgba(255,255,255,.055) 40%,rgba(255,255,255,.10) 50%,rgba(255,255,255,.055) 60%,transparent);animation:bio-gloss 12s linear infinite}
+@keyframes bio-gloss{0%{transform:translateX(-40%) rotate(18deg)}55%,100%{transform:translateX(420%) rotate(18deg)}}
+.bio-holo::after{
+  content:"";position:absolute;inset:0;
+  background:linear-gradient(180deg, rgba(255,255,255,.10), transparent 42%);
+}
+
+/* 细胞团（gooey）：一层滤镜把四个点融成一团 */
+.bio-goo{position:relative;width:56px;height:56px;flex:none;display:grid;place-items:center}
+.bio-goo .bio-goo-in{position:absolute;inset:0;filter:url(#bio-goo);}
+.bio-goo .bio-goo-in i{
+  position:absolute;top:50%;left:50%;width:17px;height:17px;margin:-8.5px 0 0 -8.5px;
+  border-radius:50%;background:var(--bio-mint);
+}
+.bio-goo .bio-goo-in i:nth-child(1){animation:bio-drift-1 7.5s ease-in-out infinite}
+.bio-goo .bio-goo-in i:nth-child(2){animation:bio-drift-2 9.2s ease-in-out infinite;background:var(--bio-mint-2)}
+.bio-goo .bio-goo-in i:nth-child(3){animation:bio-drift-3 8.1s ease-in-out infinite}
+.bio-goo .bio-goo-in i:nth-child(4){animation:bio-drift-4 10.4s ease-in-out infinite;opacity:.8}
+.bio-goo .bio-goo-core{position:relative;z-index:2;font-size:13px;font-weight:600;color:#08120E;letter-spacing:-.02em}
+
+/* 极光：表头背后两团柔光互相穿过去（只动 transform） */
+.bio-aurora{position:absolute;inset:-46% -12% auto -12%;height:180px;pointer-events:none;overflow:hidden;opacity:.62}
+.bio-aurora i{position:absolute;width:70%;height:120%;border-radius:50%;filter:blur(14px)}
+.bio-aurora i:nth-child(1){left:-10%;background:radial-gradient(circle,rgba(127,217,180,.52),transparent 66%);animation:bio-aur-1 17s ease-in-out infinite}
+.bio-aurora i:nth-child(2){right:-12%;background:radial-gradient(circle,rgba(143,205,225,.42),transparent 68%);animation:bio-aur-2 21s ease-in-out infinite}
+
+/* 失败故障：只给失败行，3.4s 里闪 0.1s */
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-row[data-phase="fail"] .dsh-pitwall-ttl{animation:bio-glitch 3.4s steps(1,end) infinite}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-row[data-phase="fail"] .dsh-pitwall-sub b[data-tone="bad"]{animation:bio-glitch-soft 3.4s steps(1,end) infinite}
+
+@keyframes bio-spin{from{transform:rotate(0)}to{transform:rotate(360deg)}}
+@keyframes bio-drift-1{0%,100%{transform:translate(-11px,-6px)}50%{transform:translate(3px,-11px)}}
+@keyframes bio-drift-2{0%,100%{transform:translate(10px,5px)}50%{transform:translate(-2px,9px)}}
+@keyframes bio-drift-3{0%,100%{transform:translate(1px,12px)}50%{transform:translate(12px,2px)}}
+@keyframes bio-drift-4{0%,100%{transform:translate(-9px,8px)}50%{transform:translate(6px,11px)}}
+@keyframes bio-aur-1{0%,100%{transform:translate3d(0,0,0) scale(1)}50%{transform:translate3d(38%,6%,0) scale(1.18)}}
+@keyframes bio-aur-2{0%,100%{transform:translate3d(0,0,0) scale(1.1)}50%{transform:translate3d(-34%,-4%,0) scale(.92)}}
+@keyframes bio-glitch{
+  0%,93%,100%{transform:none;text-shadow:none}
+  94%{transform:translateX(-1.5px);text-shadow:1.5px 0 rgba(201,138,143,.9), -1.5px 0 rgba(143,185,201,.8)}
+  96%{transform:translateX(1.5px);text-shadow:-1.5px 0 rgba(201,138,143,.9), 1.5px 0 rgba(143,185,201,.8)}
+}
+@keyframes bio-glitch-soft{0%,94%,100%{opacity:1}95%{opacity:.35}97%{opacity:1}}
+
+/* 3D 翻牌：一位一个窗口，上下两半各转 90°，机场翻牌那种 */
+.bio-flap3d{display:inline-flex;gap:2px;vertical-align:-3px;perspective:120px}
+.bio-flap3d span{
+  position:relative;display:inline-block;width:9px;height:15px;line-height:15px;text-align:center;
+  font-size:11px;font-weight:600;color:#0C1712;background:var(--bio-mint);
+  border-radius:2px;overflow:hidden;font-variant-numeric:tabular-nums;
+  box-shadow:inset 0 -1px 0 rgba(0,0,0,.28), inset 0 1px 0 rgba(255,255,255,.35);
+}
+.bio-flap3d span::after{
+  content:"";position:absolute;left:0;right:0;top:50%;height:1px;background:rgba(0,0,0,.35);
+}
+.bio-flap3d span.flip{animation:bio-flap .42s var(--bio-ease-out) 1}
+@keyframes bio-flap{
+  0%{transform:rotateX(0)}
+  50%{transform:rotateX(-88deg);opacity:.45}
+  51%{transform:rotateX(88deg);opacity:.45}
+  100%{transform:rotateX(0)}
+}
+
+/* 解码文字：状态词换值时逐字从乱码还原 */
+.bio-decode b{color:var(--bio-mint-2);font-weight:600;font-variant-numeric:tabular-nums}
+
+/* 真身在 data-fresh 上自带一套「达成章 + 像素屑」（品牌蓝八向星）；
+   这套皮肤有自己的一套（青色晶体 + 方块网 + 星章），先把它那套关掉，免得两层叠成双星。 */
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-row[data-fresh="1"]::before,
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-row[data-fresh="1"]::after,
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-row[data-fresh="1"] .dsh-pitwall-txt::before,
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-row[data-fresh="1"] .dsh-pitwall-txt::after,
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-dot[data-done="1"][data-fresh="1"]::before{display:none !important}
+/* ══════════ ⑩-B 完成动画「像素结晶」 ══════════
+   一个会话跑完，只演一次，1.15s 演完就停（不循环，免得满屏烟花）：
+
+     0ms   ▸ 行底一层 8px 方块网，沿 45° 从右下往左上「逐格点亮」再退掉（steps(6)）
+     90ms  ▸ （已砍）状态点长出像素菱形结晶（clip-path 做出阶梯边，不从圆角开始）
+     170ms ▸ （已砍）结晶炸开 9 颗像素屑，向外飞 steps(4)，走的是方块不是圆点
+     430ms ▸ 标题右侧浮起一枚**像素星章**（中心 + 四臂，7×7 网格），先亮后退
+     900ms ▸ 行边一圈薄荷描边收掉，回到静态的结晶点
+
+   实现只用一个 .bio-burst 容器 + 4 个 i 元素：粒子用 box-shadow 摆 9 个位置（经典 8-bit 手法，
+   一个元素画一堆方块），全部只动 transform / opacity，配合 steps() 保持「像素感」。 */
+.bio-burst{position:absolute;inset:0;pointer-events:none;border-radius:inherit;overflow:hidden;z-index:3}
+.bio-burst i{position:absolute;display:block}
+
+/* ④ 像素星章：中心 + 四臂，7×7 网格 */
+.bio-burst .b-star{
+  right:12px;top:2px;width:3px;height:3px;
+  background:#EAFBFF;
+  box-shadow:
+     0 -4px #BFEFFF, 0 4px #BFEFFF, -4px 0 #BFEFFF, 4px 0 #BFEFFF;
+  opacity:0;transform:scale(.6);filter:drop-shadow(0 0 2px rgba(159,232,255,.75));
+  animation:bio-crystal-star 1.15s steps(3,end) 1 forwards;
+  animation-delay:.43s;
+}
+
+/* ⑥ 鲸鱼主戏：水面拱起 → 跃起 → 落水。只动 transform / opacity，1.15s 一次性。
+   鲸鱼是唯一的达成主戏（结晶那套已砍，一行只讲一件事）。 */
+.bio-burst .b-splash{
+  left:58%;right:2px;bottom:4px;height:1px;
+  background:linear-gradient(90deg, transparent, rgba(159,232,255,.9) 45%, rgba(143,185,201,.55) 80%, transparent);
+  transform:scaleX(.1);opacity:0;
+  animation:bio-whale-splash 1.1s var(--bio-ease-out) 1 forwards;
+  animation-delay:.12s;
+}
+.bio-burst .b-wave{
+  left:236px;bottom:4px;width:14px;height:3px;border-radius:50%;
+  border:1px solid rgba(159,232,255,.75);
+  transform:scale(.3);opacity:0;
+  animation:bio-whale-wave 1s var(--bio-ease-out) 1 forwards;
+  animation-delay:.16s;
+}
+.bio-burst .b-wave-2{animation-delay:.3s}
+.bio-burst .b-wave-3{animation-delay:.44s}
+.bio-burst .b-whale{
+  left:2px;bottom:3px;width:26px;height:17px;
+  opacity:0;transform:translate(0,4px) rotate(-12deg) scale(.9);
+  animation:bio-whale-leap 1.15s cubic-bezier(.34,1.28,.64,1) 1 forwards;
+  animation-delay:.1s;
+  filter:drop-shadow(0 2px 3px rgba(0,0,0,.35));
+}
+.bio-burst .b-whale svg{display:block;width:26px;height:17px;overflow:visible}
+.bio-burst .b-whale .w-body{fill:#EAF7FF;stroke:rgba(96,164,190,.55);stroke-width:.5}
+.bio-burst .b-whale .w-tail{fill:#D3ECFA}
+.bio-burst .b-whale .w-fin{fill:#BFE2F4}
+.bio-burst .b-whale .w-eye{fill:#1D3A47}
+.bio-burst .b-whale{filter:drop-shadow(0 3px 5px rgba(0,0,0,.45)) drop-shadow(0 0 6px rgba(159,232,255,.35))}
+
+/* ⑦ 未读完成的循环演出：3.6s 一周期，前 1/3 跃完，余下静默——一直在动但不闹。
+   只放鲸鱼 / 涟漪 / 水光三样，比完整演出轻，适合"停在那儿等你看"的行。 */
+.bio-burst-loop .b-whale{animation:bio-whale-loop 3.6s linear infinite}
+.bio-burst-loop .b-wave{animation:bio-whale-wave-loop 3.6s linear infinite}
+.bio-burst-loop .b-wave-2{animation-delay:.18s}
+.bio-burst-loop .b-wave-3{animation-delay:.36s}
+.bio-burst-loop .b-splash{animation:bio-whale-splash-loop 3.6s linear infinite}
+
+@keyframes bio-whale-loop{
+  0%{opacity:0;transform:translate(206px,11px) rotate(-20deg) scale(.78)}
+  3%{opacity:1}
+  14%{opacity:1;transform:translate(246px,-15px) rotate(-8deg) scale(1.02)}
+  24%{opacity:1;transform:translate(272px,-3px) rotate(8deg) scale(1)}
+  30%{opacity:.85;transform:translate(288px,8px) rotate(15deg) scale(.94)}
+  33%{opacity:0;transform:translate(296px,12px) rotate(19deg) scale(.88)}
+  100%{opacity:0;transform:translate(206px,11px) rotate(-20deg) scale(.78)}
+}
+@keyframes bio-whale-wave-loop{
+  0%{opacity:.65;transform:scale(.3)}
+  8%{opacity:.3}
+  20%{opacity:0;transform:scale(3.2)}
+  100%{opacity:0;transform:scale(.3)}
+}
+@keyframes bio-whale-splash-loop{
+  0%{opacity:0;transform:scaleX(.1)}
+  6%{opacity:.85}
+  22%{opacity:0;transform:scaleX(1)}
+  100%{opacity:0;transform:scaleX(.1)}
+}
+
+@keyframes bio-whale-leap{
+  0%{opacity:0;transform:translate(206px,11px) rotate(-20deg) scale(.78)}
+  8%{opacity:1}
+  42%{opacity:1;transform:translate(246px,-15px) rotate(-8deg) scale(1.02)}
+  72%{opacity:1;transform:translate(272px,-3px) rotate(8deg) scale(1)}
+  90%{opacity:.85;transform:translate(288px,8px) rotate(15deg) scale(.94)}
+  100%{opacity:0;transform:translate(296px,12px) rotate(19deg) scale(.88)}
+}
+
+/* ⑧ 窄版（264px）专用轨迹：宽版的 x 206–296 在窄版会飞出卡片被裁掉。
+   窄版把整段演出压到右侧 120px 内：起点 148，顶点 186，落点 228。 */
+@keyframes bio-whale-leap-narrow{
+  0%{opacity:0;transform:translate(148px,8px) rotate(-18deg) scale(.74)}
+  8%{opacity:1}
+  42%{opacity:1;transform:translate(186px,-13px) rotate(-7deg) scale(.96)}
+  72%{opacity:1;transform:translate(206px,-2px) rotate(7deg) scale(.94)}
+  90%{opacity:.8;transform:translate(220px,7px) rotate(15deg) scale(.88)}
+  100%{opacity:0;transform:translate(228px,11px) rotate(19deg) scale(.82)}
+}
+/* 窄版循环版（未读完成一直动）：同一套窄轨迹，周期不变 */
+@keyframes bio-whale-loop-narrow{
+  0%{opacity:0;transform:translate(148px,8px) rotate(-18deg) scale(.74)}
+  3%{opacity:1}
+  14%{opacity:1;transform:translate(186px,-13px) rotate(-7deg) scale(.96)}
+  24%{opacity:1;transform:translate(206px,-2px) rotate(7deg) scale(.94)}
+  30%{opacity:.85;transform:translate(220px,7px) rotate(15deg) scale(.88)}
+  33%{opacity:0;transform:translate(228px,11px) rotate(19deg) scale(.82)}
+  100%{opacity:0;transform:translate(148px,8px) rotate(-18deg) scale(.74)}
+}
+/* 窄版把鲸鱼本体也缩一点，264px 里 26px 的鲸鱼偏大 */
+[data-skin]:not([data-skin="none"]) .${PREFIX}-row[data-compact-w="1"] .bio-burst .b-whale{animation-name:bio-whale-leap-narrow}
+[data-skin]:not([data-skin="none"]) .${PREFIX}-row[data-compact-w="1"] .bio-burst .b-whale{width:22px;height:14px}
+[data-skin]:not([data-skin="none"]) .${PREFIX}-row[data-compact-w="1"] .bio-burst .b-whale svg{width:22px;height:14px}
+[data-skin]:not([data-skin="none"]) .${PREFIX}-row[data-compact-w="1"] .bio-burst-loop .b-whale{animation-name:bio-whale-loop-narrow}
+/* 涟漪与水光跟着左移，否则还落在 236px 处、飘在虚空里 */
+[data-skin]:not([data-skin="none"]) .${PREFIX}-row[data-compact-w="1"] .bio-burst .b-wave{left:160px;width:12px}
+[data-skin]:not([data-skin="none"]) .${PREFIX}-row[data-compact-w="1"] .bio-burst .b-splash{left:44%;right:2px}
+@keyframes bio-whale-wave{
+  0%{opacity:.7;transform:scale(.3)}
+  70%{opacity:.25}
+  100%{opacity:0;transform:scale(3.2)}
+}
+@keyframes bio-whale-splash{
+  0%{opacity:0;transform:scaleX(.1)}
+  25%{opacity:.9}
+  100%{opacity:0;transform:scaleX(1)}
+}
+
+@keyframes bio-crystal-star{
+  0%{opacity:0;transform:scale(.4) translateY(3px)}
+  30%{opacity:1;transform:scale(1.35) translateY(-2px)}
+  55%{transform:scale(1.1) translateY(-3px)}
+  80%{opacity:.9}
+  100%{opacity:0;transform:scale(.9) translateY(-5px)}
+}
+
+/* ══════════ ⑩-C 完成动画「过关金条」 ══════════
+   另一种说法：不比像素，比「打通了」的那一下——
+   一道金色横光从左到右扫过整行（0.62s），前端一条 1px 白光当下沿，尾端拉长衰减；
+   扫过的同时行底亮起一层暖金，扫完就退。像游戏过关的 COMBO 条，但只有 0.6 秒，不驻留。
+
+   与「像素结晶」的分工：
+     · 金条 = 时间感（一条线从头走到尾，读得出「完成了」）
+     · 结晶 = 身份感（青色像素，跟这皮肤的状态色同族）
+   所以第三版直接把两者叠起来：金条先扫，结晶在 0.16s 跟上，两种语言不打架。 */
+.bio-clear{position:absolute;inset:0;pointer-events:none;border-radius:inherit;overflow:hidden;z-index:2}
+.bio-clear i{
+  position:absolute;top:-30%;bottom:-30%;left:-46%;width:42%;
+  transform:skewX(-18deg);
+  translate:0 0;
+  background:linear-gradient(90deg,
+    transparent 0%,
+    rgba(var(--bio-celebrate),.10) 26%,
+    rgba(var(--bio-celebrate),.40) 52%,
+    rgba(var(--bio-celebrate),.78) 74%,
+    rgba(255,255,255,.95) 88%,
+    transparent 100%);
+  animation:bio-clear-sweep .72s linear 1 forwards;
+}
+/* 前端那条白光：金条的上沿，让它像"扫"而不是"糊" */
+.bio-clear i::after{
+  content:"";position:absolute;right:0;top:0;bottom:0;width:1px;
+  background:linear-gradient(180deg, transparent, #FFFDF2 30%, #FFFDF2 70%, transparent);
+  box-shadow:0 0 6px rgba(var(--bio-celebrate),.9);
+}
+/* 扫过的暖金余晖（比金条慢一点退，形成"过曝"感） */
+.bio-clear::after{
+  content:"";position:absolute;inset:0;
+  background:linear-gradient(90deg, rgba(var(--bio-celebrate),.16), rgba(var(--bio-celebrate),.05) 60%, transparent);
+  opacity:0;animation:bio-clear-wash .72s var(--bio-ease-out) 1 forwards;
+}
+@keyframes bio-clear-sweep{
+  0%{opacity:0;translate:0 0}
+  6%{opacity:1}
+  94%{opacity:1}
+  100%{opacity:0;translate:357% 0}
+}
+@keyframes bio-clear-wash{
+  0%{opacity:0}
+  35%{opacity:1}
+  100%{opacity:0}
+}
+
+/* 完成态的圆点：真身用品牌蓝，皮肤里统一成天青（不然一排蓝菱形跟薄荷调子打架） */
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-row[data-phase="done"] .dsh-pitwall-dot[data-done="1"]{
+  background:var(--bio-cyan) !important;
+  box-shadow:0 0 0 1px var(--bio-cyan-ring) !important;
+}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-row[data-phase="done"] .dsh-pitwall-dot[data-done="1"]::before{
+  border-color:var(--bio-cyan-ring) !important;
+}
+/* ══════════ ⑩-D 完成动画「冲击波 · 霓虹点亮 · 印章砸落」（v6 重做） ══════════
+  background:linear-gradient(180deg, rgba(12,16,18,.97) 0%, rgba(12,16,18,.94) 100%);
+  box-shadow:0 1px 0 rgba(111,211,242,.14);
+}
+   先生嫌上一版「不够炫、不够夸张」，这版按「演出」来做，1.6 秒分三段：
+
+     0.00s  白光闪两下（相机闪光那一下）——整行 0.26 不透明度的白，只闪 90ms
+     0.00s  从状态点炸出 **12 道射线**（repeating-conic 静态渐变，只转+缩放）
+     0.02s  两圈冲击波错开 120ms 往外荡到 7 倍，边缘带金
+     0.00s  一条白热横杆从点上抽出去（scaleX 0→1，前端 8px 光晕）
+     0.35s  行框像**霓虹灯管**那样先闪三下再亮住（不规则 steps），最后收掉
+     0.75s  印章砸落：金√ 从 2.4 倍带 -14° 甩进来，回弹到 1 倍，再淡出
+
+   全部只动 transform / opacity；射线是静态渐变，转它不重绘。一屏最多 1 行在演。 */
+.bio-ultra{position:absolute;inset:0;pointer-events:none;border-radius:inherit;overflow:hidden;z-index:4}
+.bio-ultra i{position:absolute;display:block}
+/* ① 闪光 */
+.bio-ultra .u-flash{
+  inset:0;background:#FFF7E2;opacity:0;
+  animation:bio-u-flash .9s steps(3,end) 1 forwards;
+}
+/* ② 冲击波（两圈，错开 120ms） */
+.bio-ultra .u-ring{
+  left:3px;top:50%;width:16px;height:16px;margin-top:-8px;border-radius:50%;
+  border:1.5px solid rgba(var(--bio-celebrate),.95);opacity:0;transform:scale(.28);
+  animation:bio-u-ring 1.05s var(--bio-ease-out) 1 forwards;
+}
+.bio-ultra .u-ring.r2{animation-delay:.12s;border-color:rgba(var(--bio-celebrate),.8)}
+/* ③ 12 道射线：静态接缝渐变，只转与缩放 */
+.bio-ultra .u-rays{
+  left:3px;top:50%;width:16px;height:16px;margin-top:-8px;opacity:0;
+  background:repeating-conic-gradient(from 0deg,
+    rgba(var(--bio-celebrate),.95) 0 2.2deg, transparent 2.2deg 30deg);
+  -webkit-mask:radial-gradient(circle, #000 10%, rgba(0,0,0,.6) 42%, transparent 72%);
+  mask:radial-gradient(circle, #000 10%, rgba(0,0,0,.6) 42%, transparent 72%);
+  animation:bio-u-rays 1.15s cubic-bezier(.16,1,.3,1) 1 forwards;
+}
+/* ④ 白热横杆 */
+.bio-ultra .u-bar{
+  left:3px;top:50%;height:2px;width:100%;margin-top:-1px;opacity:0;
+  transform-origin:0 50%;transform:scaleX(0);
+  background:linear-gradient(90deg, #FFFFFF, rgba(var(--bio-celebrate),.85) 38%, rgba(var(--bio-celebrate),0) 88%);
+  box-shadow:0 0 10px rgba(var(--bio-celebrate),.95);
+  animation:bio-u-bar .58s var(--bio-ease-out) 1 forwards;
+}
+/* ⑤ 霓虹点亮：先闪三下再亮住 */
+.bio-ultra .u-neon{
+  inset:0;border-radius:inherit;border:1px solid rgb(var(--bio-celebrate));opacity:0;
+  box-shadow:0 0 7px rgba(var(--bio-celebrate),.6), inset 0 0 10px rgba(var(--bio-celebrate),.22);
+  animation:bio-u-neon 1.6s steps(1,end) 1 forwards;
+}
+/* ⑥ 印章：金√ 砸落回弹 */
+.bio-ultra .u-stamp{
+  right:36px;top:7px;width:13px;height:13px;background:rgb(var(--bio-celebrate));opacity:0;
+  clip-path:polygon(0 52%, 16% 36%, 38% 58%, 84% 8%, 100% 24%, 38% 90%);
+  filter:drop-shadow(0 0 4px rgba(var(--bio-celebrate),.8));
+  transform:scale(2.4) rotate(-14deg);
+  animation:bio-u-stamp 1.3s cubic-bezier(.2,1.5,.3,1) .75s 1 forwards;
+}
+/* ⑦ 结算：印章落下之后，右下角浮出一行「+123M tokens」（本轮新增）。用伪元素挂在 .bio-ultra 上，节点稳定。
+   位置必须在 token 数字那一格上，所以显示期间让 token 数字先淡下去（否则两个数字叠一起，真机糊成一团）。 */
+
+/* ⑦ 结算：印章落下之后，右下角浮出一行「+123M tokens」（本轮新增）。
+   注意：一度改成挂 .bio-ultra 的 ::after 伪元素，实测 Chromium 里该伪元素的 animation 不启动
+   （animationName 认得、就是不跑，opacity 恒 0），所以仍用真实子节点。
+   位置正好压在 token 数字上，显示期间让 token 数字让位。 */
+/* ⑦ 结算：印章落下之后，右下角显示「+123M」——本轮新增的 token。
+   刻意**不**做 opacity 动画：同屏有在跑会话时行会频繁重渲染，带 delay 的动画会被反复重置、永远不出现
+   （这一版踩过两次）。只做一次性上浮（transform），稳态可见，谁也打不掉。
+   位置正好压在 token 数字上，所以显示期间让 token 数字让位。 */
+.bio-ultra .bio-settle{
+  position:absolute;right:7px;bottom:3px;display:flex;align-items:baseline;gap:2px;
+  font-size:9.5px;line-height:1.1;white-space:nowrap;text-align:right;
+  color:rgb(var(--bio-celebrate));
+  text-shadow:0 0 5px rgba(var(--bio-celebrate),.5);
+  opacity:1;
+  animation:bio-settle-rise .5s var(--bio-ease-out) 1;
+}
+@keyframes bio-settle-rise{
+  0%{transform:translateY(8px) scale(.92)}
+  60%{transform:translateY(-1px) scale(1.02)}
+  100%{transform:translateY(0) scale(1)}
+}
+/* 单位「tok」不能被 .bio-ultra i{position:absolute} 拖出去（踩过：它会被绝对定位到左边，显示成 to+123M） */
+.bio-ultra .bio-settle i{
+  position:static;display:inline;
+  font-style:normal;font-size:8px;opacity:.6;letter-spacing:.04em;
+}
+/* 结算里的占比：比主数字弱一档，避免抢注意力 */
+.bio-settle-s{
+  display:inline;font-size:8px;opacity:.55;color:rgb(var(--bio-celebrate));
+  margin-left:1px;letter-spacing:.02em;
+}
+/* 轻量档的结算：静态文字（不浮出、不闪），位置与完整档一致 */
+.bio-settle-lite{
+  position:absolute;right:7px;bottom:3px;display:flex;align-items:baseline;gap:2px;
+  font-size:9.5px;line-height:1.1;white-space:nowrap;text-align:right;
+  color:rgb(var(--bio-celebrate));animation:none;opacity:1;
+}
+.bio-settle-lite i{position:static;display:inline;font-style:normal;font-size:8px;opacity:.6}
+/* token 数字让位：结算显示期间把 token 数字藏起来，避免两个数字叠在一起 */
+.dsh-pitwall-row[data-settle="1"] .dsh-pitwall-tok{
+  opacity:0;
+}
+/* 结算行的进出：从下往上浮一点点，最后淡出（只动 transform/opacity） */
+@keyframes bio-settle-in{
+  0%{opacity:0;transform:translateY(7px) scale(.9)}
+  14%{opacity:1;transform:translateY(-1px) scale(1.03)}
+  22%{transform:translateY(0) scale(1)}
+  74%{opacity:1}
+  100%{opacity:0;transform:translateY(-4px)}
+}
+@keyframes bio-tok-yield{
+  0%{opacity:1}
+  9%{opacity:.06}
+  78%{opacity:.06}
+  100%{opacity:1}
+}
+@keyframes bio-u-flash{
+  0%{opacity:0}
+  5%{opacity:.26}
+  11%{opacity:0}
+  17%{opacity:.13}
+  26%,100%{opacity:0}
+}
+@keyframes bio-u-ring{
+  0%{opacity:.95;transform:scale(.28)}
+  60%{opacity:.55}
+  100%{opacity:0;transform:scale(7)}
+}
+@keyframes bio-u-rays{
+  0%{opacity:0;transform:rotate(-10deg) scale(.24)}
+  16%{opacity:1}
+  100%{opacity:0;transform:rotate(28deg) scale(2)}
+}
+@keyframes bio-u-bar{
+  0%{opacity:0;transform:scaleX(0)}
+  9%{opacity:1}
+  100%{opacity:0;transform:scaleX(1.02)}
+}
+@keyframes bio-u-neon{
+  0%{opacity:0}
+  5%{opacity:1}
+  9%{opacity:0}
+  13%{opacity:1}
+  17%{opacity:.15}
+  22%{opacity:1}
+  62%{opacity:.85}
+  100%{opacity:0}
+}
+@keyframes bio-u-stamp{
+  0%{opacity:0;transform:scale(2.4) rotate(-14deg)}
+  55%{opacity:1;transform:scale(.9) rotate(2deg)}
+  76%{transform:scale(1) rotate(0)}
+  100%{opacity:0;transform:scale(1) rotate(0)}
+}
+/* ══════════ ⑩-E 面板闪光（A 方案） ══════════
+   一行刚跑完的那一下，整块面板跟着亮一次——像有人在看板前按了下闪光灯。
+   只闪 0.5s：比行内六拍短，先给「大场面」，再把注意力交给那一行。
+   一层静态色块只动 opacity，不重排、不重绘整块面板。 */
+.bio-panel-flash{
+  position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:6;
+  background:radial-gradient(85% 70% at 50% 45%, rgba(var(--bio-celebrate),.72), rgba(var(--bio-celebrate),.34) 55%, rgba(var(--bio-celebrate),0) 85%);
+  opacity:0;
+}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-card[data-panel-flash="1"] .bio-panel-flash{
+  animation:bio-panel-flash .52s linear 1 forwards;
+}
+@keyframes bio-panel-flash{
+  0%{opacity:0}
+  6%{opacity:.21}
+  18%{opacity:.05}
+  30%{opacity:.12}
+  46%,100%{opacity:0}
+}
+/* 分组标题的小方块跟着皮肤走：原来只有内联的固定绿，切皮肤不换色 */
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-group[data-phase="run"] u{background:var(--bio-mint) !important}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-group[data-phase="wait"] u{background:var(--bio-amber) !important}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-group[data-phase="fail"] u{background:var(--bio-rose) !important}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-group[data-phase="done"] u{background:var(--bio-cyan) !important}
+/* 赛博的两处专属性格 */
+/* ① 完成印章：方形电路章（生物仪表那边仍是圆润的金√） */
+[data-skin="cyber"] .bio-ultra .u-stamp{
+  background:#A7E8FF;filter:none;
+  box-shadow:0 0 7px rgba(167,232,255,.85);
+  clip-path:polygon(0 0,100% 0,100% 34%,84% 34%,84% 66%,100% 66%,100% 100%,0 100%,0 66%,16% 66%,16% 34%,0 34%);
+}
+/* ② 等我行：一条竖扫描光来回扫（只动 transform） */
+/* ③ 失败行：生物仪表是「破膜轻闪」，赛博是「坏块」——方点切个缺口 + 数字式抖闪。
+   特异性必须配对加 :not()（基础规则是 [data-skin]:not(...) + 三个复合，共 6）。 */
+[data-skin="cyber"]:not([data-skin="biotech"]) .dsh-pitwall-row[data-phase="fail"] .dsh-pitwall-dot[data-fail="1"]{
+  border-radius:1px;
+  background:transparent;
+  clip-path:polygon(0 0, 70% 0, 100% 30%, 100% 100%, 30% 100%, 0 70%);
+  box-shadow:inset 0 0 0 1.25px var(--bio-rose);
+  animation:bio-cyber-fault 1.2s steps(5,end) infinite;
+}
+@keyframes bio-cyber-fault{
+  0%{opacity:1}
+  18%{opacity:.22}
+  38%{opacity:1}
+  54%{opacity:.42}
+  76%{opacity:1}
+  88%{opacity:.5}
+  100%{opacity:1}
+}
+/* ② 等我行：两端括号 + 一条硬边扫线（steps 逐列），和方形语言统一 */
+[data-skin="cyber"] .dsh-pitwall-row[data-phase="wait"]::before{
+  content:"";position:absolute;inset:3px;pointer-events:none;border-radius:inherit;
+  background:
+    linear-gradient(90deg, rgba(111,211,242,.55) 0 6px, transparent 6px) left top / 6px 1px no-repeat,
+    linear-gradient(180deg, rgba(111,211,242,.55) 0 6px, transparent 6px) left top / 1px 6px no-repeat,
+    linear-gradient(270deg, rgba(111,211,242,.55) 0 6px, transparent 6px) right top / 6px 1px no-repeat,
+    linear-gradient(180deg, rgba(111,211,242,.55) 0 6px, transparent 6px) right top / 1px 6px no-repeat,
+    linear-gradient(90deg, rgba(111,211,242,.55) 0 6px, transparent 6px) left bottom / 6px 1px no-repeat,
+    linear-gradient(0deg, rgba(111,211,242,.55) 0 6px, transparent 6px) left bottom / 1px 6px no-repeat,
+    linear-gradient(270deg, rgba(111,211,242,.55) 0 6px, transparent 6px) right bottom / 6px 1px no-repeat,
+    linear-gradient(0deg, rgba(111,211,242,.55) 0 6px, transparent 6px) right bottom / 1px 6px no-repeat;
+}
+[data-skin="cyber"] .dsh-pitwall-row[data-phase="wait"]::after{
+  content:"";position:absolute;top:0;bottom:0;left:0;width:26%;pointer-events:none;
+  background:linear-gradient(90deg, transparent, rgba(167,232,255,.16) 62%, rgba(167,232,255,.5) 96%, transparent);
+  -webkit-mask:linear-gradient(90deg, transparent, #000 30%, #000 92%, transparent);
+  mask:linear-gradient(90deg, transparent, #000 30%, #000 92%, transparent);
+  animation:bio-cyber-sweep 3.2s steps(24,end) infinite;
+  opacity:.9;
+}
+@keyframes bio-cyber-sweep{
+  0%{transform:translateX(-50%)}
+  100%{transform:translateX(50%)}
+}
+/* 赛博的在跑行：不巡游，整条边框「电流不稳」地脉冲（steps 跳变，不是平滑呼吸）。
+   生物仪表那边是「一段光沿边框走」——两套皮肤在「动」上也拉开差别。 */
+[data-skin="cyber"] .dsh-pitwall-row[data-phase="run"] > .bio-rowbeam{
+  opacity:1;
+  background:linear-gradient(90deg,
+    rgba(111,211,242,.45), rgba(167,232,255,.95) 32%, rgba(111,211,242,.55) 62%, rgba(167,232,255,.85));
+  animation:bio-cyber-hum 2.2s steps(1,end) infinite;
+}
+[data-skin="cyber"] .bio-rowbeam i{display:none}
+@keyframes bio-cyber-hum{
+  0%,100%{opacity:.32}
+  5%{opacity:.92}
+  9%{opacity:.4}
+  13%{opacity:1}
+  22%{opacity:.36}
+  38%{opacity:.82}
+  43%{opacity:.32}
+  60%{opacity:.7}
+  64%{opacity:.34}
+}
+/* 赛博的完成演出：不用冲击波/射线/霓虹那一套（那是「生物」的仪式），改成
+   ① 一整列竖线像数据流从左冲刷到右（repeating-linear-gradient + mask 淡两端）
+   ② 一道横线在行中压扁展开
+   ③ 方形电路章（已有）
+   全部只动 transform / opacity；隐藏共用的四个层，不额外增加 DOM。 */
+[data-skin="cyber"] .bio-ultra .u-rays,
+[data-skin="cyber"] .bio-ultra .u-ring,
+[data-skin="cyber"] .bio-ultra .u-bar,
+[data-skin="cyber"] .bio-ultra .u-neon{display:none}
+
+[data-skin="cyber"] .bio-ultra::before{
+  content:"";position:absolute;top:0;bottom:0;left:0;width:36%;
+  background:repeating-linear-gradient(90deg,
+    rgba(167,232,255,.92) 0 1px, rgba(111,211,242,.35) 1px 2px, transparent 2px 6px);
+  -webkit-mask-image:linear-gradient(90deg, transparent, #000 26%, #000 74%, transparent);
+  mask-image:linear-gradient(90deg, transparent, #000 26%, #000 74%, transparent);
+  opacity:0;
+  animation:bio-cyber-stream 1.05s linear 1 forwards;
+}
+[data-skin="cyber"] .bio-ultra::after{
+  content:"";position:absolute;left:0;right:0;top:50%;height:1px;
+  transform:translateY(-50%) scaleX(.2);transform-origin:50% 50%;
+  background:linear-gradient(90deg, transparent, rgba(167,232,255,.95), transparent);
+  opacity:0;
+  animation:bio-cyber-scanbar .92s steps(4,end) 1 forwards;
+}
+@keyframes bio-cyber-stream{
+  0%{opacity:0;transform:translateX(-100%)}
+  9%{opacity:1}
+  86%{opacity:1}
+  100%{opacity:0;transform:translateX(280%)}
+}
+@keyframes bio-cyber-scanbar{
+  0%{opacity:0;transform:translateY(-50%) scaleX(.2)}
+  24%{opacity:1;transform:translateY(-50%) scaleX(1)}
+  62%{opacity:.7;transform:translateY(-50%) scaleX(1)}
+  100%{opacity:0;transform:translateY(-50%) scaleX(1)}
+}
+/* 位数 / 单位跳档（998M→1B）：整串换档，一次 0.34s 的上浮 + 淡入。
+   逐位翻在长度变化时不成立（位置全错），所以这一档整体来一下。 */
+[data-skin]:not([data-skin="none"]) .bio-fliptok-swap{
+  animation:bio-fliptok-swap .34s var(--bio-ease-out) 1 both;
+}
+@keyframes bio-fliptok-swap{
+  from{opacity:.35;transform:translateY(28%)}
+  to{opacity:1;transform:translateY(0)}
+}
+/* 赛博的收起态：不用圆雷达，改成一个方形扫描框——
+   四角角标 + 一条水平扫线上下走（只动 transform）。和生物仪表的圆环明确区分。 */
+[data-skin="cyber"] .bio-railscan{
+  position:absolute;left:50%;top:6px;width:34px;height:34px;margin-left:-17px;
+  pointer-events:none;z-index:1;opacity:.5;
+  border:1px solid rgba(111,211,242,.28);
+  background:
+    linear-gradient(90deg, rgba(167,232,255,.55) 0 6px, transparent 6px calc(100% - 6px), rgba(167,232,255,.55) calc(100% - 6px)) top left / 100% 1px no-repeat,
+    linear-gradient(90deg, rgba(167,232,255,.55) 0 6px, transparent 6px calc(100% - 6px), rgba(167,232,255,.55) calc(100% - 6px)) bottom left / 100% 1px no-repeat;
+}
+[data-skin="cyber"] .bio-railscan i{
+  position:absolute;left:0;right:0;top:0;height:1px;
+  background:linear-gradient(90deg, transparent, rgba(167,232,255,.95), transparent);
+  animation:bio-railscan 2.4s linear infinite;
+}
+@keyframes bio-railscan{
+  0%{transform:translateY(0);opacity:.2}
+  12%{opacity:1}
+  88%{opacity:1}
+  100%{transform:translateY(32px);opacity:.2}
+}
+/* 赛博的在跑点：圆点 + 旋转弧 → 方点 + 方形描边一跳一跳。
+   这是「状态信号」（它还在跑），所以和走光同档：lite 保留，off 由全局停。 */
+[data-skin="cyber"]:not([data-skin="biotech"]) .dsh-pitwall-row[data-phase="run"] .dsh-pitwall-dot[data-run="1"]{
+  border-radius:2px;
+}
+[data-skin="cyber"]:not([data-skin="biotech"]) .dsh-pitwall-row[data-phase="run"] .dsh-pitwall-dot[data-run="1"]::before{
+  inset:-3px;border-radius:2px;
+  background:none;-webkit-mask:none;mask:none;
+  border:1px solid rgba(111,211,242,.8);
+  animation:bio-cyber-box 1.8s steps(4,end) infinite;
+}
+@keyframes bio-cyber-box{
+  0%{transform:scale(.72);opacity:.25}
+  30%{transform:scale(1);opacity:1}
+  70%{transform:scale(1.06);opacity:.6}
+  100%{transform:scale(.72);opacity:.25}
+}
+/* ⑱ 收起态窄条上的筛选标记：点数字切筛选（全部 → 等我 → 在跑 → 失败），
+   数字下面一个小字表示「现在是哪一档」。只有 44px 宽，所以只放一个字。 */
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-railstat{cursor:pointer}
+/* 窄条筛选标记的小色点：和展开态分段按钮同色，窄条也能一眼认出是哪一档 */
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-railmode-dot{
+  display:inline-block;width:5px;height:5px;margin-right:3px;border-radius:50%;
+  background:var(--bio-mint);vertical-align:middle;
+}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-railmode-dot[data-mode="wait"]{background:#f5a524}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-railmode-dot[data-mode="run"]{background:#12a150}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-railmode-dot[data-mode="fail"]{background:#d33}[data-skin]:not([data-skin="none"]) .dsh-pitwall-railmode{
+  display:block;margin-top:2px;font-size:8px;line-height:1;font-style:normal;
+  letter-spacing:.04em;opacity:.55;color:var(--bio-ink-2);
+}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-railstat:hover .dsh-pitwall-railmode{opacity:.9}
+/* ⑲ 底栏「今日完成」是按钮：点一下只看今天完成的，再点回来。 */
+/* 「定位当前」高亮：静态描边 + 0.2s 过渡（**不用 keyframes**——
+   meta 测试禁止关键帧动 box-shadow，那会掉帧；一次 220ms 的过渡可以接受）。 */
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-row[data-jump="1"]{
+  box-shadow:inset 0 0 0 2px rgba(var(--bio-celebrate),.85), 0 0 14px rgba(var(--bio-celebrate),.35);
+}
+/* 底栏「↓ 正在跑」：滚动位置指示器，做得比计数弱，别抢注意力 */
+/* 窄宽度（compact，264px）下的底栏优先级：
+   只留「现在在哪组 / 待处理 / 在跑 / 定位当前 / 需刷新」，
+   把 token、完成统计、展开更多折掉——挤成两行比少显示几项更糟。 */
+[data-mode="compact"] .dsh-pitwall-tok,
+[data-mode="compact"] .dsh-pitwall-todaybtn,
+[data-mode="compact"] .dsh-pitwall-periodbtn,
+[data-mode="compact"] .dsh-pitwall-fold{
+  display:none;
+}
+[data-mode="compact"] .dsh-pitwall-foot{gap:6px}
+/* 收起态待办分级：只看得见一个数字时，用它区分「一件事」和「一堆事」。
+   lv1 = 1-2 条（慢脉冲 2.6s），lv2 = 3 条以上（快脉冲 1.3s + 更实的心跳环）。
+   全部只动 transform / opacity（meta 测试禁止关键帧动 box-shadow）。 */
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-railstat[data-wait-lv="1"]::after{
+  animation:dsh-pitwall-rail-need-1 2.6s var(--bio-ease) infinite;
+}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-railstat[data-wait-lv="2"]::after{
+  animation:dsh-pitwall-rail-need-2 1.3s var(--bio-ease) infinite;
+}
+@keyframes dsh-pitwall-rail-need-1{
+  0%{opacity:.30;transform:scale(.96)}
+  50%{opacity:.62;transform:scale(1.02)}
+  100%{opacity:.30;transform:scale(.96)}
+}
+@keyframes dsh-pitwall-rail-need-2{
+  0%{opacity:.38;transform:scale(.94)}
+  45%{opacity:.92;transform:scale(1.06)}
+  100%{opacity:.38;transform:scale(.94)}
+}
+/* 快捷键速查浮层：绝对定位铺满卡片，中间一块深面板；不参与布局、不推挤行 */
+/* 浮层要贴住卡片：卡片本身没有定位，这里补上（不动布局，只改定位上下文） */
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-card{position:relative}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-keys{
+  position:fixed;inset:0;z-index:80;display:flex;align-items:center;justify-content:center;
+  background:rgba(6,10,8,.62);
+}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-keys-panel{
+  min-width:230px;max-width:88%;padding:12px 14px 14px;border-radius:10px;
+  background:rgba(16,24,20,.96);box-shadow:inset 0 0 0 1px rgba(127,217,180,.22),0 10px 30px rgba(0,0,0,.5);
+}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-keys-head{
+  display:flex;align-items:center;justify-content:space-between;
+  font-size:11px;font-weight:600;color:var(--bio-mint);margin-bottom:8px;
+}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-keys-x{
+  background:none;border:0;color:inherit;cursor:pointer;font-size:14px;line-height:1;padding:0 2px;opacity:.7;
+}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-keys-row{
+  display:flex;align-items:center;gap:10px;padding:3px 0;font-size:11px;color:var(--bio-ink-2);
+}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-keys-k{
+  min-width:62px;padding:1px 6px;border-radius:4px;text-align:center;
+  font-family:ui-monospace,Consolas,monospace;font-size:10px;
+  background:rgba(127,217,180,.12);color:var(--bio-mint);
+}
+/* 底栏「撤销」：4 秒内有效，做得显眼一点（薄荷色 + 下划线），误点后第一眼能找到 */
+/* 危险菜单项：进确认态时整行转红（不只是文字变红，整行底色淡红，扫一眼就知道"这一下会动很多"） */
+/* 菜单自己就是 [data-skin] 元素，所以选择器不能写成「祖先 [data-skin] 的后代」 */
+/* 菜单分组：细线 + 一小行段标题（打开 / 复制 / 管理 / 危险操作） */
+.dsh-pitwall-menu[data-skin]:not([data-skin="none"]) .dsh-pitwall-menu-sep{
+  height:1px;margin:4px 8px;background:rgba(127,217,180,.14);
+}
+.dsh-pitwall-menu[data-skin]:not([data-skin="none"]) .dsh-pitwall-menu-label{
+  padding:2px 10px 3px;font-size:8.5px;letter-spacing:.10em;
+  color:var(--bio-ink-2);opacity:.5;text-transform:uppercase;
+}
+.dsh-pitwall-menu[data-skin]:not([data-skin="none"]) button[data-danger="1"]{
+  color:#FF8F97;font-weight:700;
+  background:rgba(201,138,143,.20);
+  box-shadow:inset 2px 0 0 #FF8F97;
+}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-undo{
+  color:var(--bio-mint);opacity:.95;font-size:9.5px;letter-spacing:.02em;
+  box-shadow:inset 0 -1px 0 rgba(127,217,180,.45);
+}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-undo:hover{opacity:1;color:var(--bio-mint-2)}
+/* 底栏两行排整齐：统计类（计数 / 今日完成 / 周期）留在第一行，
+   操作类（展开 / 顶部 / 定位当前 / 撤销）统一压到第二行，靠 order + 100% 换行点实现。 */
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-foot-break{
+  flex:0 0 100%;height:0;margin:0;order:5;
+}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-fold,
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-top,
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-jump,
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-undo{
+  order:6;
+}[data-skin]:not([data-skin="none"]) .dsh-pitwall-atgroup{
+  color:var(--bio-mint);opacity:.62;font-size:9.5px;letter-spacing:.02em;
+}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-todaybtn{
+  cursor:pointer;background:none;border:0;padding:0;font:inherit;color:inherit;
+  border-radius:5px;
+}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-todaybtn:hover b{color:var(--bio-mint-2)}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-todaybtn[data-on="1"] b{color:var(--bio-mint)}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-todaybtn[data-on="1"]{box-shadow:inset 0 -1px 0 var(--bio-mint)}
+/* 周期切换按钮（▾）：只做一个小三角，别抢统计数字的注意力。
+   注意它是 <button>，必须自己清掉 UA 的底色与边框，否则会露出一块白底（真机见过）。 */
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-periodbtn{
+  cursor:pointer;appearance:none;-webkit-appearance:none;
+  background:transparent;border:0;box-shadow:none;padding:0 3px;margin-left:1px;
+  font:inherit;font-size:10px;line-height:1;color:var(--bio-ink-2);opacity:.45;
+  border-radius:4px;
+}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-periodbtn:hover{opacity:.95;color:var(--bio-mint);background:transparent}
+/* ⑰ 翻牌数字：token 数变化时只有变的那几位向上滚一格（0.38s，只动 transform）。
+   没变的位保持静态；一位一个窗口，overflow 裁掉滚出去的那半个字。 */
+[data-skin]:not([data-skin="none"]) .bio-fliptok{display:inline-flex;align-items:baseline}
+[data-skin]:not([data-skin="none"]) .bio-fliptok-c{
+  display:inline-block;position:relative;overflow:hidden;
+  height:1.05em;line-height:1.05em;vertical-align:baseline;
+}
+[data-skin]:not([data-skin="none"]) .bio-fliptok-anim .n{
+  display:block;
+  animation:bio-flip-in .38s var(--bio-ease-out) 1 both;
+}
+[data-skin]:not([data-skin="none"]) .bio-fliptok-anim .o{
+  position:absolute;left:0;top:0;right:0;
+  animation:bio-flip-out .38s var(--bio-ease-out) 1 both;
+}
+@keyframes bio-flip-in{
+  from{transform:translateY(62%)}
+  to{transform:translateY(0)}
+}
+@keyframes bio-flip-out{
+  from{transform:translateY(0)}
+  to{transform:translateY(-62%)}
+}
+/* ⑯ 表头心电线：平时静息（暗），完成瞬间「跳」一下（0.95s）。
+   34×14 一条折线，pathLength=100 归一化后靠 stroke-dashoffset 描一遍。
+   只占一个 34px 的位置，动一次，不动就一直静着。 */
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-ecg{
+  flex:none;width:34px;height:14px;margin-left:8px;
+  color:var(--bio-mint);opacity:.28;
+}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-ecg path{stroke-dasharray:100 100;stroke-dashoffset:0}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-ecg[data-on="1"]{
+  animation:bio-ecg-fade 1.6s var(--bio-ease-out) 1 forwards;
+}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-ecg[data-on="1"] path{
+  animation:bio-ecg-beat .95s var(--bio-ease-out) 1 forwards;
+}
+@keyframes bio-ecg-beat{
+  0%{stroke-dashoffset:100;opacity:.35}
+  16%{opacity:1}
+  100%{stroke-dashoffset:0;opacity:1}
+}
+@keyframes bio-ecg-fade{
+  0%{opacity:.28}
+  18%{opacity:1}
+  100%{opacity:.34}
+}
+/* ⑮ 收起态雷达：套在主数字外的一圈（32px），只在「有在跑」时渲染。
+   主数字是「要我管多少」，雷达是「还有活儿在动」——两件事用两种编码，不互相抢。
+   一圈环 + 一道扫描尾迹 + 3 颗回波点；全部 transform / opacity。 */
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-rail{position:relative}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-railstat{position:relative;z-index:2}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-radar{
+  position:absolute;left:50%;top:6px;width:32px;height:32px;margin-left:-16px;
+  pointer-events:none;z-index:1;opacity:.45;
+}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-radar::before,
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-radar::after{
+  content:"";position:absolute;border-radius:50%;border:1px solid rgba(127,217,180,.22);
+}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-radar::before{inset:0}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-radar::after{inset:8px;border-color:rgba(127,217,180,.13)}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-radar .sweep{
+  position:absolute;inset:0;border-radius:50%;
+  background:conic-gradient(from 0deg,
+    rgba(127,217,180,0) 0 248deg,
+    rgba(127,217,180,.42) 316deg,
+    rgba(166,232,202,.85) 356deg,
+    rgba(127,217,180,0) 360deg);
+  -webkit-mask:radial-gradient(farthest-side, transparent 60%, #000 66%);
+  mask:radial-gradient(farthest-side, transparent 60%, #000 66%);
+  animation:bio-rail-sweep 3.6s linear infinite;
+}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-radar .blip{
+  position:absolute;left:50%;top:50%;width:2px;height:2px;border-radius:50%;
+  background:var(--bio-mint);opacity:.2;
+}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-radar .b1{transform:translate(-9px,-7px);animation:bio-rail-blip 4.4s ease-in-out infinite}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-radar .b2{transform:translate(7px,-4px);animation:bio-rail-blip 4.4s ease-in-out .9s infinite}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-radar .b3{transform:translate(-3px,8px);animation:bio-rail-blip 4.4s ease-in-out 1.8s infinite}
+@keyframes bio-rail-sweep{
+  from{transform:rotate(0)}
+  to{transform:rotate(360deg)}
+}
+@keyframes bio-rail-blip{
+  0%,68%,100%{opacity:.15}
+  72%{opacity:1}
+  86%{opacity:.4}
+}
+/* ⑭ 鲸鱼母题：表头品牌位 + 等我行的鲸鱼娘（都极克制，只做小标不画插图） */
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-h{display:flex;align-items:center}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-whale{flex:none;margin-right:6px;color:var(--bio-mint);opacity:.9}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-avatar{
+  flex:none;margin-left:7px;color:var(--bio-amber);opacity:.85;
+  display:flex;align-items:center;
+}
+/* ⑬ 未读完成：金色描边 + 像素星章，一直亮到「点开确认」为止。
+   90 秒窗口之外的完成行也要看得出「有活儿等你验收」——但不能满屏跑光：
+   描边只呼吸 opacity（不重排），星章只闪不位移，且 JS 侧限制最多 6 行。 */
+.bio-unread{
+  position:absolute;inset:0;border-radius:inherit;pointer-events:none;
+  border:1px solid rgba(var(--bio-celebrate),.52);
+/* 呼吸与闪星章是装饰：只给前 3 条未读（data-hot），金边本身所有未读都有。 */
+.bio-unread[data-hot="1"]{animation:bio-unread-rim 2.6s ease-in-out infinite}
+.bio-unread[data-hot="1"]::after{animation:bio-unread-star 2.6s steps(2,end) infinite}
+}
+.bio-unread::after{
+  content:"";position:absolute;right:9px;top:5px;width:2px;height:2px;
+  background:rgb(var(--bio-celebrate));
+  box-shadow:0 -3px rgb(var(--bio-celebrate)), 0 3px rgb(var(--bio-celebrate)), -3px 0 rgb(var(--bio-celebrate)), 3px 0 rgb(var(--bio-celebrate)), 0 0 5px rgba(var(--bio-celebrate),.75);
+}
+@keyframes bio-unread-rim{
+  0%,100%{opacity:.42}
+  50%{opacity:1}
+}
+@keyframes bio-unread-star{
+  0%,62%{opacity:1}
+  63%,100%{opacity:.32}
+}
+
+/* ⑫ 焦点环与取数加载圈：真身用的是品牌蓝，皮肤里改成薄荷，
+   否则一聚焦就跳出一圈纯蓝，跟这套低饱和调子打架。 */
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-row:focus-visible,
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-card:focus-visible,
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-seg button:focus-visible,
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-x:focus-visible,
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-rail:focus-visible{outline-color:var(--bio-mint)}
+
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-pxload{
+  /* 渐变里已经是薄荷色，皮肤下只让它略大一点 */
+  width:15px;height:15px;
+}
+
+/* ══════════ ⑪ 样张页排版（不属于皮肤） ══════════ */
+*{box-sizing:border-box}
+html,body{margin:0;color:var(--bio-ink);font:13px/1.62 -apple-system,"Segoe UI","Microsoft YaHei",system-ui,sans-serif}
+body{overflow-x:hidden;background:
+  radial-gradient(85% 55% at 16% -8%, rgba(127,217,180,.05), transparent 62%),
+  radial-gradient(70% 45% at 88% 6%, rgba(143,185,201,.035), transparent 60%),
+  var(--bio-void)}
+.wrap{max-width:1180px;margin:0 auto;padding:36px 28px 96px}
+.hero{display:flex;align-items:flex-end;justify-content:space-between;gap:24px;padding-bottom:24px;border-bottom:1px solid var(--bio-hair);margin-bottom:30px}
+.hero h1{margin:0 0 8px;font-size:22px;font-weight:600;letter-spacing:-.01em}
+.hero h1 em{font-style:normal;color:var(--bio-mint)}
+.hero p{margin:0;color:var(--bio-ink-2);font-size:12px;max-width:660px;line-height:1.8}
+.hero .tag{font-size:11px;color:var(--bio-ink-2);border:1px solid var(--bio-hair);border-radius:999px;padding:5px 12px;white-space:nowrap;background:rgba(255,255,255,.03)}
+h2{font-size:11.5px;letter-spacing:.16em;color:var(--bio-ink-3);font-weight:600;margin:46px 0 16px;display:flex;align-items:center;gap:12px;text-transform:uppercase}
+h2::after{content:"";flex:1;height:1px;background:var(--bio-hair)}
+h2 em{font-style:normal;color:var(--bio-ink-3);text-transform:none;letter-spacing:0;font-weight:400}
+.grid{display:flex;gap:26px;flex-wrap:wrap;align-items:flex-start}
+.cap{font-size:11px;color:var(--bio-ink-3);margin:0 0 10px;letter-spacing:.02em}
+.cap b{color:var(--bio-ink-2);font-weight:500}
+.stage{position:relative;padding:22px;border-radius:16px;overflow:hidden;background:var(--bio-void);border:1px solid var(--bio-hair)}
+.stage-reel{position:absolute;inset:0;padding:20px 22px;pointer-events:none;color:#78837E;font-size:12px;line-height:2.1}
+.stage-reel b{color:#9BA5A0;font-weight:500}
+.stage-reel .k{color:#626B66}
+.stage > *{position:relative}
+.swatch{display:grid;grid-template-columns:repeat(auto-fill,minmax(122px,1fr));gap:10px}
+.sw{border-radius:10px;overflow:hidden;border:1px solid var(--bio-hair);background:rgba(255,255,255,.02)}
+.sw .chip{height:42px}
+.sw .meta{padding:6px 8px;font-size:10px;color:var(--bio-ink-3);line-height:1.5}
+.sw .meta b{display:block;color:var(--bio-ink-2);font-size:11px;font-weight:500}
+.sw .meta code{color:var(--bio-mint);font-size:9.5px}
+.icons{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:9px}
+.ic{display:flex;flex-direction:column;align-items:center;gap:8px;padding:14px 6px 11px;border-radius:10px;background:rgba(255,255,255,.02);border:1px solid var(--bio-hair);color:var(--bio-ink-2)}
+.ic:hover{border-color:var(--bio-mint-line);color:var(--bio-mint)}
+.ic span{font-size:10px;color:var(--bio-ink-3)}
+.ic svg{width:22px;height:22px}
+.motion{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:11px}
+.mcard{padding:14px;border-radius:11px;background:rgba(255,255,255,.02);border:1px solid var(--bio-hair);cursor:pointer}
+.mcard:hover{border-color:var(--bio-hair-2);background:rgba(255,255,255,.032)}
+.mcard h3{margin:0 0 5px;font-size:12px;font-weight:600;color:var(--bio-ink)}
+.mcard p{margin:0 0 10px;font-size:10.5px;color:var(--bio-ink-2);line-height:1.65}
+.mcard .src{display:block;margin-top:9px;font-size:9.5px;color:var(--bio-ink-3);font-family:ui-monospace,Consolas,monospace}
+.mstage{height:78px;display:flex;align-items:center;justify-content:center;border-radius:8px;background:rgba(0,0,0,.26);border:1px solid var(--bio-hair);position:relative;overflow:hidden}
+/* 状态点放大样张（真机是 9px，这里 16px 好观察） */
+.d-dot{position:relative;width:16px;height:16px;border-radius:50%;flex:none}
+.d-dot::before{content:"";position:absolute;inset:-6px;border-radius:50%;border:1px solid transparent}
+.d-run{background:radial-gradient(circle at 50% 46%, rgba(9,14,12,.92) 0 26%, rgba(9,14,12,.42) 40%, transparent 54%), var(--bio-mint);
+  box-shadow:0 0 0 1px rgba(255,255,255,.14)}
+.d-run::before{
+  border:0;
+  background:conic-gradient(from 0deg, rgba(127,217,180,0) 0 200deg, rgba(127,217,180,.5) 280deg, var(--bio-mint-2) 330deg, rgba(127,217,180,0) 358deg);
+  -webkit-mask:radial-gradient(farthest-side, transparent 62%, #000 68%);
+  mask:radial-gradient(farthest-side, transparent 62%, #000 68%);
+  animation:bio-load 3.4s linear infinite}
+.d-wait{border-radius:50% 50% 46% 54%/48% 44% 56% 52%;background:var(--bio-amber);box-shadow:0 0 0 1px rgba(255,255,255,.12)}
+.d-wait::before{border-color:var(--bio-amber-ring);animation:bio-wave 2.8s ease-out infinite}
+.d-fail{background:transparent;box-shadow:inset 0 0 0 1.6px var(--bio-rose);
+  clip-path:polygon(48% 0,100% 14%,86% 52%,100% 94%,50% 100%,10% 86%,16% 46%,0 12%);
+  animation:bio-blink-soft 3.4s ease-in-out infinite}
+.d-done{width:13px;height:13px;border-radius:2px;transform:rotate(45deg);background:var(--bio-cyan);box-shadow:0 0 0 1px var(--bio-cyan-ring)}
+.d-done::before{border-color:var(--bio-cyan-ring);animation:bio-wave 1.6s var(--bio-ease-out) infinite}
+/* 行级走光演示：一行 = 1px 边框 + 一段光 */
+.demo-rrow{
+  position:relative;display:flex;align-items:center;gap:7px;
+  height:30px;padding:0 9px;border-radius:8px;overflow:hidden;
+  background:rgba(150,210,185,.045);border:1px solid rgba(160,198,182,.10);
+  font-size:10.5px;color:var(--bio-ink-2);white-space:nowrap;
+}
+.demo-rrow[data-phase="run"]{--pw-state:#7FD9B4}
+.demo-rrow[data-phase="wait"]{--pw-state:#C9A87C}
+.demo-rrow[data-phase="fail"]{--pw-state:#C98A8F}
+.demo-rrow > span:last-child{overflow:hidden;text-overflow:ellipsis}
+.toggles{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.toggles button{all:unset;cursor:pointer;font-size:11px;padding:5px 12px;border-radius:999px;color:var(--bio-ink-2);background:rgba(255,255,255,.03);border:1px solid var(--bio-hair)}
+.toggles button[data-on]{color:var(--bio-mint-2);background:var(--bio-mint-soft);border-color:var(--bio-mint-line)}
+.note{font-size:11px;color:var(--bio-ink-3);line-height:1.9;margin:12px 0 0;max-width:780px}
+.note code{color:var(--bio-mint)}
+.src-table{width:100%;border-collapse:collapse;font-size:11px}
+.src-table th,.src-table td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--bio-hair);vertical-align:top}
+.src-table th{color:var(--bio-ink-3);font-weight:500;letter-spacing:.04em;font-size:10px}
+.src-table td{color:var(--bio-ink-2)}
+.src-table td:first-child{color:var(--bio-ink);white-space:nowrap}
+.src-table code{color:var(--bio-mint);font-size:10px}
+.skintabs{display:flex;align-items:center;gap:8px;margin:18px 0 6px;font-size:11.5px;color:var(--bio-ink-3)}
+.skintabs button{
+  padding:4px 12px;border-radius:6px;cursor:pointer;font:11.5px/1.4 inherit;
+  color:var(--bio-ink-2);background:rgba(150,210,185,.05);
+  border:1px solid var(--bio-hair-2);
+}
+.skintabs button.on{color:var(--bio-void);background:var(--bio-mint);border-color:var(--bio-mint);font-weight:600}
+.skingrid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin:6px 0 4px}
+.skcol{border:1px solid var(--bio-hair-2);border-radius:10px;padding:12px;background:rgba(255,255,255,.015)}
+.skcol h3{margin:0 0 10px;font-size:12.5px;font-weight:600}
+.skdemo{display:flex;flex-direction:column;gap:6px;padding:8px;border-radius:8px;background:rgba(0,0,0,.28);border:1px solid var(--bio-hair)}
+.skrailWrap{display:flex;align-items:center;gap:10px;margin-top:12px;padding-top:10px;border-top:1px dashed var(--bio-hair-2)}
+.skrailCap{font-size:10.5px;color:var(--bio-ink-3);width:38px;flex:none}
+.skrail{position:relative;flex:none;width:40px;height:66px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;border-radius:10px;background:rgba(20,29,25,.92);border:1px solid rgba(160,198,182,.16)}
+.skrail b{font-size:17px;line-height:1;color:#E7EFEB}
+/* 总表里的迷你窄条：把雷达/扫描框调亮一点，否则在这尺寸下几乎看不见（只影响样张） */
+.skrail .dsh-pitwall-radar{opacity:.9}
+.skrail .bio-railscan{opacity:.95}
+.skrail b{text-shadow:0 0 6px rgba(0,0,0,.9)}
+.skrailNote{font-size:10px;color:var(--bio-ink-3);line-height:1.5}
+.sklist{list-style:none;margin:10px 0 0;padding:0;display:flex;flex-direction:column;gap:6px}
+.sklist li{display:flex;align-items:center;gap:7px;font-size:10.5px;color:var(--bio-ink-2)}
+.sklist li i{flex:none;width:9px;height:9px;border-radius:2px}
+.sklist li code{color:var(--bio-ink-3);font-size:9.5px}
+.duo{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.duocap{display:block;font-size:10.5px;color:var(--bio-ink-3);margin-bottom:6px}
+.ultraSlot{display:flex;flex-direction:column;gap:6px;padding:8px;border-radius:8px;background:rgba(0,0,0,.28);border:1px solid var(--bio-hair);min-height:56px}
+.st{font-size:9px;padding:1px 6px;border-radius:3px;font-style:normal;margin-left:6px;font-weight:500;vertical-align:1px}
+.st.ok{background:rgba(127,217,180,.16);color:var(--bio-mint)}
+.st.only{background:rgba(201,138,143,.14);color:var(--bio-rose)}
+.src-table td.ok{color:var(--bio-mint)}
+.src-table td.off{color:var(--bio-rose)}
+.src-table td code{font-size:9px}
+.fxTable{width:100%;border-collapse:collapse;margin:6px 0 10px;font-size:11.5px}
+.fxTable th,.fxTable td{border-bottom:1px solid var(--bio-hair-2);padding:7px 8px;text-align:left;color:var(--bio-ink-2)}
+.fxTable th{color:var(--bio-ink-3);font-weight:500;font-size:10.5px}
+.fxTable td.off{color:var(--bio-rose)}
+.fxdemo{margin:8px 0 4px;padding:8px;border-radius:8px;background:rgba(0,0,0,.28);border:1px solid var(--bio-hair)}
+.fxdemo[data-fx="off"] *,.fxdemo[data-fx="off"]{animation:none!important;transition:none!important}
+.toggles button.on{color:var(--bio-void);background:var(--bio-mint);border-color:var(--bio-mint);font-weight:600}
+.replaybtn{
+  margin-top:8px;padding:4px 10px;border-radius:6px;cursor:pointer;
+  font:11px/1.4 inherit;color:#A6E8CA;background:rgba(127,217,180,.08);
+  border:1px solid rgba(127,217,180,.28);
+}
+.replaybtn:hover{background:rgba(127,217,180,.16)}
+.beats{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:7px}
+.beats li{display:flex;align-items:baseline;gap:10px;padding:7px 10px;border-radius:8px;
+  background:rgba(255,255,255,.022);border:1px solid var(--bio-hair)}
+.beats li b{flex:none;width:58px;font-size:10.5px;color:var(--bio-cyan);font-weight:600;font-variant-numeric:tabular-nums}
+.beats li span{flex:1;font-size:11px;color:var(--bio-ink-2)}
+.beats li em{flex:none;font-style:normal;font-size:9.5px;color:var(--bio-ink-3);font-family:ui-monospace,Consolas,monospace}.footnote{margin-top:40px;padding-top:18px;border-top:1px solid var(--bio-hair);font-size:10.5px;color:var(--bio-ink-3);line-height:1.9}
+/* ══════ SKIN:END ══════ */
+
+/* 深夜覆盖：比上面那组多一个 [data-hour="night"]，特异性更高，能盖住。
+   压暗所有「面」与发丝线；ink 与 mint 一律保持原样（文字对比度只会更高）。 */
+[data-skin]:not([data-skin="none"])[data-hour="night"]{
+  --bio-void:#040706;
+  --bio-surface:rgba(14,20,17,.82);
+  --bio-surface-2:rgba(9,14,12,.78);
+  --bio-well:rgba(5,8,7,.62);
+  /* 行底和发丝线也要跟着压：只改面不改这两样，整体看起来几乎没区别。 */
+  --bio-row:rgba(150,210,185,.022);
+  --bio-hair:rgba(160,198,182,.07);
+  --bio-hair-2:rgba(160,198,182,.12);
+}
+`
+
+    const zh = DICT.zh
+    const en = DICT.en
+
+    function readFlag(key, fallback) {
+      try {
+        const raw = window.localStorage.getItem(key)
+        if (raw === null) return fallback
+        return raw === '1'
+      } catch (_) {
+        return fallback
+      }
+    }
+
+    function writeFlag(key, value) {
+      try {
+        window.localStorage.setItem(key, value ? '1' : '0')
+      } catch (_) {}
+    }
+
+    /**
+     * 演示模式三态：off（关）/ fail（演示失败态）/ done（演示达成特效）。
+     * 失败和达成是两种完全不同的视觉，得能分别演示——
+     * 真机上失败会话很少见、刚完成的更是一闪而过，没有开关根本验不了。
+     */
+    // wait 也要能演示：「等我」是最重要的状态（要你处理），
+    // 但真机上它可遇不可求，不演示就等于这个状态从未被真机看过一眼。
+    const DEMO_MODES = ['off', 'wait', 'fail', 'done']
+    function readPeriod() {
+      try {
+        const raw = window.localStorage.getItem(PERIOD_KEY)
+        if (raw === 'week' || raw === 'month') return raw
+      } catch (_) {}
+      return 'today'
+    }
+
+    function writePeriod(value) {
+      try {
+        window.localStorage.setItem(PERIOD_KEY, value)
+      } catch (_) {}
+    }
+
+    function readPinned() {
+      try {
+        const raw = window.localStorage.getItem(PIN_KEY)
+        if (raw === null || raw === '') return []
+        const arr = JSON.parse(raw)
+        if (!Array.isArray(arr)) return []
+        return arr.filter((x) => typeof x === 'string').slice(0, PIN_MAX)
+      } catch (_) {
+        return []
+      }
+    }
+
+    function writePinned(list) {
+      try {
+        window.localStorage.setItem(PIN_KEY, JSON.stringify(list.slice(0, PIN_MAX)))
+      } catch (_) {}
+    }
+
+    function readSkin() {
+      try {
+        const raw = window.localStorage.getItem(SKIN_KEY)
+        if (raw === 'none' || raw === 'cyber' || raw === 'jade') return raw
+      } catch (_) {}
+      return 'biotech'
+    }
+
+    function readDemoMode() {
+      try {
+        const raw = window.localStorage.getItem(DEMO_KEY)
+        if (raw === 'fail' || raw === 'done' || raw === 'wait') return raw
+        // 兼容旧值：以前是布尔（'1' 表示演示失败）
+        if (raw === '1') return 'fail'
+      } catch (_) {}
+      return 'off'
+    }
+
+    /**
+     * 演示模式的 URL 覆盖：`?pitwall-demo=done` / `?pitwall-demo=fail`。
+     * 真机上失败会话很少见、刚完成的更是一闪而过，没有这个连截图都截不到。
+     */
+    function demoFromUrl() {
+      try {
+        const search = typeof window !== 'undefined' && window.location ? window.location.search : ''
+        if (typeof search !== 'string' || search === '') return ''
+        const m = /[?&]pitwall-demo=(off|fail|done)/.exec(search)
+        if (m !== null) return m[1]
+      } catch (_) {}
+      return ''
+    }
+
+    function writeDemoMode(mode) {
+      try {
+        window.localStorage.setItem(DEMO_KEY, mode)
+      } catch (_) {}
+    }
+
+    // ── 隐藏某些会话（右键菜单里可以藏掉不想看的）────────────────────
+    // 存成逗号分隔的 id 列表。清空时直接删键，不在存储里留个空串。
+    function readHidden() {
+      try {
+        const raw = window.localStorage.getItem(HIDDEN_KEY)
+        if (typeof raw !== 'string' || raw === '') return new Set()
+        return new Set(raw.split(',').filter((s) => s !== ''))
+      } catch (_) {
+        return new Set()
+      }
+    }
+
+    function writeHidden(set) {
+      try {
+        const list = Array.from(set).filter((s) => typeof s === 'string' && s !== '')
+        if (list.length === 0) window.localStorage.removeItem(HIDDEN_KEY)
+        else window.localStorage.setItem(HIDDEN_KEY, list.join(','))
+      } catch (_) {}
+    }
+
+    // 完成态确认记录：{ sessionId: 确认时的 updatedAt }
+    function readDoneAck() {
+      try {
+        const raw = window.localStorage.getItem(DONE_ACK_KEY)
+        if (typeof raw !== 'string' || raw === '') return {}
+        const obj = JSON.parse(raw)
+        return obj !== null && typeof obj === 'object' && !Array.isArray(obj) ? obj : {}
+      } catch (_) {
+        return {}
+      }
+    }
+
+    function writeDoneAck(obj) {
+      try {
+        const keys = Object.keys(obj)
+        if (keys.length === 0) window.localStorage.removeItem(DONE_ACK_KEY)
+        else window.localStorage.setItem(DONE_ACK_KEY, JSON.stringify(obj))
+      } catch (_) {}
+    }
+
+    /**
+     * 复制文本。桌面壳里 navigator.clipboard 可能被权限挡住（或不是安全上下文），
+     * 所以退回 execCommand；两条都不行就返回 false，让调用方提示「复制失败」而不是假装成功。
+     */
+    // 把看板行拼成 CSV：表头固定，值里的引号翻倍、逗号/换行整体加引号。
+    // 首列状态用中文，方便直接贴进工作汇报。
+    // 把标题按搜索词切成 [{t,hit}] 片段；search 为空或没命中时返回整段
+    /* 搜索命中高亮：Row 是独立组件，拿不到 Panel 的 search，
+       必须由父组件把 hlKey 塞进行数据（见 makeRow 那行的 Object.assign）。 */
+    function highlightTitle(title, search, prefix) {
+      const text = typeof title === 'string' ? title : ''
+      const key = typeof search === 'string' ? search.trim() : ''
+      if (text === '' || key === '') return text
+      const lower = text.toLowerCase()
+      const target = key.toLowerCase()
+      const parts = []
+      let at = 0
+      let hit = lower.indexOf(target, at)
+      let guard = 0
+      while (hit >= 0 && guard < 50) {
+        guard += 1
+        if (hit > at) parts.push({ t: text.slice(at, hit), hit: false })
+        parts.push({ t: text.slice(hit, hit + target.length), hit: true })
+        at = hit + target.length
+        hit = lower.indexOf(target, at)
+      }
+      if (at < text.length) parts.push({ t: text.slice(at), hit: false })
+      return parts.map((p, i) => (p.hit ? h('mark', { key: 'h' + i, className: prefix + '-hit' }, p.t) : p.t))
+    }
+    /* 分批展开的步长。改它要同步 shs 里的实测（10→20→30…到全部），
+       以及 showMore 的落盘语义——见文档 §七十八。 */
+    const MORE_BATCH = 10
+
+    // 分批展开：base 行 + step × batch，封顶 cap。step=0 就是默认折叠态。
+    function projectBatchLimit(base, step, cap, batch) {
+      const n = base + Math.max(0, step) * batch
+      return n > cap ? cap : n
+    }
+
+    function csvEscape(value) {
+      const s = value === null || value === undefined ? '' : String(value)
+      if (/[",\n]/.test(s)) return '"' + s.split('"').join('""') + '"'
+      return s
+    }
+
+    function rowsToCsv(rows, labels) {
+      const head = [labels.state, labels.title, labels.wait, labels.tokens, labels.cwd, labels.id]
+      const lines = [head.map(csvEscape).join(',')]
+      for (let i = 0; i < rows.length; i += 1) {
+        const r = rows[i]
+        const age = r.phase === 'wait' || r.phase === 'fail' ? waitAgeLabel(r.waitMs) : ''
+        // 导出是给数据用的，不能缩写：123.5k 拿去算不了账。
+// 也不加千分位——带逗号会被 Excel 当成文本，加总就全变 0。纯数字最省事。
+const tok = r.state !== null && r.state !== undefined && r.state.total > 0 ? String(Math.round(r.state.total)) : ''
+        lines.push([
+          r.phase === 'wait' ? labels.waitState
+            : r.phase === 'fail' ? labels.failState
+              : r.phase === 'run' ? labels.runState
+                : r.phase === 'done' ? labels.doneState : labels.idleState,
+          r.title,
+          age,
+          tok,
+          r.cwd,
+          r.id,
+        ].map(csvEscape).join(','))
+      }
+      return lines.join('\r\n')
+    }
+    function copyText(text) {
+      if (typeof text !== 'string' || text === '') return Promise.resolve(false)
+      const fallback = () => {
+        try {
+          const ta = document.createElement('textarea')
+          ta.value = text
+          ta.setAttribute('readonly', '')
+          ta.style.position = 'fixed'
+          ta.style.left = '-9999px'
+          document.body.appendChild(ta)
+          ta.select()
+          const ok = document.execCommand('copy')
+          document.body.removeChild(ta)
+          return ok === true
+        } catch (_) {
+          return false
+        }
+      }
+      try {
+        if (typeof navigator !== 'undefined' && navigator.clipboard !== undefined
+          && typeof navigator.clipboard.writeText === 'function') {
+          return navigator.clipboard.writeText(text).then(() => true).catch(fallback)
+        }
+      } catch (_) {}
+      return Promise.resolve(fallback())
+    }
+
+    // ── 动效档位 / 密度 ───────────────────────────────────────────────────
+    // full：全动效；lite：关呼吸与列表位移，时长减半；off：全关（等同 prefers-reduced-motion）
+    const FX_KEY = 'dsh-pitwall:fx'
+    // 只在很慢时提示一次「可以切轻量」，不擅自改档位
+    const FX_HINTED_KEY = 'dsh-pitwall:fx-hinted'
+    const DENSITY_KEY = 'dsh-pitwall:density'
+    const WIDTH_KEY = 'dsh-pitwall:width'
+    const HINT_KEY = 'dsh-pitwall:hinted'
+
+    function readFx() {
+      try {
+        const raw = window.localStorage.getItem(FX_KEY)
+        if (raw === 'off' || raw === 'lite' || raw === 'full') return raw
+      } catch (_) {}
+      // 系统级「减少动态效果」直接给 off，省得用户再关一次
+      try {
+        if (typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return 'off'
+      } catch (_) {}
+      return 'full'
+    }
+
+    function writeFx(value) {
+      try {
+        window.localStorage.setItem(FX_KEY, value)
+      } catch (_) {}
+    }
+
+    function readDensity() {
+      try {
+        return window.localStorage.getItem(DENSITY_KEY) === 'compact' ? 'compact' : 'cozy'
+      } catch (_) {
+        return 'cozy'
+      }
+    }
+
+    /** 用户拖出来的宽度（px）。有值就优先于三档偏好。 */
+    const DRAGW_KEY = 'dsh-pitwall:dragw'
+    const DRAG_MIN_W = 240
+    const DRAG_MAX_W = 460
+    function readDragW() {
+      try {
+        const n = Number(window.localStorage.getItem(DRAGW_KEY))
+        if (Number.isFinite(n) && n >= DRAG_MIN_W && n <= DRAG_MAX_W) return Math.round(n)
+      } catch (_) {}
+      return 0
+    }
+    function writeDragW(v) {
+      try {
+        if (v > 0) window.localStorage.setItem(DRAGW_KEY, String(Math.round(v)))
+        else window.localStorage.removeItem(DRAGW_KEY)
+      } catch (_) {}
+    }
+    
+    /** 宽度偏好：auto（跟随空间）/ full（强制宽）/ compact（强制窄）。 */
+    function readWidthPref() {
+      try {
+        const raw = window.localStorage.getItem(WIDTH_KEY)
+        if (raw === 'full' || raw === 'compact') return raw
+      } catch (_) {}
+      return 'auto'
+    }
+
+    function writeWidthPref(value) {
+      try {
+        window.localStorage.setItem(WIDTH_KEY, value)
+      } catch (_) {}
+    }
+
+    /** 状态筛选：all / wait / run / fail。 */
+    function readFilter() {
+      try {
+        const raw = window.localStorage.getItem(FILTER_KEY)
+        // 'today' 也要认：这是「今日完成」那一档，不认的话刷新后会悄悄退回全部（测试抓到过）
+        if (raw === 'wait' || raw === 'run' || raw === 'fail' || raw === 'today' || raw === 'week' || raw === 'month') return raw
+      } catch (_) {}
+      return 'all'
+    }
+
+    // 收起态窄条上的筛选标记：一个字，locale 各自取自己的缩写
+    function filterMark(value, t) {
+      if (value === 'wait') return t('markWait')
+      if (value === 'run') return t('markRun')
+      if (value === 'fail') return t('markFail')
+      return t('markAll')
+    }
+
+    function filterLabel(value, t) {
+      if (value === 'wait') return t('filterWait')
+      if (value === 'run') return t('filterRun')
+      if (value === 'fail') return t('filterFail')
+      return t('filterAll')
+    }
+
+    function writeFilter(value) {
+      try {
+        window.localStorage.setItem(FILTER_KEY, value)
+      } catch (_) {}
+    }
+
+    function readSearch() {
+      try {
+        const raw = window.localStorage.getItem(SEARCH_KEY)
+        return typeof raw === 'string' ? raw : ''
+      } catch (_) {
+        return ''
+      }
+    }
+
+    function writeSearch(value) {
+      try {
+        window.localStorage.setItem(SEARCH_KEY, value)
+      } catch (_) {}
+    }
+
+    function writeDensity(value) {
+      try {
+        window.localStorage.setItem(DENSITY_KEY, value === 'compact' ? 'compact' : 'cozy')
+      } catch (_) {}
+    }
+
+    /** 停靠位置：靠哪条边 + 是否垂直居中 + 不居中时的 top 像素。 */
+    function readDock() {
+      try {
+        const raw = window.localStorage.getItem(DOCK_KEY)
+        if (raw === null) return { side: 'right', center: true, top: 0 }
+        const parsed = JSON.parse(raw)
+        if (parsed === null || typeof parsed !== 'object') return { side: 'right', center: true, top: 0 }
+        return {
+          side: parsed.side === 'left' ? 'left' : 'right',
+          center: parsed.center !== false,
+          top: typeof parsed.top === 'number' && Number.isFinite(parsed.top) ? parsed.top : 0,
+        }
+      } catch (_) {
+        return { side: 'right', center: true, top: 0 }
+      }
+    }
+
+    function writeDock(dock) {
+      try {
+        window.localStorage.setItem(DOCK_KEY, JSON.stringify(dock))
+      } catch (_) {}
+    }
+
+    function viewport() {
+      const w = typeof window !== 'undefined' && Number(window.innerWidth) > 0 ? Number(window.innerWidth) : 1200
+      const hgt = typeof window !== 'undefined' && Number(window.innerHeight) > 0 ? Number(window.innerHeight) : 800
+      return { vw: w, vh: hgt }
+    }
+
+    /** 展开态卡片宽度：优先 344，窄窗时跟着窗口缩，但两边一定留出边距。 */
+    const CARD_MIN_W = 200
+    function cardWidthOf(vw, dragW) {
+      // 可用空间 = 窗口宽减两侧边距；无论窗口多窄都要留出这圈边距，否则卡片贴边被裁
+      const room = Math.max(80, vw - EDGE * 2)
+      // 用户拖过宽度就听用户的，但永远不能超出可用空间（否则贴边被裁）
+      const wanted = dragW > 0 ? Math.min(dragW, room) : CARD_MAX_W
+      if (room <= CARD_MIN_W) return room
+      return Math.min(wanted, room)
+    }
+
+    /**
+     * 该用哪一态：rail（窄条）/ compact（中间态）/ full（满宽）。
+     *
+     * 判据是「放不放得下」，不是「有没有活儿」：
+     * 侧栏/右栏展开后主区变窄，满宽卡片会盖掉大半个正文，这时就该缩成中间态。
+     *   - 收起 → rail
+     *   - 可用宽度够放满宽（344）→ full
+     *   - 不够 → compact（半宽、只列几条）
+     *
+     * @param expanded 是否展开
+     * @param vw 窗口宽度
+     * @param leftEdge 卡片左边起点（贴左＝会话栏右边，贴右＝窗口宽减卡宽）
+     * @param dockSide 'left' | 'right'
+     */
+    function modeOf(expanded, vw, dockSide, sidebarRight, widthPref) {
+      if (!expanded) return 'rail'
+      // 手动指定宽度时优先听用户的：auto 才按空间自动判断
+      if (widthPref === 'full') return 'full'
+      if (widthPref === 'compact') return 'compact'
+      // 卡片实际能占多宽：贴左时右边是窗口边，贴右时左边是会话栏
+      const available = dockSide === 'right'
+        ? vw - EDGE * 2
+        : vw - (sidebarRight > 0 ? sidebarRight + EDGE : EDGE) - EDGE
+      // 放得下满宽就满宽；放不下就缩成中间态（再窄的话 cardWidthOf 会继续收）
+      return available >= CARD_MAX_W ? 'full' : 'compact'
+    }
+
+    function clamp(value, min, max) {
+      if (max < min) return min
+      if (value < min) return min
+      if (value > max) return max
+      return value
+    }
+
+    /**
+     * 左侧会话栏的右边框（CSS 像素）。量不到返回 0，由调用方回退。
+     *
+     * 关掉 UI 美化后暴露的 bug：旧版靠 elementFromPoint(4,中线) 顺父链往上猜，
+     * 侧栏收起（原生 layout 置 data-sidebar-collapsed、sidebarCol 宽度 0）时那点命中主区，
+     * 猜出 right≈0 → 看板贴到窗口左边 x=8，压住正文。
+     * 正解：直接量宿主真实的侧栏列元素（class 含 sidebarCol，hash 前缀会变所以用包含匹配）。
+     */
+    const SIDEBAR_CACHE = { at: 0, right: 0 }
+    const SIDEBAR_KEY = 'dsh-pitwall:sidebar-right'
+    const SIDEBAR_COLLAPSED_MIN = 52 // 侧栏收起成图标条时给看板留的左边距，别贴到窗口边 0
+
+    /** 上一次量到的会话栏右边：刷新瞬间布局没稳时先用它顶上，别闪到窗口左边。 */
+    function readStoredSidebar(vw) {
+      try {
+        const raw = Number(window.localStorage.getItem(SIDEBAR_KEY))
+        if (Number.isFinite(raw) && raw > 20 && raw <= vw * 0.5) return raw
+      } catch (_) {}
+      return 0
+    }
+
+    function writeStoredSidebar(right) {
+      try {
+        window.localStorage.setItem(SIDEBAR_KEY, String(Math.round(right)))
+      } catch (_) {}
+    }
+
+    /**
+     * 纯计算：给定 sidebarCol 的 rect 与 elementFromPoint 的父链，算出贴左边距。
+     * 抽成纯函数是为了能离线测四种场景（展开 / 收起 / 量不到 / 窄窗），不必真机点。
+     */
+    function computeSidebarRight(sidebarRect, chain, stopNodes, vw, vh, min) {
+      // 1) 真实侧栏列有宽度 → 直接用它的右边界（最可靠）
+      if (sidebarRect !== null && sidebarRect !== undefined && sidebarRect.width > 8) {
+        return Math.max(min, sidebarRect.right)
+      }
+      // 2) 侧栏收起（宽度 0）或量不到 → 沿左边缘父链找贴左的窄列
+      if (!Array.isArray(chain)) return min
+      const leftMax = Math.max(40, vw * 0.03)
+      let best = 0
+      for (let i = 0; i < chain.length && i < 12; i += 1) {
+        const cur = chain[i]
+        if (cur === null || cur === undefined || stopNodes.indexOf(cur) >= 0) break
+        const rect = cur.rect
+        if (rect === null || rect === undefined) break
+        if (rect.width > 8 && rect.width <= vw * 0.45 && rect.left <= leftMax && rect.right <= vw * 0.5) {
+          if (rect.right > best) best = rect.right
+        }
+      }
+      // 3) 实在量不到（=0）或几何值小于图标条下限 → 都按下限走，别贴窗口边
+      return best > min ? best : min
+    }
+
+    /** 取 DOM → 交给纯函数算。 */
+    function measureSidebarRight(vw, vh) {
+      let sidebarRect = null
+      try {
+        const node = document.querySelector('[class*="sidebarCol"]') || null
+        if (node !== null) sidebarRect = node.getBoundingClientRect()
+      } catch (_) {}
+      let chain = []
+      try {
+        const hit = document.elementFromPoint(4, Math.round(vh / 2))
+        let cur = hit
+        while (cur !== null && cur !== undefined && chain.length < 12) {
+          let rect = null
+          try {
+            rect = cur.getBoundingClientRect()
+          } catch (_) {}
+          chain.push({ node: cur, rect })
+          cur = cur.parentElement
+        }
+      } catch (_) {}
+      const stopNodes = []
+      try {
+        stopNodes.push(document.body, document.documentElement)
+      } catch (_) {}
+      return computeSidebarRight(
+        sidebarRect,
+        chain.map((c) => ({ rect: c.rect })),
+        stopNodes,
+        vw,
+        vh,
+        SIDEBAR_COLLAPSED_MIN,
+      )
+    }
+
+    function sidebarRight(force) {
+      const now = Date.now()
+      if (!force && SIDEBAR_CACHE.right > 0 && now - SIDEBAR_CACHE.at < 260) return SIDEBAR_CACHE.right
+      let right = 0
+      try {
+        const vw = Number(window.innerWidth) || 1200
+        const vh = Number(window.innerHeight) || 800
+        right = measureSidebarRight(vw, vh)
+      } catch (_) {}
+      // 量到 0/极小（侧栏收起）时不能贴窗口边，给图标条留固定边距
+      if (right < SIDEBAR_COLLAPSED_MIN) right = SIDEBAR_COLLAPSED_MIN
+      if (right > 0) {
+        SIDEBAR_CACHE.at = now
+        SIDEBAR_CACHE.right = right
+        writeStoredSidebar(right)
+        return right
+      }
+      const vw = Number(window.innerWidth) || 1200
+      if (SIDEBAR_CACHE.right > 0) return SIDEBAR_CACHE.right
+      return readStoredSidebar(vw)
+    }
+
+    function statusOf(statusMap, id) {
+      if (statusMap === undefined || statusMap === null) return undefined
+      if (typeof statusMap.get === 'function') return statusMap.get(id)
+      return statusMap[id]
+    }
+
+    function titleOf(summary, t) {
+      if (summary.blank) return t('newSession')
+      const raw = summary.title
+      if (typeof raw === 'string' && raw.trim() !== '') return raw.trim()
+      return t('newSession')
+    }
+
+    function phaseOf(summary, status, state) {
+      if (status !== undefined && status.pendingInteraction !== undefined && status.pendingInteraction !== null) return 'wait'
+      // 以 agent 状态流为准；status 里没有这个会话时才退回列表摘要的 running 字段
+      // （摘要上的 running 会残留：跑完的会话可能一直挂着 true）。
+      const fromStatus = status === undefined ? undefined : status.running
+      const running = fromStatus === true || (fromStatus === undefined && summary.running === true)
+      if (running) return 'run'
+      // 失败排在完成之前：跑挂了比「跑完了没看」更该管
+      if (state !== undefined && state !== null && state.failed === true) return 'fail'
+      if (status !== undefined && status.completionUnread === true) return 'done'
+      return 'idle'
+    }
+
+    // 等我的类型：已知的给中文词，未知 kind **直接露出原名**——
+    // 一律折成「待处理」等于把信息吃掉，也让我永远不知道宿主还有哪些类型。
+    function waitLabel(kind, t) {
+      if (typeof kind !== 'string' || kind === '') return t('interaction')
+      if (kind === 'approval' || kind === 'permission') return t('approval')
+      if (kind === 'question') return t('question')
+      if (kind === 'confirm') return t('confirm')
+      if (kind === 'choice' || kind === 'select') return t('choice')
+      return t('interaction') + ' ' + kind.slice(0, 12)
+    }
+
+    /** 等了多久的简短标记：10 分钟内不显示（刚停下），否则 m/h/d。 */
+    // 时长分档：秒级只给秒，分钟级给「3m12s」，小时级给「1h05m」。
+    // 原来一律写「192s」，长任务看着像卡住了一样，得自己换算。
+    function fmtSpan(ms) {
+      if (!(ms > 0)) return ''
+      if (ms < 60000) return String(Math.round(ms / 1000)) + 's'
+      const totalSec = Math.floor(ms / 1000)
+      const sec = totalSec % 60
+      const min = Math.floor(totalSec / 60)
+      if (min < 60) return String(min) + 'm' + (sec > 0 ? String(sec) + 's' : '')
+      const hours = Math.floor(min / 60)
+      const restMin = min % 60
+      return String(hours) + 'h' + (restMin > 0 ? (restMin < 10 ? '0' : '') + String(restMin) + 'm' : '')
+    }
+    function waitAgeLabel(ms) {
+      if (!(ms > 0)) return ''
+      const min = Math.floor(ms / 60000)
+      if (min < 10) return ''
+      if (min < 60) return String(min) + 'm'
+      const hours = Math.floor(min / 60)
+      if (hours < 24) return String(hours) + 'h'
+      return String(Math.floor(hours / 24)) + 'd'
+    }
+
+    function timeLabel(ts, now, t) {
+      if (typeof ts !== 'number' || !Number.isFinite(ts)) return ''
+      const diff = Math.max(0, now - ts)
+      const minutes = Math.floor(diff / 60000)
+      if (minutes < 1) return t('now')
+      if (minutes < 60) return minutes + t('minutes')
+      const hours = Math.floor(minutes / 60)
+      if (hours < 24) return hours + t('hours')
+      return Math.floor(hours / 24) + t('days')
+    }
+
+    const DOT = {
+      wait: 'var(--dsw-alias-state-warn-primary,#f5a524)',
+      fail: 'var(--dsw-alias-state-error-primary,#e5484d)',
+      run: 'var(--dsw-alias-state-success-primary,#12a150)',
+      done: 'var(--dsw-alias-brand-primary,#1476ff)',
+      idle: 'var(--dsw-alias-border-l3,#c8ccd4)',
+    }
+
+    // ── token / 上下文 / 失败态（宿主半边的只读路由） ─────────────────────
+// 客户端拿不到别的会话的用量与状态位，宿主半边（index.js）把这些一起端出来：
+//   GET /plugin/dsh-pitwall/state
+// 口径与输入框下方「会话总用量」一致：未缓存输入 + 输出 + 缓存读 + 缓存写。
+
+    const STATE_ROUTES = [
+      'plugin/dsh-pitwall/state',
+      'plugin/dsh-pitwall/tokens',
+      'plugin/session-token-badge/totals',
+    ]
+    // 轮询间隔只降不升：活跃时维持原节奏，安静/失焦才放宽。
+    // ⚠ 别把活跃档调得比原来更勤——宿主冷扫描 240 个会话实测 500-650ms，
+    // 而当前会话永远算「在跑」，加速等于让这台弱机永久多付一份开销。
+    const TOKEN_REFRESH_MS = 8000
+    const TOKEN_REFRESH_IDLE_MS = 20000
+    // 窗口没焦点（切到别的应用去了）= 没人在看这块板，降到慢心跳
+    const TOKEN_REFRESH_BLURRED_MS = 60000
+    // 上一轮拿到的结果落一份本地：刷新后先按旧数据画出来，不至于空一屏等 8 秒
+    const STATE_KEY = 'dsh-pitwall:state'
+
+    function readStateSeed() {
+      try {
+        const raw = window.localStorage.getItem(STATE_KEY)
+        if (raw === null || raw === '') return null
+        return JSON.parse(raw)
+      } catch (_) {
+        return null
+      }
+    }
+
+    function writeStateSeed(body) {
+      try {
+        window.localStorage.setItem(STATE_KEY, JSON.stringify(body))
+      } catch (_) {}
+    }
+
+    function stateRouteUrl(index) {
+      const route = STATE_ROUTES[index] !== undefined ? STATE_ROUTES[index] : STATE_ROUTES[0]
+      try {
+        return new URL(route, new URL('./', document.baseURI)).toString()
+      } catch (_) {
+        return '/' + route
+      }
+    }
+
+    /** 降级后该不该回到首选路由重试：纯函数，便于离线验证。 */
+    const ROUTE_RETRY_MS = 60000
+    function shouldRetryPrimary(routeIndex, degradedAt, now) {
+      if (!(routeIndex > 0)) return false
+      if (!(degradedAt > 0)) return false
+      return now - degradedAt > ROUTE_RETRY_MS
+    }
+
+    function bucketNum(value) {
+      return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : 0
+    }
+
+    function trimFraction(value) {
+      return value.replace(/\.0+$/, '').replace(/(\.\d*?)0+$/, '$1')
+    }
+
+    /** 729400 → "729.4k"，28900000 → "28.9M"，1437395662 → "1.44B"。 */
+    function formatTokens(n) {
+      if (typeof n !== 'number' || !Number.isFinite(n) || n <= 0) return ''
+      if (n < 1000) return String(Math.round(n))
+      if (n < 1e6) {
+        const v = n / 1e3
+        if (v >= 999.95) return '1M'
+        return trimFraction(v.toFixed(1)) + 'k'
+      }
+      if (n < 1e9) {
+        const v = n / 1e6
+        if (v >= 999.95) return '1B'
+        return trimFraction(v.toFixed(1)) + 'M'
+      }
+      if (n < 1e12) return trimFraction((n / 1e9).toFixed(2)) + 'B'
+      return trimFraction((n / 1e12).toFixed(2)) + 'T'
+    }
+
+    function formatExact(n) {
+      if (typeof n !== 'number' || !Number.isFinite(n) || n <= 0) return '0'
+      return Math.round(n).toLocaleString('zh-CN')
+    }
+
+    /** 缓存读占「输入 + 缓存读」的比例；分母为 0 时返回 null。 */
+    function cacheHitRate(buckets) {
+      if (buckets === null || typeof buckets !== 'object') return null
+      const read = bucketNum(buckets.cacheReadTokens)
+      const input = bucketNum(buckets.uncachedInputTokens)
+      const denominator = read + input
+      if (denominator <= 0) return null
+      return Math.round((read / denominator) * 1000) / 10
+    }
+
+    /** 悬停明细：用量四桶 + 上下文 + 模型 + 计划/目标/待办。 */
+    function tokenTip(entry, t) {
+      if (entry === null || entry === undefined) return ''
+      const lines = []
+      if (entry.total > 0) lines.push('合计 ' + formatExact(entry.total) + ' tokens')
+      const buckets = entry.buckets
+      if (buckets !== null && buckets !== undefined) {
+        lines.push('输入 ' + formatExact(buckets.uncachedInputTokens) + ' / 输出 ' + formatExact(buckets.outputTokens))
+        lines.push('缓存读 ' + formatExact(buckets.cacheReadTokens) + ' / 缓存写 ' + formatExact(buckets.cacheWriteTokens))
+        const rate = cacheHitRate(buckets)
+        if (rate !== null) lines.push('缓存命中 ' + trimFraction(rate.toFixed(1)) + '%')
+      }
+      if (entry.ctx !== null && entry.ctx !== undefined) {
+        lines.push('上下文 ' + formatTokens(entry.ctx.pressure) + ' / ' + formatTokens(entry.ctx.window)
+          + '（' + Math.round((entry.ctx.pressure / entry.ctx.window) * 100) + '%）')
+      }
+      if (entry.model !== null && entry.model !== undefined) {
+        const model = String(entry.model.model || '')
+        const short = model.indexOf('/') >= 0 ? model.slice(model.lastIndexOf('/') + 1) : model
+        if (short !== '') lines.push('模型 ' + short)
+      }
+      if (entry.failed === true) {
+        // ending 现在是 seq 数字（不是原因字符串），别再当原因展示
+        lines.push('上一轮失败' + (entry.endedAtSeq > 0 ? '（止于第 ' + entry.endedAtSeq + ' 步）' : ''))
+      }
+      if (entry.plan === true) lines.push('计划中')
+      if (entry.goal !== null && entry.goal !== undefined && entry.goal.objective) {
+        lines.push('目标 ' + String(entry.goal.objective).slice(0, 60) + (entry.goal.phase ? '（' + entry.goal.phase + '）' : ''))
+      }
+      if (entry.todos !== null && entry.todos !== undefined) {
+        lines.push('待办 ' + entry.todos.done + '/' + entry.todos.total)
+      }
+      return lines.join('\n')
+    }
+
+    /** 上下文占用比；量不到返回 null。 */
+    function ctxRatio(entry) {
+      if (entry === null || entry === undefined || entry.ctx === null || entry.ctx === undefined) return null
+      const window = entry.ctx.window
+      if (!(window > 0)) return null
+      // 压力为 0 = 还没用过上下文（新建的空会话）。画一条 0% 的条只是视觉噪音，
+      // 不如干脆不画——「没有占用」和「占用 0%」在界面上应该一样。
+      if (!(entry.ctx.pressure > 0)) return null
+      return Math.max(0, Math.min(1, entry.ctx.pressure / window))
+    }
+
+    /** 把路由返回体折成 Map<sessionId, entry>；形状不认识就当空。 */
+    // 比较两个 stateMap 内容是否一致：切会话时数据常常没变，
+    // 内容一样就复用旧对象，避免无谓重渲染导致列表抖。
+    // ⚠ 用手写字段比较而不是 JSON.stringify 全量序列化——实测后者 240 会话要 6.6ms，
+    // 在这台弱机上反而造成卡顿。这里只比「会影响显示或排序」的字段，且逐个写全。
+    function sameStateMap(a, b) {
+      if (a === b) return true
+      if (a === null || a === undefined || b === null || b === undefined) return false
+      if (a.size !== b.size) return false
+      // 浅值比较：这些字段都是原始值或 null，直接比即可
+      const scalars = ['total', 'failed', 'endedAtSeq', 'turnOpen', 'lastStepKind', 'plan', 'cwd']
+      for (const [id, av] of a) {
+        const bv = b.get(id)
+        if (bv === undefined) return false
+        for (const k of scalars) if (av[k] !== bv[k]) return false
+        // 嵌套对象：比影响显示的几个键
+        const ac = av.ctx, bc = bv.ctx
+        if ((ac === null) !== (bc === null)) return false
+        if (ac !== null && (ac.pressure !== bc.pressure || ac.window !== bc.window)) return false
+        const at = av.todos, bt = bv.todos
+        if ((at === null) !== (bt === null)) return false
+        if (at !== null && (at.done !== bt.done || at.total !== bt.total || at.current !== bt.current)) return false
+        const ax = av.verify, bx = bv.verify
+        if ((ax === null) !== (bx === null)) return false
+        if (ax !== null && (ax.code !== bx.code || ax.kind !== bx.kind)) return false
+        const ag = av.git, bg = bv.git
+        if ((ag === null) !== (bg === null)) return false
+        if (ag !== null && (ag.branch !== bg.branch || ag.worktree !== bg.worktree)) return false
+        const as = av.step, bs = bv.step
+        if ((as === null) !== (bs === null)) return false
+        if (as !== null && JSON.stringify(as) !== JSON.stringify(bs)) return false
+      }
+      return true
+    }
+
+    function readStatePayload(body) {
+      const map = new Map()
+      if (body === null || typeof body !== 'object') return map
+      const sessions = body.sessions
+      if (sessions !== null && typeof sessions === 'object') {
+        for (const id of Object.keys(sessions)) {
+          const raw = sessions[id]
+          if (raw === null || typeof raw !== 'object') continue
+          const total = typeof raw.total === 'number' && Number.isFinite(raw.total) ? raw.total : 0
+          const entry = {
+            total,
+            buckets: raw.buckets !== undefined ? raw.buckets : null,
+            // last = 最后一个 turn 的用量（宿主已算好）。完成演出的「结算」要它；
+            // 早先没透传，state.last 永远是 undefined，结算行不显示（踩过）。
+            last: raw.last !== null && raw.last !== undefined && typeof raw.last === 'object'
+              ? { turn: raw.last.turn, step: raw.last.step, buckets: raw.last.buckets !== undefined ? raw.last.buckets : null }
+              : null,
+            failed: raw.failed === true,
+            // ending 是 session seq 数字，不是原因字符串（宿主那侧已注释说明）
+            endedAtSeq: typeof raw.endedAtSeq === 'number' ? raw.endedAtSeq : 0,
+            // 活动状态：turn 还开着 / 当前 step 有没有吐字
+            turnOpen: raw.turnOpen === true,
+            lastStepKind: typeof raw.lastStepKind === 'string' ? raw.lastStepKind : '',
+            step: raw.step !== null && typeof raw.step === 'object' ? raw.step : null,
+            tools: raw.tools !== null && typeof raw.tools === 'object' && raw.tools.count > 0 ? raw.tools : null,
+            // 验证车道：这轮是怎么结束的、有没有工具报错（来自会话日志）
+            verify: raw.verify !== null && typeof raw.verify === 'object' ? raw.verify : null,
+            // worktree / 分支：同 repo 多会话要靠它分开
+            git: raw.git !== null && typeof raw.git === 'object' ? raw.git : null,
+            cwd: typeof raw.cwd === 'string' ? raw.cwd : '',
+            plan: raw.plan === true,
+            goal: raw.goal !== null && typeof raw.goal === 'object' ? raw.goal : null,
+            todos: raw.todos !== null && typeof raw.todos === 'object' ? raw.todos : null,
+            model: raw.model !== null && typeof raw.model === 'object' ? raw.model : null,
+            ctx: raw.ctx !== null && typeof raw.ctx === 'object' && raw.ctx.window > 0 ? raw.ctx : null,
+          }
+          // 一点有用的都没有就不必占位置
+          if (total > 0 || entry.failed || entry.plan || entry.ctx !== null || entry.todos !== null) map.set(id, entry)
+        }
+        return map
+      }
+      // 只有 totals 的老形状（token 徽章那条路由）
+      const totals = body.totals
+      if (totals !== null && typeof totals === 'object') {
+        for (const id of Object.keys(totals)) {
+          const total = totals[id]
+          if (typeof total === 'number' && Number.isFinite(total) && total > 0) {
+            map.set(id, { total, buckets: null, failed: false, ending: '', plan: false, goal: null, todos: null, model: null, ctx: null })
+          }
+        }
+      }
+      return map
+    }
+
+    // 徽章已移除（2026-11-20），TAG_BG / TAG_FG 随之删除：状态色现在只由
+    // CSS 的 --pw-state 一处定义，状态带 / 圆点 / 标题都吃它，不再有两套颜色写法。
+
+    const PHASE_ORDER = { wait: 0, fail: 1, run: 2, done: 3, idle: 4 }
+    // 列表排序：等我 → 失败 → **完成未读** → 在跑 → 其余。
+    // 未读完成必须排在「在跑」前面：在跑的不用管，完成未读是等我点开的；
+    // 窄版只显示 3 行时，这个先后决定用户能不能看见它。
+    function phaseRank(r) {
+      if (r === null || r === undefined) return 4
+      if (r.phase === 'wait') return 0
+      if (r.phase === 'fail') return 1
+      if (r.phase === 'done' && r.unread === true) return 1.5
+      if (r.phase === 'run') return 2
+      if (r.phase === 'done') return 3
+      return 4
+    }
+
+    /**
+     * 找出「我现在正在看的那个会话」。
+     *
+     * 两条路，能拿到哪条算哪条：
+     *   1) layout 的 panel info 的 activePanel —— Web 版里常常是 null；
+     *   2) sessions.retainInfo(id).retainedBy.mainView > 0 —— 主线视图持有的引用计数，
+     *      这是 ui-session 自己判断 isMain 的同一套依据。
+     * 切会话时旧引用会留一会儿，所以要在命中的几个里挑更新时间最新的那个。
+     */
+    function findCurrentId(services, ids, fallback, byId) {
+      if (fallback !== undefined && fallback !== null) return fallback
+      if (services === undefined || services === null) return undefined
+      let sessions
+      try {
+        sessions = services.get('sessions')
+      } catch (_) {
+        return undefined
+      }
+      if (sessions === undefined || sessions === null || typeof sessions.retainInfo !== 'function') return undefined
+      let best
+      let bestAt = -1
+      for (let i = 0; i < ids.length; i += 1) {
+        try {
+          const source = sessions.retainInfo(ids[i])
+          const info = source !== undefined && source !== null && typeof source.getSnapshot === 'function'
+            ? source.getSnapshot()
+            : source
+          const by = info !== undefined && info !== null ? info.retainedBy : undefined
+          if (by === undefined || by === null || !(by.mainView > 0)) continue
+          const row = byId !== undefined && byId !== null ? byId[ids[i]] : undefined
+          const at = row !== undefined && row !== null && typeof row.updatedAt === 'number' ? row.updatedAt : 0
+          if (at > bestAt) {
+            bestAt = at
+            best = ids[i]
+          }
+        } catch (_) {}
+      }
+      return best
+    }
+
+    function buildRows(list, statusMap, showAll, currentId, t, stateMap, filter, demoFail, search, hidden, doneAck, prevOrder) {
+      // 今天 0 点（本地）：'today' 这一档和底栏「今日完成」共用同一个口径
+      const dayStart = (() => {
+        const d = new Date()
+        d.setHours(0, 0, 0, 0)
+        return d.getTime()
+      })()
+      // 本月 1 号 0 点（本地）
+      const monthStart = (() => {
+        const d = new Date()
+        d.setDate(1)
+        d.setHours(0, 0, 0, 0)
+        return d.getTime()
+      })()
+      // 本周一 0 点（本地）：周一为一周之首（国内习惯），不是周日
+      const weekStart = (() => {
+        const d = new Date()
+        d.setHours(0, 0, 0, 0)
+        const dow = (d.getDay() + 6) % 7
+        d.setDate(d.getDate() - dow)
+        return d.getTime()
+      })()
+      const ids = (list !== null && list !== undefined && Array.isArray(list.ids)) ? list.ids : []
+      const byId = (list !== null && list !== undefined && list.byId) ? list.byId : {}
+      const current = currentId !== undefined && currentId !== null ? byId[currentId] : undefined
+      const cwd = current !== undefined && current !== null ? current.cwd : undefined
+      const now = Date.now()
+      // @pin / @done 状态前缀：把「只看置顶 / 只看已完成」也做成可搜的。
+    // 前缀解析放在这里（函数头），过滤放在 return 前——都不碰循环体，避免 continue/括号风险。
+    let query = typeof search === 'string' ? search.trim().toLowerCase() : ''
+    let onlyState = ''
+    if (query === '@pin') { onlyState = 'pin'; query = '' }
+    else if (query.indexOf('@pin ') === 0) { onlyState = 'pin'; query = query.slice(5).trim() }
+    else if (query === '@done') { onlyState = 'done'; query = '' }
+    else if (query.indexOf('@done ') === 0) { onlyState = 'done'; query = query.slice(6).trim() }
+      let rows = []
+      // 未过滤的各档计数（给筛选 chip 用），随遍历一起统计，避免二次全量扫
+      const tally = { run: 0, wait: 0, fail: 0 }
+      // 演示会话要从「已经通过过滤的行」里挑：早先在这里预挑 id、没走 cwd 过滤，
+      // 默认「本工作区」下第一个候选常在别的工作区，渲染时被滤掉 → 演示看不到效果。
+      let demoAssigned = false
+      for (let i = 0; i < ids.length; i += 1) {
+        const id = ids[i]
+        const summary = byId[id]
+        if (summary === undefined || summary === null) continue
+        // 子智能体不单列：它们挂在父会话里，混进来会把板子冲垮
+        if (summary.origin === 'subagent') continue
+        const status = statusOf(statusMap, id)
+        const state = stateMap !== null && stateMap !== undefined ? stateMap.get(id) : undefined
+        const basePhase = phaseOf(summary, status, state)
+        const isCurrent = id === currentId
+        if (summary.blank === true && basePhase === 'idle' && !isCurrent) continue
+        if (!showAll && cwd !== undefined && cwd !== null && summary.cwd !== cwd) continue
+        // 搜索：标题 + 目录 + 会话ID + git分支，大小写不敏感子串。
+        // 后两项来自调研（Gemini 长ID反查 / Copilot 分支过滤）：多 worktree 并发时，
+        // 直接搜分支名或粘一个会话ID就能定位，不用记住标题。
+        if (query !== '') {
+          const title = typeof summary.title === 'string' ? summary.title.toLowerCase() : ''
+          const path = typeof summary.cwd === 'string' ? summary.cwd.toLowerCase() : ''
+          const sid = typeof id === 'string' ? id.toLowerCase() : ''
+          const git = state !== null && state !== undefined && state.git !== null && state.git !== undefined ? state.git : null
+          const branch = git !== null && typeof git.branch === 'string' ? git.branch.toLowerCase() : ''
+          const wt = git !== null && typeof git.worktree === 'string' ? git.worktree.toLowerCase() : ''
+          if (title.indexOf(query) < 0 && path.indexOf(query) < 0
+            && sid.indexOf(query) < 0 && branch.indexOf(query) < 0 && wt.indexOf(query) < 0) continue
+        }
+        // 被右键「隐藏」掉的会话直接跳过——放在最前面，这样它也不进 chip 计数，
+        // 否则底栏会显示一个你根本点不进去的数字。
+        if (hidden !== undefined && hidden !== null && typeof hidden.has === 'function' && hidden.has(id)) continue
+        // 演示：把「通过上面过滤后」的第一行非当前会话改判成演示态。
+        //   wait  → 临时标成「等我」+ 等 2 小时（验橙色状态带 + 像素逐格填充）
+        //   fail  → 临时标成失败 + 等 2 小时（验失败视觉）
+        //   done  → 临时标成刚完成（验「达成」特效）
+        // 注意：演示行会被改判，所以只有筛选允许那一档时才演示；
+        // 否则 demoAssigned 永远置不上，会把每一个非当前会话都标成同一态（真 bug）。
+        const demoMode = demoFail === true ? 'fail' : demoFail
+        const demoPhase = demoMode === 'fail' || demoMode === 'wait' || demoMode === 'done' ? demoMode : ''
+        const demoVisible = demoPhase === ''
+          ? false
+          : (filter === undefined || filter === null || filter === 'all' || filter === demoPhase)
+        const demo = demoPhase !== ''
+          && demoVisible
+          && !demoAssigned
+          && !isCurrent
+          // ⚠ 还要跳过「本来就是这个态」的行：否则演示等于什么也没变，
+          // 用户点了菜单看不到任何反应会以为功能坏了（真机上「演示达成特效」就是这样——
+          // 它改判的第一个非当前会话本来就是「完成」态）。
+          && basePhase !== demoPhase
+        if (demo) demoAssigned = true
+        let phase = demo ? demoPhase : basePhase
+        // 完成态「点开才清」：若这条已完成、且用户点开确认过（确认时的 updatedAt
+        // 与当前一致，说明之后没有新活动），就降级成 idle——不占「已达成」分组、
+        // 不闪达成演出。会话重跑后 updatedAt 变大，确认自动失效，会重新提醒。
+        if (phase === 'done' && doneAck !== null && doneAck !== undefined) {
+          const at = doneAck[id]
+          const upd = summary.updatedAt
+          if (typeof at === 'number' && typeof upd === 'number' && upd <= at) phase = 'idle'
+        }
+        // 状态筛选：全部之外只留命中的那一档（用改判后的 phase）。
+        // 另有一档 'today'：只看今天完成的——这里用 basePhase，因为「点开确认过」的
+        // 会被降级成 idle，但它今天确实完成了，不能从「今日完成」里漏掉。
+        let passFilter
+        if (filter === undefined || filter === null || filter === 'all') passFilter = true
+        else if (filter === 'today') passFilter = basePhase === 'done' && (typeof summary.updatedAt === 'number' ? summary.updatedAt : 0) >= dayStart
+        else if (filter === 'week') passFilter = basePhase === 'done' && (typeof summary.updatedAt === 'number' ? summary.updatedAt : 0) >= weekStart
+        else if (filter === 'month') passFilter = basePhase === 'done' && (typeof summary.updatedAt === 'number' ? summary.updatedAt : 0) >= monthStart
+        else passFilter = phase === filter
+        if (passFilter) {
+          rows.push({
+            id,
+            phase,
+            isCurrent,
+            demo: demo ? true : undefined,
+            status,
+            state,
+            at: typeof summary.updatedAt === 'number' ? summary.updatedAt : 0,
+            // 等我/失败是按「等多久」算的：updatedAt 就是它停下来要人的那一刻。
+            // 演示 done 时给个很短的值，好让「达成」特效真的触发（它只认 90 秒内完成）。
+            unread: phase === 'done' ? true : undefined,
+            waitMs: demo
+              ? (phase === 'done' ? 5000 : 2 * 3600000)
+              : Math.max(0, now - (typeof summary.updatedAt === 'number' ? summary.updatedAt : now)),
+            title: titleOf(summary, t),
+            time: timeLabel(summary.updatedAt, now, t),
+            cwd: typeof summary.cwd === 'string' ? summary.cwd : '',
+            // 今天有没有活动：窄版用它决定「完整行」还是「只留标题」
+            isToday: (function () {
+              const d = new Date()
+              d.setHours(0, 0, 0, 0)
+              return (typeof summary.updatedAt === "number" ? summary.updatedAt : 0) >= d.getTime()
+            })(),
+          })
+        }
+        // 顺手统计「未过滤」的各档数量，给筛选 chip 用——省掉再遍历一遍全部会话
+        if (phase === 'wait') tally.wait += 1
+        else if (phase === 'fail') tally.fail += 1
+        else if (phase === 'run') tally.run += 1
+      }
+      // 上一屏的行序（用来在档位内「粘住」先后次序，别让并发会话互相换位）
+      const rankOf = new Map()
+      if (Array.isArray(prevOrder)) {
+        for (let i = 0; i < prevOrder.length; i += 1) rankOf.set(prevOrder[i], i)
+      }
+      rows.sort((a, b) => {
+        const pa = phaseRank(a)
+        const pb = phaseRank(b)
+        if (pa !== pb) return pa - pb
+        // 档位内**粘住上次的先后次序**：正在跑的会话每隔几秒就把 updatedAt 推到最新，
+        // 若照新近度重排，几个并发会话会互相换位——一行 54px 上下乱窜，
+        // 用户看到的就是「什么都不点，它自己隔一会儿抖一下」（复现台实测 1.8 秒换位 6 次）。
+        // 新出现的行：在跑/完成/在更早那档放本档最前（它就是刚发生的），
+        // 等我/失败放最后（刚要人管的还没等久，老规矩是等得最久的在最前）。
+        const freshFirst = pa > PHASE_ORDER.fail
+        const ra = rankOf.has(a.id) ? rankOf.get(a.id) : (freshFirst ? -1 : Number.MAX_SAFE_INTEGER)
+        const rb = rankOf.has(b.id) ? rankOf.get(b.id) : (freshFirst ? -1 : Number.MAX_SAFE_INTEGER)
+        if (ra !== rb) return ra < rb ? -1 : 1
+        // 都是新行：照原来的规则
+        // 等我 / 失败：等得越久越靠前，别让被晾最久的那个沉下去
+        if (pa === 0 || pa === 1) return a.at - b.at
+        // 在跑 / 完成 / 其他：还是最新的在前
+        return b.at - a.at
+      })
+      // 顺手把「未过滤的各档数量」挂在数组上（JS 数组可以带属性），
+      // 调用方用 allRows.tally 就能拿到 chip 需要的计数，不必再遍历一遍全部会话。
+      rows.tally = tally
+      // 状态前缀过滤（@pin / @done）：在排序后的结果上再筛一道
+    if (onlyState === 'pin') {
+      // 直接读落盘的置顶列表：prevOrder 只在本次会话内点过置顶后才有值，刷新后是空的
+      const pinnedSet = new Set(readPinned())
+      rows = rows.filter((r) => pinnedSet.has(r.id))
+    } else if (onlyState === 'done') {
+      rows = rows.filter((r) => r.phase === 'done')
+    }
+
+    return rows
+    }
+
+    /**
+     * 把排好序的行切成「状态分组」，插组标题。
+     * 参考 racc：管 10 个会话要像管 3 个类别，不是 10 个独立项——
+     * 分组让脑子一次只装「几类」，而不是逐条比对。
+     * 返回 [{ kind: 'group', phase, count } | { kind: 'row', row }]。
+     */
+    function groupRows(rows) {
+      const out = []
+      let last = null
+      for (let i = 0; i < rows.length; i += 1) {
+        const row = rows[i]
+        if (row.phase !== last) {
+          // 先数这一组有几条，标题上要显示
+          let count = 0
+          for (let k = i; k < rows.length && rows[k].phase === row.phase; k += 1) count += 1
+          out.push({ kind: 'group', phase: row.phase, count })
+          last = row.phase
+        }
+        out.push({ kind: 'row', row })
+      }
+      return out
+    }
+
+    function countsOf(rows) {
+      let run = 0
+      let wait = 0
+      let fail = 0
+      let realFail = 0
+      for (let i = 0; i < rows.length; i += 1) {
+        if (rows[i].phase === 'wait') wait += 1
+        else if (rows[i].phase === 'fail') {
+          fail += 1
+          // 演示行不算真失败：不触发自动展开 / aria-live 播报，免得骗过读屏软件
+          if (rows[i].demo !== true) realFail += 1
+        } else if (rows[i].phase === 'run') run += 1
+      }
+      return { run, wait, fail, realFail }
+    }
+
+    /** 行内目录：只留末两级，路径太长会把标题挤没。 */
+    function tailOf(cwd) {
+      if (typeof cwd !== 'string' || cwd === '') return ''
+      return cwd.split(/[\\/]/).filter(Boolean).slice(-2).join('/')
+    }
+
+    /**
+     * 从活动数据判断「它此刻到底在干嘛」。
+     * 参考同类产品的教训：idle ≠ done，turn 关掉不代表任务成功；
+     * 反过来「turn 还开着但很久没吐字」才是真正该盯的卡住态。
+     *
+     * 关键区分：**工具执行中 ≠ 卡住**。长任务（跑脚本、装包）本来就会几分钟没输出，
+     * 判成「卡住了」是误报。有 pendingCalls 就说明在跑工具，按工具时长单独算。
+     * @returns {{kind:'tools'|'thinking'|'stalled'|'streaming'|'none', ms:number, count?:number}}
+     */
+    // 分两级：90s 起算「久无响应」（提示），4 分钟才算「卡住了」（敢下结论）。
+    // 推理模型静默 1-2 分钟是常态，一到 90s 就喊「卡住了」会让人麻木。
+    /* 卡住判定两级（STALL/SLOW）。改阈值必须同步：
+       test/dock.mjs（95s→slow、300s→stalled）与 test/audit.mjs 的 mutation from，
+       否则 audit 会报「from 已过时」——见文档 §四十二。 */
+    const STALL_MS = 90000
+    const HARD_STALL_MS = 240000
+    // 待办进度画成方块条：▰▰▰▱▱ 3/5。
+// 为什么不用真进度条：行内没有多余高度，而方块在 10px 字号下仍能分辨，
+// 且不新增任何元素（纯文本），不会破坏现有的行布局。
+function progressGlyph(done, total, cells) {
+  const n = Math.max(2, Math.min(cells || 5, total))
+  const filled = total > 0 ? Math.round((done / total) * n) : 0
+  return '▰'.repeat(filled) + '▱'.repeat(n - filled)
+}
+
+// 深夜判定：22:00–06:00 视为夜里。只用来换一档背景，不换字色。
+// 为什么要有这个：凌晨两三点盯着一块发亮的板子，眼睛很难受；
+// 压暗背景是唯一「不改设计、不改对比度」还能让人舒服一点的做法。
+function hourKind(date) {
+  const d = date || new Date()
+  let h = 0
+  try {
+    h = d.getHours()
+  } catch (_) {
+    return ''
+  }
+  return h >= 22 || h < 6 ? 'night' : ''
+}
+
+function activityOf(state, now) {
+      if (state === null || state === undefined) return { kind: 'none', ms: 0 }
+      // 先看有没有工具在跑：这是最确定的「确实在干活」
+      if (state.tools !== null && state.tools !== undefined && state.tools.count > 0) {
+        const since = state.tools.since || 0
+        return {
+          kind: 'tools',
+          ms: since > 0 ? Math.max(0, now - since) : 0,
+          count: state.tools.count,
+        }
+      }
+      if (state.step === null || state.step === undefined) return { kind: 'none', ms: 0 }
+      const step = state.step
+      const startedAt = step.startedAt || 0
+      if (!(startedAt > 0)) return { kind: 'none', ms: 0 }
+      const elapsed = Math.max(0, now - startedAt)
+      // 有首字时间 = 已经在吐字；没有 = 还在等（思考/排队）
+      const gotFirstToken = step.firstTokenAt > 0
+      if (!gotFirstToken) {
+        // 等太久没吐字、又没有工具在跑，才判卡住
+        // 90s 提示、4 分钟定性；两种都会在行上标出来，只是措辞不同
+        return { kind: elapsed >= HARD_STALL_MS ? 'stalled' : elapsed >= STALL_MS ? 'slow' : 'thinking', ms: elapsed }
+      }
+      // 吐过字了：还在 turn 里就是流式中。
+      // 时长要从**首字**算，不是从步骤开始算——中间可能花了几分钟在思考/跑工具，
+      // 那些时间不该算进「输出中」，否则会显示成「输出中 300s」误导人。
+      if (state.turnOpen === true) {
+        const fromFirst = Math.max(0, now - step.firstTokenAt)
+        return { kind: 'streaming', ms: fromFirst }
+      }
+      return { kind: 'none', ms: 0 }
+    }
+
+    /**
+     * 验证车道：这一轮到底怎么结束的。
+     * 参考 agenhood 的教训——idle ≠ done，agent 可能在失败后自信地写总结，
+     * 所以不能只看「它说完成了」，要看日志里的 turn 结束原因与工具错误。
+     * @returns {{kind:'clean'|'aborted'|'interrupted'|'errored'|'unknown', toolErrors:number, code:string}}
+     */
+    function verdictOf(state) {
+      const v = state === null || state === undefined ? null : state.verify
+      if (v === null || v === undefined) return { kind: 'unknown', toolErrors: 0, code: '' }
+      const toolErrors = typeof v.toolErrors === 'number' ? v.toolErrors : 0
+      const code = typeof v.lastToolError === 'string' ? v.lastToolError : ''
+      const end = typeof v.lastEnd === 'string' ? v.lastEnd : ''
+      if (end === 'completed') {
+        // 正常完成但工具报过错：不算干净，得让人知道
+        return { kind: toolErrors > 0 ? 'errored' : 'clean', toolErrors, code }
+      }
+      if (end === 'aborted') return { kind: 'aborted', toolErrors, code }
+      if (end === 'interrupted') return { kind: 'interrupted', toolErrors, code }
+      if (end === 'error' || end === 'max-tokens' || end === 'blocked') {
+        return { kind: 'errored', toolErrors, code }
+      }
+      return { kind: 'unknown', toolErrors, code }
+    }
+
+    // 鲸鱼（DeepSeek 的母题）：只作表头品牌位的小标，填 18px，
+    // 不画整条插图——先生要的是「有鲸鱼元素」，不是贴张图。
+    // ── 小图标：四个都走 SVG，不用符号字符（↻ ⇥ × ▾）──
+// 符号字符的粗细和对齐由系统字体决定，和鲸鱼/心电图 SVG 放在一起不齐。
+// 尺寸用 1em：跟着字号走，按钮里不用另调。
+function IconRefresh() {
+  return h('svg', {
+    className: PREFIX + '-ico',
+  width: '1em', height: '1em', viewBox: '0 0 16 16',
+  fill: 'none', stroke: 'currentColor', strokeWidth: 1.5,
+  strokeLinecap: 'round', strokeLinejoin: 'round',
+  'aria-hidden': 'true',
+  },
+  h('path', { d: 'M13.5 8a5.5 5.5 0 1 1-1.6-3.9' }),
+  h('path', { d: 'M13.5 2.5v3h-3' }))
+}
+function IconClose() {
+  return h('svg', {
+    className: PREFIX + '-ico',
+  width: '1em', height: '1em', viewBox: '0 0 16 16',
+  fill: 'none', stroke: 'currentColor', strokeWidth: 1.5,
+  strokeLinecap: 'round', strokeLinejoin: 'round',
+  'aria-hidden': 'true',
+  },
+  h('path', { d: 'M4 4l8 8M12 4l-8 8' }))
+}
+function IconWidth(props) {
+  return h('svg', {
+    className: PREFIX + '-ico',
+  width: '1em', height: '1em', viewBox: '0 0 16 16',
+  fill: 'none', stroke: 'currentColor', strokeWidth: 1.5,
+  strokeLinecap: 'round', strokeLinejoin: 'round',
+  'aria-hidden': 'true',
+  },
+  // 两侧竖线 = 容器边界，中间箭头 = 收窄还是展宽。
+  // 单箭头容易读成「返回」，加了边界线才看得出是在改宽度。
+  h('path', { d: 'M2.5 3.5v9M13.5 3.5v9' }),
+  h('path', { d: props.full ? 'M10 8H5.5M8 5.5L5.5 8 8 10.5' : 'M6 8h4.5M8 5.5L10.5 8 8 10.5' }))
+}
+function IconCaret() {
+  return h('svg', {
+    className: PREFIX + '-ico',
+  width: '1em', height: '1em', viewBox: '0 0 16 16',
+  fill: 'none', stroke: 'currentColor', strokeWidth: 1.5,
+  strokeLinecap: 'round', strokeLinejoin: 'round',
+  'aria-hidden': 'true',
+  },
+  h('path', { d: 'M4 6.5l4 4 4-4' }))
+}
+
+// 一条鲸：钝头、宽嘴、**两片分叉的尾叶**、背上的小水柱。
+// 之前的版本是「椭圆 + 竖尾鳍」，那三样正好是鱼的特征，怎么调都像鱼。
+// 尾叶必须画成左右两片（侧面看一上一下），这是鲸和鱼最直观的分界。
+// 一条鲸：与完成态跃出水面的那条**同一套 path**（b-whale 的 w-body/w-tail/w-fin/w-eye）。
+// 之前表头这条是自己另画的一版，头和尾的方向跟完成态那条相反，
+// 同一块界面里出现两条不同的鲸，等于没有统一的形象。
+function WhaleMark(props) {
+  const size = props && props.size === "lg" ? 26 : 20
+  const hh = Math.round(size * 17 / 26)
+  return h('svg', {
+    className: PREFIX + '-whale',
+    width: size,
+    height: hh,
+    viewBox: '0 0 26 17',
+    fill: 'none',
+    stroke: 'currentColor',
+    strokeWidth: 1.4,
+    strokeLinecap: 'round',
+    strokeLinejoin: 'round',
+    'aria-hidden': 'true',
+  },
+  h('path', { d: 'M4.6 14.2C4.6 8.4 8.9 4.1 14.6 4.1c4.9 0 8.1 2.6 9.4 6.2.5 1.5-.3 2.6-1.8 2.6-5.1 0-12.4.5-16.2 1.5-.9.2-1.4-.1-1.4-1.2z' }),
+  h('path', { d: 'M5.1 13.2 1.1 9.4l.9 5.5 3.1-1.7z' }),
+  h('path', { d: 'M13.2 13.1c1.2 1.6 3 2.4 4.9 2.3-1.2 1.2-3.2 1.4-4.6.4-.6-.4-.9-1-.9-1.7 0-.4.2-.7.6-1z' }),
+  h('circle', { cx: 19.2, cy: 8.2, r: 1.05, fill: 'currentColor', stroke: 'none' }),
+  )
+}
+
+    // 等我行的「她」：19px 圆章里放一条鲸。
+    // 17px 以下画鲸鱼娘的脸是一团乱线（眯眼、鳍、笑弧全糊在一起），
+    // 所以只留最能认出来的鲸形，用琥珀圆章 + 「在等你」标题表达「她」。
+    function WhaleGirlMark() {
+      return h('svg', {
+        className: PREFIX + '-whalegirl',
+        width: 13,
+        height: 10,
+        viewBox: '0 0 24 18',
+        fill: 'none',
+        stroke: 'currentColor',
+        strokeWidth: 1.7,
+        strokeLinecap: 'round',
+        strokeLinejoin: 'round',
+        'aria-hidden': 'true',
+      },
+      h('ellipse', { cx: 10.6, cy: 13.4, rx: 7.4, ry: 4.9 }),
+      h('path', { d: 'M17.4 13.4c2.3-.2 4.1-1.1 5.6-2.6v5.2c-1.5-1.5-3.3-2.4-5.6-2.6' }),
+      h('circle', { cx: 7, cy: 11.8, r: 0.8, fill: 'currentColor', stroke: 'none' }))
+    }
+
+    // 表头心电线：平时是一条暗着的静息线，完成瞬间「跳」一下（0.95s）。
+    // pathLength=100 把路径归一化，dashoffset 从 100 走到 0 就是「描一遍」。
+    function EcgLine(props) {
+      return h('svg', {
+        className: PREFIX + '-ecg',
+        'data-on': props.active ? '1' : undefined,
+        width: 34,
+        height: 14,
+        viewBox: '0 0 44 14',
+        fill: 'none',
+        stroke: 'currentColor',
+        strokeWidth: 1.3,
+        strokeLinecap: 'round',
+        strokeLinejoin: 'round',
+        'aria-hidden': 'true',
+      },
+      h('path', { pathLength: 100, d: 'M0 8h9l2.5-6 3 12 3-9 2 3h5' }))
+    }
+
+    // 翻牌数字：token 数变化时，只有「变了的位」向上滚一格（0.38s，只动 transform）。
+    // 没变的位保持静态——整串一起滚会像计数器，逐位滚才像翻牌。
+    function FlipTok(props) {
+      const text = props.text || ''
+      const prevRef = React.useRef(text)
+      const [, tick] = React.useState(0)
+      // 动画结束后再渲一次：让旧字（.o）退场，别在 DOM 里留一堆被裁掉的旧位
+      React.useEffect(() => {
+        prevRef.current = text
+        const timer = window.setTimeout(() => tick((n) => n + 1), 460)
+        return () => window.clearTimeout(timer)
+      }, [text])
+      const prev = prevRef.current
+      // 轻量档 / 原版皮肤：纯文本，不铺窗口、不挂动画（钩子必须在提前返回之前全部调用完）
+      if (props.on !== true) return h('span', { className: 'bio-fliptok' }, text)
+      const chars = Array.from(text)
+      // 位数/单位变了（998M→1B、1.2k→800）逐位翻不合适：整串换一次档，
+      // 用一次轻微的上浮 + 淡入表示「换了个量级」，仍然只动 transform / opacity。
+      const swapped = prev.length !== 0 && prev.length !== text.length
+      return h(
+        'span',
+        { className: 'bio-fliptok' + (swapped ? ' bio-fliptok-swap' : ''), 'aria-hidden': 'false' },
+        chars.map((ch, i) => {
+          const old = prev[i]
+          const changed = typeof old === 'string' && old !== ch && prev.length === text.length
+          if (!changed) return h('span', { className: 'bio-fliptok-c', key: i }, ch)
+          return h(
+            'span',
+            { className: 'bio-fliptok-c bio-fliptok-anim', key: i },
+            h('span', { className: 'n' }, ch),
+            h('span', { className: 'o' }, old),
+          )
+        }),
+      )
+    }
+
+
+    function Row(props) {
+      const { row, t, onOpen, tabIndex, registerRow, loading, onMenu, beam, unread, avatar, flip, fx , narrow, compactW, loopFx } = props
+      const state = row.state !== undefined && row.state !== null ? row.state : null
+      // 等我：把等了多久直接写进标签，看一眼就知道谁被晾着
+      const waitAge = (row.phase === 'wait' || row.phase === 'fail')
+        ? waitAgeLabel(row.waitMs)
+        : ''
+      const waitedLong = (row.phase === 'wait' || row.phase === 'fail') && row.waitMs >= 30 * 60000
+      // 「刚完成」= 完成时间在 90 秒内。只有它才放爆发特效，
+      // 否则每次重渲染都在炸，看板会变成烟花场。
+      // 完成演出是「装饰性」的一次性动效：只有完整档才演，轻量档不演（走光/未读呼吸属于状态信号，轻量档保留）
+      /* 「完成态特效只在 90 秒内放」的唯一出处。改这里要同步
+         test/smoke.mjs 的 9b6 断言与 test/audit.mjs 的 90 秒 mutation——见文档 §三十九。 */
+      const doneFresh = row.phase === 'done' && row.waitMs <= 90000 && fx === 'full'
+      // 结算用：本轮（最后一个 turn）新增的 token。没有 last 就不显示，别拿总量冒充。
+      const settleTokens = (() => {
+        if (state === null || state.last === undefined || state.last === null) return 0
+        const b = state.last.buckets
+        if (b === null || b === undefined) return 0
+        const sum = (b.uncachedInputTokens || 0) + (b.outputTokens || 0) + (b.cacheReadTokens || 0) + (b.cacheWriteTokens || 0)
+        return sum > 0 ? sum : 0
+      })()
+      // 结算行是「数据」不是「装饰」：完整档跟着演出出现，轻量档也照显（静态、不浮动）。
+      // 判断依据只用「刚完成 + 这一轮确实有 token」，与动效档位无关。
+      const settleFresh = row.phase === 'done' && row.waitMs <= 90000 && settleTokens > 0
+      // 本轮占会话总量的比例：两个数都来自宿主同一份 state，不是估的。
+      const settleTotal = state !== null && state !== undefined && typeof state.total === 'number' ? state.total : 0
+      const settleShare = settleTotal > settleTokens && settleTokens > 0
+        ? Math.round((settleTokens / settleTotal) * 100)
+        : 0
+      const showSettle = settleFresh
+      const settleInUltra = settleFresh && doneFresh
+      // 未读完成 = 跑完了但还没点开确认（phase==='done' 本身就是这个含义）。
+      // 这种行要「一直有动画」，直到用户点开为止——不受上面 90 秒窗口限制。
+      const doneUnread = row.phase === 'done' && row.unread === true
+      const baseTag = row.phase === 'wait'
+        ? waitLabel(row.status !== undefined && row.status.pendingInteraction !== undefined
+          ? row.status.pendingInteraction.kind
+          : undefined, t)
+        : row.phase === 'fail' ? t('fail')
+          : row.phase === 'run' ? t('running')
+            : row.phase === 'done' ? t('done') : row.time
+      const tag = waitAge === '' ? baseTag : baseTag + ' · ' + waitAge
+      // 演示行加个「演示」前缀，免得先生误以为真有会话挂了
+      const shownTag = row.demo === true ? t('demoTag') + ' ' + tag : tag
+      // 徽章已移除（2026-11-20）：状态改由**特效**表达——状态带的颜色/像素格/逐格填充 +
+      // 圆点形状 + 标题颜色，三处同源联动。等了多久并入副标题开头（见 subParts）。
+      // 但读屏文字仍要完整（label 里用 shownTag），信息平权不能丢。
+      // 活动态：思考中 / 输出中 / 卡住了。这是「idle ≠ done」那条教训的落点——
+      // 光看状态标签分不出「在真干活」和「发出去没动静」，得看有没有吐字。
+      const activity = activityOf(state, Date.now())
+      const activityLabel = activity.kind === 'none'
+        ? ''
+        : (activity.kind === 'stalled' ? t('actStalled')
+          : activity.kind === 'slow' ? t('actSlow')
+          : activity.kind === 'tools' ? t('actTools') + (activity.count > 1 ? ' ×' + activity.count : '')
+            : activity.kind === 'streaming' ? t('actStreaming') : t('actThinking'))
+          + (activity.ms >= 1000 ? ' ' + fmtSpan(activity.ms) : '')
+      // 副标题：按**重要性**排，因为它是单行 nowrap，放后面会被省略号吃掉。
+      // 顺序：异常/活动状态（要不要管）→ 在干什么 → 位置（在哪）。
+      // 之前把目录放最前，结果「卡住了」「有工具报错」全被截掉，等于白做。
+      const subParts = []
+      // 搜索命中的不是标题时，标题上看不出这条为什么被搜出来：
+      // 副标题标出命中的字段（目录 / 会话ID），只在搜索态出现。
+      if (typeof row.hlKey === 'string' && row.hlKey !== '') {
+        const key = row.hlKey.toLowerCase()
+        const titleLow = typeof row.title === 'string' ? row.title.toLowerCase() : ''
+        if (titleLow.indexOf(key) < 0) {
+          const cwdLow = typeof row.cwd === 'string' ? row.cwd.toLowerCase() : ''
+          const idLow = typeof row.id === 'string' ? row.id.toLowerCase() : ''
+          if (cwdLow.indexOf(key) >= 0) {
+            // 目录命中：显示末两级目录，够认出是哪儿
+            const parts = String(row.cwd).split(/[\\/]/).filter(Boolean)
+            subParts.push({ text: t('hitCwd') + ' ' + parts.slice(-2).join('/'), tone: 'idhit' })
+          } else if (idLow.indexOf(key) >= 0) {
+            subParts.push({ text: t('hitId') + ' ' + String(row.id).slice(0, 8), tone: 'idhit' })
+          } else {
+            // 分支命中：state.git.branch（Row 已经拿到 row.state，不必再走 props）
+            const git = row.state !== null && row.state !== undefined ? row.state.git : null
+            const branch = git !== null && git !== undefined && typeof git.branch === 'string' ? git.branch : ''
+            if (branch !== '' && branch.toLowerCase().indexOf(key) >= 0) {
+              subParts.push({ text: t('hitBranch') + ' ' + branch, tone: 'idhit' })
+            }
+          }
+        }
+      }
+      // 0a. 等我的**类型**：原来只在读屏标签里，视觉上只有「等了1h」，
+      // 看不出是在等批、等答还是等确认。等批最急，所以排在等待时长前面。
+      if (row.phase === 'wait' && baseTag !== '') {
+        subParts.push({ text: baseTag, tone: row.status !== undefined && row.status.pendingInteraction !== undefined
+          && row.status.pendingInteraction !== null && row.status.pendingInteraction.kind === 'approval' ? 'bad' : 'warn' })
+      }
+      // 0. 等了多久：徽章去掉后挪到这里。等我/失败最要紧，排在最前面，
+      //    副标题截断时也保得住（「等了2小时 · 有工具报错…」）。
+      if (waitAge !== '') {
+        subParts.push({ text: '等了' + waitAge, tone: waitedLong ? 'bad' : 'warn' })
+      }
+      // 0b. 演示标记：必须在，否则先生会误以为真有会话挂了
+      if (row.demo === true) subParts.push({ text: t('demoTag'), tone: 'demo' })
+      // 1. 最要紧：出错 / 中止 / 打断（红色，一眼看出这行有问题）
+      const verdict = verdictOf(state)
+      if (verdict.kind === 'errored') {
+        subParts.push({ text: verdict.code !== '' ? t('vErrored') + ' ' + verdict.code : t('vErrored'), tone: 'bad' })
+      } else if (verdict.kind === 'aborted') {
+        subParts.push({ text: t('vAborted'), tone: 'warn' })
+      } else if (verdict.kind === 'interrupted') {
+        subParts.push({ text: t('vInterrupted'), tone: 'warn' })
+      }
+      // 2. 它此刻在干嘛（卡住了比思考中更值得占字）
+      if (activityLabel !== '') {
+        subParts.push({ text: activityLabel, tone: activity.kind === 'stalled' ? 'warn' : '' })
+      }
+      // 3. 正在做什么
+      const busyNow = state !== null && state.todos !== null && state.todos !== undefined
+        && typeof state.todos.current === 'string' && state.todos.current !== ''
+      if (busyNow) {
+        subParts.push({ text: state.todos.current, tone: '' })
+      }
+      // 4. 在哪（同 repo 多会话时 worktree 名 / 分支才是区分点）
+      const g = state !== null ? state.git : null
+      const wt = g !== null && g !== undefined && typeof g.worktree === 'string' ? g.worktree : ''
+      if (wt !== '') {
+        subParts.push({ text: '⑂' + wt, tone: '' })
+      } else {
+        const tail = tailOf(row.cwd)
+        if (tail !== '') subParts.push({ text: tail, tone: '' })
+        if (g !== null && g !== undefined && typeof g.branch === 'string' && g.branch !== '') {
+          subParts.push({ text: g.branch, tone: '' })
+        }
+      }
+      if (state !== null && state.plan === true) subParts.push({ text: t('planTag'), tone: '' })
+      if (state !== null && state.todos !== null && state.todos !== undefined) {
+        subParts.push({
+  text: progressGlyph(state.todos.done, state.todos.total) + ' ' + state.todos.done + '/' + state.todos.total,
+  tone: state.todos.done >= state.todos.total ? 'done' : '',
+})
+      }
+      const subNodes = []
+      for (let i = 0; i < subParts.length; i += 1) {
+        const part = subParts[i]
+        if (part.text === '') continue
+        if (i > 0 && subNodes.length > 0) subNodes.push(' · ')
+        subNodes.push(part.tone === ''
+          ? part.text
+          : h('b', { 'data-tone': part.tone }, part.text))
+      }
+      const sub = subParts.map((p) => p.text).filter((x) => x !== '').join(' · ')
+      const total = state !== null ? state.total : 0
+      const ratio = state !== null ? ctxRatio(state) : null
+      const level = ratio === null ? '' : ratio >= 0.95 ? 'danger' : ratio >= 0.8 ? 'warn' : 'ok'
+      const tokenEl = React.useRef(null)
+      const prevTotal = React.useRef(total)
+
+      // token 数字变了就闪一下，不做滚动计数（弱机上滚动计数要每帧重排）
+      React.useEffect(() => {
+        const el = tokenEl.current
+        if (el !== null && total > 0 && prevTotal.current > 0 && total !== prevTotal.current) {
+          el.setAttribute('data-flash', '1')
+          const timer = window.setTimeout(() => el.removeAttribute('data-flash'), 120)
+          prevTotal.current = total
+          return () => window.clearTimeout(timer)
+        }
+        prevTotal.current = total
+        return undefined
+      }, [total])
+
+      // 读屏标签要和眼睛看到的一致：副标题里那些「报错 / 卡住了 / 分支」
+      // 必须也读出来，否则视觉用户能看见、听屏用户听不到，等于信息不平权。
+      const label = [
+        row.title,
+        shownTag,
+        verdict.kind === 'errored'
+          ? (verdict.code !== '' ? t('vErrored') + ' ' + verdict.code : t('vErrored'))
+          : verdict.kind === 'aborted' ? t('vAborted')
+            : verdict.kind === 'interrupted' ? t('vInterrupted') : '',
+        activityLabel,
+        state !== null && state.todos !== null && state.todos !== undefined
+          && typeof state.todos.current === 'string' ? state.todos.current : '',
+        state !== null && state.plan === true ? t('planTag') : '',
+        state !== null && state.todos !== null && state.todos !== undefined
+          ? t('todosTag') + ' ' + state.todos.done + '/' + state.todos.total : '',
+        total > 0 ? formatTokens(total) + ' ' + t('tokens') : '',
+        ratio !== null ? Math.round(ratio * 100) + '%' : '',
+      ].filter((part) => part !== '').join(' · ')
+
+      // 右键菜单「复制完整信息」用：标题 + 目录 + token/上下文/模型/计划/目标全量。
+      // 原本这些都在原生 title 里，但十行 title 会弹出一大坨、还会盖住右键菜单，
+      // 所以 title 只留两行，全量数据挪到这里，需要的人复制走。
+      const detailText = (row.cwd === '' ? row.title : row.title + '\n' + row.cwd)
+        + (state !== null && state !== undefined ? '\n' + tokenTip(state, t) : '')
+
+      return h(
+        'div',
+        {
+          className: PREFIX + '-row',
+          style: { '--row-i': String(typeof props.bootIndex === 'number' ? props.bootIndex : 0) },
+          ref: (el) => {
+            if (typeof registerRow === 'function') registerRow(row.id, el)
+          },
+          'data-cur': row.isCurrent ? '1' : undefined,
+          // 状态色源：状态带 / 徽章 / 圆点 / 标题全从这个属性取色与取动画，
+          // 一处改全行联动，不必在三处硬写同一个颜色。
+          'data-phase': row.phase,
+          'data-fail': row.phase === 'fail' ? '1' : undefined,
+          // 完成态：刚跑完的会话要「炸」一下，让人一眼看到战果
+          'data-done': row.phase === 'done' ? '1' : undefined,
+          'data-fresh': row.phase === 'done' && doneFresh ? '1' : undefined,
+          'data-waited': waitedLong ? '1' : undefined,
+          // 窄版 + 今天没活动 → 只留标题一行（省高度，多塞几条）
+          // 未读完成即使不是今天的也占完整行：它要放「鲸鱼循环」，20px 缩略行会把演出裁掉。
+          'data-compact': shouldCompactRow(row, narrow) ? '1' : undefined,
+          'data-narrow': narrow === true ? '1' : undefined,
+          'data-compact-w': compactW === true ? '1' : undefined,
+          // 结算行要占右下角：显示的这几秒里让 token 数字先让位（否则两个数字叠在一起）
+          'data-settle': showSettle ? '1' : undefined,
+          role: 'button',
+          tabIndex: tabIndex,
+          'aria-label': label,
+          'aria-current': row.isCurrent ? 'true' : undefined,
+          // 原生 title 只留「标题 + 目录」两行。
+          // 十行的 title 会在鼠标停住时弹出一大坨，而且**它会盖住右键菜单**——
+          // 原生 tooltip 画在合成器最上层，z-index 压不住（真机踩过）。
+          // 详细数据挪到右键菜单的「复制完整信息」里，信息不丢还能粘贴。
+          title: row.cwd === '' ? row.title : row.title + '\n' + row.cwd,
+          onClick: () => onOpen(row.id),
+          onContextMenu: (event) => {
+            // 右键出这一条的操作菜单。必须阻止默认，不然会盖住面板自己的菜单。
+            event.preventDefault()
+            event.stopPropagation()
+            if (typeof onMenu === 'function') onMenu(row, event, detailText)
+          },
+          onKeyDown: (event) => {
+            if (event.key === 'Enter' || event.key === ' ') {
+              event.preventDefault()
+              onOpen(row.id)
+            }
+            // Shift+F10 / 菜单键 等同右键，键盘用户也能开这条的操作菜单
+            if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
+              event.preventDefault()
+              if (typeof onMenu === 'function') {
+                onMenu(row, { clientX: 0, clientY: 0, currentTarget: event.currentTarget }, detailText)
+              }
+            }
+          },
+        },
+        // 状态带：行最左边一条竖色条。颜色由 --pw-state 决定（在 CSS 里按 data-phase 赋值），
+        // 动画也按状态不同（在跑呼吸 / 等我脉冲 / 失败急闪），和圆点、徽章同一拍。
+        // 皮肤层（只在 data-skin="biotech" 下有样式，普通版完全不受影响）：
+        //   在跑 → 行框上跑一段光；刚完成 → 过关金条 + 像素结晶
+        ...(doneUnread
+          ? [h('span', { className: 'bio-unread', 'data-hot': unread === true ? '1' : undefined, 'aria-hidden': 'true', key: 'sk-unread' })]
+          : []),
+          // 未读的完成行：90 秒窗口过了也要「一直在动」，直到点开为止。
+          // 循环演出只放鲸鱼 + 三层涟漪 + 水光（比完整演出轻），每 3.6s 跃一次。
+          ...(row.phase === 'done' && doneUnread && !doneFresh && loopFx === true
+            ? [h('span', { className: 'bio-burst bio-burst-loop', 'aria-hidden': 'true', key: 'sk-burst-loop' },
+                h('i', { className: 'b-splash' }),
+                h('i', { className: 'b-wave' }),
+                h('i', { className: 'b-wave b-wave-2' }),
+                h('i', { className: 'b-wave b-wave-3' }),
+                h('i', { className: 'b-whale' }, h('svg', { viewBox: '0 0 26 17', width: '26', height: '17', 'aria-hidden': 'true' }, h('path', { className: 'w-body', d: 'M4.6 14.2C4.6 8.4 8.9 4.1 14.6 4.1c4.9 0 8.1 2.6 9.4 6.2.5 1.5-.3 2.6-1.8 2.6-5.1 0-12.4.5-16.2 1.5-.9.2-1.4-.1-1.4-1.2z' }), h('path', { className: 'w-tail', d: 'M5.1 13.2 1.1 9.4l.9 5.5 3.1-1.7z' }), h('path', { className: 'w-fin', d: 'M13.2 13.1c1.2 1.6 3 2.4 4.9 2.3-1.2 1.2-3.2 1.4-4.6.4-.6-.4-.9-1-.9-1.7 0-.4.2-.7.6-1z' }), h('circle', { className: 'w-eye', cx: '19.2', cy: '8.2', r: '1.05' }))))]
+            : []),
+        ...(row.phase === 'run' && beam === true
+          ? [h('span', { className: 'bio-rowbeam', 'aria-hidden': 'true', key: 'sk-beam' }, h('i'))]
+          : []),
+        ...(row.phase === 'done' && doneFresh
+          ? [
+              h('span', { className: 'bio-clear', 'aria-hidden': 'true', key: 'sk-clear' }, h('i')),
+              // v6 演出：闪光 + 射线 + 双冲击波 + 白热横杆 + 霓虹点亮 + 印章
+              h('span', {
+                className: 'bio-ultra',
+                'aria-hidden': 'true',
+                key: 'sk-ultra',
+                // 结算文本挂在伪元素上：节点稳定，反复重渲染不会把动画重置（用子节点会被重建）
+                // 结算文本用真实子节点（伪元素 ::after 的 animation 在 Chromium 里不跑，实测过）
+                'data-settle-on': showSettle ? '1' : undefined,
+              },
+                h('i', { className: 'u-flash' }),
+                h('i', { className: 'u-rays' }),
+                h('i', { className: 'u-ring' }),
+                h('i', { className: 'u-ring r2' }),
+                h('i', { className: 'u-bar' }),
+                h('i', { className: 'u-neon' }),
+                h('i', { className: 'u-stamp' }),
+                settleInUltra
+                  ? h('span', { className: 'bio-settle' },
+                    h('b', null, '+' + formatTokens(settleTokens)),
+                    h('i', null, t('tokens')),
+                    settleShare > 0 ? h('span', { className: 'bio-settle-s' }, '· ' + settleShare + '%') : null)
+                  : null),
+              h('span', { className: 'bio-burst', 'aria-hidden': 'true', key: 'sk-burst' },
+                  // 达成演出主戏：鲸鱼从水面跃过整行（先生要的鲸鱼元素，不额外加开销）
+                  h('i', { className: 'b-splash' }),
+                  h('i', { className: 'b-wave' }),
+                  h('i', { className: 'b-wave b-wave-2' }),
+                  h('i', { className: 'b-wave b-wave-3' }),
+                  h('i', { className: 'b-whale' }, h('svg', { viewBox: '0 0 26 17', width: '26', height: '17', 'aria-hidden': 'true' },  h('path', { className: 'w-body', d: 'M4.6 14.2C4.6 8.4 8.9 4.1 14.6 4.1c4.9 0 8.1 2.6 9.4 6.2.5 1.5-.3 2.6-1.8 2.6-5.1 0-12.4.5-16.2 1.5-.9.2-1.4-.1-1.4-1.2z' }),  h('path', { className: 'w-tail', d: 'M5.1 13.2 1.1 9.4l.9 5.5 3.1-1.7z' }),  h('path', { className: 'w-fin', d: 'M13.2 13.1c1.2 1.6 3 2.4 4.9 2.3-1.2 1.2-3.2 1.4-4.6.4-.6-.4-.9-1-.9-1.7 0-.4.2-.7.6-1z' }),  h('circle', { className: 'w-eye', cx: '19.2', cy: '8.2', r: '1.05' }))),
+                h('i', { className: 'b-star' })),
+            ]
+          : []),
+        // 轻量档的结算：位置与完整档一致（右下角），但只是静态文字，不参与演出
+        settleFresh && fx === 'lite'
+          ? h('span', { className: 'bio-settle bio-settle-lite' },
+            h('b', null, '+' + formatTokens(settleTokens)),
+            h('i', null, t('tokens')),
+            settleShare > 0 ? h('span', { className: 'bio-settle-s' }, '· ' + settleShare + '%') : null)
+          : null,
+        h('span', { className: PREFIX + '-sbar', 'aria-hidden': 'true' }),
+        h('span', {
+          className: PREFIX + '-dot',
+          // 在跑档不写内联 background：要给 CSS 的 R5 渐变环让路（内联优先级更高会盖掉渐变）
+          style: row.phase === 'run' ? undefined : { background: DOT[row.phase] },
+          'data-run': row.phase === 'run' ? '1' : undefined,
+          'data-ping': row.phase === 'wait' ? '1' : undefined,
+          'data-fail': row.phase === 'fail' ? '1' : undefined,
+          'data-done': row.phase === 'done' ? '1' : undefined,
+          'data-fresh': row.phase === 'done' && doneFresh ? '1' : undefined,
+        }),
+        h(
+          'span',
+          { className: PREFIX + '-txt' },
+          // 搜索命中词高亮：只包一层 span（inline，不动行高），
+          // 否则搜完还得自己在标题里找那两个字在哪
+          h('span', { className: PREFIX + '-ttl' }, highlightTitle(row.title, row.hlKey, PREFIX)),
+          sub === '' ? null : h('span', { className: PREFIX + '-sub', title: sub }, subNodes),
+        ),
+        total > 0
+          ? h('span', { className: PREFIX + '-tok', ref: tokenEl, title: tokenTip(state, t) }, h(FlipTok, { text: formatTokens(total), on: flip === true }))
+          : (loading ? h('span', { className: PREFIX + '-pxload', 'aria-hidden': 'true', title: t('loading') }) : null),
+        // 鲸鱼娘只在「等我」的行出现：她在等你回话。贴在行尾，做成一枚小圆章。
+        avatar === true && row.phase === 'wait'
+          ? h('span', { className: PREFIX + '-avatar', key: 'sk-avatar', title: '在等你' }, h(WhaleGirlMark))
+          : null,
+        // 徽章已去掉：右侧不再有彩色文字标签。状态完全靠左边的状态带 + 圆点 + 标题色表达。
+        // 上下文占用依然是唯一保留的右侧标记（只在快满时出现）。
+        // 上下文占用：**平时不占地方**，只在快满时显示一个小百分比药丸。
+        // 原来是一条细条，怎么摆都像「下划线/分隔线」（真机 + 预览页都试过），
+        // 而「上下文快满了」本来就是偶发预警，安静时不该占视觉预算。
+        ratio === null || level === 'ok'
+          ? null
+          : h('span', {
+            className: PREFIX + '-ctx',
+            'data-level': level,
+            title: t('ctxLabel') + ' ' + Math.round(ratio * 100) + '%',
+          },
+          // 环给直觉（还剩多少一眼看出），数字给准数。
+          h('i', {
+            className: PREFIX + '-ctxring',
+            style: { '--p': String(Math.round(ratio * 100)) },
+            'aria-hidden': 'true',
+          }),
+          Math.round(ratio * 100) + '%'),
+      )
+    }
+
+    /** 有会话数据的看板本体；hooks 只在这个组件里调用。 */
+    function Board(props) {
+      const useSessions = props.useSessions
+      const useSessionStatus = props.useSessionStatus
+      const usePanelInfo = props.usePanelInfo
+      const openSession = props.openSession
+      const t = props.t
+
+      const list = useSessions((snapshot) => snapshot)
+      const statusMap = useSessionStatus((snapshot) => snapshot)
+      let panelCurrent
+      if (typeof usePanelInfo === 'function') {
+        panelCurrent = usePanelInfo((info) => (info === undefined || info === null ? undefined : info.activePanel))
+      }
+      const currentId = findCurrentId(
+        props.services,
+        list !== undefined && list !== null && Array.isArray(list.ids) ? list.ids : [],
+        panelCurrent,
+        list !== undefined && list !== null ? list.byId : undefined,
+      )
+
+      const [expanded, setExpanded] = React.useState(() => readFlag(EXPAND_KEY, false))
+      const [showAll, setShowAll] = React.useState(() => readFlag('dsh-pitwall:showall', false))
+      const [dock, setDock] = React.useState(readDock)
+      const [{ vw, vh }, setViewport] = React.useState(viewport)
+      const [sidebarEdge, setSidebarEdge] = React.useState(() => sidebarRight())
+      // 种子快照只读一次：200+ 会话的 JSON 有几十 KB，读两遍解析两遍是浪费（弱机尤其明显）
+      const seed = React.useRef(undefined)
+      if (seed.current === undefined) seed.current = readStateSeed()
+      const [stateMap, setStateMap] = React.useState(() => readStatePayload(seed.current))
+      // 诊断钩子：分支搜索排查用（读 stateMap 到底有没有那个会话）
+      React.useEffect(() => {
+        try {
+          window.__stateMapDebug = {
+            size: stateMap !== null && stateMap !== undefined ? stateMap.size : -1,
+            keys: stateMap !== null && stateMap !== undefined ? Array.from(stateMap.keys()).slice(0, 5) : null,
+            a1: stateMap !== null && stateMap !== undefined && typeof stateMap.get === 'function' ? stateMap.get('a1') : null,
+          }
+        } catch (_) {}
+      }, [stateMap])
+      const [tokenReady, setTokenReady] = React.useState(() => seed.current !== null)
+      // 宿主构建号与本地不一致时记下来（说明浏览器还在跑旧的客户端模块）
+      const [buildMismatch, setBuildMismatch] = React.useState('')
+  // 连续失败几次才提示：偶发一次抖动不值得报警。
+  const [failStreak, setFailStreak] = React.useState(0)
+      // 当前该用多长的轮询间隔：由下面的活跃度 effect 写，轮询定时器每次读它。
+      // 用 ref 而不是 state，避免「改间隔→重渲染→重建定时器」的连锁。
+      const pollMsRef = React.useRef(TOKEN_REFRESH_MS)
+      // 窗口有没有焦点：没焦点就没人看，轮询降到慢心跳
+      const blurredRef = React.useRef(false)
+      // 只有 tick 一处决定「下一轮等多久」，避免多个 effect 抢着写同一个值
+      const nextPollMs = () => (blurredRef.current
+        ? TOKEN_REFRESH_BLURRED_MS
+        : pollMsRef.current)
+      // 轮询 effect 把 load 挂进来，失焦回来时好立刻补一次
+      const loadRef = React.useRef(null)
+      const [fx, setFx] = React.useState(readFx)
+      const [density, setDensity] = React.useState(readDensity)
+      const [hinted, setHinted] = React.useState(() => readFlag(HINT_KEY, false))
+      const [flash, setFlash] = React.useState('')
+      // A：一行刚跑完的那一下，整块面板跟着亮一下（像被闪光灯打到）。
+      // 只闪 0.5s 就退，不抢行里的六拍演出。
+      const [panelFlash, setPanelFlash] = React.useState(false)
+      // 表头心电线的「跳一下」计数：每次有新完成就 +1，用来重置 SVG 让动画重播
+      const [beat, setBeat] = React.useState(0)
+      // 皮肤：biotech（生物仪表）/ none（原版）
+      const [skin, setSkin] = React.useState(() => readSkin())
+      const [focusId, setFocusId] = React.useState('')
+      const [filter, setFilter] = React.useState(readFilter)
+      // 置顶的会话 id（最多 8 条）：存在 localStorage，跨会话保留
+      const [pinned, setPinned] = React.useState(readPinned)
+      // 底栏统计周期（今日/本周/本月），一个位置循环切换
+      const [period, setPeriod] = React.useState(readPeriod)
+      // 搜索词存 localStorage：刷新后不用重输；清空即恢复全部。也方便离线测试注入。
+      const [search, setSearch] = React.useState(readSearch)
+      const [showMore, setShowMore] = React.useState(() => readFlag(SHOWMORE_KEY, false))
+      // 分批展开：一次放 10 条，40 条会话一次全放会把卡片撑到满屏
+      const [moreStep, setMoreStep] = React.useState(0)
+      // URL 上的 ?pitwall-demo= 优先于本地存储（调试/截图用）
+      const [demoFail, setDemoFail] = React.useState(() => demoFromUrl() || readDemoMode())
+      // 右键藏起来的会话 id。存在本地，底栏给「恢复」入口，不会藏了找不回来。
+      const [hiddenIds, setHiddenIds] = React.useState(readHidden)
+      const [doneAck, setDoneAck] = React.useState(readDoneAck)
+      // 宽度偏好：auto（跟随空间）/ full（强制宽）/ compact（强制窄），存 localStorage
+      const [widthPref, setWidthPref] = React.useState(readWidthPref)
+      // 用户拖过的宽度（0 = 没拖过，走三档偏好）
+      const [dragW, setDragW] = React.useState(readDragW)
+      // 两个形态各自量一次高度：垂直居中要用「自己」的高度，不能用另一态的高度
+      const [sizes, setSizes] = React.useState({ rail: 0, card: 0 })
+      const [menu, setMenu] = React.useState(null)
+      // 重命名：{ id, value }；null 表示没在改
+      const [renaming, setRenaming] = React.useState(null)
+
+      const railRef = React.useRef(null)
+      const cardRef = React.useRef(null)
+      const searchRef = React.useRef(null)
+      const hintLeft = React.useRef(null)
+      const hintRight = React.useRef(null)
+      const rowEls = React.useRef(new Map())
+      // 撤销：误点「隐藏 / 置顶」不必翻菜单改回来。4 秒内底栏出现一颗「撤销」。
+      const [undo, setUndo] = React.useState(null)
+      const undoTimer = React.useRef(0)
+      const armUndo = (payload) => {
+        setUndo(payload)
+        if (undoTimer.current !== 0) window.clearTimeout(undoTimer.current)
+        undoTimer.current = window.setTimeout(() => setUndo(null), 4000)
+      }
+      React.useEffect(() => () => {
+        if (undoTimer.current !== 0) window.clearTimeout(undoTimer.current)
+      }, [])
+      // 滚动时「现在在哪一组」：吸顶会让多个组标题叠在一起（截图验证过），
+      // 所以改成读滚动位置、把组名显示在底栏，零布局影响。
+      const [atGroup, setAtGroup] = React.useState('')
+      // 滚过一屏才给「顶部」入口：没滚的时候它只是噪音
+      const [farScrolled, setFarScrolled] = React.useState(false)
+      // 快捷键速查：? 开/关（浮层只在展开态有意义）
+      const [keysOpen, setKeysOpen] = React.useState(false)
+      const bodyEl = React.useRef(null)
+      const syncAtGroup = () => {
+        const box = bodyEl.current
+        if (box === null || box === undefined) return
+        if (box.scrollTop <= 2) {
+          setAtGroup('')
+          return
+        }
+        const boxTop = box.getBoundingClientRect().top
+        // 完整档有分组标题：最后一个「顶到视口上方」的标题就是当前组
+        const groups = box.querySelectorAll('.' + PREFIX + '-group')
+        let current = ''
+        for (let i = 0; i < groups.length; i += 1) {
+          if (groups[i].getBoundingClientRect().top <= boxTop + 10) current = groups[i].textContent.replace(/\d+$/, '')
+        }
+        // 窄档（compact）不分组、没有标题：退回「第一条可见行的阶段」来推
+        if (current === '' && groups.length === 0) {
+          const rows = box.querySelectorAll('.' + PREFIX + '-row')
+          for (let i = 0; i < rows.length; i += 1) {
+            const rect = rows[i].getBoundingClientRect()
+            if (rect.bottom <= boxTop + 4) continue
+            const phase = rows[i].getAttribute('data-phase')
+            if (phase === 'wait') current = t('groupWait')
+            else if (phase === 'fail') current = t('groupFail')
+            else if (phase === 'run') current = t('groupRun')
+            else if (phase === 'done') current = t('groupDone')
+            else current = t('groupIdle')
+            break
+          }
+        }
+        setAtGroup(current)
+        // 同一处算出是否已经滚过一屏（给「回到顶部」用），避免再加一个监听
+        setFarScrolled(box.scrollTop > box.clientHeight)
+      }
+      // 用原生监听而不是 React onScroll：onScroll 在挂载桩里没被接住（真机也不想赌），
+      // 原生 addEventListener 一定触发；passive 保证不拖滚动性能。
+      React.useEffect(() => {
+        const box = bodyEl.current
+        if (box === null || box === undefined) return undefined
+        box.addEventListener('scroll', syncAtGroup, { passive: true })
+        return () => box.removeEventListener('scroll', syncAtGroup)
+      }, [])
+      // 定位当前会话：滚到中间 + 高亮 1.2s。会话多了往下翻，回来找自己那条很费劲。
+      // 右边缘拖拽调宽：只改自己的宽度偏好，不动布局。
+      // 拖拽期间关掉过渡，松手才写 localStorage——每帧写盘会卡。
+      // 提交改名：直接调宿主 sessions.rename，成功它会自己 apply 到 projection，
+      // 列表随后自动刷新——本地不另存标题，免得和宿主打架。
+      const commitRename = () => {
+        const target = renaming
+        if (target === null || target === undefined) return
+        const next = String(target.value || '').trim()
+        setRenaming(null)
+        if (next === '' || next === target.title) return
+        try {
+          const api = props.services && typeof props.services.get === 'function' ? props.services.get('sessions') : null
+          if (api === null || api === undefined || typeof api.rename !== 'function') return
+          const out = api.rename(target.id, next)
+          if (out && typeof out.catch === 'function') out.catch(() => {})
+        } catch (_) {}
+      }
+
+      const startResize = (event) => {
+        try {
+          event.preventDefault()
+          event.stopPropagation()
+        } catch (_) {}
+        const el = cardRef.current
+        if (el === null || el === undefined) return
+        const rect = el.getBoundingClientRect()
+        const side = dock.side === 'right' ? -1 : 1
+        const startX = event.clientX
+        const startW = rect.width
+        const onMove = (e) => {
+          const next = Math.round(startW + (e.clientX - startX) * side)
+          const clamped = Math.max(DRAG_MIN_W, Math.min(DRAG_MAX_W, next))
+          setDragW(clamped)
+        }
+        const onUp = () => {
+          window.removeEventListener('pointermove', onMove)
+          window.removeEventListener('pointerup', onUp)
+          setDragW((w) => {
+            writeDragW(w)
+            return w
+          })
+        }
+        window.addEventListener('pointermove', onMove)
+        window.addEventListener('pointerup', onUp)
+      }
+
+      const jumpToCurrent = () => {
+        if (currentId === undefined || currentId === null) return
+        const el = rowEls.current.get(currentId)
+        if (el === undefined || el === null) {
+          // 当前会话被筛选/折叠挤出列表了。以前这里直接 return，而按钮又要求
+          // 「当前会话在列表里」才显示 —— 最需要它的时候恰好没有它。
+          if (typeof showFlash === 'function') showFlash(t('jumpMissing'))
+          return
+        }
+        try {
+          el.scrollIntoView({ block: 'center', behavior: 'smooth' })
+        } catch (_) {
+          el.scrollIntoView()
+        }
+        el.setAttribute('data-jump', '1')
+        window.setTimeout(() => el.removeAttribute('data-jump'), 1200)
+      }
+      const prevTops = React.useRef(null)
+      // 上一屏的行序：给 buildRows 做「档位内粘住次序」用，并发会话才不会互相换位
+      const orderIds = React.useRef(null)
+      // 居中态用的「定心高度」（两种形态各一份）：内容增减不跟着动，形态变了才重定心
+      const centerH = React.useRef({ rail: 0, card: 0 })
+      const structure = React.useRef('')
+      const dragRef = React.useRef(null)
+      const rafRef = React.useRef(0)
+      const pendingRef = React.useRef(null)
+      const suppressClick = React.useRef(false)
+      const lastWait = React.useRef(0)
+      const lastFail = React.useRef(0)
+      const [failPing, setFailPing] = React.useState(false)
+      // 时间滴答：相对时间（「2 小时前」「等了 3h」）是渲染时算的，
+      // 没有这个的话看板开着不动、标签就冻在那个数，不会自己走。
+      const [, setTick] = React.useState(0)
+      const pingTimer = React.useRef(0)
+      const flashTimer = React.useRef(0)
+      // 右键时被临时摘掉的 title（DOM 元素 + 原值），菜单关闭时补回
+      const titleStash = React.useRef(null)
+
+      /** 关菜单的统一出口：顺手把右键时摘掉的 title 补回去。 */
+      const closeMenu = React.useCallback(() => {
+        setConfirmAct('')
+        const stash = titleStash.current
+        if (stash !== null && stash !== undefined) {
+          try {
+            if (stash.el !== null && typeof stash.el.setAttribute === 'function') {
+              stash.el.setAttribute('title', stash.title)
+            }
+          } catch (_) {}
+          titleStash.current = null
+        }
+        setMenu(null)
+        // 关菜单就把「等你确认」的状态清掉：下次打开不该还停在确认态
+        setConfirmAct('')
+      }, [])
+
+      React.useEffect(() => {
+        const onResize = () => setViewport(viewport())
+        window.addEventListener('resize', onResize)
+        return () => window.removeEventListener('resize', onResize)
+      }, [])
+
+      // 列表与计数要在「位置 effect」之前算好：卡片宽度取决于当前是哪一态
+      const allRows = buildRows(list, statusMap, showAll, currentId, t, stateMap, filter, demoFail, search, hiddenIds, doneAck, orderIds.current)
+      const counts = countsOf(allRows)
+      const chipCounts = allRows.tally !== undefined ? allRows.tally : counts
+      // 记住这一屏的行序：下一次渲染按它「粘住」档位内的先后（见 buildRows 的 rankOf）。
+      // 渲染期间只读 ref，写放在 layout effect 里，避免同一帧里自己翻自己的盘。
+      React.useLayoutEffect(() => {
+        // ⚠ 只在「全部」筛选下记录行序：allRows 是**筛选后**的结果，
+        // 切到「今日完成」只剩 1 条时会把顺序记忆覆盖成 1 个 id，切回全部整列就乱序了（实测复现）。
+        if (filter === 'all') orderIds.current = allRows.map((row) => row.id)
+      })
+      // 有在跑/等我/失败 = 数据一直在变，轮询要跟得上；全安静就放宽到 20 秒。
+      // 宿主一次扫描 240 个会话要几百毫秒，省下来的都是这台弱机的余量。
+      React.useEffect(() => {
+        const busy = (chipCounts.run || 0) + (chipCounts.wait || 0) + (chipCounts.fail || 0)
+        pollMsRef.current = busy > 0 ? TOKEN_REFRESH_MS : TOKEN_REFRESH_IDLE_MS
+      }, [chipCounts.run, chipCounts.wait, chipCounts.fail])
+      const mode = modeOf(expanded, vw, dock.side, sidebarEdge, widthPref)
+      // 中间态：在跑/等我/失败的一个都不能少，剩余名额才补最近的空闲；满宽固定 10 条
+      // 行数按「可用高度」算：卡片封顶后如果还按固定 14 行，多出的行会被裁掉。
+// 注意别用 overflow:auto 去滚动补偿——实测滚动容器要多花约 15ms/帧（33ms vs 17ms）。
+const availH = Math.max(180, (typeof window !== "undefined" ? window.innerHeight : 800) - CARD_CHROME_H)
+const rowsByHeight = Math.max(3, Math.floor(availH / 44))
+const rowLimit = mode === 'compact' ? Math.min(compactRowLimit(allRows), rowsByHeight) : Math.min(MAX_ROWS, rowsByHeight)
+
+      // ── 位置：transform 由这里统一写，React 不管，免得和拖动直写打架 ──
+      React.useLayoutEffect(() => {
+        if (dragRef.current !== null) return
+        const cardW = mode === 'compact' ? Math.min(COMPACT_W, cardWidthOf(vw, dragW)) : cardWidthOf(vw, dragW)
+        const rightLine = (w) => Math.max(EDGE, vw - w - EDGE)
+        const leftLine = (w) => Math.max(EDGE, Math.min(sidebarEdge > 0 ? sidebarEdge + EDGE : EDGE, Math.max(EDGE, vw - w - EDGE)))
+        // 形态指纹：展开与否 / 停靠侧 / 是否居中 / 视口 / 宽度形态。任一项变了才重新定心，
+        // 否则居中态会跟着「内容高度」一路漂（见下面 y 的算法）。
+        const sig = (expanded ? '1' : '0') + '|' + dock.side + '|' + (dock.center ? '1' : '0') + '|' + vw + '|' + vh + '|' + mode
+        if (structure.current !== sig) {
+          structure.current = sig
+          centerH.current.rail = 0
+          centerH.current.card = 0
+        }
+        const place = (el, w, h, slot) => {
+          if (el === null) return
+          // 宽度必须显式给：node 是 position:fixed + left:0 靠 transform 定位的，
+          // 不写宽就变成「内容撑开」，右侧会溢出被窗口裁掉字（真机踩过）。
+          const nw = Math.round(w)
+          if (el.style.width !== nw + 'px') el.style.width = nw + 'px'
+          const x = dock.side === 'right' ? rightLine(w) : leftLine(w)
+          // 兜底：无论量到什么，卡片都不能跑到窗口左边外面去（真机踩过被裁）
+          const safeX = Math.max(EDGE, Math.min(x, Math.max(EDGE, vw - w - EDGE)))
+          // 居中态**不能**跟实时高度走：列表增减一行、首开提示条 6 秒后消失、底栏多一个
+          // 徽章，都会让 (vh-h)/2 变一次，整块面板就跟着上下位移 320ms——用户正要点某一行
+          // 时面板自己在动，就是「点一下就弹一下」。改成记住定心高度，形态变了才重定心；
+          // 高度差超过 140px（真换了内容形态）也重定心，免得面板离中线太远。
+          let y
+          if (dock.center) {
+            const real = h || 0
+            const anchor = centerH.current[slot]
+            if (anchor <= 0 || Math.abs(anchor - real) > 140) centerH.current[slot] = real
+            y = Math.max(2, Math.round((vh - centerH.current[slot]) / 2))
+          } else {
+            centerH.current[slot] = 0
+            y = clamp(dock.top, 8, Math.max(8, vh - (h || 0) - 8))
+          }
+          const next = 'translate3d(' + Math.round(safeX) + 'px,' + Math.round(y) + 'px,0)'
+          // ⚠ 抖动修复：这个 effect 没有依赖数组，每次渲染都会跑；但是
+          // transform 上有 320ms 过渡，值即使没变也反复写会让 transition 重算，
+          // 配合过冲缓动就表现为「面板左右弹」。写前先比，值一样就不碰 DOM。
+          if (el.style.transform !== next) el.style.transform = next
+        }
+        place(railRef.current, RAIL_W, sizes.rail, 'rail')
+        place(cardRef.current, cardW, sizes.card, 'card')
+      })
+
+      // 两态各量高度（内容变了要重算居中位置）
+      React.useEffect(() => {
+        if (typeof ResizeObserver !== 'function') return undefined
+        const observer = new ResizeObserver(() => {
+          const rail = railRef.current
+          const card = cardRef.current
+          const next = {
+            rail: rail === null ? 0 : rail.getBoundingClientRect().height,
+            card: card === null ? 0 : card.getBoundingClientRect().height,
+          }
+          setSizes((prev) => (Math.abs(prev.rail - next.rail) < 1 && Math.abs(prev.card - next.card) < 1 ? prev : next))
+        })
+        if (railRef.current !== null) observer.observe(railRef.current)
+        if (cardRef.current !== null) observer.observe(cardRef.current)
+        return () => observer.disconnect()
+        // ⚠ 抖动修复（切会话时）：这里原本没有依赖数组，每次渲染都 disconnect+重建 observer，
+        // 而 observe() 会**立即回调一次** → 读高度 → setSizes → 重渲染 → 又重建 observer，
+        // 形成反馈环。切会话时内容高度一变，卡片就上下弹。只建一次，靠 observer 自己监听。
+      }, [])
+
+      // token 用量：只在小窗展开且页面可见时轮询，收起/后台一律停
+      React.useEffect(() => {
+        if (!expanded) return undefined
+        let alive = true
+        let busy = false
+        let routeIndex = 0
+        let degradedAt = 0
+        const load = () => {
+          if (busy) return
+          if (typeof document !== 'undefined' && document.hidden) return
+          // 降级过就隔一分钟回首选路由再试，别一直卡在备选上
+          if (shouldRetryPrimary(routeIndex, degradedAt, Date.now())) {
+            routeIndex = 0
+            degradedAt = 0
+          }
+          busy = true
+          let request
+          try {
+            request = window.fetch(stateRouteUrl(routeIndex), { headers: { accept: 'application/json' } })
+          } catch (_) {
+            busy = false
+            return
+          }
+          request
+            .then((res) => {
+              if (res !== undefined && res !== null && res.ok) return res.json()
+              if (routeIndex + 1 < STATE_ROUTES.length) {
+                routeIndex += 1
+                degradedAt = Date.now()
+                busy = false
+                load()
+              }
+              return null
+            })
+            .then((body) => {
+              if (!alive || body === null || body === undefined) {
+          // 所有路由都试过还是没数据：记一次失败
+          setFailStreak((n) => n + 1)
+          return
+        }
+              // ⚠ 切会话抖动修复：每次 fetch 都 new Map() 会让 setStateMap 必然重渲染，
+              // 10 行列表重排两次（切会话一次 + 数据回来一次）看着就是「抖」。
+              // 给数据做指纹，内容没变就复用旧 Map，React 直接 bail out。
+              const next = readStatePayload(body)
+              setStateMap((prev) => (sameStateMap(prev, next) ? prev : next))
+              setTokenReady(true)
+              writeStateSeed(body)
+      setFailStreak(0)
+              // 宿主说它是哪一版；和我这版不一致 = 浏览器还在跑旧模块
+              const hostBuild = typeof body.build === 'string' ? body.build : ''
+              setBuildMismatch(hostBuild !== '' && hostBuild !== BUILD ? hostBuild : '')
+            })
+            .catch(() => {
+      // 网络层直接失败（宿主重启 / 端口变了）
+      setFailStreak((n) => n + 1)
+    })
+            .then(() => {
+              busy = false
+            })
+        }
+        load()
+        // 页面藏起来就彻底停掉定时器（不是每次空转 return）；切回来立刻补一次，
+        // 否则用户切回 DSH 时还要盯着旧数据等一个周期。
+        // 用「自调度 setTimeout」而不是 setInterval：每轮都重新算 nextPollMs()，
+        // 活跃度/焦点一变下一轮就换节奏，不用重建定时器、也不会让旧间隔卡住。
+        loadRef.current = load
+        let timer = 0
+        const tick = () => {
+          if (!alive) return
+          if (typeof document !== 'undefined' && document.hidden) {
+            timer = 0
+            return
+          }
+          load()
+          timer = window.setTimeout(tick, nextPollMs())
+        }
+        const start = () => {
+          if (timer !== 0) return
+          timer = window.setTimeout(tick, nextPollMs())
+        }
+        const stop = () => {
+          if (timer === 0) return
+          window.clearTimeout(timer)
+          timer = 0
+        }
+        const onVisible = () => {
+          stop()
+          if (typeof document !== 'undefined' && document.hidden) return
+          load()
+          start()
+        }
+        if (typeof document === 'undefined' || !document.hidden) start()
+        try {
+          document.addEventListener('visibilitychange', onVisible)
+        } catch (_) {}
+        return () => {
+          alive = false
+          loadRef.current = null
+          stop()
+          try {
+            document.removeEventListener('visibilitychange', onVisible)
+          } catch (_) {}
+        }
+      }, [expanded])
+
+      // 窗口失焦 = 没人看板子，降频；拿回焦点立刻补一次并恢复正常节奏。
+      // （alt-tab 到别的应用时这块板还在每 20 秒啃宿主 550ms，纯浪费）
+      React.useEffect(() => {
+        const onBlur = () => {
+          blurredRef.current = true
+        }
+        const onFocus = () => {
+          if (!blurredRef.current) return
+          blurredRef.current = false
+          // 刚回来时数据可能是 60 秒前的，立刻补一次，别让人盯着旧数字
+          if (typeof loadRef.current === 'function') loadRef.current()
+        }
+        window.addEventListener('blur', onBlur)
+        window.addEventListener('focus', onFocus)
+        return () => {
+          window.removeEventListener('blur', onBlur)
+          window.removeEventListener('focus', onFocus)
+        }
+      }, [])
+
+      // 会话栏位置：观察器优先，轮询只做兜底（10 秒一次，页面藏起来就不跑）。
+// 兜底频率故意放低：真正变化由 ResizeObserver 立刻捕获，定时器只是防漏事件。
+      React.useEffect(() => {
+        const sync = () => {
+          if (typeof document !== 'undefined' && document.hidden) return
+          // 阈值：侧栏宽度量到 289/290 来回跳时，不去重渲染——重渲染会让
+          // 位置 effect 重写 transform，配合过渡缓动就是面板抖动。
+          const next = sidebarRight(true)
+          // 阈值 8px：原来 2px 时，侧栏 289/290/292 这种几像素来回跳都会触发重渲染，
+          // 而重渲染会重写 transform、再叠 320ms 的 settle 过渡 —— 看起来就是面板一直在轻微挪。
+          // 8px 以内直接沿用旧值：肉眼分不出 8px 内的错位，但能挡住这类抖动。
+          setSidebarEdge((prev) => (Math.abs(prev - next) < 8 ? prev : next))
+        }
+        sync()
+        let observer = null
+        try {
+          if (typeof ResizeObserver === 'function') {
+            const bar = document.querySelector('[class*="sidebarCol"]')
+            if (bar !== null) {
+              observer = new ResizeObserver(sync)
+              observer.observe(bar)
+            }
+          }
+        } catch (_) {}
+        // 页面藏起来就停轮询、切回来立刻补一次（同 token 那套）
+        let timer = 0
+        const startPoll = () => {
+          if (timer !== 0) return
+          timer = window.setInterval(sync, 10000)
+        }
+        const stopPoll = () => {
+          if (timer === 0) return
+          window.clearInterval(timer)
+          timer = 0
+        }
+        const onVisible = () => {
+          if (typeof document !== 'undefined' && document.hidden) {
+            stopPoll()
+            return
+          }
+          sync()
+          startPoll()
+        }
+        if (typeof document === 'undefined' || !document.hidden) startPoll()
+        try {
+          document.addEventListener('visibilitychange', onVisible)
+        } catch (_) {}
+        return () => {
+          stopPoll()
+          try {
+            document.removeEventListener('visibilitychange', onVisible)
+          } catch (_) {}
+          if (observer !== null) {
+            try {
+              observer.disconnect()
+            } catch (_) {}
+          }
+        }
+      }, [vw, vh])
+
+      // 帧时采样：只**提示**，不擅自改档位。
+      // 原来这里会自动降到 lite——这台机器常态就慢，看门狗每次都会触发，
+      // 于是动效被永久关掉、用户看到的是「特效根本没做」（真机实测：连抓 10 帧全静止）。
+      // 现在改成：真的很慢时闪一句提示，档位交给用户自己定。
+      React.useEffect(() => {
+        if (!expanded || fx !== 'full') return undefined
+        if (readFlag(FX_HINTED_KEY, false)) return undefined
+        let raf = 0
+        let last = 0
+        let frames = 0
+        let total = 0
+        const tick = (now) => {
+          if (last > 0) {
+            total += now - last
+            frames += 1
+          }
+          last = now
+          if (frames >= 90) {
+            if (total / frames > 55) {
+              showFlash(t('fxSlowHint'))
+              writeFlag(FX_HINTED_KEY, true)
+            }
+            return
+          }
+          raf = window.requestAnimationFrame(tick)
+        }
+        raf = window.requestAnimationFrame(tick)
+        return () => window.cancelAnimationFrame(raf)
+      }, [expanded, fx])
+
+      // 首次展开给一次操作提示，只给一次
+      React.useEffect(() => {
+        if (!expanded || hinted) return
+        const timer = window.setTimeout(() => {
+          setHinted(true)
+          writeFlag(HINT_KEY, true)
+        }, 6000)
+        return () => window.clearTimeout(timer)
+      }, [expanded, hinted])
+
+      React.useEffect(() => {
+        const onKey = (event) => {
+          // `/` 聚焦搜索框：只在看板自己持有焦点时响应，别劫持 DSH 主输入框里的斜杠
+          if (event.key === '/' && expanded && menu === null) {
+            const active = typeof document !== 'undefined' ? document.activeElement : null
+            const host = cardRef.current
+            if (active !== null && active !== undefined && host !== null && host !== undefined
+              && typeof host.contains === 'function' && host.contains(active)
+              && active !== searchRef.current) {
+              event.preventDefault()
+              if (searchRef.current !== null && typeof searchRef.current.focus === 'function') searchRef.current.focus()
+              return
+            }
+          }
+          if (event.key === '?') {
+            event.preventDefault()
+            setKeysOpen((v) => !v)
+            return
+          }
+          if (event.key !== 'Escape') return
+          if (keysOpen) {
+            setKeysOpen(false)
+            return
+          }
+          if (menu !== null) {
+            closeMenu()
+            return
+          }
+          if (expanded) {
+            setExpanded(false)
+            writeFlag(EXPAND_KEY, false)
+          }
+        }
+        document.addEventListener('keydown', onKey)
+        return () => document.removeEventListener('keydown', onKey)
+      }, [expanded, menu, keysOpen])
+
+      React.useEffect(() => {
+        if (menu === null) return undefined
+        // ⚠ 点在菜单自己身上不能关：pointerdown 会冒泡到 document，
+        // 无条件关闭会让元素在 pointerup 之前就没了 → onClick 永远不触发，
+        // 「点菜单项没反应」就是这个（真机直到验隐藏功能才发现，之前所有菜单项其实都点不动）。
+        const close = (event) => {
+          const target = event !== null && event !== undefined ? event.target : null
+          if (target !== null && target !== undefined && typeof target.closest === 'function'
+            && target.closest('.' + PREFIX + '-menu') !== null) return
+          closeMenu()
+        }
+        const timer = window.setTimeout(() => {
+          document.addEventListener('pointerdown', close)
+          window.addEventListener('blur', close)
+        }, 0)
+        return () => {
+          window.clearTimeout(timer)
+          document.removeEventListener('pointerdown', close)
+          window.removeEventListener('blur', close)
+        }
+      }, [menu])
+
+      // 时间滴答：相对时间只在渲染时算，没有定时重渲染的话
+      // 「2 小时前」会冻住不走。30 秒一次足够（标签精度到分钟），页面藏起来就停。
+      React.useEffect(() => {
+        let timer = 0
+        const start = () => {
+          if (timer !== 0) return
+          timer = window.setInterval(() => setTick((n) => n + 1), 30000)
+        }
+        const stop = () => {
+          if (timer === 0) return
+          window.clearInterval(timer)
+          timer = 0
+        }
+        const onVisible = () => {
+          if (typeof document !== 'undefined' && document.hidden) {
+            stop()
+            return
+          }
+          setTick((n) => n + 1)
+          start()
+        }
+        if (typeof document === 'undefined' || !document.hidden) start()
+        try {
+          document.addEventListener('visibilitychange', onVisible)
+        } catch (_) {}
+        return () => {
+          stop()
+          try {
+            document.removeEventListener('visibilitychange', onVisible)
+          } catch (_) {}
+        }
+      }, [])
+
+      React.useEffect(() => () => {
+        if (flashTimer.current !== 0) window.clearTimeout(flashTimer.current)
+        if (pingTimer.current !== 0) window.clearTimeout(pingTimer.current)
+        if (rafRef.current !== 0) window.cancelAnimationFrame(rafRef.current)
+      }, [])
+
+      // 搜索时直接放到 40 行：找特定会话时只显示 10 行会让人以为没搜到
+      // 分批展开：搜索时全放（要看全部命中）；否则每次多放 MORE_BATCH 条，封顶 MAX_ROWS_MORE
+      // 搜索时基础给 40（找特定会话要一次看够），不搜索按窗口高度算。
+      // 两者都要能「展开更多」——以前搜索分支写死 MAX_ROWS_MORE，
+      // 底栏明明显示「另有 60」却点不动，是个死按钮。
+      const baseLimit = search.trim() !== '' ? MAX_ROWS_MORE : rowLimit
+      // 搜索命中的条数可能上百：展开到全部为止（projectBatchLimit 会自己封顶）。
+      const limit = projectBatchLimit(baseLimit, moreStep, allRows.length, MORE_BATCH)
+      const rows = allRows.slice(0, limit)
+      // 分组只在满宽时做：中间态/搜索时列表短，插标题反而占地方
+      // 置顶：把这些行从原来的分组里摘出来，单独顶到最上面一组。
+      // 只在「完整」视图里分组；其它视图本来就不分组，置顶没有意义。
+      const pinnedSet = new Set(pinned)
+      let grouped
+      if (mode !== 'full') {
+        grouped = rows.map((row) => ({ kind: 'row', row }))
+      } else {
+        const pinRows = rows.filter((row) => pinnedSet.has(row.id))
+        const restRows = rows.filter((row) => !pinnedSet.has(row.id))
+        grouped = pinRows.length === 0
+          ? groupRows(rows)
+          : [{ kind: 'group', phase: 'pinned', count: pinRows.length }]
+            .concat(pinRows.map((row) => ({ kind: 'row', row })))
+            .concat(groupRows(restRows))
+      }
+      // 面板闪光：只要「刚完成（90 秒内）」的行**新出现**一条就触发一次。
+      // 用 id 集合做键——同一行反复重渲染不会重复闪。
+      const freshNow = []
+      for (const r of rows) {
+        if (r.phase === 'done' && r.waitMs <= 90000) freshNow.push(r.id)
+      }
+      const freshKey = freshNow.slice().sort().join(',')
+      const freshSeen = React.useRef(new Set())
+      React.useEffect(() => {
+        const next = new Set(freshNow)
+        let isNew = false
+        for (const id of next) if (!freshSeen.current.has(id)) isNew = true
+        freshSeen.current = next
+        if (!isNew) return undefined
+        // 面板闪光与心电跳都是装饰性动效：轻量档不演（页面要能少动就真的少动）
+        if (fx !== 'full') return undefined
+        setPanelFlash(true)
+        setBeat((n) => n + 1)
+        const timer = window.setTimeout(() => setPanelFlash(false), 560)
+        return () => window.clearTimeout(timer)
+      }, [freshKey])
+      // 在跑的行走光最多挂 4 条：无限动画一多就吃合成器（10 行全挂真机掉过帧）。
+      // 只给最靠上的 4 条在跑行，既有「谁在动」的提示，又不至于满屏跑光。
+      const avatarIds = new Set()
+      let avatarCount = 0
+      const unreadIds = new Set()
+      let unreadCount = 0
+      // 鲸鱼循环是「重演出」（每条 5 个动画），上限比呼吸更严：只给最上面的 3 条。
+      // 原来这里没有上限——有几条未读就跑几套，弱机合成器会被拖垮。
+      const loopIds = new Set()
+      let loopCount = 0
+      const beamIds = new Set()
+      let beamCount = 0
+      for (const item of grouped) {
+        if (item.kind === 'group') continue
+        if (item.row.phase === 'run' && beamCount < 4) {
+          beamIds.add(item.row.id)
+          beamCount += 1
+        }
+        if (item.row.phase === 'wait' && avatarCount < 3) {
+          avatarIds.add(item.row.id)
+          avatarCount += 1
+        }
+        // 未读完成的呼吸描边：上限降到 3，与鲸鱼循环一致——6 条各带 2 个动画也够合成器喝一壶
+        if (item.row.phase === 'done' && unreadCount < 3) {
+          unreadIds.add(item.row.id)
+          unreadCount += 1
+        }
+          if (item.row.phase === 'done' && item.row.unread === true && loopCount < 3) {
+            loopIds.add(item.row.id)
+            loopCount += 1
+          }
+      }
+      const weekStart = (() => {
+        const d = new Date()
+        d.setHours(0, 0, 0, 0)
+        const dow = (d.getDay() + 6) % 7
+        d.setDate(d.getDate() - dow)
+        return d.getTime()
+      })()
+      // 今日完成：allRows 是**已经过筛选**的，直接数会随筛选跳变（实测切到「失败」就没了）。
+      // 所以回到最原始的 list + status/state 自己判相位；也别用 doneAck 之后的状态——
+      // 「点开确认过」的今天仍然是今天完成的。
+      const monthStart = (() => {
+        const d = new Date()
+        d.setDate(1)
+        d.setHours(0, 0, 0, 0)
+        return d.getTime()
+      })()
+      const todayStart = (() => {
+        const d = new Date()
+        d.setHours(0, 0, 0, 0)
+        return d.getTime()
+      })()
+      let doneToday = 0
+      let doneWeek = 0
+      let doneMonth = 0
+      // 注意：list 是 { ids, byId } 快照对象，不是数组（踩过：按数组遍历永远得 0）
+      const allIds = list !== null && list !== undefined && Array.isArray(list.ids) ? list.ids : []
+      for (let i = 0; i < allIds.length; i += 1) {
+        const id = allIds[i]
+        const s = list.byId !== undefined ? list.byId[id] : undefined
+        if (s === null || s === undefined) continue
+        const at = typeof s.updatedAt === 'number' ? s.updatedAt : 0
+        if (at < monthStart) continue
+        if (phaseOf(s, statusOf(statusMap, id), stateMap.get(id)) !== 'done') continue
+        doneMonth += 1
+        if (at >= weekStart) doneWeek += 1
+        if (at >= todayStart) doneToday += 1
+      }
+      const periodCount = period === 'week' ? doneWeek : period === 'month' ? doneMonth : doneToday
+      let tokenSum = 0
+      for (let i = 0; i < allRows.length; i += 1) {
+        const entry = stateMap.get(allRows[i].id)
+        if (entry === undefined) continue
+        tokenSum += entry.total
+      }
+      const hiddenCount = Math.max(0, allRows.length - rows.length)
+      // 本工作区之外的会话数：总数 - 当前列出 - 已隐藏。够用即可，不必为它再跑一遍 buildRows。
+      const otherScopeCount = showAll ? 0
+        : Math.max(0, (list !== null && list !== undefined && Array.isArray(list.ids) ? list.ids.length : 0) - allRows.length - hiddenIds.size)
+
+      // 行换位：FLIP（先按旧位置反向位移，再归零）
+      //
+      // ⚠ 量「行在哪」只能用 offsetTop，不能用 getBoundingClientRect().top：
+      //   后者含**面板自己的位移过渡**（重定中心 320ms / 拖动 / 吸附）和列表滚动量。
+      //   面板一动，紧接着的那次渲染就把这段位移当成「行换位了」，给每一行套一个
+      //   translateY 再弹回 0——看上去就是整个列表在卡片里上下弹一下。
+      //   真机复现台量到：面板滑 81px，列表内部也跟着弹 81px；换成 offsetTop 后归零。
+      //   offsetTop 是纯布局位置，跟 transform、scrollTop 都无关。
+      React.useLayoutEffect(() => {
+        const map = rowEls.current
+        if (!expanded || fx !== 'full') {
+          prevTops.current = null
+          return
+        }
+        const nextTops = new Map()
+        map.forEach((el, id) => {
+          if (el !== null && el !== undefined) nextTops.set(id, el.offsetTop)
+        })
+        const before = prevTops.current
+        prevTops.current = nextTops
+        if (before === null || before.size === 0 || nextTops.size === 0) return
+        // 交集太少＝换了一屏内容（切会话换了工作区 / 搜索 / 筛选），旧位置对应的是别的行，
+        // 硬做位移动画只会把整列甩一遍。只要还有一半以上的行是同一批，才按重排处理。
+        let shared = 0
+        before.forEach((_, id) => {
+          if (nextTops.has(id)) shared += 1
+        })
+        if (shared * 2 < Math.max(before.size, nextTops.size)) return
+        map.forEach((el, id) => {
+          if (el === null || el === undefined) return
+          const prev = before.get(id)
+          const next = nextTops.get(id)
+          if (prev === undefined || next === undefined) return
+          const dy = prev - next
+          if (Math.abs(dy) < 1) return
+          // FLIP 实测：原来用「设 transform → 清 transition → 清 transform」这套，
+          // 浏览器把清 transition 和清 transform 合并进同一帧，过渡根本不触发 ——
+          // 实测 30ms 时位置就已到终值（瞬移）。改用 Web Animations：不依赖 CSS transition。
+          if (typeof el.animate === 'function') {
+            el.animate(
+              [{ transform: 'translateY(' + dy + 'px)' }, { transform: 'translateY(0)' }],
+              { duration: 220, easing: 'cubic-bezier(.2,.8,.2,1)' },
+            )
+          }
+        })
+      })
+
+      const toggle = React.useCallback(() => {
+        setExpanded((value) => {
+          const next = !value
+          writeFlag(EXPAND_KEY, next)
+          return next
+        })
+      }, [])
+
+      const scopeTo = React.useCallback((next) => {
+        const all = next === 'all'
+        setShowAll(all)
+        writeFlag('dsh-pitwall:showall', all)
+      }, [])
+
+      React.useEffect(() => {
+        // 有人等我 / 有人真挂了：同一次只自动弹一下；演示行不算，别为了验收把面板弹开、红闪
+        const waiting = counts.wait > 0 && lastWait.current === 0
+        const failing = counts.realFail > 0 && lastFail.current === 0
+        if (waiting || failing) {
+          setExpanded(true)
+          writeFlag(EXPAND_KEY, true)
+        }
+        if (failing) {
+          setFailPing(true)
+          if (pingTimer.current !== 0) window.clearTimeout(pingTimer.current)
+          pingTimer.current = window.setTimeout(() => setFailPing(false), 1400)
+        }
+        lastWait.current = counts.wait
+        lastFail.current = counts.realFail
+      }, [counts.wait, counts.realFail])
+
+      const showFlash = React.useCallback((text) => {
+        setFlash(text)
+        if (flashTimer.current !== 0) window.clearTimeout(flashTimer.current)
+        flashTimer.current = window.setTimeout(() => setFlash(''), 1600)
+      }, [])
+
+      const openRow = React.useCallback((id) => {
+        const ok = openSession(id)
+        if (ok === false) showFlash(t('cannotSwitch'))
+        else {
+          // 完成态「点开才清」：点开成功后记下当前 updatedAt，这一条完成态就此确认。
+          // 会话重跑后 updatedAt 变大，记录自动失效，下次完成会重新提醒。
+          const summary = list !== null && list !== undefined && list.byId ? list.byId[id] : undefined
+          const upd = summary !== undefined && summary !== null ? summary.updatedAt : undefined
+          if (typeof upd === 'number') {
+            setDoneAck((prev) => {
+              const next = Object.assign({}, prev)
+              next[id] = upd
+              writeDoneAck(next)
+              return next
+            })
+          }
+        }
+      }, [openSession, showFlash, t, list])
+
+      // ── 拖动：只写 transform，不进 React 状态 ──────────────────────────
+      const RESIST = 0.25
+      const MAGNET = 6
+
+      const flush = () => {
+        rafRef.current = 0
+        const pending = pendingRef.current
+        pendingRef.current = null
+        if (pending === null || pending.el === null) return
+        pending.el.style.transform = 'translate3d(' + Math.round(pending.x) + 'px,' + Math.round(pending.y) + 'px,0)'
+      }
+
+      const applyWidth = (el, w) => {
+        if (el !== null && el !== undefined) el.style.width = Math.round(w) + 'px'
+      }
+      const scheduleWrite = (el, x, y) => {
+        pendingRef.current = { el, x, y }
+        if (rafRef.current !== 0) return
+        rafRef.current = window.requestAnimationFrame(flush)
+      }
+
+      // 展开/收起/中间态切换时形态立刻变，宽度同步跟上（place 里也会写，两处保险）
+      React.useLayoutEffect(() => {
+        applyWidth(railRef.current, RAIL_W)
+        applyWidth(cardRef.current, mode === 'compact' ? Math.min(COMPACT_W, cardWidthOf(vw, dragW)) : cardWidthOf(vw, dragW))
+      }, [expanded, mode, vw])
+
+      const setHint = (side) => {
+        const l = hintLeft.current
+        const r = hintRight.current
+        if (l !== null) {
+          if (side === 'left') l.setAttribute('data-on', '1')
+          else l.removeAttribute('data-on')
+        }
+        if (r !== null) {
+          if (side === 'right') r.setAttribute('data-on', '1')
+          else r.removeAttribute('data-on')
+        }
+      }
+
+      const boundsFor = (w) => {
+        const edge = sidebarEdge > 0 ? sidebarEdge : 0
+        const left = Math.max(EDGE, Math.min(edge > 0 ? edge + EDGE : EDGE, Math.max(EDGE, vw - w - 2)))
+        const right = Math.max(EDGE, vw - w - EDGE)
+        return { left, right }
+      }
+
+      const startDrag = (event) => {
+        if (event.button !== 0) return
+        const target = event.target
+        // 头部里除了标题空白还有分段按钮和关闭键：按在控件上就交给控件处理
+        if (target !== null && target !== undefined && typeof target.closest === 'function'
+          && target.closest('button, input, [role="button"]') !== null) return
+        const host = event.currentTarget
+        const node = host !== null && host !== undefined && typeof host.closest === 'function'
+          ? host.closest('.' + PREFIX + '-node')
+          : null
+        if (node === null || node === undefined) return
+        const box = node.getBoundingClientRect()
+        const bounds = boundsFor(box.width)
+        dragRef.current = {
+          pointerId: event.pointerId,
+          startX: event.clientX,
+          startY: event.clientY,
+          offsetX: event.clientX - box.left,
+          offsetY: event.clientY - box.top,
+          w: box.width,
+          h: box.height,
+          moved: false,
+          node,
+          bounds,
+          lastX: box.left,
+          lastY: box.top,
+          samples: [],
+        }
+    // 只标「拖拽中」关掉过渡；真正的指针捕获放到越过阈值后（否则双击收不到）
+    node.setAttribute('data-dragging', '1')
+        // ⚠ 不能在这里就 capture：一旦捕获指针，第二次点击会被重定向到本元素，
+        // 表头的 onDoubleClick 永远收不到 → 用户双击复位不了（第 140 轮实测拖拽抢了双击）。
+        // 改为越过 DRAG_THRESHOLD 后再 capture（见 moveDrag）。
+      }
+
+      const moveDrag = (event) => {
+        const drag = dragRef.current
+        if (drag === null || drag.pointerId !== event.pointerId) return
+        const dx = event.clientX - drag.startX
+        const dy = event.clientY - drag.startY
+        if (!drag.moved && Math.abs(dx) < DRAG_THRESHOLD && Math.abs(dy) < DRAG_THRESHOLD) return
+        if (!drag.moved) {
+          drag.moved = true
+          drag.node.setAttribute('data-dragging', '1')
+          try {
+            drag.node.setPointerCapture(drag.pointerId)
+          } catch (_) {}
+        }
+        let x = event.clientX - drag.offsetX
+        let y = event.clientY - drag.offsetY
+        // 越界按 1/4 位移，给出「拖到头了」的手感
+        if (x < drag.bounds.left) x = drag.bounds.left - (drag.bounds.left - x) * RESIST
+        const maxX = Math.max(drag.bounds.left, vw - drag.w - 2)
+        if (x > maxX) x = maxX + (x - maxX) * RESIST
+        if (y < 2) y = 2 - (2 - y) * RESIST
+        const maxY = Math.max(2, vh - drag.h - 2)
+        if (y > maxY) y = maxY + (y - maxY) * RESIST
+        drag.lastX = x
+        drag.lastY = y
+        drag.samples.push({ t: performance.now(), x })
+        if (drag.samples.length > 4) drag.samples.shift()
+        // 靠近停靠线：提示线点亮 + 轻微吸附
+        const nearLeft = Math.abs(x - drag.bounds.left) <= SNAP_EDGE
+        const nearRight = Math.abs(x - drag.bounds.right) <= SNAP_EDGE
+        let visualX = x
+        if (nearLeft && x > drag.bounds.left) visualX = x + Math.min(MAGNET, (drag.bounds.left - x) * 0.25)
+        else if (nearRight && x < drag.bounds.right) visualX = x + Math.max(-MAGNET, (drag.bounds.right - x) * 0.25)
+        setHint(nearLeft ? 'left' : nearRight ? 'right' : null)
+        scheduleWrite(drag.node, visualX, y)
+      }
+
+      const endDrag = (event) => {
+        const drag = dragRef.current
+        if (drag === null || drag.pointerId !== event.pointerId) return
+        dragRef.current = null
+        setHint(null)
+        drag.node.removeAttribute('data-dragging')
+        if (rafRef.current !== 0) {
+          window.cancelAnimationFrame(rafRef.current)
+          rafRef.current = 0
+          flush()
+        }
+        if (!drag.moved) {
+          // 没拖动：位置交回渲染管，点一下就是要点
+          pendingRef.current = null
+          return
+        }
+        suppressClick.current = true
+        // 甩得快就往甩的方向补一格
+        let x = drag.lastX
+        if (drag.samples.length >= 2) {
+          const first = drag.samples[0]
+          const last = drag.samples[drag.samples.length - 1]
+          const dt = last.t - first.t
+          if (dt > 0) {
+            const speed = (last.x - first.x) / dt
+            if (speed > 0.6) x = Math.max(x, drag.bounds.right - SNAP_EDGE)
+            else if (speed < -0.6) x = Math.min(x, drag.bounds.left + SNAP_EDGE)
+          }
+        }
+        const side = Math.abs(x - drag.bounds.left) <= Math.abs(x - drag.bounds.right) ? 'left' : 'right'
+        const centerY = drag.lastY + drag.h / 2
+        const centered = Math.abs(centerY - vh / 2) <= SNAP_CENTER
+        const next = centered
+          ? { side, center: true, top: 0 }
+          : { side, center: false, top: Math.round(clamp(drag.lastY, 8, Math.max(8, vh - drag.h - 8))) }
+        setDock(next)
+        writeDock(next)
+      }
+
+      const nodeHandlers = {
+        onPointerMove: moveDrag,
+        onPointerUp: endDrag,
+        onPointerCancel: endDrag,
+      }
+
+      const resetDock = () => {
+        const next = { side: 'right', center: true, top: 0 }
+        setDock(next)
+        writeDock(next)
+      }
+
+      const onHeadMenu = (event) => {
+        event.preventDefault()
+        setMenu({ kind: 'head', x: Math.min(event.clientX, vw - 150), y: Math.min(event.clientY, vh - 170) })
+      }
+
+      /** 右键某一行：弹出这一条会话的操作菜单（打开/复制/隐藏），和表头的全局菜单分开。 */
+      const onRowMenu = (row, event, detail) => {
+        // 原生 tooltip 画在合成器最上层，z-index 压不住，会把菜单前两项盖掉（真机反复看到）。
+        // 手动摘掉 title 属性就能挡住它——React 只在 title prop 值变化时才重设，
+        // 值没变就一直空着，不会自己长回来。菜单关闭时再按原值补回。
+        const el = event !== null && event !== undefined ? event.currentTarget : null
+        if (el !== null && el !== undefined && typeof el.getAttribute === 'function') {
+          const prev = el.getAttribute('title')
+          if (typeof prev === 'string' && prev !== '') {
+            titleStash.current = { el, title: prev }
+            el.removeAttribute('title')
+          }
+        }
+        if (row === null || row === undefined) return
+        // 键盘触发时没有 clientX，退到行本身的位置
+        const target = event !== null && event !== undefined ? event.currentTarget : null
+        let x = typeof event.clientX === 'number' && event.clientX > 0 ? event.clientX : 0
+        let y = typeof event.clientY === 'number' && event.clientY > 0 ? event.clientY : 0
+        if ((x === 0 || y === 0) && target !== null && typeof target.getBoundingClientRect === 'function') {
+          const box = target.getBoundingClientRect()
+          x = box.left + 24
+          y = box.top + 12
+        }
+        setMenu({
+          kind: 'row',
+          rowId: row.id,
+          rowTitle: row.title,
+          rowCwd: row.cwd === undefined ? '' : row.cwd,
+          rowDetail: typeof detail === 'string' ? detail : '',
+          x: Math.min(x, vw - 168),
+          y: Math.min(y, vh - 300),
+        })
+      }
+
+      // ── 行菜单里的三个动作 ────────────────────────────────────────
+      // 复制：成不成功都要说一声，别让先生以为点上了其实没复制进去。
+      const copyFromMenu = (text) => {
+        closeMenu()
+        copyText(text).then((ok) => {
+          showFlash(ok ? t('copiedOk') : t('copyFailed'))
+        })
+      }
+
+      // 导出当前视图：先试下载（Blob + a[download]），宿主禁用下载时退回剪贴板，
+      // 两条路都走不通才报失败——不能只说"导出了"其实没落地。
+      const exportCsv = (scope) => {
+        closeMenu()
+        // scope=all 时重新按「全部」算一遍行：allRows 已经过当前筛选，
+        // 直接拿它会漏掉被筛掉的那些（汇报要完整清单时就少一半）。
+        // week / month 直接复用 buildRows 的周期过滤（与看板的「本周/本月」同一口径，不另算一套）
+        const rowsForExport = scope === 'week' || scope === 'month'
+          ? buildRows(list, statusMap, true, currentId, t, stateMap, scope, '', '', hiddenIds, doneAck, orderIds.current)
+          : scope === 'all'
+          ? buildRows(list, statusMap, showAll, currentId, t, stateMap, 'all', '', '', hiddenIds, doneAck, orderIds.current)
+          : rows
+        const labels = {
+          state: t('csvState'), title: t('csvTitle'), wait: t('csvWait'),
+          tokens: t('csvTokens'), cwd: t('csvCwd'), id: t('csvId'),
+          waitState: t('csvStateWait'), failState: t('csvStateFail'), runState: t('csvStateRun'),
+          doneState: t('csvStateDone'), idleState: t('csvStateIdle'),
+        }
+        const csv = rowsToCsv(rowsForExport, labels)
+        if (csv === '') { showFlash(t('copyFailed')); return }
+        let downloaded = false
+        try {
+          const blob = new window.Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' })
+          const url = window.URL.createObjectURL(blob)
+          const a = document.createElement('a')
+          const d = new Date()
+          const pad = (n) => (n < 10 ? '0' + n : String(n))
+          a.href = url
+          // 文件名带范围：同一分钟内导「当前视图」和「全部」会撞名，浏览器加 (1) 之后用户分不清。
+a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope === 'week' ? 'Week' : scope === 'month' ? 'Month' : 'View')) + '-' + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate())
+  + '-' + pad(d.getHours()) + pad(d.getMinutes()) + '.csv'
+          document.body.appendChild(a)
+          a.click()
+          document.body.removeChild(a)
+          window.setTimeout(() => window.URL.revokeObjectURL(url), 4000)
+          downloaded = true
+        } catch (_) {
+          downloaded = false
+        }
+        if (downloaded) {
+          showFlash(t('csvDone') + ' ' + String(rowsForExport.length))
+          return
+        }
+        copyText(csv).then((ok) => {
+          showFlash(ok ? t('csvCopied') : t('copyFailed'))
+        })
+      }
+      // 隐藏这一条：存本地，底栏有「恢复」入口，藏了能找回来
+      // 危险动作的确认层：菜单项第一次点只是「进确认态」，第二次点才真执行。
+      // 目前用在「隐藏其它 N 条」上——一次隐藏很多行，误点代价大（虽然还有撤销兜底）。
+      const [confirmAct, setConfirmAct] = React.useState('')
+  // 「再点一次确认隐藏」的确认态：4 秒不点就自动退回。
+  // 否则用户犹豫时菜单一直挂在确认态，下次点同一个位置就直接执行了（误触代价是隐藏掉 N 行）。
+  React.useEffect(() => {
+    if (confirmAct === '') return undefined
+    const timer = window.setTimeout(() => setConfirmAct(''), 4000)
+    return () => window.clearTimeout(timer)
+  }, [confirmAct])
+      const hideOthers = (keepId) => {
+        const prev = new Set(hiddenIds)
+        const next = new Set(hiddenIds)
+        for (let i = 0; i < allRows.length; i += 1) {
+          const r = allRows[i]
+          if (r.id === keepId || r.isCurrent) continue
+          next.add(r.id)
+        }
+        const added = next.size - prev.size
+        if (added <= 0) { closeMenu(); return }
+        setHiddenIds(next)
+        writeHidden(next)
+        closeMenu()
+        armUndo({ kind: 'hide', restore: () => { setHiddenIds(prev); writeHidden(prev) } })
+      }
+      const hideOne = (id) => {
+        closeMenu()
+        const prev = new Set(hiddenIds)
+        const next = new Set(hiddenIds)
+        next.add(id)
+        setHiddenIds(next)
+        writeHidden(next)
+        // 已经有「撤销」了，别再弹一条 flash（两条提示说的是同一件事）
+        // 撤销：把隐藏集合整体还原成操作前那一刻
+        armUndo({ kind: 'hide', restore: () => { setHiddenIds(prev); writeHidden(prev) } })
+      }
+
+      const restoreHidden = () => {
+        if (hiddenIds.size === 0) return
+        setHiddenIds(new Set())
+        writeHidden(new Set())
+        showFlash(t('hiddenRestored'))
+      }
+
+      const onListKeyDown = (event) => {
+        if (rows.length === 0) return
+        const index = rows.findIndex((row) => row.id === focusId)
+        let next = index
+        if (event.key === 'ArrowDown') next = index < 0 ? 0 : Math.min(rows.length - 1, index + 1)
+        else if (event.key === 'ArrowUp') next = index < 0 ? 0 : Math.max(0, index - 1)
+        else if (event.key === 'Home') next = 0
+        else if (event.key === 'End') next = rows.length - 1
+        else return
+        event.preventDefault()
+        const id = rows[next].id
+        setFocusId(id)
+        const el = rowEls.current.get(id)
+        if (el !== null && el !== undefined) el.focus()
+      }
+
+      // 什么时候「不占地方」：只有「压根没有第二个会话」时才整块隐藏。
+      // 搜索 0 结果要留着显示「没有匹配的会话」；筛选 0 结果也要留着（至少窄条在），
+      // 否则筛「失败」发现没失败时连「还有几个在跑」都看不到。
+      const searching = search.trim() !== ''
+      const filtering = filter !== undefined && filter !== null && filter !== 'all'
+      // 有隐藏会话时必须活着：底栏的「已隐藏 N · 恢复」是唯一恢复入口，
+      // 面板一旦退回 null，用户就再也点不到它了（实测把会话全藏起来后面板整个消失）。
+      const keepAlive = searching || filtering || hiddenIds.size > 0
+      if (allRows.length === 0 && !keepAlive) return null
+      let others = 0
+      for (let i = 0; i < allRows.length; i += 1) {
+        if (!allRows[i].isCurrent) others += 1
+      }
+      if (others === 0 && !keepAlive) return null
+
+      const cardW = mode === 'compact' ? Math.min(COMPACT_W, cardWidthOf(vw, dragW)) : cardWidthOf(vw, dragW)
+      const focusIndex = rows.findIndex((row) => row.id === focusId)
+
+      // 收缩态要「一眼看出 + 伸手可及」：
+      //   状态环（等我 / 失败占比）→ 中间数字是要你管的个数 → 悬停向左/右弹出前 3 条，
+      //   点预览行直接切过去（不必先展开）。双击窄条 = 跳到第一个待处理会话。
+      //
+      // 窄条是常驻可见的，数字必须用「全局真实计数」（chipCounts），
+      // 不能用受当前筛选影响的 counts——否则筛「失败」时窄条会显示「0 个在跑」，误判全局。
+      const railCounts = chipCounts
+      const needCount = railCounts.wait + railCounts.fail
+      const previewSide = dock.side === 'right' ? 'right' : 'left'
+      const previewDoneCount = (() => {
+        let n = 0
+        for (let i = 0; i < rows.length; i += 1) if (rows[i].phase === 'done') n += 1
+        return n
+      })()
+      const previewTitleText = needCount > 0
+        ? t('previewTitle') + ' ' + needCount
+        : (railCounts.run > 0
+          ? t('previewRunning')
+          : (previewDoneCount > 0 ? t('previewDone') + ' ' + previewDoneCount : t('previewTitle')))
+      // 预览里优先列「等我 / 失败」，再补在跑的，最后兜底最近的（别让预览空着）
+      const previewRows = []
+      // 预览标题要跟着「实际列出来的行」走：没有待办也没有在跑时，
+      // 列的多半是刚完成的——原来固定写「在跑」，会让人以为它们还在跑。
+      for (let i = 0; i < rows.length && previewRows.length < 3; i += 1) {
+        if (rows[i].phase === 'wait' || rows[i].phase === 'fail') previewRows.push(rows[i])
+      }
+      for (let i = 0; i < rows.length && previewRows.length < 3; i += 1) {
+        // 未读完成：排在「等我」之后、「在跑」之前——完成了没看，是小窗最该点到的一类。
+        if (rows[i].phase === 'run' && previewRows.indexOf(rows[i]) < 0) previewRows.push(rows[i])
+      }
+      for (let i = 0; i < rows.length && previewRows.length < 3; i += 1) {
+        if (previewRows.indexOf(rows[i]) < 0) previewRows.push(rows[i])
+      }
+      const firstWaiting = (function () {
+        for (let i = 0; i < rows.length; i += 1) if (rows[i].phase === 'wait' || rows[i].phase === 'fail') return rows[i].id
+        return null
+      })()
+
+      const railNode = h(
+        'div',
+        Object.assign({
+          className: PREFIX + '-node',
+          // 首屏标记：只在打开后 2.5 秒内为 1，之后行入场动画自然停用。
+          'data-boot': Date.now() - BOOT_AT < 2500 ? '1' : undefined,
+          'data-skin': skin === 'none' ? undefined : skin,
+          'data-hour': hourKind() || undefined,
+          ref: railRef,
+          'data-active': expanded ? '0' : '1',
+          'data-fx': fx,
+          'aria-hidden': expanded ? 'true' : undefined,
+          inert: expanded ? '' : undefined,
+          role: 'button',
+          tabIndex: 0,
+          'aria-label': t('expand') + ' · ' + String(railCounts.run) + ' ' + t('running') + ' · ' + String(railCounts.wait) + ' ' + t('waiting')
+            + (railCounts.fail > 0 ? ' · ' + String(railCounts.fail) + ' ' + t('fail') : '')
+            + (tokenSum > 0 ? ' · ' + formatTokens(tokenSum) + ' ' + t('tokens') : ''),
+          'aria-expanded': expanded ? 'true' : 'false',
+          // 有悬停预览了，就别再挂原生 title（会盖在预览上、两层浮层打架）；
+          // 只把合计 token 留在 aria-label 里给读屏用。
+          title: undefined,
+          onPointerDown: startDrag,
+          onClick: () => {
+            if (suppressClick.current) {
+              suppressClick.current = false
+              return
+            }
+            if (dragRef.current === null) toggle()
+          },
+          onDoubleClick: () => {
+            // 双击：有要你管的就直接跳过去，没有就展开看板
+            if (firstWaiting !== null) openRow(firstWaiting)
+            else toggle()
+          },
+          onKeyDown: (event) => {
+            if (event.key === 'Enter' || event.key === ' ') {
+              event.preventDefault()
+              toggle()
+            }
+          },
+        }, nodeHandlers),
+        h(
+          'div',
+          { className: PREFIX + '-shell' },
+          h(
+            'div',
+            { className: PREFIX + '-rail', 'data-busy': railCounts.run > 0 ? '1' : undefined },
+            // 收缩态主数字：要你管的总数（等我 + 失败）。颜色即状态，不用弧长编码。
+            // 没有待办时数字转灰、不加色条——「0」不该比下面的在跑数抢眼。
+            h(
+              'div',
+              {
+                className: PREFIX + '-railstat',
+                'data-idle': needCount === 0 ? '1' : undefined,
+                // 主数字必须跟着**最急的那一档**变色：原来永远是白的，
+                // 失败也只靠底下 3px 小色条表示，收起时根本看不出有事要处理。
+                'data-tone': railCounts.fail > 0 ? 'fail' : railCounts.wait > 0 ? 'wait' : undefined,
+                // 分级：1-2 条轻微、3 条以上明显。收起时只看得见一个数字，
+                // 一眼分不出「一件小事」和「一堆事堆着」。
+                'data-wait-lv': needCount >= 3 ? '2' : needCount > 0 ? '1' : undefined,
+                // 失败刚出现时闪一下（挂在色条上，比整块闪更克制）
+                'data-ping': failPing ? '1' : undefined,
+                role: 'button',
+                tabIndex: -1,
+                title: t('railFilterTip') + ' · ' + filterLabel(filter, t),
+                onClick: (event) => {
+                  event.stopPropagation()
+                  if (suppressClick.current) { suppressClick.current = false; return }
+                  const order = ['all', 'wait', 'run', 'fail']
+                  const at = order.indexOf(filter === undefined || filter === null ? 'all' : filter)
+                  const next = order[(at < 0 ? 0 : at + 1) % order.length]
+                  setFilter(next)
+                  writeFilter(next)
+                },
+              },
+              h('b', null, String(needCount)),
+              // 筛选标记前面加个小色点：窄条里只有文字时，光看一两个字分不出是哪一档，
+              // 颜色和展开态的分段按钮保持一致（等我=橙、在跑=绿、失败=红、全部=薄荷）
+              h('i', { className: PREFIX + '-railmode', 'aria-hidden': 'true' },
+                h('s', {
+                  className: PREFIX + '-railmode-dot',
+                  'data-mode': filter === undefined || filter === null ? 'all' : filter,
+                }),
+                doneToday > 0 ? filterMark(filter, t) + ' ✓' + String(doneToday) : filterMark(filter, t)),
+              // 色条：有失败先红，再有等我加橙；都是 0 就不画
+              needCount === 0
+                ? null
+                : h(
+                  'u',
+                  null,
+                  railCounts.fail > 0 ? h('i', { style: { background: DOT.fail } }) : null,
+                  railCounts.wait > 0 ? h('i', { style: { background: DOT.wait } }) : null,
+                ),
+                  // 小窗的主功能：未读完成 + 等我，直接做成可点的方点。
+                  // 原来这些只在 hover 预览里出现，鼠标一偏就没了，点不到等于没有。
+                  h('div', { className: PREFIX + '-raildots' }, (function () {
+                    // 小窗要能点到「今天的」，不只是等我和未读。
+                    // 顺序：等我/失败（最急）→ 未读完成 → 今天其余的（新到旧）。上限 10 个点。
+                    const day = new Date()
+                    day.setHours(0, 0, 0, 0)
+                    const dayStart = day.getTime()
+                    const picked = []
+                    const has = function (r) { return picked.indexOf(r) >= 0 }
+                    rows.forEach(function (r) { if (r.phase === 'wait' || r.phase === 'fail') picked.push(r) })
+                    rows.forEach(function (r) { if (r.phase === 'done' && r.unread === true && !has(r)) picked.push(r) })
+                    rows.forEach(function (r) {
+                      const at = typeof r.at === "number" ? r.at : 0
+                      if (at >= dayStart && !has(r) && r.phase !== "run") picked.push(r)
+                    })
+                    return picked.slice(0, 10).map(function (r) {
+                      const isUnread = r.phase === 'done' && r.unread === true
+                      const at = typeof r.at === "number" ? r.at : 0
+                      const isToday = at >= dayStart
+                      const kind = r.phase === 'wait' || r.phase === 'fail' ? r.phase : (isUnread ? 'unread' : (isToday ? 'today' : 'other'))
+                      return h('button', {
+                        key: 'rd-' + r.id,
+                        type: 'button',
+                        className: PREFIX + '-raildot',
+                        'data-dot': kind,
+                        title: r.title + (isUnread ? ' · ' + t('previewDone') : ''),
+                        onClick: function (event) {
+                          event.stopPropagation()
+                          openRow(r.id)
+                        },
+                      })
+                    })
+                  })()),
+            ),
+            // 收起态的「还在动」提示：两套皮肤各用各的形态——
+            // 生物仪表一圈雷达（环 + 扫描 + 回波）；赛博仪表一个方形扫描框（角标 + 上下扫线）。
+            // 主数字是「要我管多少」，这圈东西是「还有活儿在动」——两件事不抢同一个编码。
+            skin === 'cyber' && fx === 'full' && railCounts.run > 0
+              ? h('span', { className: 'bio-railscan', 'aria-hidden': 'true', key: 'sk-rscan' }, h('i'))
+              : (skin === 'biotech' && fx === 'full' && railCounts.run > 0
+                ? h('span', { className: PREFIX + '-radar', 'aria-hidden': 'true', key: 'sk-radar' },
+                  h('i', { className: 'sweep' }),
+                  h('i', { className: 'blip b1' }),
+                  h('i', { className: 'blip b2' }),
+                  h('i', { className: 'blip b3' }))
+                : null),
+            // 在跑几个：DNA 双螺旋（Y2）+ 数字。有在跑才显示，一眼分清「在跑」不是「待办」
+            railCounts.run > 0
+              ? h('span', { className: PREFIX + '-railnum' },
+                h('span', { className: PREFIX + '-dna', 'aria-hidden': 'true' }, h('i'), h('i')),
+                String(railCounts.run))
+              : null,
+            h('span', { className: PREFIX + '-chev' }),
+            // 悬停预览：前 3 条要你管的（或正在跑的），点一行直接切过去。
+            // 外层留透明 padding 当「桥」，鼠标从窄条横穿到卡片时 hover 不断。
+            h(
+              'div',
+              { className: PREFIX + '-preview', 'data-side': previewSide, role: 'group', 'aria-label': t('previewTitle') },
+              h(
+                'div',
+                { className: PREFIX + '-pv-card' },
+                h('h4', null, previewTitleText),
+                previewRows.length === 0
+                  ? h('div', { className: PREFIX + '-pv-empty' }, t('previewEmpty'))
+                  : previewRows.map((row) => h(
+                    'button',
+                    {
+                      key: row.id,
+                      type: 'button',
+                      onClick: (event) => {
+                        event.stopPropagation()
+                        openRow(row.id)
+                      },
+                    },
+                    h('span', { className: PREFIX + '-pv-dot', style: { background: DOT[row.phase] } }),
+                    h('span', { className: PREFIX + '-pv-txt' }, row.title),
+                    h('span', { className: PREFIX + '-pv-age' },
+                      row.phase === 'run' ? t('running')
+                        : (row.phase === 'wait' || row.phase === 'fail')
+                          ? (waitAgeLabel(row.waitMs) || row.time)
+                          : row.time),
+                  )),
+                // 「还有 N」要按当前视图的总数算（allRows），不能用被 10 行上限截过的 rows
+                allRows.length > previewRows.length
+                  ? h('div', { className: PREFIX + '-pv-more' }, t('previewMore') + ' ' + (allRows.length - previewRows.length))
+                  : null,
+                doneToday > 0
+                  ? h('div', { className: PREFIX + '-pv-more ' + PREFIX + '-pv-today' }, t('todayDone') + ' ' + String(doneToday))
+                  : null,
+                // 合计 token：窄条上只在 aria-label 里，视觉用户看不到；
+                // 悬停预览是它唯一的可视入口，补一行（弱机上也只多一个文本节点）。
+                tokenSum > 0
+                  ? h('div', { className: PREFIX + '-pv-more ' + PREFIX + '-pv-tok', title: formatExact(tokenSum) + ' tokens' },
+                    formatTokens(tokenSum) + ' ' + t('tokens'))
+                  : null,
+              ),
+            ),
+          ),
+        ),
+      )
+
+      const cardNode = h(
+        'div',
+        Object.assign({
+          className: PREFIX + '-node',
+          // 首屏标记：只在打开后 2.5 秒内为 1，之后行入场动画自然停用。
+          'data-boot': Date.now() - BOOT_AT < 2500 ? '1' : undefined,
+          'data-skin': skin === 'none' ? undefined : skin,
+          'data-hour': hourKind() || undefined,
+          ref: cardRef,
+          'data-active': expanded ? '1' : '0',
+          // 构建标记：DSH 会缓存客户端模块，界面没变时靠它确认「加载的到底是哪一版」
+          'data-build': BUILD,
+          'data-fx': fx,
+          'aria-hidden': expanded ? undefined : 'true',
+          inert: expanded ? undefined : '',
+        }, nodeHandlers),
+        h(
+          'div',
+          { className: PREFIX + '-shell' },
+          h(
+            'div',
+            { className: PREFIX + '-card', 'data-density': density, 'data-mode': mode, 'data-panel-flash': panelFlash ? '1' : undefined, role: 'complementary', 'aria-label': t('title') },
+            // 皮肤装饰层：HUD 四角 + 全息虹彩边 + 玻璃高光 + 极光 + 闪光层。
+            // **只在生物仪表下渲染**：切回原版时这些节点根本不存在，
+            // 不用靠 CSS 去藏（少一层 DOM，也就没有「切了还在」这类 bug）。
+            ...(skin !== 'none' ? [
+              h('span', { className: 'bio-corner', 'data-at': 'tl', 'aria-hidden': 'true', key: 'sk-c1' }),
+              h('span', { className: 'bio-corner', 'data-at': 'tr', 'aria-hidden': 'true', key: 'sk-c2' }),
+              h('span', { className: 'bio-corner', 'data-at': 'bl', 'aria-hidden': 'true', key: 'sk-c3' }),
+              h('span', { className: 'bio-corner', 'data-at': 'br', 'aria-hidden': 'true', key: 'sk-c4' }),
+              h('span', { className: 'bio-holo', 'aria-hidden': 'true', key: 'sk-holo' }, h('i')),
+              h('span', { className: 'bio-gloss', 'aria-hidden': 'true', key: 'sk-gloss' }, h('i')),
+              h('span', { className: 'bio-aurora', 'aria-hidden': 'true', key: 'sk-aurora' }, h('i'), h('i')),
+              h('span', { className: 'bio-panel-flash', 'aria-hidden': 'true', key: 'sk-pflash' }),
+            ] : []),
+            // 右边缘 6px 热区：只有它接拖拽，免得和卡片自身的移动拖拽打架
+            h('i', { className: PREFIX + '-resizer', 'aria-hidden': 'true', onPointerDown: startResize }),
+            // 重命名浮层：卡片内居中，回车提交 / Esc 取消 / 失焦提交
+            renaming !== null && renaming !== undefined
+              ? h('div', { className: PREFIX + '-rename', key: 'rename' },
+                h('input', {
+                  type: 'text',
+                  autoFocus: true,
+                  value: renaming.value,
+                  maxLength: 120,
+                  'aria-label': t('menuRename'),
+                  onChange: (e) => setRenaming({ id: renaming.id, title: renaming.title, value: e.target.value }),
+                  onKeyDown: (e) => {
+                    if (e.key === 'Enter') { e.preventDefault(); commitRename() }
+                    else if (e.key === 'Escape') { e.preventDefault(); setRenaming(null) }
+                  },
+                  onBlur: () => commitRename(),
+                }))
+              : null,
+            h(
+              'div',
+              Object.assign({ className: PREFIX + '-head', title: t('drag') }, {
+                onPointerDown: startDrag,
+                onDoubleClick: resetDock,
+                onContextMenu: onHeadMenu,
+              }),
+              h('span', { className: PREFIX + '-grip', 'aria-hidden': 'true' }, h('span'), h('span'), h('span')),
+              h('span', { className: PREFIX + '-h', title: t('title') }, skin !== 'none' ? h(WhaleMark) : null, h('span', { className: PREFIX + '-htxt' }, mode === 'compact' ? t('titleShort') : t('title'))),
+              skin !== 'none' ? h(EcgLine, { key: 'ecg-' + beat, active: beat > 0 && fx === 'full' }) : null,
+              h(
+                'div',
+                { className: PREFIX + '-seg', role: 'group', 'aria-label': t('title') },
+                h('button', { type: 'button', 'data-on': showAll ? undefined : '1', onClick: () => scopeTo('workspace') }, t('scopeWorkspace')),
+                h('button', { type: 'button', 'data-on': showAll ? '1' : undefined, onClick: () => scopeTo('all') }, t('scopeAll')),
+              ),
+              // 手动刷新：轮询是 8~20 秒一次，改完代码/操作完想立刻看状态时等不了。
+              // 点一下立刻走一次 load；load 内部有 busy 守卫，连点不会并发。
+              h('button', {
+                type: 'button',
+                className: PREFIX + '-w',
+                title: t('refresh'),
+                'aria-label': t('refresh'),
+                onClick: () => {
+                  if (typeof loadRef.current === 'function') {
+                    loadRef.current()
+                    showFlash(t('refreshing'))
+                  }
+                },
+              }, h(IconRefresh)),
+              h('button', {
+                type: 'button',
+                className: PREFIX + '-w',
+                title: mode === 'full' ? t('menuWidthCompact') : t('menuWidthFull'),
+                'aria-label': mode === 'full' ? t('menuWidthCompact') : t('menuWidthFull'),
+                onClick: () => {
+                  const next = mode === 'full' ? 'compact' : 'full'
+                  setWidthPref(next)
+                  writeWidthPref(next)
+                },
+              }, h(IconWidth, { full: mode === 'full' })),
+              h('button', {
+                type: 'button',
+                className: PREFIX + '-x',
+                title: t('collapse'),
+                'aria-label': t('collapse'),
+                onClick: toggle,
+              }, h(IconClose)),
+            ),
+            expanded && !hinted ? h('div', { className: PREFIX + '-hint' }, t('hint')) : null,
+            h(
+              'div',
+              { className: PREFIX + '-search' },
+              h('input', {
+                type: 'text',
+                ref: searchRef,
+                value: search,
+                placeholder: t('searchPlaceholder'),
+                'aria-label': t('searchPlaceholder'),
+                spellCheck: false,
+                onChange: (event) => {
+                  const value = event.target.value
+                  setSearch(value)
+                  writeSearch(value)
+                },
+                onKeyDown: (event) => {
+                  // 搜索框自己吃掉 Esc：优先清搜索，不再冒泡去收起整个面板
+                  if (event.key === 'Escape' && search !== '') {
+                    event.preventDefault()
+                    event.stopPropagation()
+                    setSearch('')
+                    writeSearch('')
+                  }
+                },
+              }),
+            ),
+            h(
+              'div',
+              { className: PREFIX + '-filters', role: 'group', 'aria-label': t('title') },
+              // 处于「今日/本周/本月完成」这三档之一时，给一个可点回全部的状态片
+              filter === 'today' || filter === 'week' || filter === 'month'
+                ? h('button', {
+                  type: 'button',
+                  'data-on': '1',
+                  title: filter === 'week' ? t('weekDoneTip') : filter === 'month' ? t('monthDoneTip') : t('todayDoneTip'),
+                  onClick: () => {
+                    setFilter('all')
+                    writeFilter('all')
+                  },
+                }, (filter === 'week' ? t('filterWeek') : filter === 'month' ? t('filterMonth') : t('filterToday')) + ' ×')
+                : null,
+              h('button', {
+                type: 'button',
+                'data-on': filter === 'all' ? '1' : undefined,
+                onClick: () => {
+                  setFilter('all')
+                  writeFilter('all')
+                },
+              }, t('filterAll')),
+              h('button', {
+                type: 'button',
+                'data-on': filter === 'wait' ? '1' : undefined,
+                onClick: () => {
+                  setFilter('wait')
+                  writeFilter('wait')
+                },
+              }, t('filterWait') + (chipCounts.wait > 0 ? ' ' + chipCounts.wait : '')),
+              h('button', {
+                type: 'button',
+                'data-on': filter === 'run' ? '1' : undefined,
+                onClick: () => {
+                  setFilter('run')
+                  writeFilter('run')
+                },
+              }, t('filterRun') + (chipCounts.run > 0 ? ' ' + chipCounts.run : '')),
+              h('button', {
+                type: 'button',
+                'data-on': filter === 'fail' ? '1' : undefined,
+                'data-fail': chipCounts.fail > 0 ? '1' : undefined,
+                onClick: () => {
+                  setFilter('fail')
+                  writeFilter('fail')
+                },
+              }, t('filterFail') + (chipCounts.fail > 0 ? ' ' + chipCounts.fail : '')),
+            ),
+            rows.length === 0
+              ? h(
+                'div',
+                { className: PREFIX + '-empty' },
+                h('div', null, t(search.trim() !== '' ? 'searchEmpty' : filter === 'all' ? 'empty' : 'filterEmpty')),
+                // 空结果给个一键出口：清掉筛选/搜索回到全部，省得用户自己找 chip
+                search.trim() !== ''
+                  ? h('button', {
+                    type: 'button',
+                    className: PREFIX + '-emptyact',
+                    onClick: () => {
+                      setSearch('')
+                      writeSearch('')
+                    },
+                  }, t('clearSearch'))
+                  : (filter !== 'all'
+                    ? h('button', {
+                      type: 'button',
+                      className: PREFIX + '-emptyact',
+                      onClick: () => {
+                        setFilter('all')
+                        writeFilter('all')
+                      },
+                    }, t('clearFilter'))
+                    : null),
+              )
+              : h(
+                'div',
+                {
+                className: PREFIX + '-body',
+                role: 'list',
+                ref: bodyEl,
+                onKeyDown: onListKeyDown,
+              },
+                // 按状态分组插入标题：一眼读成「几类」而不是逐条比对
+                grouped.map((item, index) => (item.kind === 'group'
+                  ? h(
+                    'div',
+                    { key: 'g-' + item.phase + '-' + index, className: PREFIX + '-group', 'data-phase': item.phase, role: 'presentation', style: { '--row-i': String(index) } },
+                    h('u', { style: { background: item.phase === 'pinned' ? DOT.wait : (DOT[item.phase] || 'transparent') } }),
+                    t('group' + item.phase.charAt(0).toUpperCase() + item.phase.slice(1)),
+                    h('b', null, String(item.count)),
+                  )
+                  : h(Row, {
+                    key: item.row.id,
+                    // 入场次序：让每行比上一行晚 26ms 滑入，像水波一层层推过来
+                    bootIndex: index,
+                    // 搜索词传给行：标题里命中处高亮（不改行高，只包一层 mark）
+                    row: Object.assign({}, item.row, { hlKey: search }),
+                    // 窄版：行高按「今天有没有活动」自适应
+                    // 「narrow」= 展开但空间紧的所有档（满宽 344 也属窄浮窗，行高分级对它也生效）；
+// 「compactW」= 真正 264 档，只有它才用缩短的鲸鱼轨迹。
+narrow: mode !== 'rail',
+compactW: mode === 'compact',
+                    t,
+                    beam: skin !== 'none' && fx !== 'off' && beamIds.has(item.row.id),
+                    unread: skin !== 'none' && fx !== 'off' && unreadIds.has(item.row.id),
+              loopFx: loopIds.has(item.row.id),
+                    avatar: skin !== 'none' && avatarIds.has(item.row.id),
+                    flip: skin !== 'none' && fx === 'full',
+                    fx: fx,
+                    loading: !tokenReady,
+                    onOpen: openRow,
+                    onMenu: onRowMenu,
+                    tabIndex: focusIndex < 0 ? (index === 0 ? 0 : -1) : (item.row.id === focusId ? 0 : -1),
+                    registerRow: (id, el) => {
+                      if (el === null || el === undefined) rowEls.current.delete(id)
+                      else rowEls.current.set(id, el)
+                    },
+                  }))),
+              ),
+            h(
+              'div',
+              { className: PREFIX + '-foot' },
+              // 0 的那一档不画：264px 下「0 待处理」占着位置把底栏挤成两行，
+              // 而「没有这一项」本身就等于「0」，不必再写一遍。
+              // 三档全 0 时给一个安静的空闲标记，免得底栏空着像坏了。
+              // 撤销优先：误点后第一眼要看到它，所以排在底栏最前面
+              undo === null || undo === undefined
+                ? null
+                : h('button', {
+                  type: 'button',
+                  className: PREFIX + '-more ' + PREFIX + '-undo',
+                  title: t('undoTip'),
+                  onClick: () => {
+                    undo.restore()
+                    setUndo(null)
+                  },
+                }, (undo.kind === 'pin' ? t('undoPin') : t('undoHide')) + ' · ' + t('undoAction')),
+              // 滚过一屏后给「顶部」：滚到底想回第一行，不用一路往上滑
+              farScrolled
+                ? h('button', {
+                  type: 'button',
+                  className: PREFIX + '-more ' + PREFIX + '-top',
+                  title: t('toTopTip'),
+                  onClick: () => {
+                    const box = bodyEl.current
+                    if (box !== null && box !== undefined) box.scrollTo({ top: 0, behavior: 'smooth' })
+                  },
+                }, '↑')
+                : null,
+              // 当前滚动到的分组：只在滚动后出现，避免和下面的计数重复
+              atGroup !== ''
+                ? h('span', { className: PREFIX + '-badge ' + PREFIX + '-atgroup', title: t('atGroupTip') }, '↓ ' + atGroup)
+                : null,
+              // 窄宽度已经显示「↓ 正在跑」时，不再重复画「3 在跑」——两者说的是同一件事，
+              // 264px 下白占一截宽度（实测会挤到第二行）。
+              chipCounts.run > 0 && atGroup === ''
+                ? h('span', { className: PREFIX + '-badge', style: { flexDirection: 'row', gap: 4 } },
+                  h('i', { style: { background: DOT.run, marginBottom: 0 } }),
+                  h('b', { style: { fontWeight: 500 } }, String(chipCounts.run) + ' ' + t('running')))
+                : null,
+              chipCounts.wait > 0
+                ? h('span', { className: PREFIX + '-badge', style: { flexDirection: 'row', gap: 4 } },
+                  h('i', { style: { background: DOT.wait, marginBottom: 0 } }),
+                  h('b', { style: { fontWeight: 500 } }, String(chipCounts.wait) + ' ' + t('waiting')))
+                : null,
+              chipCounts.fail > 0
+                ? h('span', { className: PREFIX + '-badge', style: { flexDirection: 'row', gap: 4 } },
+                  h('i', { style: { background: DOT.fail, marginBottom: 0 } }),
+                  h('b', { style: { fontWeight: 500, color: 'var(--dsw-alias-state-error-primary,#d33)' } },
+                    String(chipCounts.fail) + ' ' + t('fail')))
+                : null,
+              (chipCounts.run || 0) + (chipCounts.wait || 0) + (chipCounts.fail || 0) === 0
+                ? h('span', { className: PREFIX + '-badge', style: { flexDirection: 'row', gap: 4, opacity: .7 } },
+                  h('b', { style: { fontWeight: 500 } }, t('idle')))
+                : null,
+              // 宿主比自己新 = 浏览器还在跑旧的客户端模块，得刷新/重启才生效。
+              // 做成**按钮**：一键刷新就能换上新模块，不用重启整个 DSH。
+              // （旁边写着「需刷新」却点不动，等于只报错不给路）
+              // 连续拉不到数据：告诉用户看到的是旧数据，点一下立刻重试。
+              failStreak >= 3
+              ? h('button', {
+                type: 'button',
+                className: PREFIX + '-stale',
+                title: t('offlineHint'),
+                onClick: () => { try { if (typeof loadRef.current === 'function') loadRef.current() } catch (_) {} },
+              }, t('offline'))
+              : null,
+              buildMismatch !== ''
+                ? h('button', {
+                  type: 'button',
+                  className: PREFIX + '-stale',
+                  title: t('staleHint') + '（宿主 ' + buildMismatch + ' / 本页 ' + BUILD + '）',
+                  onClick: () => {
+                    try {
+                      window.location.reload()
+                    } catch (_) {}
+                  },
+                }, t('staleBadge'))
+                : null,
+              // 藏了会话就得留个回来的路，否则先生会以为丢数据了
+              hiddenIds.size > 0
+                ? h('button', {
+                  type: 'button',
+                  className: PREFIX + '-more',
+                  title: t('hiddenRestoreHint'),
+                  onClick: restoreHidden,
+                }, t('hiddenN') + ' ' + String(hiddenIds.size) + ' · ' + t('hiddenRestore'))
+                : null,
+              // 强制换行点：统计类留在第一行，操作类（展开 / 顶部 / 定位当前 / 撤销）压到第二行
+              h('i', { className: PREFIX + '-foot-break', 'aria-hidden': 'true' }),
+              // 其他工作区还有会话：给个入口，点一下看全部。
+              !showAll && otherScopeCount > 0
+              ? h('button', {
+                type: 'button',
+                className: PREFIX + '-more',
+                title: t('otherScopeHint'),
+                onClick: () => scopeTo('all'),
+              }, t('otherScope') + ' ', h('b', { className: PREFIX + '-dim' }, String(otherScopeCount)))
+              : null,
+              // 只要展开过一次，就必须能收回去——以前只在「已经没有更多」时才给收起，
+              // 结果点了两下展开（还有 61 条没显示）就没有回头路。
+              hiddenCount > 0
+                ? [
+                  moreStep > 0
+                    ? h('button', {
+                      key: 'less',
+                      type: 'button',
+                      className: PREFIX + '-more ' + PREFIX + '-fold',
+                      title: t('showLess'),
+                      onClick: () => {
+                        setMoreStep(0)
+                        setShowMore(false)
+                        writeFlag(SHOWMORE_KEY, false)
+                      },
+                    }, t('showLess'))
+                    : null,
+                  h('button', {
+                    key: 'more',
+                    type: 'button',
+                    className: PREFIX + '-more ' + PREFIX + '-fold',
+                    onClick: () => {
+                      setShowMore(true)
+                      writeFlag(SHOWMORE_KEY, true)
+                      setMoreStep((n) => n + 1)
+                    },
+                  }, t('more') + ' ',
+                    h('b', { className: PREFIX + '-dim' }, String(hiddenCount)),
+                    ' · ' + t('showMore'))
+                ]
+                : (rows.length > rowLimit
+                  ? h('button', {
+                    type: 'button',
+                    className: PREFIX + '-more ' + PREFIX + '-fold',
+                    onClick: () => {
+                      setShowMore(false)
+                      writeFlag(SHOWMORE_KEY, false)
+                      setMoreStep(0)
+                    },
+                  }, hiddenCount === 0 ? t('allShown') : t('showLess'))
+                  : null),
+              // 完成统计：一个位置，按周期显示（今日 / 本周 / 本月），右边小箭头切周期。
+              // 原来「今日」「本周」各占一个 badge，底栏在 264px 中间态会挤成两行。
+              h('button', {
+                type: 'button',
+                className: PREFIX + '-badge ' + PREFIX + '-todaybtn',
+                style: { flexDirection: 'row', gap: 4 },
+                'data-on': filter === period ? '1' : undefined,
+                title: period === 'week' ? t('weekDoneTip') : period === 'month' ? t('monthDoneTip') : t('todayDoneTip'),
+                onClick: () => {
+                  const next = filter === period ? 'all' : period
+                  setFilter(next)
+                  writeFilter(next)
+                },
+              },
+              h('i', { style: { background: DOT.done, marginBottom: 0 } }),
+              h('b', { style: { fontWeight: 500 } }, (period === 'week' ? t('weekDone') : period === 'month' ? t('monthDone') : t('todayDone')) + ' ' + String(periodCount))),
+              h('button', {
+                type: 'button',
+                className: PREFIX + '-badge ' + PREFIX + '-periodbtn',
+                title: t('periodTip'),
+                onClick: () => {
+                  const next = period === 'today' ? 'week' : period === 'week' ? 'month' : 'today'
+                  setPeriod(next)
+                  writePeriod(next)
+                  // 如果当前正筛着旧的周期，跟着切过去，别让「筛的那档」和「显示的周期」对不上
+                  if (filter === period) {
+                    setFilter(next)
+                    writeFilter(next)
+                  }
+                },
+              }, h(IconCaret)),
+              // 定位当前：只在「当前会话确实在列表里」时显示，没有就别占位置
+              // 用 rows 判断（渲染期可用）；rowEls 是 ref，首次渲染还是空的，会一直不显示
+              // 只要有当前会话就显示。旧判据是「当前会话已在可见列表里」——
+              // 而列表按「要不要你管」排序且会被高度截断，当前会话常常正是不在里面的那条。
+              currentId !== undefined && currentId !== null
+                ? h('button', {
+                  type: 'button',
+                  className: PREFIX + '-more ' + PREFIX + '-jump',
+                  title: t('jumpCurrentTip'),
+                  onClick: jumpToCurrent,
+                }, t('jumpCurrent'))
+                : null,
+              tokenSum > 0
+                ? h('span', {
+                  className: PREFIX + '-tok',
+                  style: { marginLeft: 'auto' },
+                  title: formatExact(tokenSum) + ' tokens',
+                }, formatTokens(tokenSum) + ' ' + t('tokens'))
+                : null,
+            ),
+            flash === '' ? null : h('div', { className: PREFIX + '-flash', role: 'status' }, flash),
+          ),
+        ),
+      )
+
+      // 右键某一行弹的是「这一条会话」的菜单：打开 / 复制 / 隐藏，和表头的全局设置分开。
+      const rowMenuNode = menu === null || menu.kind !== 'row' ? null : h(
+        'div',
+        {
+          className: PREFIX + '-menu',
+          // 菜单要自己带 data-skin：它挂在卡片外面，拿不到卡片上的皮肤祖先
+          'data-skin': skin === 'none' ? undefined : skin,
+          'data-hour': hourKind() || undefined,
+          style: { left: menu.x, top: menu.y },
+          role: 'menu',
+        },
+        h('button', {
+          type: 'button',
+          role: 'menuitem',
+          onClick: () => {
+            closeMenu()
+            openRow(menu.rowId)
+          },
+        }, t('menuOpen')),
+        h('div', { className: PREFIX + '-menu-sep', role: 'separator', 'aria-hidden': 'true' }),
+        h('div', { className: PREFIX + '-menu-label', 'aria-hidden': 'true' }, t('menuGroupCopy')),
+        h('button', {
+          type: 'button',
+          role: 'menuitem',
+          onClick: () => {
+            setRenaming({ id: menu.rowId, title: menu.rowTitle, value: menu.rowTitle })
+            setMenu(null)
+          },
+        }, t('menuRename')),
+        h('button', {
+          type: 'button',
+          role: 'menuitem',
+          onClick: () => copyFromMenu(menu.rowTitle),
+        }, t('menuCopyTitle')),
+        menu.rowCwd === ''
+          ? null
+          : h('button', {
+            type: 'button',
+            role: 'menuitem',
+            onClick: () => copyFromMenu(menu.rowCwd),
+          }, t('menuCopyPath')),
+        h('button', {
+          type: 'button',
+          role: 'menuitem',
+          onClick: () => copyFromMenu(menu.rowId),
+        }, t('menuCopyId')),
+        // 行内原生 tooltip 只留两行（不然会盖住这份菜单），全量数据从这儿复制
+        menu.rowDetail === ''
+          ? null
+          : h('button', {
+            type: 'button',
+            role: 'menuitem',
+            onClick: () => copyFromMenu(menu.rowDetail),
+          }, t('menuCopyDetail')),
+        h('div', { className: PREFIX + '-menu-sep', role: 'separator', 'aria-hidden': 'true' }),
+        h('div', { className: PREFIX + '-menu-label', 'aria-hidden': 'true' }, t('menuGroupManage')),
+        h('button', {
+          type: 'button',
+          role: 'menuitem',
+          'data-on': pinnedSet.has(menu.rowId) ? '1' : undefined,
+          onClick: () => {
+            const prev = pinned.slice()
+            const next = pinnedSet.has(menu.rowId)
+              ? pinned.filter((id) => id !== menu.rowId)
+              : [menu.rowId].concat(pinned).slice(0, PIN_MAX)
+            setPinned(next)
+            writePinned(next)
+            closeMenu()
+            armUndo({ kind: 'pin', restore: () => { setPinned(prev); writePinned(prev) } })
+          },
+        }, pinnedSet.has(menu.rowId) ? t('menuUnpin') : t('menuPin')),
+        h('div', { className: PREFIX + '-menu-sep', role: 'separator', 'aria-hidden': 'true' }),
+        h('div', { className: PREFIX + '-menu-label', 'aria-hidden': 'true' }, t('menuGroupDanger')),
+        h('button', {
+          type: 'button',
+          role: 'menuitem',
+          'data-on': '1',
+          onClick: () => hideOne(menu.rowId),
+        }, t('menuHide')),
+        // 危险动作：一次隐藏很多行 → 第一次点击只进确认态，第二次才执行
+        h('button', {
+          type: 'button',
+          role: 'menuitem',
+          'data-danger': confirmAct === 'hideOthers' ? '1' : undefined,
+          onClick: () => {
+            if (confirmAct === 'hideOthers') {
+              setConfirmAct('')
+              hideOthers(menu.rowId)
+              return
+            }
+            setConfirmAct('hideOthers')
+          },
+        }, confirmAct === 'hideOthers'
+          ? t('menuHideOthersConfirm')
+          : t('menuHideOthers') + ' ' + String(Math.max(0, allRows.length - 1))),
+      )
+
+      // 三档演示按钮的构造器：选中再点就是关掉（互斥，同时只能演一档）
+      const demoMenuItem = (mode, label) => h('button', {
+        type: 'button',
+        role: 'menuitem',
+        'data-on': demoFail === mode ? '1' : undefined,
+        onClick: () => {
+          const next = demoFail === mode ? 'off' : mode
+          setDemoFail(next)
+          writeDemoMode(next)
+          closeMenu()
+        },
+      }, label)
+
+      // 快捷键速查浮层：只读信息，不参与布局（绝对定位 + 半透明遮罩）
+      const KEYS = [
+        ['/', t('keySearch')],
+        ['Esc', t('keyCollapse')],
+        ['?', t('keyHelp')],
+        ['↑ ↓', t('keyMove')],
+        ['Enter', t('keyOpen')],
+        ['右键', t('keyMenu')],
+        ['表头右键', t('keyHeadMenu')],
+        ['双击表头', t('keyReset')],
+      ]
+      const keysNode = keysOpen !== true ? null : h('div', {
+        className: PREFIX + '-keys',
+        role: 'dialog',
+        'aria-label': t('keyHelpTitle'),
+        onClick: (event) => {
+          if (event.target === event.currentTarget) setKeysOpen(false)
+        },
+      }, h('div', { className: PREFIX + '-keys-panel' },
+        h('div', { className: PREFIX + '-keys-head' }, t('keyHelpTitle'),
+          h('button', {
+            type: 'button',
+            className: PREFIX + '-keys-x',
+            onClick: () => setKeysOpen(false),
+          }, h(IconClose))),
+        KEYS.map((row, i) => h('div', { key: 'k' + i, className: PREFIX + '-keys-row' },
+          h('kbd', { className: PREFIX + '-keys-k' }, row[0]),
+          h('span', null, row[1])))))
+
+      const menuNode = menu === null || menu.kind === 'row' ? null : h(
+        'div',
+        {
+          className: PREFIX + '-menu',
+          // 菜单要自己带 data-skin：它挂在卡片外面，拿不到卡片上的皮肤祖先
+          'data-skin': skin === 'none' ? undefined : skin,
+          'data-hour': hourKind() || undefined,
+          style: { left: menu.x, top: menu.y },
+          role: 'menu',
+        },
+        // 导出：会上汇报 / 存档用，比截图好搜好算。两个范围分开，避免让人以为导了全部
+        h('button', {
+          type: 'button',
+          role: 'menuitem',
+          onClick: () => exportCsv('view'),
+        }, t('menuExportCsv') + ' · ' + String(rows.length)),
+        h('button', {
+          type: 'button',
+          role: 'menuitem',
+          onClick: () => exportCsv('all'),
+        }, t('menuExportAll')),
+        h('button', {
+          type: 'button',
+          role: 'menuitem',
+          onClick: () => exportCsv('week'),
+        }, t('menuExportWeek')),
+        h('button', {
+          type: 'button',
+          role: 'menuitem',
+          onClick: () => exportCsv('month'),
+        }, t('menuExportMonth')),
+        h('div', { className: PREFIX + '-menu-sep', role: 'separator', 'aria-hidden': 'true' }),
+        h('button', {
+          type: 'button',
+          role: 'menuitem',
+          onClick: () => {
+            const next = { side: 'left', center: dock.center, top: dock.top }
+            setDock(next)
+            writeDock(next)
+            closeMenu()
+          },
+        }, t('menuLeft')),
+        h('button', {
+          type: 'button',
+          role: 'menuitem',
+          onClick: () => {
+            const next = { side: 'right', center: dock.center, top: dock.top }
+            setDock(next)
+            writeDock(next)
+            closeMenu()
+          },
+        }, t('menuRight')),
+        h('button', {
+          type: 'button',
+          role: 'menuitem',
+          onClick: () => {
+            const next = { side: dock.side, center: true, top: 0 }
+            setDock(next)
+            writeDock(next)
+            closeMenu()
+          },
+        }, t('menuCenter')),
+        h('button', {
+          type: 'button',
+          role: 'menuitem',
+          onClick: () => {
+            resetDock()
+            closeMenu()
+          },
+        }, t('menuReset')),
+        h('button', {
+          type: 'button',
+          role: 'menuitem',
+          onClick: () => {
+            const next = density === 'compact' ? 'cozy' : 'compact'
+            setDensity(next)
+            writeDensity(next)
+            closeMenu()
+          },
+        }, t('menuDensity')),
+        // 动效档位：系统弱或者不喜欢动效时，这里是唯一的开关（自动降级会被手动值挡住）
+        h('button', {
+          type: 'button',
+          role: 'menuitem',
+          onClick: () => {
+            const next = fx === 'full' ? 'lite' : fx === 'lite' ? 'off' : 'full'
+            setFx(next)
+            writeFx(next)
+            writeFlag(FX_MANUAL_KEY, true)
+            closeMenu()
+          },
+        }, t('menuFx') + '：' + (fx === 'full' ? t('fxFull') : fx === 'lite' ? t('fxLite') : t('fxOff'))),
+        // 皮肤开关：三态循环（生物仪表 → 赛博仪表 → 原版），切完立即生效，不用刷新
+        h('button', {
+          type: 'button',
+          role: 'menuitem',
+          onClick: () => {
+            // 三档轮换：生物仪表 → 深绿 → 赛博 → 原版 → 生物仪表
+        const next = skin === 'biotech' ? 'jade' : skin === 'jade' ? 'cyber' : skin === 'cyber' ? 'none' : 'biotech'
+            setSkin(next)
+            try { window.localStorage.setItem(SKIN_KEY, next) } catch (_) {}
+            closeMenu()
+          },
+        }, '皮肤：' + (skin === 'biotech' ? '生物仪表' : skin === 'jade' ? '深绿' : skin === 'cyber' ? '赛博仪表' : '原版') + '（点一下切换）'),
+        // 三档演示共用一个构造器：点已选中的那档就是关掉（互斥，同时只能演一档）
+        demoMenuItem('wait', t('menuDemoWait')),
+        demoMenuItem('fail', t('menuDemoFail')),
+        demoMenuItem('done', t('menuDemoDone')),
+      )
+
+      return h(
+        React.Fragment,
+        null,
+        railNode,
+        cardNode,
+        h('div', { key: 'sl', className: PREFIX + '-snap', ref: hintLeft, style: { left: (sidebarEdge > 0 ? sidebarEdge : EDGE) + 'px' } }),
+        h('div', { key: 'sr', className: PREFIX + '-snap', ref: hintRight, style: { right: '0px' } }),
+        h('div', { className: PREFIX + '-sr', 'aria-live': 'polite' },
+          String(counts.wait) + t('srWaiting') + (counts.realFail > 0 ? '，' + counts.realFail + t('srFailed') : '')),
+        menuNode,
+        rowMenuNode,
+        keysNode,
+      )
+    }
+
+    /**
+     * 没拿到 root hooks 时的兜底：不抛异常把插槽打黑，但也不要静默消失——
+     * 画一枚带「!」的窄条，鼠标悬停能看清缺的是哪个 hook，便于排障。
+     */
+    function Panel(props) {
+      const missing = []
+      if (typeof props.useSessions !== 'function') missing.push('useSessions')
+      if (typeof props.useSessionStatus !== 'function') missing.push('useSessionStatus')
+      if (missing.length === 0) return h(Board, props)
+      return h(
+        'div',
+        {
+          className: PREFIX + '-rail',
+          style: { position: 'fixed', zIndex: 40, right: EDGE, top: '50%', transform: 'translateY(-50%)', color: 'var(--dsw-alias-state-error-primary,#d33)' },
+          title: props.t('title') + ': ' + missing.join(', ') + ' — ' + props.t('init'),
+        },
+        h('div', { className: PREFIX + '-badge' }, h('b', null, '!')),
+      )
+    }
+
+    function makeLocalizer(t, fallback) {
+      return function translate(key) {
+        if (typeof t === 'function') {
+          try {
+            const value = t(key)
+            if (typeof value === 'string' && value !== '' && value !== key) return value
+          } catch (_) {}
+        }
+        return fallback[key] !== undefined ? fallback[key] : key
+      }
+    }
+
+    return {
+      inject: ['slots', 'locale'],
+      // 测试钩子：纯计算函数，生产环境没人调用，便于离线验证贴边四种边界
+      __test: { shouldCompactRow,  computeSidebarRight, cardWidthOf, PHASE_ORDER, makeLocalizer, DICT, waitLabel, shouldRetryPrimary, ROUTE_RETRY_MS, buildRows, modeOf, COMPACT_W, COMPACT_ROWS, compactRowLimit, groupRows, activityOf, STALL_MS, verdictOf, ctxRatio, readHidden, writeHidden, copyText, HIDDEN_KEY, Row },
+
+      apply(ctx) {
+        let fallback = zh
+        try {
+          if (typeof navigator !== 'undefined' && typeof navigator.language === 'string'
+            && !/^zh/i.test(navigator.language)) fallback = en
+        } catch (_) {}
+
+        try {
+          ctx.locale.register(NS, { zh, en })
+        } catch (_) {}
+
+        try {
+          ctx.effect(() => {
+            const style = document.createElement('style')
+            style.setAttribute('data-plugin', 'dsh-pitwall')
+            style.textContent = CSS
+            document.head.appendChild(style)
+            return () => {
+              try {
+                style.remove()
+              } catch (_) {}
+            }
+          })
+        } catch (_) {}
+
+        const openSession = (id) => {
+          try {
+            const workspace = ctx.get('uiWorkspace')
+            if (workspace !== undefined && workspace !== null && typeof workspace.openSession === 'function') {
+              workspace.openSession(id)
+              return true
+            }
+          } catch (_) {}
+          // 拿不到导航服务时返回 false，看板会在行下方提示「该会话不可切换」
+          return false
+        }
+
+        ctx.slots.inject('shell.overlay', () => ctx.slots.register({
+          name: 'shell.overlay',
+          id: 'dsh-pitwall',
+          order: 60,
+          locale: NS,
+        }, function PitwallOverlay(props) {
+          return h(Panel, Object.assign({}, props, { services: ctx, openSession, t: makeLocalizer(props.t, fallback) }))
+        }))
+      },
+    }
+  },
+})

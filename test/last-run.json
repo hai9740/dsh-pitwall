@@ -1,0 +1,112 @@
+{
+  "at": "2026-11-27T11:14:52.006Z",
+  "groups": 21,
+  "pass": 297,
+  "perGroup": [
+    {
+      "name": "doc-health",
+      "pass": 9,
+      "ok": true
+    },
+    {
+      "name": "meta",
+      "pass": 22,
+      "ok": true
+    },
+    {
+      "name": "dock",
+      "pass": 68,
+      "ok": true
+    },
+    {
+      "name": "smoke",
+      "pass": 56,
+      "ok": true
+    },
+    {
+      "name": "host",
+      "pass": 10,
+      "ok": true
+    },
+    {
+      "name": "robust",
+      "pass": 13,
+      "ok": true
+    },
+    {
+      "name": "preview",
+      "pass": 1,
+      "ok": true
+    },
+    {
+      "name": "jitter",
+      "pass": 2,
+      "ok": true
+    },
+    {
+      "name": "audit",
+      "pass": 38,
+      "ok": true
+    },
+    {
+      "name": "cyber",
+      "pass": 11,
+      "ok": true
+    },
+    {
+      "name": "regression",
+      "pass": 10,
+      "ok": true
+    },
+    {
+      "name": "visual-skins",
+      "pass": 4,
+      "ok": true
+    },
+    {
+      "name": "acceptance",
+      "pass": 9,
+      "ok": true
+    },
+    {
+      "name": "collapsed-rail",
+      "pass": 4,
+      "ok": true
+    },
+    {
+      "name": "export-periods",
+      "pass": 5,
+      "ok": true
+    },
+    {
+      "name": "search-prefix",
+      "pass": 8,
+      "ok": true
+    },
+    {
+      "name": "skin-cycle",
+      "pass": 6,
+      "ok": true
+    },
+    {
+      "name": "dock-reset",
+      "pass": 4,
+      "ok": true
+    },
+    {
+      "name": "key-nav",
+      "pass": 8,
+      "ok": true
+    },
+    {
+      "name": "esc-priority",
+      "pass": 6,
+      "ok": true
+    },
+    {
+      "name": "copy-title",
+      "pass": 3,
+      "ok": true
+    }
+  ]
+}

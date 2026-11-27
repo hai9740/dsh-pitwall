@@ -1,0 +1,49 @@
+{
+  "name": "dsh-pitwall",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "description": "会话看板：在会话栏外侧挂一块浮窗（可贴左/贴右），盯住本工作区的会话——谁在跑、谁在等你、谁挂了、上下文快满了没。",
+  "displayName": "会话看板",
+  "main": "index.js",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "docs",
+    "test",
+    "icon.svg",
+    "README.md"
+  ],
+  "engines": {
+    "dsh": ">=0.2.2-rc.1 <0.3.0-0"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-session",
+        "@deepseek-ai/dsh-client-ui-workspace",
+        "@deepseek-ai/dsh-client-ui-layout"
+      ]
+    }
+  },
+  "keywords": [
+    "dsh-plugin",
+    "sessions",
+    "overlay"
+  ],
+  "license": "MIT"
+}

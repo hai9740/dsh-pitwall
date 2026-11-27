@@ -1,0 +1,184 @@
+﻿// 文档健康自查：章节编号是否连续、断言计数是否可复现、目录是否最新
+import fs from 'node:fs'
+import path from 'node:path'
+
+const SRC = new URL('..', import.meta.url).pathname.replace(/^\/+/, '')
+const DOC = SRC + 'docs/SKIN-BIOTECH.md'
+const TEST = SRC + 'test/'
+
+const CN = { 一: 1, 二: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9, 零: 0 }
+
+// 中文数字 → 整数，覆盖 一 ~ 九百九十九，以及「一百〇一」这种带 〇 的写法
+function cn2num(s) {
+  if (!s) return null
+  if (s.indexOf('百') >= 0) {
+    const [b, a] = s.split('百')
+    const h = CN[b] || 1
+    if (!a) return h * 100
+    if (a.indexOf('十') >= 0) {
+      const [t, o] = a.split('十')
+      return h * 100 + (CN[t] || 1) * 10 + (o ? CN[o] || 0 : 0)
+    }
+    // 一百〇一 / 一百二 这类
+    const chars = a.split('').filter((c) => c !== '〇' && c !== '零')
+    if (chars.length === 0) return h * 100
+    // 逐位：剩下一位直接是个位，两位则十位+个位
+    if (a.indexOf('〇') >= 0 || a.indexOf('零') >= 0) {
+      let v = 0
+      for (const c of a) v = v * 10 + (c === '〇' || c === '零' ? 0 : CN[c] || 0)
+      return h * 100 + v
+    }
+    return h * 100 + chars.reduce((acc, c) => acc * 10 + (CN[c] || 0), 0)
+  }
+  if (s.indexOf('十') >= 0) {
+    const [t, o] = s.split('十')
+    return (CN[t] || 1) * 10 + (o ? CN[o] || 0 : 0)
+  }
+  return CN[s] !== undefined ? CN[s] : null
+}
+
+let failed = 0
+const say = (ok, msg) => {
+  if (!ok) failed += 1
+  console.log((ok ? '✓' : '✗') + ' ' + msg)
+}
+
+const src = fs.readFileSync(DOC, 'utf8')
+const lines = src.split(/\r?\n/)
+
+// 1. 章节编号连续
+const nums = []
+for (const line of lines) {
+  const m = /^##\s+([一二三四五六七八九十百〇零]+)、/.exec(line)  // 补「零」：cn2num 早就认它，只是正则字符集漏了
+  if (m) nums.push({ raw: m[1], n: cn2num(m[1]) })
+}
+const bad = nums.filter((x) => x.n === null)
+say(bad.length === 0, '章节编号都能解析（' + nums.length + ' 节）' + (bad.length ? '，解析失败：' + bad.map((x) => x.raw).join(',') : ''))
+// 不匹配正则的标题会被「静默跳过」——201~209 那 9 节就是这么消失的（文档里写过但没被数到）。
+const unparsed = lines.filter((l) => /^##\s+[一二三四五六七八九十百〇零0-9]+、/.test(l)).filter((l) => !/^##\s+[一二三四五六七八九十百〇零]+、/.test(l))
+say(unparsed.length === 0, '没有静默跳过的章节标题' + (unparsed.length ? '：' + unparsed.slice(0, 3).map((x) => x.trim().slice(0, 24)).join(' / ') : ''))
+
+const seen = new Set()
+const dups = []
+for (const x of nums) {
+  if (seen.has(x.n)) dups.push(x.raw)
+  seen.add(x.n)
+}
+say(dups.length === 0, '没有重号' + (dups.length ? '：' + dups.join(',') : ''))
+
+const max = Math.max(...nums.map((x) => x.n))
+const gaps = []
+for (let i = 1; i <= max; i += 1) if (!seen.has(i)) gaps.push(i)
+say(gaps.length === 0, '编号 1…' + max + ' 连续' + (gaps.length ? '，缺：' + gaps.join(',') : ''))
+
+// 2. 目录条目数 = 正文章节数
+const tocBegin = lines.findIndex((l) => l.trim() === '<!-- TOC:BEGIN -->')
+const tocEnd = lines.findIndex((l) => l.trim() === '<!-- TOC:END -->')
+let tocCount = 0
+if (tocBegin >= 0 && tocEnd > tocBegin) {
+  for (let i = tocBegin; i < tocEnd; i += 1) if (/^- /.test(lines[i])) tocCount += 1
+}
+const headingCount = lines.map((l) => /^##\s+(.+)$/.exec(l)).filter(Boolean).map((m) => m[1].trim()).filter((t) => t !== '目录').length
+say(tocCount === headingCount, '目录 ' + tocCount + ' 条 = 正文 ' + headingCount + ' 节' + (tocCount === headingCount ? '' : '（请重跑 build-toc.mjs）'))
+
+// 3. 断言计数可复现（只报告，不判定——不同文件断言方式不同）
+const files = fs.readdirSync(TEST).filter((f) => f.endsWith('.mjs') && f !== 'harness.mjs').sort()
+const counts = files.map((f) => {
+  const c = fs.readFileSync(TEST + f, 'utf8')
+  return {
+    file: f.replace('.mjs', ''),
+    check: (c.match(/\bcheck\(/g) || []).length,
+    actCase: (c.match(/\bactCase\(/g) || []).length,
+    pseudo: (c.match(/\bpseudoCase\(/g) || []).length,
+    pw: c.indexOf('playwright-core') >= 0 || c.indexOf("from './harness.mjs'") >= 0,
+  }
+})
+// 手写的数字一定会过时（这次就发现正文写着 293 条，实际已经 294）。
+// 正文只讲结论，具体数交给文末自动生成的测试清单。
+try {
+  const src = fs.readFileSync(DOC, 'utf8')
+  const all = src.split(/\r?\n/)
+  const autoAt = all.findIndex((l) => l.indexOf('测试清单（自动生成）') >= 0)
+  const offenders = []
+  all.forEach((l, k) => {
+  // ⚠ 自动区只到「下一个 ## 标题」为止。
+  // 一开始写成「从 autoAt 到文件末尾都跳过」，而这张表在文档第 15 行，
+  // 结果整篇都不检查——检查形同虚设（投毒试出来的）。
+  // 自动生成区有现成的边界标记（gen-test-table 用 TESTTABLE:BEGIN/END 替换），
+  // 别猜「下一个 ## 标题」——第一版就是这么猜错的，结果整篇都没检查。
+  const markStart = all.findIndex((l) => l.indexOf('TESTTABLE:BEGIN') >= 0)
+  const markEnd = all.findIndex((l) => l.indexOf('TESTTABLE:END') >= 0)
+  const inAuto = (k) => markStart >= 0 && markEnd > markStart && k >= markStart && k <= markEnd
+  if (inAuto(k)) return
+    // 反引号里的算「引用」不算「声明」：正文举例说「原来写着 `293 条断言`」是合理的，
+    // 那不是当前事实的陈述。去掉反引号内容再判。
+    const bare = l.replace(/`[^`]*`/g, "")
+    if (/\d+\s*条断言/.test(bare) || /\d+\s*组\s*\/\s*\d+\s*条/.test(bare)) offenders.push(k + 1)
+  })
+  say(offenders.length === 0, '正文没有手写的断言数' + (offenders.length ? '（第 ' + offenders.join('、') + ' 行；以文末自动生成区为准）' : ''))
+} catch (e) { say(false, '手写数字检查失败：' + e.message) }
+
+console.log('')
+console.log('断言计数（可复现口径：check / actCase / pseudoCase / 需浏览器）')
+for (const c of counts) {
+  console.log('  ' + c.file.padEnd(16) + ' check=' + String(c.check).padEnd(3) + ' actCase=' + String(c.actCase).padEnd(3) + ' pseudoCase=' + String(c.pseudo).padEnd(3) + ' 浏览器=' + (c.pw ? '是' : '否'))
+}
+const browserGroups = counts.filter((c) => c.pw).length
+
+// 自动生成的测试清单：不许有「管什么 = —」的行（新增组没补说明就会露出来）
+const ttB = lines.findIndex((l) => l.indexOf('TESTTABLE:BEGIN') >= 0)
+const ttE = lines.findIndex((l) => l.indexOf('TESTTABLE:END') >= 0)
+if (ttB >= 0 && ttE > ttB) {
+  const rows = lines.slice(ttB, ttE).filter((l) => l.indexOf('| `') === 0)
+  const noPurpose = rows.filter((l) => l.trimEnd().endsWith('| — |'))
+  say(noPurpose.length === 0 && rows.length === counts.length,
+    '测试清单 ' + rows.length + ' 行 / ' + counts.length + ' 组，缺说明 ' + noPurpose.length + ' 行' +
+    (noPurpose.length ? '（新增组请在 gen-test-table 的 PURPOSE 里补一行）' : ''))
+} else {
+  say(true, '测试清单尚未生成（跳过）')
+}
+console.log('')
+// 期望值不再写死：从 test-all 的 SLOW 数组推出来（加了新组就不用改这里）
+  let slowNames = []
+  try {
+    const ta = fs.readFileSync(SRC + 'tools/test-all.mjs', 'utf8')
+    const m = /const SLOW = \[([^\]]+)\]/.exec(ta)
+    if (m) slowNames = m[1].split(',').map((x) => x.trim().replace(/['"]/g, '')).filter(Boolean)
+  } catch (e) { /* 读不到就跳过 */ }
+  if (slowNames.length > 0) {
+    const mismatched = slowNames.filter((n) => {
+      const hit = counts.find((c) => c.file === n)
+      return hit && !hit.pw
+    })
+    say(browserGroups === slowNames.length && mismatched.length === 0,
+      '慢组 ' + slowNames.length + ' 个且都用浏览器，实测浏览器组 ' + browserGroups + ' 个' + (mismatched.length ? '（不该进慢组：' + mismatched.join(',') + '）' : ''))
+  }
+
+// 4. 文档里写的「断言 N 条」要与上次 test-all 实测一致（没有记录就跳过）
+try {
+  const last = JSON.parse(fs.readFileSync(TEST + 'last-run.json', 'utf8'))
+  // 只有上一轮全绿时才比：某组失败会让总数少一条 ✓，比出来是假差
+  const allGreen = Array.isArray(last.perGroup) && last.perGroup.every(function (g) { return g.ok === true })
+  const claimedList = src.match(/断言\s*(\d+)\s*条/g)
+  if (!allGreen) {
+    say(true, '断言数核对跳过（上一轮有失败组，总数不可比）')
+  } else if (claimedList && claimedList.length > 0) {
+    const claimed = Number(claimedList[claimedList.length - 1].replace(/[^0-9]/g, ''))
+    say(claimed === last.pass, '文档断言数 ' + claimed + ' = 实测 ' + last.pass + ' 条' + (claimed === last.pass ? '' : '（文档过期，请改数字）'))
+  }
+} catch (e) { say(true, '断言数核对跳过（还没有 last-run.json）') }
+
+// 5. 交付快照要含近期特征（比 mtime 可靠：跑测试会重写 client.js，mtime 会乱跳）
+try {
+  const snap = SRC + '../_shots/skin-biotech.html'
+  if (fs.existsSync(snap)) {
+    const html = fs.readFileSync(snap, 'utf8')
+    const marks = ['dsh-pitwall-keys-panel', 'data-skin="cyber"', 'dsh-pitwall-railstat', 'bio-settle']
+    const missing = marks.filter((m) => html.indexOf(m) < 0)
+    say(missing.length === 0, '交付快照含近期特征' + (missing.length ? '（缺：' + missing.join('、') + '，请跑 node tools/skin-biotech.mjs）' : ''))
+  }
+} catch (e) { /* 快照不存在就跳过 */ }
+
+console.log('')
+console.log(failed === 0 ? '文档健康检查通过 ✅' : `有 ${failed} 项需修正 ❌`)
+process.exit(failed === 0 ? 0 : 1)

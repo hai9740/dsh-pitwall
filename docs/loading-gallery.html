@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>加载 / 状态动画图标 · 选择画廊</title>
+<style>
+/* 统一底子：间距 4/8/12/16/24/32，圆角 8/12，深色演示底 */
+:root{
+  --paper:#0f1115; --panel:#171a20; --line:rgba(255,255,255,.10);
+  --ink:#e8eaef; --ink2:#9aa3b2; --accent:#5eead4;
+}
+*{box-sizing:border-box}
+body{margin:0;padding:32px;background:var(--paper);color:var(--ink);
+  font:14px/1.6 -apple-system,"Segoe UI","Microsoft YaHei",sans-serif}
+h1{font-size:24px;margin:0 0 6px;letter-spacing:-.02em}
+.lede{color:var(--ink2);margin:0 0 8px;max-width:760px}
+.tip{color:var(--accent);font-size:12px;margin:0 0 28px}
+.bar{position:sticky;top:0;z-index:9;background:rgba(15,17,21,.92);backdrop-filter:blur(8px);
+  padding:12px 0;margin:-12px 0 24px;border-bottom:1px solid var(--line);
+  display:flex;align-items:center;gap:12px}
+.bar b{font-weight:600}
+.pick{margin-left:auto;color:var(--accent);font-variant-numeric:tabular-nums}
+.cat{margin:0 0 32px}
+.cat h2{font-size:16px;margin:0 0 4px;padding-bottom:8px;border-bottom:1px solid var(--line)}
+.cat p{margin:0 0 16px;color:var(--ink2);font-size:12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(176px,1fr));gap:12px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;
+  padding:12px;cursor:pointer;transition:border-color .16s ease-out,background .16s ease-out;
+  position:relative;user-select:none}
+.card:hover{border-color:rgba(94,234,212,.4);background:#1c2028}
+.card[data-on]{border-color:var(--accent);box-shadow:inset 0 0 0 1px rgba(94,234,212,.35)}
+.card .id{position:absolute;top:8px;left:10px;font-size:10px;font-weight:700;
+  color:var(--accent);font-variant-numeric:tabular-nums}
+.card .stage{height:64px;display:grid;place-items:center;margin:8px 0 10px}
+.card .nm{font-size:12px;font-weight:600}
+.card .ds{font-size:10px;color:var(--ink2);margin-top:2px;line-height:1.4}
+.card[data-on]::after{content:'✓';position:absolute;top:8px;right:10px;color:var(--accent);font-weight:700}
+
+/* ── 通用动画零件 ───────────────────────────────────────── */
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes spinR{to{transform:rotate(-360deg)}}
+@keyframes bounce{0%,80%,100%{transform:translateY(0);opacity:.4}40%{transform:translateY(-8px);opacity:1}}
+@keyframes fadePulse{0%,100%{opacity:.2;transform:scale(.8)}50%{opacity:1;transform:scale(1)}}
+@keyframes ripple{0%{transform:scale(.3);opacity:.9}100%{transform:scale(1.6);opacity:0}}
+@keyframes slide{0%{transform:translateX(-100%)}100%{transform:translateX(260%)}}
+@keyframes scan{0%{transform:translateX(-2px);opacity:0}20%{opacity:1}100%{transform:translateX(150px);opacity:0}}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.25}}
+@keyframes flip{0%{transform:rotate(0)}45%{transform:rotate(90deg)}55%{transform:rotate(90deg)}100%{transform:rotate(180deg)}}
+@keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-3px)}75%{transform:translateX(3px)}}
+@keyframes draw{to{stroke-dashoffset:0}}
+@keyframes breathe{0%,100%{transform:scale(1);opacity:.5}50%{transform:scale(1.25);opacity:1}}
+@keyframes orbitDot{0%{transform:rotate(0) translateX(20px) rotate(0)}100%{transform:rotate(360deg) translateX(20px) rotate(-360deg)}}
+@keyframes waveUp{0%,100%{transform:scaleY(.3)}50%{transform:scaleY(1)}}
+@keyframes stepFill{0%{opacity:.15}100%{opacity:1}}
+@keyframes dnaL{0%,100%{transform:translateX(-8px) scaleX(.6)}50%{transform:translateX(8px) scaleX(.6)}}
+@keyframes dnaR{0%,100%{transform:translateX(8px) scaleX(.6)}50%{transform:translateX(-8px) scaleX(.6)}}
+@keyframes fire{0%{opacity:.2;transform:scale(.7)}30%{opacity:1;transform:scale(1.3)}100%{opacity:.2;transform:scale(.7)}}
+@keyframes cellPulse{0%{transform:scale(.85);opacity:.35}60%{transform:scale(1.15);opacity:.15}100%{transform:scale(1.15);opacity:0}}
+
+/* R1 单环旋转 */
+.a-r1{width:28px;height:28px;border:3px solid rgba(94,234,212,.2);border-top-color:var(--accent);
+  border-radius:50%;animation:spin .8s linear infinite}
+/* R2 双环反向 */
+.a-r2{position:relative;width:32px;height:32px}
+.a-r2 i{position:absolute;inset:0;border:2px solid transparent;border-top-color:var(--accent);
+  border-radius:50%;animation:spin 1s linear infinite}
+.a-r2 i:last-child{inset:5px;border-top-color:#818cf8;animation:spinR .7s linear infinite}
+/* R3 扇形旋转 */
+.a-r3{width:30px;height:30px;border-radius:50%;
+  background:conic-gradient(from 0deg,transparent 0 70%,var(--accent) 70% 100%);
+  animation:spin .9s linear infinite}
+.a-r3::after{content:'';display:block;position:absolute;inset:5px;border-radius:50%;background:var(--panel)}
+/* R4 点轨道 */
+.a-r4{position:relative;width:40px;height:40px;border:1px dashed rgba(94,234,212,.25);border-radius:50%}
+.a-r4 i{position:absolute;left:50%;top:50%;width:8px;height:8px;margin:-4px;border-radius:50%;
+  background:var(--accent);animation:orbitDot 1.2s linear infinite}
+/* R5 渐变环 */
+.a-r5{width:30px;height:30px;border-radius:50%;
+  background:conic-gradient(from 0deg,#5eead4,#818cf8,#f472b6,#5eead4);
+  -webkit-mask:radial-gradient(farthest-side,transparent 62%,#000 64%);
+  mask:radial-gradient(farthest-side,transparent 62%,#000 64%);
+  animation:spin 1.4s linear infinite}
+
+/* D1 三点跳 */
+.a-d1{display:flex;gap:5px}
+.a-d1 i{width:7px;height:7px;background:var(--accent);border-radius:50%;animation:bounce 1.2s ease-in-out infinite}
+.a-d1 i:nth-child(2){animation-delay:.15s}.a-d1 i:nth-child(3){animation-delay:.3s}
+/* D2 八点环 */
+.a-d2{position:relative;width:40px;height:40px}
+.a-d2 i{position:absolute;left:50%;top:50%;width:5px;height:5px;margin:-2.5px;border-radius:50%;background:var(--accent);animation:fadePulse 1.2s ease-in-out infinite}
+.a-d2 i:nth-child(1){transform:rotate(0) translateY(-16px)}
+.a-d2 i:nth-child(2){transform:rotate(45deg) translateY(-16px);animation-delay:.1s}
+.a-d2 i:nth-child(3){transform:rotate(90deg) translateY(-16px);animation-delay:.2s}
+.a-d2 i:nth-child(4){transform:rotate(135deg) translateY(-16px);animation-delay:.3s}
+.a-d2 i:nth-child(5){transform:rotate(180deg) translateY(-16px);animation-delay:.4s}
+.a-d2 i:nth-child(6){transform:rotate(225deg) translateY(-16px);animation-delay:.5s}
+.a-d2 i:nth-child(7){transform:rotate(270deg) translateY(-16px);animation-delay:.6s}
+.a-d2 i:nth-child(8){transform:rotate(315deg) translateY(-16px);animation-delay:.7s}
+/* D3 中心脉冲 */
+.a-d3{width:20px;height:20px;background:var(--accent);border-radius:50%;animation:fadePulse 1s ease-in-out infinite}
+/* D4 波纹 */
+.a-d4{position:relative;width:40px;height:40px;display:grid;place-items:center}
+.a-d4 i{position:absolute;width:32px;height:32px;border:2px solid var(--accent);border-radius:50%;animation:ripple 1.6s ease-out infinite}
+.a-d4 i:nth-child(2){animation-delay:.5s}.a-d4 i:nth-child(3){animation-delay:1s}
+.a-d4 i:last-child{width:8px;height:8px;background:var(--accent);border:0;animation:none}
+/* D5 心跳点 */
+.a-d5{width:12px;height:12px;background:#f472b6;border-radius:50%;animation:breathe .9s ease-in-out infinite}
+
+/* P1 不定条 */
+.a-p1{width:110px;height:5px;background:rgba(94,234,212,.15);border-radius:3px;overflow:hidden;position:relative}
+.a-p1 i{position:absolute;left:0;top:0;bottom:0;width:40%;background:var(--accent);border-radius:3px;animation:slide 1.2s ease-in-out infinite}
+/* P2 分段格 */
+.a-p2{display:flex;gap:3px}
+.a-p2 i{width:9px;height:14px;background:var(--accent);animation:stepFill 1s steps(1) infinite}
+.a-p2 i:nth-child(1){animation-delay:0s}.a-p2 i:nth-child(2){animation-delay:.12s}
+.a-p2 i:nth-child(3){animation-delay:.24s}.a-p2 i:nth-child(4){animation-delay:.36s}
+.a-p2 i:nth-child(5){animation-delay:.48s}.a-p2 i:nth-child(6){animation-delay:.6s}
+.a-p2 i:nth-child(7){animation-delay:.72s}.a-p2 i:nth-child(8){animation-delay:.84s}
+/* P3 波浪柱 */
+.a-p3{display:flex;gap:3px;align-items:flex-end;height:32px}
+.a-p3 i{width:5px;height:24px;background:var(--accent);transform-origin:bottom;animation:waveUp 1s ease-in-out infinite}
+.a-p3 i:nth-child(2){animation-delay:.1s}.a-p3 i:nth-child(3){animation-delay:.2s}
+.a-p3 i:nth-child(4){animation-delay:.3s}.a-p3 i:nth-child(5){animation-delay:.4s}
+.a-p3 i:nth-child(6){animation-delay:.5s}.a-p3 i:nth-child(7){animation-delay:.6s}
+/* P4 扫描线 */
+.a-p4{width:150px;height:22px;border:1px solid rgba(94,234,212,.25);border-radius:4px;position:relative;overflow:hidden}
+.a-p4 i{position:absolute;left:0;top:0;bottom:0;width:2px;background:var(--accent);box-shadow:0 0 6px var(--accent);animation:scan 1.4s linear infinite}
+
+/* X1 像素阶梯 */
+.a-x1{display:flex;gap:3px;align-items:flex-end;height:30px}
+.a-x1 i{width:7px;height:7px;background:var(--accent);animation:stepFill .9s steps(1) infinite}
+.a-x1 i:nth-child(2){animation-delay:.1s}.a-x1 i:nth-child(3){animation-delay:.2s}.a-x1 i:nth-child(4){animation-delay:.3s}
+.a-x1 i:nth-child(5){animation-delay:.4s}.a-x1 i:nth-child(6){animation-delay:.5s}
+/* X2 像素环 */
+.a-x2{width:32px;height:32px;position:relative;animation:spin 1.6s steps(8,end) infinite}
+.a-x2 i{position:absolute;width:6px;height:6px;background:var(--accent)}
+.a-x2 i:nth-child(1){left:13px;top:0}.a-x2 i:nth-child(2){right:3px;top:3px}
+.a-x2 i:nth-child(3){right:0;top:13px}.a-x2 i:nth-child(4){right:3px;bottom:3px}
+.a-x2 i:nth-child(5){left:13px;bottom:0}.a-x2 i:nth-child(6){left:3px;bottom:3px}
+.a-x2 i:nth-child(7){left:0;top:13px}.a-x2 i:nth-child(8){left:3px;top:3px;opacity:.3}
+/* X3 装载格 */
+.a-x3{display:grid;grid-template-columns:repeat(3,8px);gap:3px}
+.a-x3 i{width:8px;height:8px;background:var(--accent);animation:stepFill 1.2s steps(1) infinite}
+.a-x3 i:nth-child(2){animation-delay:.1s}.a-x3 i:nth-child(3){animation-delay:.2s}
+.a-x3 i:nth-child(4){animation-delay:.3s}.a-x3 i:nth-child(5){animation-delay:.4s}
+.a-x3 i:nth-child(6){animation-delay:.5s}.a-x3 i:nth-child(7){animation-delay:.6s}
+.a-x3 i:nth-child(8){animation-delay:.7s}.a-x3 i:nth-child(9){animation-delay:.8s}
+/* X4 像素箭头 */
+.a-x4{position:relative;width:40px;height:20px;overflow:hidden}
+.a-x4 i{position:absolute;left:0;top:2px;font:14px/1 monospace;color:var(--accent);
+  animation:slide 1s steps(6,end) infinite;white-space:nowrap}
+
+/* Y1 细胞 */
+.a-y1{position:relative;width:40px;height:40px;display:grid;place-items:center}
+.a-y1 i:nth-child(1){position:absolute;width:34px;height:34px;border:1px solid var(--accent);border-radius:50%;animation:cellPulse 1.8s ease-out infinite}
+.a-y1 i:nth-child(2){position:absolute;width:34px;height:34px;border:1px solid var(--accent);border-radius:50%;animation:cellPulse 1.8s ease-out infinite .9s}
+.a-y1 i:nth-child(3){width:10px;height:10px;background:var(--accent);border-radius:50%}
+/* Y2 DNA */
+.a-y2{position:relative;width:40px;height:40px}
+.a-y2 i{position:absolute;left:8px;top:2px;width:24px;height:36px;border-left:2px solid var(--accent);border-right:2px solid #818cf8;border-radius:12px;animation:spin 2s linear infinite}
+.a-y2 i:nth-child(2){animation:spinR 2s linear infinite;opacity:.6}
+/* Y3 分子轨道 */
+.a-y3{position:relative;width:44px;height:30px}
+.a-y3 i{position:absolute;left:50%;top:50%;width:7px;height:7px;margin:-3.5px;border-radius:50%;animation:orbitDot 1.6s linear infinite}
+.a-y3 i:nth-child(2){animation:spin 1.6s linear infinite;animation-name:orbitDot;transform-origin:center;opacity:.6}
+.a-y3::before{content:'';position:absolute;inset:2px;border:1px solid rgba(94,234,212,.3);border-radius:50%}
+/* Y4 神经放电 */
+.a-y4{display:flex;gap:5px;align-items:center}
+.a-y4 i{width:6px;height:6px;background:var(--accent);border-radius:50%;animation:fire 1.3s ease-in-out infinite}
+.a-y4 i:nth-child(2){animation-delay:.2s}.a-y4 i:nth-child(3){animation-delay:.45s}
+.a-y4 i:nth-child(4){animation-delay:.1s}.a-y4 i:nth-child(5){animation-delay:.6s}
+
+/* S1 运行中箭头 */
+.a-s1{width:26px;height:26px;border:2px solid rgba(94,234,212,.2);border-top-color:var(--accent);border-radius:50%;animation:spin 1s linear infinite;position:relative}
+.a-s1::after{content:'';position:absolute;left:9px;top:9px;width:4px;height:4px;background:var(--accent);border-radius:50%}
+/* S2 等待沙漏 */
+.a-s2{width:20px;height:28px;position:relative;animation:flip 1.6s ease-in-out infinite}
+.a-s2::before,.a-s2::after{content:'';position:absolute;left:0;width:0;height:0;
+  border-left:10px solid transparent;border-right:10px solid transparent}
+.a-s2::before{top:0;border-top:13px solid var(--accent)}
+.a-s2::after{bottom:0;border-bottom:13px solid var(--accent)}
+/* S3 失败叉 */
+.a-s3{font:700 22px/1 monospace;color:#fb7185;animation:shake .6s ease-in-out infinite}
+/* S4 完成对勾 */
+.a-s4 svg{width:30px;height:30px}
+.a-s4 path{stroke:var(--accent);stroke-width:3;fill:none;stroke-linecap:round;stroke-linejoin:round;
+  stroke-dasharray:32;stroke-dashoffset:32;animation:draw .7s ease-out infinite}
+/* S5 空闲呼吸 */
+.a-s5{width:8px;height:8px;background:var(--ink2);border-radius:50%;animation:breathe 2s ease-in-out infinite}
+
+.note{margin-top:36px;padding:16px 20px;background:var(--panel);border:1px solid var(--line);
+  border-radius:12px;color:var(--ink2);font-size:12px;max-width:820px}
+.note b{color:var(--ink)}
+</style>
+</head>
+<body>
+<h1>加载 / 任务状态动画图标 · 选择画廊</h1>
+<p class="lede">全部为纯 CSS 动画（只动 transform / opacity），单文件零依赖。按类别分组，<b>点击卡片选中</b>，顶部显示当前选择。选中后直接告诉我编号（如「R3 + S4」），我把它们做进会话看板。</p>
+<p class="tip">提示：这些是演示底（固定深色），做进插件后会跟随 DSH 当前主题。</p>
+
+<div class="bar"><b>当前选择</b><span class="pick" id="pick">（未选）</span></div>
+
+<div id="gallery"></div>
+
+<div class="note">
+<b>怎么看</b>：R=旋转环形，D=点阵脉冲，P=进度条，X=像素风，Y=生物科技，S=状态符号。<br>
+<b>为什么分成两类</b>：R/D/P/X/Y 是「加载中」动画（循环），S 是「状态」图标（在跑/等我/失败/完成/空闲）。看板里前者用于取数中/在跑，后者用于每行的状态点。<br>
+<b>兼容性</b>：全部用 transform / opacity，不动 layout；S4 对勾用 SVG stroke-dashoffset（一次性绘制），其余为循环动画。
+</div>
+
+<script>
+const GROUPS=[
+ {key:'R',title:'旋转 · 环形',desc:'最经典的加载语义，圈在转=正在干活'},
+ {key:'D',title:'点阵 · 脉冲',desc:'多个点依次亮起/跳动，比旋转更柔和'},
+ {key:'P',title:'进度 · 条形',desc:'条状/分段/波浪，适合有进度概念的场景'},
+ {key:'X',title:'像素 · 8-bit',desc:'硬边 + steps() 逐帧，和现有像素状态带同族'},
+ {key:'Y',title:'生物科技',desc:'细胞脉冲 / DNA / 分子轨道，贴合 A 版培养皿风格'},
+ {key:'S',title:'状态符号',desc:'在跑/等待/失败/完成/空闲，给每行状态用'},
+];
+const ITEMS={
+ R:[
+  ['r1','单环旋转','经典 border spinner，最通用'],
+  ['r2','双环反向','内外两环反向转，层次感强'],
+  ['r3','扇形旋转','conic 扇形，像雷达扫描'],
+  ['r4','点轨道','虚线轨道上一点环绕'],
+  ['r5','渐变环','三色渐变环，二次元感强'],
+ ],
+ D:[
+  ['d1','三点跳动','最熟悉的「正在输入」'],
+  ['d2','八点旋转环','八点依次渐亮，像加载星环'],
+  ['d3','中心脉冲','单圆点呼吸，极简'],
+  ['d4','波纹扩散','三圈依次扩散，像声呐'],
+  ['d5','心跳点','粉色双峰心跳，紧急感'],
+ ],
+ P:[
+  ['p1','不定宽条','Material 风格滑动条'],
+  ['p2','分段格','八格依次点亮，像素感'],
+  ['p3','波浪柱','七柱起伏，像音频波形'],
+  ['p4','扫描线','一条光带来回扫，赛博感'],
+ ],
+ X:[
+  ['x1','像素阶梯','六块逐级点亮'],
+  ['x2','像素环','八块组成环，steps 旋转'],
+  ['x3','装载格','3×3 九宫格依次填充'],
+  ['x4','像素箭头','››› 循环推进'],
+ ],
+ Y:[
+  ['y1','细胞脉冲','双层膜向外扩散，培养皿感'],
+  ['y2','DNA 双螺旋','双链交叉旋转'],
+  ['y3','分子轨道','双点绕椭圆轨道'],
+  ['y4','神经放电','五点随机闪烁，像突触'],
+ ],
+ S:[
+  ['s1','运行中','旋转圈 + 中心点'],
+  ['s2','等待','沙漏翻转'],
+  ['s3','失败','叉号抖动'],
+  ['s4','完成','对勾绘制（SVG）'],
+  ['s5','空闲','缓慢呼吸点'],
+ ],
+};
+const HTML={
+ r1:'<span class="a-r1"></span>',
+ r2:'<span class="a-r2"><i></i><i></i></span>',
+ r3:'<span class="a-r3"></span>',
+ r4:'<span class="a-r4"><i></i></span>',
+ r5:'<span class="a-r5"></span>',
+ d1:'<span class="a-d1"><i></i><i></i><i></i></span>',
+ d2:'<span class="a-d2">'+'<i></i>'.repeat(8)+'</span>',
+ d3:'<span class="a-d3"></span>',
+ d4:'<span class="a-d4"><i></i><i></i><i></i><i></i></span>',
+ d5:'<span class="a-d5"></span>',
+ p1:'<span class="a-p1"><i></i></span>',
+ p2:'<span class="a-p2">'+'<i></i>'.repeat(8)+'</span>',
+ p3:'<span class="a-p3">'+'<i></i>'.repeat(7)+'</span>',
+ p4:'<span class="a-p4"><i></i></span>',
+ x1:'<span class="a-x1">'+'<i></i>'.repeat(6)+'</span>',
+ x2:'<span class="a-x2">'+'<i></i>'.repeat(8)+'</span>',
+ x3:'<span class="a-x3">'+'<i></i>'.repeat(9)+'</span>',
+ x4:'<span class="a-x4"><i>› › › › › ›</i></span>',
+ y1:'<span class="a-y1"><i></i><i></i><i></i></span>',
+ y2:'<span class="a-y2"><i></i><i></i></span>',
+ y3:'<span class="a-y3"><i></i><i></i></span>',
+ y4:'<span class="a-y4">'+'<i></i>'.repeat(5)+'</span>',
+ s1:'<span class="a-s1"></span>',
+ s2:'<span class="a-s2"></span>',
+ s3:'<span class="a-s3">✕</span>',
+ s4:'<span class="a-s4"><svg viewBox="0 0 24 24"><path d="M4 12l5 5L20 6"/></svg></span>',
+ s5:'<span class="a-s5"></span>',
+};
+const selected=new Set();
+const g=document.getElementById('gallery');
+for(const grp of GROUPS){
+  const sec=document.createElement('section');
+  sec.className='cat';
+  sec.innerHTML=`<h2>${grp.key} · ${grp.title}</h2><p>${grp.desc}</p>`;
+  const grid=document.createElement('div');
+  grid.className='grid';
+  for(const [id,name,desc] of ITEMS[grp.key]){
+    const code=grp.key+id.slice(1).toUpperCase();
+    const c=document.createElement('div');
+    c.className='card'; c.dataset.code=code; c.dataset.id=id;
+    c.innerHTML=`<span class="id">${code}</span><div class="stage">${HTML[id]}</div><div class="nm">${name}</div><div class="ds">${desc}</div>`;
+    c.addEventListener('click',()=>{
+      if(selected.has(code)) selected.delete(code); else selected.add(code);
+      c.toggleAttribute('data-on',selected.has(code));
+      if(selected.has(code)) c.setAttribute('data-on','1');
+      document.getElementById('pick').textContent=selected.size?Array.from(selected).sort().join(' + '):'（未选）';
+    });
+    grid.appendChild(c);
+  }
+  sec.appendChild(grid); g.appendChild(sec);
+}
+</script>
+</body>
+</html>

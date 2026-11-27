@@ -1,0 +1,78 @@
+# dsh-pitwall — 会话看板
+
+DeepSeek Harness 插件：在会话栏右侧外的浮窗里盯住本工作区的会话，谁在跑、谁在等你、谁挂了、谁刚跑完、各自烧了多少 token、上下文快满了没，点一行切过去。
+浮窗可以拖，松手自动吸附到「会话栏右边 / 窗口右边」这两条线（左边那条贴着左侧会话栏的右边框，不压会话列表），靠近垂直中线会带动画回中；双击表头复位，右键表头出停靠菜单。
+
+行底有上下文占用细条（>80% 橙、>95% 红），表头下方可按状态筛（全部 / 等我 / 在跑 / 失败），底栏「另有 N 个 · 展开」可把列表放到 40 行。
+
+动效只动 transform / opacity，三档开关（`full / lite / off`）自动跟着帧时与系统的「减少动态效果」降级；键盘 `↑↓` 选行、`Enter` 切过去、`Esc` 收起、看板内按 `/` 聚焦搜索框。窄条悬停能看合计 token，不用展开。
+
+灵感来自 macOS 上的 [Pitwall](https://pitwall.oasislab.dev)，但落点不同：那边是菜单栏 App，
+这边是 Web GUI 的 `shell.overlay` 插槽，数据走宿主已有的 Client 服务，不读磁盘、不扫 DOM。
+
+## 安装
+
+在 DSH 的「插件」页添加本地目录，或由 agent 用 `plugin_manager` 安装本目录：
+
+```
+D:\Documents\deepseek-harness\default-workspace\dsh-pitwall-src
+```
+
+装上后需在插件页启用；本目录是 `link:` 挂载，**client.js 改动刷新界面即生效，index.js（host 路由）改动把插件停用→启用一次即可**，不用重启进程。
+
+## 结构
+
+| 文件 | 作用 |
+| --- | --- |
+| `index.js` | Host 半边：只读路由 `GET /plugin/dsh-pitwall/state`，一次快照读 7 个投影（用量/上下文/失败/计划/目标/待办/模型），旧 `/tokens` 保留兼容 |
+| `client.js` | 全部界面逻辑：浮窗组件、排序、token 显示、切换会话、样式、内置中英文字典 |
+| `cordis.patch.yml` | 插入 `dsh-pitwall` 一行 |
+| `locale/*.json` | 插件市场与插件页显示的标题、说明、详情页指向 |
+| `docs/DETAIL.md` | 插件详情页正文 |
+| `docs/VERIFY-AFTER-RESTART.md` | 批量改动后的真机对照清单（客户端模块缓存换不掉，改完要重启才看得到；照这张表逐项对） |
+| `test/smoke.mjs` | 客户端离线测试（渲染 / 排序 / 拖动 / 搜索 / 演示等） |
+| `test/host.mjs` | 宿主半边投影折叠测试 |
+| `test/dock.mjs` | 贴边纯计算测试（展开 / 收起 / 量不到 / 兜底） |
+| `test/audit.mjs` | **回退审计**：逐个回退关键修复，验证断言真的会变红（防假测试）；`from` 对不上原文时按**失败**算，不会静默跳过 |
+| `test/preview.mjs` | 预览页自检：CSS 抽得出、五档状态齐全、深色变量注入、无残留模板插值 |
+| `test/jitter.mjs` | **抖动回归**（10 道防线）：位置/宽度写入守卫、侧栏阈值、不过冲缓动、ResizeObserver 单次、stateMap 复用、FLIP 用 offsetTop 量位置、换一屏不位移、居中态定心高度、档位内次序粘着、关滚动锚定 |
+| `tools/loading-gallery.html` | 动画图标选择画廊（R/D/P/X/Y/S 六类 27 款），先生选中的会做进看板 |
+| `test/meta.mjs` | 元数据一致性：版本 / 描述 / DETAIL 章节 / 调试残留 / README 同步 |
+| `test/robust.mjs` | 异常输入：宿主服务返回脏数据时插件不抛错（抛错会白屏） |
+| `tools/preview.mjs` | 从 `client.js` 抽 CSS 生成**静态预览页**：不用重启 DSH 就能看四种状态（改视觉时用它迭代，比真机截图快得多） |
+| `tools/skin-biotech.mjs` | 生成**生物科技皮肤样张**（`_shots/skin-biotech.html`）：令牌、四种状态形态、12 枚图标、动效、特效开关全在一页上；样式规范见 [docs/SKIN-BIOTECH.md](docs/SKIN-BIOTECH.md) |
+
+跑法（在插件目录下）：
+
+```
+node test/meta.mjs    # 元数据一致性
+node test/dock.mjs    # 贴边与宽度纯计算
+node test/smoke.mjs   # 客户端渲染与交互
+node test/host.mjs    # 宿主半边投影折叠
+node test/robust.mjs  # 异常输入不崩
+node test/preview.mjs # 预览页生成自检
+node test/jitter.mjs  # 抖动回归（位置写入守卫 + 缓动不过冲）
+node test/audit.mjs   # 回退审计（会临时改写 client.js，结束自动恢复）
+```
+
+改视觉时的循环（几秒一轮，不用重启 DSH）：
+
+```
+node tools/preview.mjs        # 生成 _shots/pitwall-preview.html
+```
+
+> 那台机器换不掉客户端模块缓存，真机截图永远滞后一版；**预览页是唯一能立刻看到效果的途径**。
+> 所以它自己也有自检（`test/preview.mjs`）——它坏了会直接报红，不会让人拿着错的预览页调设计。
+| `icon.svg` | 插件图标 |
+
+## 依赖的外部接口
+
+- `shell.overlay` 插槽（`@deepseek-ai/dsh-client-ui-layout`，root / list）
+- 根插槽 hooks `useSessions`、`useSessionStatus`（`@deepseek-ai/dsh-client-ui-session`）
+- 根插槽 hook `usePanelInfo`（`@deepseek-ai/dsh-client-ui-layout`）
+- Client 服务 `uiWorkspace.openSession`（`@deepseek-ai/dsh-client-ui-workspace`）
+- Host 服务 `webServer`（注册 token 用量路由；会话用量来自 `sessionQuery` / `sessionProjections` / `sessionProjectionCache`）
+
+都存在时正常工作；`uiWorkspace` 取不到时看板只显示、点了不跳，不报错。
+
+详细边界见 [docs/DETAIL.md](docs/DETAIL.md)。

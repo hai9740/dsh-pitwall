@@ -1,0 +1,61 @@
+// 按 last-run.json 自动生成测试清单表，写进文档（替换 <!-- TESTTABLE --> 标记之间的内容）
+import fs from 'node:fs'
+const ROOT = new URL('../', import.meta.url).pathname.replace(/^\/+/, '')
+const DOC = ROOT + 'docs/SKIN-BIOTECH.md'
+const LAST = ROOT + 'test/last-run.json'
+
+if (!fs.existsSync(LAST)) { console.log('还没有 last-run.json，先跑一次 test-all'); process.exit(1) }
+const last = JSON.parse(fs.readFileSync(LAST, 'utf8'))
+
+const PURPOSE = {
+  'doc-health': '文档/编号/目录/断言数自查',
+  meta: '元数据、CSS 规范、皮肤特异性、阈值钉死',
+  dock: '贴边计算、卡住两级判定（边界两侧）',
+  smoke: 'DOM 渲染、分组、结算行、等待标签、搜索高亮',
+  host: '宿主半边：路由、权限、缺 hook 兜底',
+  robust: '异常输入不崩、文案回落',
+  preview: '预览页产物内容（五档/三宽/皮肤块/浮层样式）',
+  jitter: 'FLIP 位移、换屏不位移、档内次序',
+  audit: '测试有效性（mutation 能否被抓）',
+  cyber: '赛博皮肤逐项生效',
+  regression: '10 项功能（筛选/周期/置顶/撤销/确认/定位/滚动/导出/收起）',
+  'visual-skins': '三套皮肤独有标识互不串',
+  acceptance: '六步日常用法',
+  'collapsed-rail': '收起态待办分级（1 条慢 / 5 条快）',
+  'export-periods': '本周/本月导出只含对应周期',
+  'search-prefix': '@pin / @done 前缀（含大小写与关键字组合）',
+  'skin-cycle': '皮肤循环 biotech→jade→cyber→none',
+  'dock-reset': '真实双击表头复位',
+  'key-nav': '↑↓ / Home / End 列表导航',
+  'esc-priority': 'Esc 先关浮层、再收起',
+  'copy-title': '右键复制标题内容正确',
+}
+
+const lines = []
+lines.push('## 测试清单（自动生成）')
+lines.push('')
+lines.push('数字来自 `test/last-run.json`（`test-all` 每次跑完落盘），**不是手写的**。')
+lines.push('')
+lines.push('| 组 | 断言 | 结果 | 管什么 |')
+lines.push('|---|---|---|---|')
+for (const g of last.perGroup) {
+  lines.push('| `' + g.name + '` | ' + g.pass + ' | ' + (g.ok ? '✅' : '❌') + ' | ' + (PURPOSE[g.name] || '—') + ' |')
+}
+lines.push('')
+lines.push('合计 **' + last.perGroup.length + ' 组 / ' + last.pass + ' 条断言**，跑于 ' + last.at + '。')
+lines.push('')
+const block = lines.join('\r\n')
+
+const src = fs.readFileSync(DOC, 'utf8')
+const begin = '<!-- TESTTABLE:BEGIN -->'
+const end = '<!-- TESTTABLE:END -->'
+let out
+if (src.indexOf(begin) >= 0 && src.indexOf(end) > 0) {
+  const a = src.indexOf(begin) + begin.length
+  const b = src.indexOf(end)
+  out = src.slice(0, a) + '\r\n' + block + src.slice(b)
+} else {
+  out = src + '\r\n' + begin + '\r\n' + block + end + '\r\n'
+}
+fs.writeFileSync(DOC, out, 'utf8')
+console.log('已生成测试清单：' + last.perGroup.length + ' 组 / ' + last.pass + ' 条')
