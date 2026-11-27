@@ -78,7 +78,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-11-27.10'
+    const BUILD = '2026-11-27.13'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -174,6 +174,8 @@ const BOOT_AT = Date.now()
         menuDemoFail: '演示失败态',
         menuOpen: '打开会话',
         menuRename: '重命名这条',
+        renameFailed: '改名没成功',
+        renameUnsupported: '这个环境不支持改名',
         menuCopyTitle: '复制标题',
         menuCopyPath: '复制目录路径',
         menuCopyId: '复制会话 ID',
@@ -346,6 +348,8 @@ const BOOT_AT = Date.now()
         menuDemoFail: 'Demo failure state',
         menuOpen: 'Open session',
         menuRename: 'Rename',
+        renameFailed: 'Rename failed',
+        renameUnsupported: 'Rename is not available here',
         menuCopyTitle: 'Copy title',
         menuCopyPath: 'Copy folder path',
         menuCopyId: 'Copy session ID',
@@ -480,18 +484,32 @@ const BOOT_AT = Date.now()
 .${PREFIX}-card{position:relative}
 /* 重命名浮层：压在卡片中央，不改变行高和布局 */
 
+/* 重命名浮层：底色/描边/字色全走宿主变量，薄荷色只在皮肤段覆盖。
+   原来写死 var(--bio-surface, 深绿) + 薄荷描边，无皮肤（原版）和浅色主题下会浮出一块深绿黑框。 */
 .${PREFIX}-rename{
   position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:20;
   display:flex;align-items:center;padding:8px;border-radius:10px;
-  background:var(--bio-surface,rgba(18,26,22,.96));border:1px solid rgba(127,217,180,.4);
-  box-shadow:0 8px 28px rgb(0 0 0 / .5);
+  max-width:calc(100% - 20px);
+  background:var(--dsw-alias-card-fill,#fff);
+  border:1px solid var(--dsw-alias-border-l2,rgba(0,0,0,.12));
+  box-shadow:0 8px 28px rgb(0 0 0 / .28);
 }
 .${PREFIX}-rename input{
-  width:220px;padding:6px 9px;border-radius:6px;font:inherit;font-size:12.5px;
-  color:var(--bio-ink,inherit);background:var(--bio-well,rgba(0,0,0,.3));
-  border:1px solid rgba(127,217,180,.3);outline:none;
+  width:220px;max-width:100%;padding:6px 9px;border-radius:6px;font:inherit;font-size:12.5px;
+  color:var(--dsw-alias-label-primary,#222);
+  background:var(--dsw-alias-interactive-bg,rgba(0,0,0,.04));
+  border:1px solid var(--dsw-alias-border-l2,rgba(0,0,0,.12));outline:none;
 }
-.${PREFIX}-rename input:focus{border-color:rgba(127,217,180,.7)}
+.${PREFIX}-rename input:focus{border-color:var(--dsw-alias-brand-primary,#1476ff)}
+/* 皮肤段：薄荷描边 */
+[data-skin]:not([data-skin="none"]) .${PREFIX}-rename{
+  background:var(--bio-surface,rgba(18,26,22,.96));border-color:rgba(127,217,180,.4);
+}
+[data-skin]:not([data-skin="none"]) .${PREFIX}-rename input{
+  color:var(--bio-ink,inherit);background:var(--bio-well,rgba(0,0,0,.3));
+  border-color:rgba(127,217,180,.3);
+}
+[data-skin]:not([data-skin="none"]) .${PREFIX}-rename input:focus{border-color:rgba(127,217,180,.7)}
 .${PREFIX}-resizer{
   position:absolute;top:0;bottom:0;right:0;width:6px;
   cursor:ew-resize;z-index:6;background:transparent;
@@ -4403,18 +4421,39 @@ function WhaleMark(props) {
       // 拖拽期间关掉过渡，松手才写 localStorage——每帧写盘会卡。
       // 提交改名：直接调宿主 sessions.rename，成功它会自己 apply 到 projection，
       // 列表随后自动刷新——本地不另存标题，免得和宿主打架。
+      // 提交改名：先调宿主，成功了再关框。
+      // 原来先 setRenaming(null) 再调，宿主不支持或 reject 时框已经没了、也没提示，
+      // 用户必然当成「没按上」，反复重试。
       const commitRename = () => {
         const target = renaming
         if (target === null || target === undefined) return
         const next = String(target.value || '').trim()
-        setRenaming(null)
-        if (next === '' || next === target.title) return
+        if (next === '' || next === target.title) { setRenaming(null); return }
+        const fail = (msg) => {
+          setFlash(msg)
+          window.setTimeout(() => setFlash(''), 2200)
+        }
+        let api = null
         try {
-          const api = props.services && typeof props.services.get === 'function' ? props.services.get('sessions') : null
-          if (api === null || api === undefined || typeof api.rename !== 'function') return
-          const out = api.rename(target.id, next)
-          if (out && typeof out.catch === 'function') out.catch(() => {})
-        } catch (_) {}
+          api = props.services && typeof props.services.get === 'function' ? props.services.get('sessions') : null
+        } catch (_) { api = null }
+        if (api === null || api === undefined || typeof api.rename !== 'function') {
+          setRenaming(null)
+          fail(t('renameUnsupported'))
+          return
+        }
+        let out
+        try {
+          out = api.rename(target.id, next)
+        } catch (_) {
+          setRenaming(null)
+          fail(t('renameFailed'))
+          return
+        }
+        Promise.resolve(out).then((r) => {
+          if (r && r.ok) setRenaming(null)
+          else fail(t('renameFailed'))
+        }, () => fail(t('renameFailed')))
       }
 
       const startResize = (event) => {
