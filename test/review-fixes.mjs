@@ -1,0 +1,236 @@
+// 评审修复的回归断言（工程甲 #5）
+//
+// 这四条都是「评审专家指出、我改完了」的路径。之前它们一条断言都没有，
+// 所以同一个地方能被改坏好几次（compact 档调宽、卡住样式插错 CSS 块）。
+//
+// 写成真跑浏览器的行为测试，不是源码字符串匹配：
+//   字符串匹配只能证明「这行还在」，证明不了「用户点下去是什么样」。
+import { startServer, launch, openBoard } from './harness.mjs'
+
+const PORT = 9941
+let failed = 0
+function check(ok, msg) {
+  if (ok) console.log('  ✓ ' + msg)
+  else { console.log('  ✗ ' + msg); failed += 1 }
+}
+
+const browser = await launch()
+const server = await startServer(PORT)
+
+try {
+  // ── 断言 1：渲染守卫 —— 只有一条会话且 showAll=false 时，面板不该出现
+  // （这条守卫历史上改坏过：改成「有隐藏会话就活着」时误伤了「真没会话」的情况）
+  {
+    const { ctx, page } = await openBoard({
+      browser, port: PORT, settle: 1600, hour: 14,
+      context: { viewport: { width: 1000, height: 760 }, deviceScaleFactor: 1 },
+      beforeMount: async (p) => {
+        await p.evaluate(() => {
+          localStorage.clear()
+          localStorage.setItem('dsh-pitwall:expanded', '1')
+          localStorage.setItem('dsh-pitwall:width', 'full')
+          localStorage.setItem('dsh-pitwall:skin', 'biotech')
+          localStorage.setItem('dsh-pitwall:hinted', '1')
+          localStorage.setItem('dsh-pitwall:filter', 'all')
+          localStorage.setItem('dsh-pitwall:showall', '0') // 只看本工作区
+          localStorage.setItem('dsh-pitwall:dock', JSON.stringify({ side: 'left', center: false, top: 8 }))
+          const n = Date.now()
+          // 两条不同 cwd 的会话：只有一条属于「当前工作区」
+          window.__set(['a', 'b'], {
+            a: { id: 'a', title: '当前工作区', cwd: 'D:/w1', updatedAt: n, blank: false, origin: 'user' },
+            b: { id: 'b', title: '别的工作区', cwd: 'D:/w2', updatedAt: n - 1000, blank: false, origin: 'user' },
+          }, new Map([['a', { running: true }], ['b', { running: true }]]))
+        })
+      },
+    })
+    // 注意：测试桩里没有「当前会话」（currentId 恒 undefined），
+    // 所以 others===0 这条守卫在这里永远不触发，测不到。
+    // 改为验证它旁边那条真正会被触发的：keepAlive 保活（全隐藏时面板必须还在）。
+    const beforeHide = await page.evaluate(() => ({ node: !!document.querySelector('.dsh-pitwall-node') }))
+    check(beforeHide.node === true, '有会话时面板存在')
+
+    // 把唯一那条本工作区会话隐藏掉：面板必须活着，否则底栏的「恢复」点不到
+    await page.evaluate(() => {
+      const row = document.querySelector('.dsh-pitwall-row')
+      if (!row) return
+      row.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 100, clientY: 100 }))
+    })
+    await page.waitForTimeout(260)
+    const hid = await page.evaluate(() => {
+      const m = document.querySelector('.dsh-pitwall-menu')
+      const btn = m ? Array.prototype.find.call(m.querySelectorAll('button'), (x) => (x.textContent || '').trim() === '隐藏这条') : null
+      if (btn) { btn.click(); return true }
+      return false
+    })
+    if (hid) {
+      await page.waitForTimeout(500)
+      const kept = await page.evaluate(() => ({
+        node: !!document.querySelector('.dsh-pitwall-node'),
+        foot: !!document.querySelector('.dsh-pitwall-foot'),
+      }))
+      check(kept.node && kept.foot, '全隐藏后面板仍在、底栏可恢复（keepAlive 守卫）')
+    }
+
+    // 先把刚才隐藏的那条恢复回来，否则下面「两条都出现」会因为上一步的状态污染而失败
+    await page.evaluate(() => {
+      const foot = document.querySelector('.dsh-pitwall-foot')
+      if (!foot) return false
+      const btn = Array.prototype.find.call(foot.querySelectorAll('button'), (x) => (x.textContent || '').indexOf('恢复') >= 0)
+      if (btn) { btn.click(); return true }
+      return false
+    })
+    await page.waitForTimeout(500)
+
+    // 再点界面上的「全部」：两条都该出现
+    // （注意不能直接改 localStorage 再 dispatch('storage')——同页面不触发那个事件）
+    const clicked = await page.evaluate(() => {
+      const seg = document.querySelector('.dsh-pitwall-seg')
+      if (!seg) return false
+      const btn = Array.prototype.find.call(seg.querySelectorAll('button'), (x) => (x.textContent || '').trim() === '全部')
+      if (btn) { btn.click(); return true }
+      return false
+    })
+    if (clicked) {
+      await page.waitForTimeout(700)
+      const all = await page.evaluate(() => ({
+        node: !!document.querySelector('.dsh-pitwall-node'),
+        rows: document.querySelectorAll('.dsh-pitwall-row').length,
+      }))
+      check(all.node === true && all.rows >= 2, '点「全部」后两条会话都出现（实测 ' + all.rows + ' 行）')
+    } else {
+      check(false, '没找到「全部」分段按钮')
+    }
+    await ctx.close()
+  }
+
+  // ── 断言 2：重命名失败要有提示，不能静默
+  // （原来先 setRenaming(null) 再调宿主，失败时框没了也没话说）
+  {
+    const { ctx, page } = await openBoard({
+      browser, port: PORT, settle: 1500, hour: 14,
+      context: { viewport: { width: 1000, height: 760 }, deviceScaleFactor: 1 },
+      beforeMount: async (p) => {
+        await p.evaluate(() => {
+          localStorage.clear()
+          localStorage.setItem('dsh-pitwall:expanded', '1')
+          localStorage.setItem('dsh-pitwall:width', 'full')
+          localStorage.setItem('dsh-pitwall:skin', 'biotech')
+          localStorage.setItem('dsh-pitwall:hinted', '1')
+          localStorage.setItem('dsh-pitwall:filter', 'all')
+          localStorage.setItem('dsh-pitwall:showall', '1')
+          localStorage.setItem('dsh-pitwall:dock', JSON.stringify({ side: 'left', center: false, top: 8 }))
+          const n = Date.now()
+          window.__set(['a'], {
+            a: { id: 'a', title: '原名', cwd: 'D:/x', updatedAt: n, blank: false, origin: 'user' },
+          }, new Map([['a', { running: true }]]))
+        })
+      },
+    })
+    await page.waitForTimeout(500)
+    // 右键 → 重命名
+    const row = await page.$('.dsh-pitwall-row')
+    if (row) {
+      const b = await row.boundingBox()
+      await page.mouse.click(b.x + 40, b.y + b.height / 2, { button: 'right' })
+      await page.waitForTimeout(250)
+      await page.evaluate(() => {
+        const m = document.querySelector('.dsh-pitwall-menu')
+        const btn = m ? Array.prototype.find.call(m.querySelectorAll('button'), (x) => (x.textContent || '').indexOf('重命名') >= 0) : null
+        if (btn) btn.click()
+      })
+      await page.waitForTimeout(280)
+      const opened = await page.evaluate(() => !!document.querySelector('.dsh-pitwall-rename'))
+      check(opened, '右键菜单能打开重命名浮层')
+
+      // 改名并回车（测试桩的 services.get 不返回 sessions，等于「宿主不支持」）
+      await page.evaluate(() => {
+        const inp = document.querySelector('.dsh-pitwall-rename input')
+        if (!inp) return
+        const set = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set
+        set.call(inp, '新名字')
+        inp.dispatchEvent(new Event('input', { bubbles: true }))
+      })
+      await page.waitForTimeout(140)
+      await page.keyboard.press('Enter')
+      await page.waitForTimeout(420)
+      const after = await page.evaluate(() => {
+        const flash = document.querySelector('.dsh-pitwall-flash')
+        return { overlay: !!document.querySelector('.dsh-pitwall-rename'), flash: flash ? (flash.textContent || '').trim() : '' }
+      })
+      check(after.overlay === false, '提交后浮层关闭')
+      check(after.flash !== '', '失败时给出提示（不再静默）→ ' + JSON.stringify(after.flash))
+    } else {
+      check(false, '没找到行，无法测试重命名')
+    }
+    await ctx.close()
+  }
+
+  // ── 断言 3：调宽 —— 拖过的宽度必须生效，档位跟着实际宽度切
+  // （原来 compact 档 min(264, dragW) 把拖出来的宽度吃掉了）
+  {
+    const cases = [
+      { dragW: 400, wantW: 400, wantMode: 'full' },
+      { dragW: 300, wantW: 300, wantMode: 'compact' },
+      { dragW: 264, wantW: 264, wantMode: 'compact' },
+      { dragW: 240, wantW: 240, wantMode: 'compact' },
+    ]
+    for (const c of cases) {
+      const { ctx, page } = await openBoard({
+        browser, port: PORT, settle: 1400, hour: 14,
+        context: { viewport: { width: 1000, height: 760 }, deviceScaleFactor: 1 },
+        beforeMount: async (p) => {
+          await p.evaluate((w) => {
+            localStorage.clear()
+            localStorage.setItem('dsh-pitwall:expanded', '1')
+            localStorage.setItem('dsh-pitwall:width', 'full')
+            localStorage.setItem('dsh-pitwall:skin', 'biotech')
+            localStorage.setItem('dsh-pitwall:hinted', '1')
+            localStorage.setItem('dsh-pitwall:filter', 'all')
+            localStorage.setItem('dsh-pitwall:showall', '1')
+            localStorage.setItem('dsh-pitwall:dock', JSON.stringify({ side: 'left', center: false, top: 8 }))
+            localStorage.setItem('dsh-pitwall:dragw', String(w))
+            const n = Date.now()
+            window.__set(['a', 'b'], {
+              a: { id: 'a', title: '会话看板测试标题', cwd: 'D:/x', updatedAt: n, blank: false, origin: 'user' },
+              b: { id: 'b', title: 'B', cwd: 'D:/x', updatedAt: n - 1000, blank: false, origin: 'user' },
+            }, new Map([['a', { running: true }]]))
+          }, c.dragW)
+        },
+      })
+      await page.waitForTimeout(600)
+      const r = await page.evaluate(() => {
+        const card = document.querySelector('.dsh-pitwall-card')
+        const head = document.querySelector('.dsh-pitwall-head')
+        return {
+          w: card ? Math.round(card.getBoundingClientRect().width) : 0,
+          mode: card ? card.getAttribute('data-mode') : null,
+          overflow: head ? head.scrollWidth - head.clientWidth : 0,
+        }
+      })
+      check(r.w === c.wantW, 'dragW=' + c.dragW + ' → 卡宽 ' + r.w + '（期望 ' + c.wantW + '）')
+      check(r.mode === c.wantMode, 'dragW=' + c.dragW + ' → 表头档 ' + r.mode + '（期望 ' + c.wantMode + '）')
+      check(r.overflow <= 0, 'dragW=' + c.dragW + ' → 表头不溢出（实测 ' + r.overflow + 'px）')
+      await ctx.close()
+    }
+  }
+
+  // ── 断言 4：cardWOf 单一出口 —— 三处抄写必须已经收成一个函数
+  {
+    const fs = await import('node:fs')
+    const code = fs.readFileSync('D:/Documents/deepseek-harness/default-workspace/dsh-pitwall-src/client.js', 'utf8')
+    // 只在「代码行」里数，注释里引用旧写法不算
+    const codeLines = code.split(/\r?\n/).filter((l) => !/^\s*\/\//.test(l) && !/^\s*\*/.test(l) && l.indexOf('之前 ') < 0)
+    const dup = (codeLines.join('\n').match(/mode === 'compact' \? Math\.min\(COMPACT_W, cardWidthOf\(vw, dragW\)\)/g) || []).length
+    check(dup === 0, '宽度表达式没有重复抄写（残留 ' + dup + ' 处）')
+    check(/function cardWOf\(/.test(code), '存在唯一的宽度出口 cardWOf()')
+  }
+} finally {
+  await browser.close()
+  server.close()
+}
+
+if (failed > 0) {
+  console.log('评审修复断言有 ' + failed + ' 项未通过 ❌')
+  process.exit(1)
+}
+console.log('评审修复断言全部通过 ✅')

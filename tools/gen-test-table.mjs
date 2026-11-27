@@ -29,7 +29,8 @@ const PURPOSE = {
   'key-nav': '↑↓ / Home / End 列表导航',
   'esc-priority': 'Esc 先关浮层、再收起',
   'copy-title': '右键复制标题内容正确',
-}
+
+  'review-fixes': '评审修复回归：keepAlive / 重命名失败提示 / 调宽档位',}
 
 const lines = []
 lines.push('## 测试清单（自动生成）')
