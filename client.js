@@ -78,7 +78,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-11-28.36'
+    const BUILD = '2026-11-28.37'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -504,6 +504,20 @@ const BOOT_AT = Date.now()
 /* 调宽把手：右边缘 6px，贴右时挪到左边。透明——只做热区，不画出来。 */
 /* 调宽把手要相对卡片定位：皮肤层有 position:relative，无皮肤模式没有，这里补上 */
 .${PREFIX}-card{position:relative}
+/* 收起态停动画（C3）：**两次都回滚了，这条暂时不做**。
+   审查员给了可用的量法（rig6-c3.mjs，CDP Performance.getMetrics 取 TaskDuration 占比），
+   基线也拿到了：C0 现状 1.35/1.87% → C2 play-state:paused 0.41/0.48%（省 65~75%），
+   而且 C2 和 display:none 效果一样却保住布局 —— 从数据看这条值得做。
+
+   但两次落地都是同样的 6 组红、断言 338→308：
+     cyber 1✓10✗（赛博皮肤的动画被冻住了）、visual-skins 2✓2✗、
+     collapsed-rail 1✓3✗、acceptance 直接崩、regression 9✓1✗、review-fixes 34✓5✗。
+   两次症状一字不差，说明必然有一个我还没看出来的机制 ——
+   但我不想再拿「反正数据上该做」去赌第三次。
+
+   下次要做，顺序应该是：先用 rig 单独验「加了这段 CSS 之后展开态的动画还正常吗」，
+   把 6 组红里最轻的那组（collapsed-rail）单独跑，看清到底哪条规则误伤了谁，
+   而不是改完直接跑全量。 */
 /* 重命名浮层：压在卡片中央，不改变行高和布局 */
 
 /* 重命名浮层：底色/描边/字色全走宿主变量，薄荷色只在皮肤段覆盖。
