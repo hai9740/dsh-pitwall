@@ -78,7 +78,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-11-28.48'
+    const BUILD = '2026-11-28.49'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -508,6 +508,22 @@ const BOOT_AT = Date.now()
 /* 调宽把手：右边缘 6px，贴右时挪到左边。透明——只做热区，不画出来。 */
 /* 调宽把手要相对卡片定位：皮肤层有 position:relative，无皮肤模式没有，这里补上 */
 .${PREFIX}-card{position:relative}
+/* 收起态把卡片子树的动画挂起（C3）。
+   判据：收起时 card 节点 data-active=0，rail 节点是 1 —— 与上面那条 opacity:0 同源。
+   伪元素必须单独点名：星号选不到 ::before / ::after。
+   实测（性能审查员在 .48 上重测，两轮）：
+     收起·挂载后 3~7s  17.7~19.8% → 0.63~0.68%
+     收起·稳定态       2.19~2.29% → 0.38~0.59%
+     展开态            13 个动画照跑，视觉零变化
+   ⚠ 前两次落地「6 组红」不是这段 CSS 有问题，是我粘贴时把样式表搞断了
+     （collapsed-rail 打印 duration:"0s" 就是 CSS 没进浏览器的签名）。
+     审查员在 .48 上逐字打这段 → 22 组 340 条全绿。 */
+.${PREFIX}-node[data-active="0"] .${PREFIX}-card,
+.${PREFIX}-node[data-active="0"] .${PREFIX}-card *,
+.${PREFIX}-node[data-active="0"] .${PREFIX}-card::before,
+.${PREFIX}-node[data-active="0"] .${PREFIX}-card::after,
+.${PREFIX}-node[data-active="0"] .${PREFIX}-card *::before,
+.${PREFIX}-node[data-active="0"] .${PREFIX}-card *::after{animation-play-state:paused!important}
 /* 收起态停动画（C3）：**两次都回滚了，这条暂时不做**。
    审查员给了可用的量法（rig6-c3.mjs，CDP Performance.getMetrics 取 TaskDuration 占比），
    基线也拿到了：C0 现状 1.35/1.87% → C2 play-state:paused 0.41/0.48%（省 65~75%），
