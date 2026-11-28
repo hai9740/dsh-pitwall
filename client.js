@@ -78,7 +78,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-11-28.24'
+    const BUILD = '2026-11-28.25'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -1027,6 +1027,16 @@ const BOOT_AT = Date.now()
    - 必须一起写 opacity:0：bio-wave 的 0% 帧就是 opacity:.5，只关 animation 会留一圈静止的水纹环
    - 别用 *::before/*::after 通配，也别写 .dot[data-run]：赛博皮肤在跑点的 ::before 是
      bio-cyber-box（方块脉冲）不是水纹，按 data-run 点名会漏掉它 */
+/* 状态点按相位取皮肤色：原来这四档全靠内联 style 写宿主变量（--dsw-alias-state-*），
+   于是同一档状态在组头（皮肤色）和行点（宿主色）是**两个颜色** ——
+   实测 wait 行点 #F5A524、组头琥珀 #C9A87C；idle 行点比它自己的标题亮 3.6 倍。
+   内联只在 skin=none 时给（见 CSS 消费点），皮肤下走这里。 */
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-dot[data-ping="1"]{background:var(--bio-amber)}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-dot[data-fail="1"]{background:var(--bio-rose)}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-dot[data-done="1"]{background:var(--bio-cyan)}
+/* idle 档：dot 上四个 data-* 一个都没有，用 :not 组合兜住（原来写 data-idle 是错的，行 dot 没这个属性） */
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-dot:not([data-run]):not([data-ping]):not([data-fail]):not([data-done]){background:var(--bio-ink-3)}
+
 .${PREFIX}-node[data-fx="off"] .${PREFIX}-dot::before,
 .${PREFIX}-node[data-fx="off"] .${PREFIX}-dot::after,
 /* .pxload 是行内加载占位（折叠态且从未展开时会一直挂着），
@@ -4348,7 +4358,10 @@ function WhaleMark(props) {
         h('span', {
           className: PREFIX + '-dot',
           // 在跑档不写内联 background：要给 CSS 的 R5 渐变环让路（内联优先级更高会盖掉渐变）
-          style: row.phase === 'run' ? undefined : { background: DOT[row.phase] },
+          // 撤回：Row 组件的作用域里没有 skin（它是 Board 层的变量），
+        // 想「皮肤下走 CSS」得先把 skin 透传下来，或者改用别的判据。
+        // 先保持原样：run 不内联（给 CSS 渐变环让路），其余四档仍用宿主色。
+        style: row.phase === 'run' ? undefined : { background: DOT[row.phase] },
           'data-run': row.phase === 'run' ? '1' : undefined,
           'data-ping': row.phase === 'wait' ? '1' : undefined,
           'data-fail': row.phase === 'fail' ? '1' : undefined,
