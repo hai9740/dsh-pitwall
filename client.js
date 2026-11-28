@@ -78,7 +78,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-11-28.17'
+    const BUILD = '2026-11-28.18'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -1415,16 +1415,22 @@ const BOOT_AT = Date.now()
   [data-skin]:not([data-skin="none"]) .dsh-pitwall-row[data-stall="1"] .dsh-pitwall-ttl{color:var(--bio-amber)}
 
   /* 卡住的行：基础层也生效（上面那组只在皮肤下，原版皮肤之前完全没反应）。
-     状态点从「转动的环」变成静止方框，两圈水纹一起停 —— 它确实不动了，界面也不该再动。 */
+     状态点从「转动的环」变成静止方框，两圈水纹一起停 —— 它确实不动了，界面也不该再动。
+     ⚠ 颜色不能用 --pw-state：那个变量是按 data-phase 赋的，而卡住行 phase 仍是 run，
+     取到的是成功绿 #12A150 —— 一套皮里「挂了」长得像「健康跑」，用的是「在跑」专用色。 */
   .${PREFIX}-row[data-stall="1"] .${PREFIX}-dot[data-run="1"]{
     border-radius:2px;
     background:transparent;
-    box-shadow:inset 0 0 0 1.5px var(--pw-state, currentColor);
+    box-shadow:inset 0 0 0 1.5px var(--bio-amber, var(--dsw-alias-state-warn-primary, #C9A87C));
     animation:none!important;
   }
   .${PREFIX}-row[data-stall="1"] .${PREFIX}-dot[data-run="1"]::before,
   .${PREFIX}-row[data-stall="1"] .${PREFIX}-dot[data-run="1"]::after{
     animation:none!important;opacity:0!important;
+  }
+  /* 标题一起染：原来只有皮肤段那一条，原版皮肤下标题不变色，只剩 10px 副标题里那句「卡住了」 */
+  .${PREFIX}-row[data-stall="1"] .${PREFIX}-ttl{
+    color:var(--bio-amber, var(--dsw-alias-state-warn-primary, #C9A87C));
   }
 
 /* 第二圈水纹：用负延迟错开半个周期，两圈交替才是涟漪。
@@ -3389,6 +3395,20 @@ const tok = r.state !== null && r.state !== undefined && r.state.total > 0 ? Str
         const as = av.step, bs = bv.step
         if ((as === null) !== (bs === null)) return false
         if (as !== null && JSON.stringify(as) !== JSON.stringify(bs)) return false
+        // tools 必须比：它能在 total 完全不变的情况下独立变化。
+        // 工具刚开始跑 → tools.count 0→1，此刻没吐 token、step 也没变，
+        // 不算它就会判定「没变」→ React bail out → 行上继续显示「等首字 / 卡住」，
+        // 工具跑多久就错多久 —— 而这正是用户打开这块板要看的「它到底卡没卡」。
+        const atl = av.tools, btl = bv.tools
+        if ((atl === null) !== (btl === null)) return false
+        if (atl !== null && atl !== undefined && (atl.count !== btl.count || atl.since !== btl.since)) return false
+        // goal / model 只在 tooltip 里体现，但同样会独立变化，一起比。
+        const agoal = av.goal, bgoal = bv.goal
+        if ((agoal === null) !== (bgoal === null)) return false
+        if (agoal !== null && agoal !== undefined && (agoal.objective !== bgoal.objective || agoal.phase !== bgoal.phase)) return false
+        const am = av.model, bm = bv.model
+        if ((am === null) !== (bm === null)) return false
+        if (am !== null && am !== undefined && (am.provider !== bm.provider || am.model !== bm.model)) return false
       }
       return true
     }
