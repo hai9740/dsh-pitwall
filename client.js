@@ -78,7 +78,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-11-28.49'
+    const BUILD = '2026-11-28.51'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -496,13 +496,14 @@ const BOOT_AT = Date.now()
 .${PREFIX}-node[data-active="0"]{pointer-events:none}
   .${PREFIX}-shell{transition:opacity var(--pw-dur-enter) var(--pw-ease-out),transform var(--pw-dur-enter) var(--pw-ease-out);transform-origin:center center}
   .${PREFIX}-node[data-active="0"] .${PREFIX}-shell{opacity:0;transform:scale(.965) translateY(-3px);pointer-events:none;transition:opacity var(--pw-dur-leave) cubic-bezier(.4,0,1,1),transform var(--pw-dur-leave) cubic-bezier(.4,0,1,1)}
-/* 收起态停掉卡片子树的动画：审查员给了完整量法（CDP Performance.getMetrics 取
-   TaskDuration 占比）和实测数据（C0 4.33% → C2 0.84%，省 75~80%），比帧间隔指标
-   可靠得多 —— 帧间隔根本看不见这类开销（offset-path 烧 36.7% 主线程时 rAF p95 仍是 18.1ms）。
-   但第 325 轮我照抄那段 CSS 后 6 组测试红、断言从 337 掉到 308，原因没查清
-   （!important + animation-play-state 影响了展开态的动画恢复？），而我自己的量法
-   也没验成（getAnimations 返回 0）。没验成 + 有回归 → 不留，回滚。
-   要做的话：先用他的 rig6-c3.mjs 量出基线，再小步改、每步跑全量。 */
+/* C3 的来龙去脉（这段是历史，别再当「没做」读）：
+   性能审查员给了量法（CDP Performance.getMetrics 取 TaskDuration 占比），
+   比帧间隔可靠 —— 帧间隔看不见这类开销（offset-path 烧 36.7% 主线程时 rAF p95 仍是 18.1ms）。
+   中间我落地失败过两次，每次都 6 组红、断言 337→308，我一度以为是 CSS 逻辑问题。
+   真相是**粘贴时把样式表搞断了**：collapsed-rail 打印 duration:"0s" 就是「CSS 没进浏览器」的签名
+   （真被冻住的话读到的是 2.6s + paused，只会红 2 条，不会是 1✓3✗）。
+   元凶是注释里的反引号 —— 它在 JS 模板字面量里会结束字符串，整段 CSS 报废。
+   现在这段已经落地，详见下面 [data-active="0"] .card 那 6 条选择器。 */
 /* 培养皿外壳：双层描边（1px 外框 + 内发光 inset），不用彩色投影
    ——技能禁彩色阴影，且 DSH 浮层不重绘，静态描边才稳 */
 /* 调宽把手：右边缘 6px，贴右时挪到左边。透明——只做热区，不画出来。 */
@@ -524,20 +525,6 @@ const BOOT_AT = Date.now()
 .${PREFIX}-node[data-active="0"] .${PREFIX}-card::after,
 .${PREFIX}-node[data-active="0"] .${PREFIX}-card *::before,
 .${PREFIX}-node[data-active="0"] .${PREFIX}-card *::after{animation-play-state:paused!important}
-/* 收起态停动画（C3）：**两次都回滚了，这条暂时不做**。
-   审查员给了可用的量法（rig6-c3.mjs，CDP Performance.getMetrics 取 TaskDuration 占比），
-   基线也拿到了：C0 现状 1.35/1.87% → C2 play-state:paused 0.41/0.48%（省 65~75%），
-   而且 C2 和 display:none 效果一样却保住布局 —— 从数据看这条值得做。
-
-   但两次落地都是同样的 6 组红、断言 338→308：
-     cyber 1✓10✗（赛博皮肤的动画被冻住了）、visual-skins 2✓2✗、
-     collapsed-rail 1✓3✗、acceptance 直接崩、regression 9✓1✗、review-fixes 34✓5✗。
-   两次症状一字不差，说明必然有一个我还没看出来的机制 ——
-   但我不想再拿「反正数据上该做」去赌第三次。
-
-   下次要做，顺序应该是：先用 rig 单独验「加了这段 CSS 之后展开态的动画还正常吗」，
-   把 6 组红里最轻的那组（collapsed-rail）单独跑，看清到底哪条规则误伤了谁，
-   而不是改完直接跑全量。 */
 /* 重命名浮层：压在卡片中央，不改变行高和布局 */
 
 /* 重命名浮层：底色/描边/字色全走宿主变量，薄荷色只在皮肤段覆盖。
