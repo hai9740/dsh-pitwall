@@ -7,7 +7,7 @@ const OUT = (process.env.TEMP || '/tmp') + '/pitwall-export-periods'
 
 if (chromium === undefined || chromium === null) {
   console.log('跳过：本机没有 playwright-core')
-  process.exit(0)
+  process.exit(1)
 }
 fs.mkdirSync(OUT, { recursive: true })
 

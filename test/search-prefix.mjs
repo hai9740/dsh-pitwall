@@ -4,7 +4,7 @@ import { startServer, launch, openBoard, chromium } from './harness.mjs'
 const PORT = 8979
 if (chromium === undefined || chromium === null) {
   console.log('跳过：本机没有 playwright-core')
-  process.exit(0)
+  process.exit(1)
 }
 
 const server = await startServer(PORT)

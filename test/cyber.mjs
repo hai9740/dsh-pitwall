@@ -19,7 +19,7 @@ try {
   PW = await import(PW_PATH)
 } catch (_) {
   console.log('跳过：没有 playwright-core（这台机器上没装就不验）')
-  process.exit(0)
+  process.exit(1)
 }
 
 const chromium = (PW.default || PW).chromium

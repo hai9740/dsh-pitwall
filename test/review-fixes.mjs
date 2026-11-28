@@ -173,11 +173,10 @@ try {
   // （原来 compact 档 min(264, dragW) 把拖出来的宽度吃掉了）
   {
     const cases = [
-      { dragW: 400, wantW: 400, wantMode: 'full' },
-      { dragW: 300, wantW: 300, wantMode: 'compact' },
-      { dragW: 264, wantW: 264, wantMode: 'compact' },
+      { dragW: 400, wantW: 400, wantMode: 'full', wantTxt: 51 },
+      { dragW: 300, wantW: 300, wantMode: 'compact', wantTxt: 25 },
       // 240 已不可达：DRAG_MIN_W 从 240 抬到 COMPACT_W=264（240 时标题被压成 5px 的一片残字）
-      { dragW: 264, wantW: 264, wantMode: 'compact' },
+      { dragW: 264, wantW: 264, wantMode: 'compact', wantTxt: 25 },
     ]
     for (const c of cases) {
       const { ctx, page } = await openBoard({
@@ -217,9 +216,10 @@ try {
       check(r.w === c.wantW, 'dragW=' + c.dragW + ' → 卡宽 ' + r.w + '（期望 ' + c.wantW + '）')
       check(r.mode === c.wantMode, 'dragW=' + c.dragW + ' → 表头档 ' + r.mode + '（期望 ' + c.wantMode + '）')
       check(r.overflow <= 0, 'dragW=' + c.dragW + ' → 表头不溢出（实测 ' + r.overflow + 'px）')
-      // 溢出为 0 抓不到「标题被压成 0 宽」：.htxt 是 overflow:hidden 的 flex 子项，
-      // 压到 0 也不产生溢出（复审实测 dragW=240 时 headOverflow 恒为 0，标题却是 0px）。
-      check(r.htxtW >= 4, 'dragW=' + c.dragW + ' → 标题还有可见宽度（实测 ' + r.htxtW + 'px）')
+      // 溢出为 0 抓不到「标题被压成 0 宽」：.htxt 是 overflow:hidden 的 flex 子项，压到 0 也不产生溢出。
+      // 但阈值也不能随便定 —— 原来写 >= 4，审查员把标题压成 5px，四个点全绿还打印「有可见宽度 ✓」。
+      // 按档位表给下限（这套数字是实测量出来的，不是拍的）：容 1px 取整误差。
+      check(r.htxtW >= c.wantTxt - 1, 'dragW=' + c.dragW + ' → 标题宽度达标（实测 ' + r.htxtW + 'px，下限 ' + (c.wantTxt - 1) + '）')
       await ctx.close()
     }
   }
@@ -443,6 +443,18 @@ try {
     })
     check(leftover.length === 0, 'off 档静置零动画（含伪元素）' + (leftover.length ? ' → ' + leftover.join(' ') : ''))
 
+    // 上面那条扫描有结构性盲区：\`[data-fx="off"] *{animation:none!important}\` 会把元素级动画
+    // 的 animationName 全压成 none，所以扫描永远数不到。审查员用变异实验证明过：
+    // 把鲸鱼循环的档位门原样回退，这条照样全绿。
+    // 所以再补一条「节点压根不该被渲染」的 DOM 断言 —— 它不受 !important 影响。
+    const showNodes = await page.evaluate(() => ({
+      burstLoop: document.querySelectorAll('.bio-burst-loop').length,
+      burst: document.querySelectorAll('.bio-burst').length,
+      ultra: document.querySelectorAll('.bio-ultra').length,
+    }))
+    check(showNodes.burstLoop === 0 && showNodes.burst === 0 && showNodes.ultra === 0,
+      'off 档不该出现演出节点（burst-loop=' + showNodes.burstLoop + ' burst=' + showNodes.burst + ' ultra=' + showNodes.ultra + '）')
+
     // 静置干净不等于 off 档干净：走光挂在 .row::after 上（hover 才触发），
     // 聚焦动画挂在 .search::after 上。只测静置的话这两条永远抓不到 ——
     // 上一轮就是这么假绿的（断言没动过，我却在汇报里说补了状态）。
@@ -497,7 +509,8 @@ try {
   // ── 断言 5：cardWOf 单一出口 —— 三处抄写必须已经收成一个函数
   {
     const fs = await import('node:fs')
-    const code = fs.readFileSync('D:/Documents/deepseek-harness/default-workspace/dsh-pitwall-src/client.js', 'utf8')
+    // 同上：审查员用变异实验证明过，读绝对路径时在副本里改坏代码仍判绿。
+    const code = fs.readFileSync(new URL('../client.js', import.meta.url), 'utf8')
     // 只在「代码行」里数，注释里引用旧写法不算
     const codeLines = code.split(/\r?\n/).filter((l) => !/^\s*\/\//.test(l) && !/^\s*\*/.test(l) && l.indexOf('之前 ') < 0)
     const dup = (codeLines.join('\n').match(/mode === 'compact' \? Math\.min\(COMPACT_W, cardWidthOf\(vw, dragW\)\)/g) || []).length

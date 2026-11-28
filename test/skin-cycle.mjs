@@ -2,7 +2,7 @@
 import { startServer, launch, openBoard, chromium } from './harness.mjs'
 
 const PORT = 8983
-if (chromium === undefined || chromium === null) { console.log('无 playwright'); process.exit(0) }
+if (chromium === undefined || chromium === null) { console.log('无 playwright'); process.exit(1) }
 
 const server = await startServer(PORT)
 const browser = await launch()

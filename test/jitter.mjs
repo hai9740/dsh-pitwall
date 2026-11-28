@@ -2,7 +2,9 @@
 // 模拟 100 次「相同位置」的渲染，验证 transform 只写 1 次（修复前会写 100 次）。
 import fs from 'node:fs'
 
-const src = 'D:/Documents/deepseek-harness/default-workspace/dsh-pitwall-src/client.js'
+// 用 import.meta.url 定位源码：硬编码绝对路径会让这组在异地跑直接 ENOENT（整组归零），
+// 更糟的是在副本里改坏代码它照样绿 —— 那时它测的已经不是被测代码了。
+const src = new URL('../client.js', import.meta.url)
 const code = fs.readFileSync(src, 'utf8')
 
 // 断言 1：位置写入有「值未变跳过」守卫

@@ -10,7 +10,7 @@ const { chromium } = await import('./harness.mjs')
 
 if (chromium === undefined || chromium === null) {
   console.log('跳过：本机没有 playwright-core')
-  process.exit(0)
+  process.exit(1)
 }
 
 let failed = 0

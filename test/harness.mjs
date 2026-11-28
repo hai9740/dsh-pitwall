@@ -1,13 +1,18 @@
 // 浏览器组的共用桩：起静态服务 + 挂载看板。七个组原来各写一份，改夹具要改七处。
 import http from 'node:http'
-import PW from 'file:///C:/Users/Administrator/.dsh/profiles/desktop/node_modules/playwright-core/index.js'
+// 允许用环境变量覆盖：硬编码绝对路径一换机器就整组 ENOENT，
+// 而 12 个浏览器组都写着「chromium 缺失就跳过 + exit 0」，于是会静默变成 0 断言全绿。
+const PW_PATH = process.env.PITWALL_PLAYWRIGHT ||
+  'file:///C:/Users/Administrator/.dsh/profiles/desktop/node_modules/playwright-core/index.js'
+const PW = (await import(PW_PATH)).default
 
 const pw = PW.default || PW
 export const chromium = pw.chromium || pw.chromium
 
 export const FIXTURES = new URL('./fixtures/', import.meta.url).pathname.replace(/^\/+/, '')
 export const CLIENT = new URL('../client.js', import.meta.url).pathname.replace(/^\/+/, '')
-export const CHROME = 'C:/Users/Administrator/AppData/Local/ms-playwright/chromium-1248/chrome-win64/chrome.exe'
+export const CHROME = process.env.PITWALL_CHROME ||
+  'C:/Users/Administrator/AppData/Local/ms-playwright/chromium-1248/chrome-win64/chrome.exe'
 
 const HTML = '<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;height:100%;background:#0b0f0d;overflow:hidden}#overlay{position:fixed;inset:0}</style></head><body><div id="overlay"></div></body></html>'
 

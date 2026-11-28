@@ -28,7 +28,7 @@ await new Promise((r) => server.listen(PORT, '127.0.0.1', r))
 const BOOT = fs.readFileSync(DIR + '/boot-flip.js', 'utf8')
 if (chromium === undefined || chromium === null) {
   console.log('跳过：本机没有 playwright-core')
-  process.exit(0)
+  process.exit(1)
 }
 const browser = await chromium.launch({ executablePath: 'C:/Users/Administrator/AppData/Local/ms-playwright/chromium-1248/chrome-win64/chrome.exe', headless: true })
 
