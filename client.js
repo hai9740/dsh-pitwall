@@ -78,7 +78,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-11-28.47'
+    const BUILD = '2026-11-28.48'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -611,12 +611,15 @@ const BOOT_AT = Date.now()
 /* 小窗方点：未读完成 / 等我，一个点一条会话，可直接点开（不靠 hover）。 */
 .${PREFIX}-raildots{display:flex;flex-direction:column;align-items:center;gap:3px;margin-top:2px}
 .${PREFIX}-raildot{width:14px;height:14px;padding:0;border:0;border-radius:3px;cursor:pointer;background:var(--pw-state,#8a8f98);opacity:.92;transition:transform var(--pw-dur-2) var(--pw-ease-out)}
-/* 当前会话：外面套一圈描边 + 提亮。
-   UX 审查员实测：收起态整条窄带上看不出「你现在在哪一条」，
-   而方点本身就是切会话的入口（44px 宽里它覆盖 34% 的数字区），
-   点完不知道落到哪、也没有撤销 —— 至少要能看出「我现在在这条」。 */
+/* 当前会话：用 outline 而不是 box-shadow。
+   ⚠ 一定要是 outline —— .raildot[data-dot="today"]（inset）和 [data-dot="unread"]（1px 琥珀）
+   也写 box-shadow，同优先级、声明在后，会把我们的描边直接顶掉；
+   而当前会话绝大多数恰好落在 today（今天动过）或 unread（刚跑完没确认）档，
+   于是「标记」在最重要的两档里等于不存在（UX 审查员实测：同档当前颗与非当前颗逐字节相同）。
+   outline 与 box-shadow 是两套独立记号，各画各的，互不覆盖。 */
 .${PREFIX}-raildot[data-current="1"]{
-  box-shadow:0 0 0 2px var(--dsw-alias-card-fill,#fff),0 0 0 3px var(--bio-mint,#7FD9B4);
+  outline:2px solid var(--bio-mint,#7FD9B4);
+  outline-offset:1px;
   opacity:1;
 }
 .${PREFIX}-raildot:hover{transform:scale(1.25);opacity:1}
@@ -2326,6 +2329,16 @@ const BOOT_AT = Date.now()
 /* 收起态待办分级：只看得见一个数字时，用它区分「一件事」和「一堆事」。
    lv1 = 1-2 条（慢脉冲 2.6s），lv2 = 3 条以上（快脉冲 1.3s + 更实的心跳环）。
    全部只动 transform / opacity（meta 测试禁止关键帧动 box-shadow）。 */
+/* ⚠ 必须先给 ::after 一个 content，否则伪元素不生成盒子 ——
+   下面两条 animation 就只是「声明」，getComputedStyle 照样会把
+   animationName/duration/playState 报给你，于是 4 条断言全绿、
+   而「收起态待办脉冲」这个功能从基线起一次都没显示过。
+   （测试审查员实测：content 为 none、width/height 都是 auto，
+     补上 content 之后立刻变实体：width 22.33px / height 58px / border 可见。） */
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-railstat::after{
+  content:'';position:absolute;inset:-4px;border-radius:10px;
+  border:1px solid rgba(127,217,180,.55);pointer-events:none;
+}
 [data-skin]:not([data-skin="none"]) .dsh-pitwall-railstat[data-wait-lv="1"]::after{
   animation:dsh-pitwall-rail-need-1 2.6s var(--bio-ease) infinite;
 }
@@ -4932,14 +4945,12 @@ const rowLimit = mode === 'compact' ? Math.min(compactRowLimit(allRows), rowsByH
         let busy = false
         let routeIndex = 0
         let degradedAt = 0
-        // 返回 Promise<boolean>：true = 这一轮真的把新数据拿到了。
-        // 原来是个不返回值的普通函数，所以「刷新」按钮只能报「正在刷新…」，
-        // 拿不到「完了」—— UX 审查员实测：点刷新后 1.9s flash 变空，
-        // 全卡片找不到「已更新」字样；fetch 失败时单次刷新更是零反馈。
-        // 早退分支统一返回 Promise.resolve(false)，调用方就不用区分三种返回形态。
+        // 返回 Promise<boolean|null>：true = 这轮真拿到新数据；false = 试了但没拿到；
+        // null = 压根没发（busy / 页面隐藏）—— 三种要分开，否则「手快点两下」或
+        // 「正好撞上轮询」会看到假的「刷新没成功」（busy 只表示上一发还在飞）。
         const load = () => {
-          if (busy) return Promise.resolve(false)
-          if (typeof document !== 'undefined' && document.hidden) return Promise.resolve(false)
+          if (busy) return Promise.resolve(null)
+          if (typeof document !== 'undefined' && document.hidden) return Promise.resolve(null)
           // 降级过就隔一分钟回首选路由再试，别一直卡在备选上
           if (shouldRetryPrimary(routeIndex, degradedAt, Date.now())) {
             routeIndex = 0
@@ -4961,11 +4972,21 @@ const rowLimit = mode === 'compact' ? Math.min(compactRowLimit(allRows), rowsByH
                 routeIndex += 1
                 degradedAt = Date.now()
                 busy = false
-                return load()
+                // ⚠ 递归回到 load() 返回的是 Promise<boolean>，不是载荷。
+                // 直接 return 会让下面那个 .then(body => …) 收到 true/false，
+                // 然后 readStatePayload(true) → 空 Map → 面板被清空一次；
+                // 更糟的是三条路由全 404 时 body=false 也过不了判空，
+                // 于是清空 + setFailStreak(0) + ok=true →「连不上」永远不亮、刷新还报「已更新」。
+                // 包一层标记，让下游认出「这是内层的结果，不是数据」。
+                return load().then((v) => ({ skip: true, ok: v }))
               }
               return null
             })
             .then((body) => {
+              if (body !== null && typeof body === 'object' && body.skip === true) {
+                ok = body.ok === true
+                return
+              }
               if (!alive || body === null || body === undefined) {
           // 所有路由都试过还是没数据：记一次失败
           setFailStreak((n) => n + 1)
@@ -6003,6 +6024,9 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
                         // 当前会话要给个标记：收起态时整条窄带上完全看不出「你现在在哪一条」，
                         // 而方点本身就是切会话的入口 —— 点完不知道落到哪，也没有撤销。
                         'data-current': r.id === currentId ? '1' : undefined,
+                        // 读屏也要能知道「当前在哪一条」：原来三颗方点的 aria-label/aria-current 全空，
+                        // 只能靠 title 念个会话名，听不出哪个是当前。
+                        'aria-current': r.id === currentId ? 'true' : undefined,
                         title: r.title + (isUnread ? ' · ' + t('previewDone') : ''),
                         onClick: function (event) {
                           event.stopPropagation()
@@ -6181,7 +6205,10 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
                     const ret = loadRef.current()
                     if (ret !== null && ret !== undefined && typeof ret.then === 'function') {
                       ret.then((ok) => {
-                        showFlash(ok === true ? t('refreshed') : t('refreshFailed'))
+                        // 三态：true 报已更新、false 报失败、null 什么都不说
+                        //（null = 上一发还在飞或页面隐藏，不是失败）。
+                        if (ok === true) showFlash(t('refreshed'))
+                        else if (ok === false) showFlash(t('refreshFailed'))
                       }).catch(() => { showFlash(t('refreshFailed')) })
                     }
                   }

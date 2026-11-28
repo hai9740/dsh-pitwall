@@ -63,6 +63,11 @@ async function probe(waitCount) {
       // .railstat::after 加上 animation-play-state:paused 之后，4 条断言照样全绿 ——
       // duration 还在，动画却停了。那是用户能看见的「动效没了」。
       playState: after.animationPlayState,
+      // ⚠ 必须验「伪元素真的生成了」：没有 content 时伪元素不生成盒子，
+      // 但 getComputedStyle 照样把 animationName/duration/playState 报给你 ——
+      // 于是 4 条断言全绿，而「收起态待办脉冲」这个功能从基线起一次都没显示过。
+      // 测试审查员实测：content 为 none 时 width/height 都是 auto，补上才变实体。
+      content: after.content,
     }
   })
   await ctx.close()
@@ -75,8 +80,9 @@ console.log('1 条 →', JSON.stringify(one))
 console.log('5 条 →', JSON.stringify(five))
 
 const running = (x) => x && x.playState === 'running'
-check('1 条待办 = lv1 慢脉冲', one.lv === '1' && one.duration === '2.6s' && running(one), JSON.stringify(one))
-check('5 条待办 = lv2 快脉冲', five.lv === '2' && five.duration === '1.3s' && running(five), JSON.stringify(five))
+const generated = (x) => x && x.content !== 'none' && x.content !== 'normal' && x.content !== ''
+check('1 条待办 = lv1 慢脉冲', one.lv === '1' && one.duration === '2.6s' && running(one) && generated(one), JSON.stringify(one))
+check('5 条待办 = lv2 快脉冲', five.lv === '2' && five.duration === '1.3s' && running(five) && generated(five), JSON.stringify(five))
 check('两级脉冲快慢不同', one.duration !== five.duration)
 check('窄条主数字跟着待办数', one.num === '1' && five.num === '5', one.num + ' / ' + five.num)
 
