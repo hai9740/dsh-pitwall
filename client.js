@@ -78,7 +78,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-11-28.09'
+    const BUILD = '2026-11-28.10'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -4282,7 +4282,10 @@ function WhaleMark(props) {
             ]
           : []),
         // 轻量档的结算：位置与完整档一致（右下角），但只是静态文字，不参与演出
-        settleFresh && fx === 'lite'
+        // 结算文字：只要不是完整档（lite 和 off）就渲染静态版。
+        // 原来是 fx === lite，off 档漏了——**关动效不该把关数据也关掉**：
+        // 同一份数据三档对照，full/lite 显示「+2.4k tok · 11%」，off 只剩总量「21k」。
+        settleFresh && fx !== 'full'
           ? h('span', { className: 'bio-settle bio-settle-lite' },
             h('b', null, '+' + formatTokens(settleTokens)),
             h('i', null, t('tokens')),
@@ -5165,7 +5168,10 @@ const rowLimit = mode === 'compact' ? Math.min(compactRowLimit(allRows), rowsByH
           unreadIds.add(item.row.id)
           unreadCount += 1
         }
-          if (item.row.phase === 'done' && item.row.unread === true && loopCount < 3) {
+          // 关掉动效档（off）不派鲸鱼循环：它是重演出（每条 5 个动画），
+          // 而 off 档的承诺是「屏幕上不动」。原来这里只判 phase/unread，没看档位，
+          // 结果设置了「动效：关闭」的用户，未读完成行里还在循环放鲸鱼。
+          if (item.row.phase === 'done' && item.row.unread === true && loopCount < 3 && fx !== 'off' ) {
             loopIds.add(item.row.id)
             loopCount += 1
           }

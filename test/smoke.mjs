@@ -695,7 +695,16 @@ if (liteText.includes('bio-ultra')) throw new Error('轻量档不该有完成演
 storage.set('dsh-pitwall:fx', 'off')
 const offTree = render(Component(settleProps))
 const offText = flatten(offTree).join(' ')
-if (offText.includes('bio-settle')) throw new Error('关掉动效档不该再画结算行（属于演出的一部分）: ' + offText)
+// 结算行是「数据」不是「装饰」（client.js 的 settleFresh 注释也这么写）：
+// 关掉动效档之后，**演出**（bio-ultra / bio-burst）不该有，但**数字本身要留着** ——
+// 同一份数据三档对照时，off 档只剩总量会让用户以为这一轮没花 token。
+// （旧断言写的是「off 档不该出现 bio-settle」，那个口径把数据和装饰当成一回事了。）
+if (offText.includes('bio-ultra') || offText.includes('bio-burst')) {
+  throw new Error('关掉动效档不该再有演出（bio-ultra / bio-burst）: ' + offText)
+}
+if (!offText.includes('bio-settle-lite')) {
+  throw new Error('关掉动效档仍要显示静态结算文字（那是数据不是装饰）: ' + offText)
+}
 
 storage.set('dsh-pitwall:fx', 'full')
 storage.set('dsh-pitwall:fx-manual', '0')
