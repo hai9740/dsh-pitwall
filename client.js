@@ -78,7 +78,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-11-28.43'
+    const BUILD = '2026-11-28.44'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -113,6 +113,8 @@ const BOOT_AT = Date.now()
         csvStateDone: '已完成',
         csvStateIdle: '空闲',
         refreshing: '正在刷新…',
+        refreshed: '已更新',
+        refreshFailed: '刷新没成功',
         expand: '展开',
         drag: '拖动',
         running: '在跑',
@@ -288,6 +290,8 @@ const BOOT_AT = Date.now()
         csvStateDone: 'Done',
         csvStateIdle: 'Idle',
         refreshing: 'Refreshing…',
+        refreshed: 'Updated',
+        refreshFailed: 'Refresh failed',
         expand: 'Expand',
         drag: 'Drag',
         running: 'Running',
@@ -4907,9 +4911,14 @@ const rowLimit = mode === 'compact' ? Math.min(compactRowLimit(allRows), rowsByH
         let busy = false
         let routeIndex = 0
         let degradedAt = 0
+        // 返回 Promise<boolean>：true = 这一轮真的把新数据拿到了。
+        // 原来是个不返回值的普通函数，所以「刷新」按钮只能报「正在刷新…」，
+        // 拿不到「完了」—— UX 审查员实测：点刷新后 1.9s flash 变空，
+        // 全卡片找不到「已更新」字样；fetch 失败时单次刷新更是零反馈。
+        // 早退分支统一返回 Promise.resolve(false)，调用方就不用区分三种返回形态。
         const load = () => {
-          if (busy) return
-          if (typeof document !== 'undefined' && document.hidden) return
+          if (busy) return Promise.resolve(false)
+          if (typeof document !== 'undefined' && document.hidden) return Promise.resolve(false)
           // 降级过就隔一分钟回首选路由再试，别一直卡在备选上
           if (shouldRetryPrimary(routeIndex, degradedAt, Date.now())) {
             routeIndex = 0
@@ -4921,16 +4930,17 @@ const rowLimit = mode === 'compact' ? Math.min(compactRowLimit(allRows), rowsByH
             request = window.fetch(stateRouteUrl(routeIndex), { headers: { accept: 'application/json' } })
           } catch (_) {
             busy = false
-            return
+            return Promise.resolve(false)
           }
-          request
+          let ok = false
+          return request
             .then((res) => {
               if (res !== undefined && res !== null && res.ok) return res.json()
               if (routeIndex + 1 < STATE_ROUTES.length) {
                 routeIndex += 1
                 degradedAt = Date.now()
                 busy = false
-                load()
+                return load()
               }
               return null
             })
@@ -4948,6 +4958,7 @@ const rowLimit = mode === 'compact' ? Math.min(compactRowLimit(allRows), rowsByH
               setTokenReady(true)
               writeStateSeed(body)
       setFailStreak(0)
+              ok = true
               // 宿主说它是哪一版；和我这版不一致 = 浏览器还在跑旧模块
               const hostBuild = typeof body.build === 'string' ? body.build : ''
               setBuildMismatch(hostBuild !== '' && hostBuild !== BUILD ? hostBuild : '')
@@ -4958,6 +4969,7 @@ const rowLimit = mode === 'compact' ? Math.min(compactRowLimit(allRows), rowsByH
     })
             .then(() => {
               busy = false
+              return ok
             })
         }
         load()
@@ -6137,8 +6149,17 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
                 'aria-label': t('refresh'),
                 onClick: () => {
                   if (typeof loadRef.current === 'function') {
-                    loadRef.current()
                     showFlash(t('refreshing'))
+                    // load 现在返回 Promise<boolean>，能报「完了」了。
+                    // 之前只报「正在刷新…」：1.6s 后 flash 自己消失，
+                    // 用户看到的最后状态是「什么都没发生」；失败时更是零反馈
+                    //（failStreak 要连续 3 次才亮「连不上」）。
+                    const ret = loadRef.current()
+                    if (ret !== null && ret !== undefined && typeof ret.then === 'function') {
+                      ret.then((ok) => {
+                        showFlash(ok === true ? t('refreshed') : t('refreshFailed'))
+                      }).catch(() => { showFlash(t('refreshFailed')) })
+                    }
                   }
                 },
               }, h(IconRefresh)),
