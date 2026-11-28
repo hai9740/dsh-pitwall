@@ -78,7 +78,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-11-28.20'
+    const BUILD = '2026-11-28.21'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -477,6 +477,10 @@ const BOOT_AT = Date.now()
 .${PREFIX}-node[data-active="0"]{pointer-events:none}
   .${PREFIX}-shell{transition:opacity var(--pw-dur-enter) var(--pw-ease-out),transform var(--pw-dur-enter) var(--pw-ease-out);transform-origin:center center}
   .${PREFIX}-node[data-active="0"] .${PREFIX}-shell{opacity:0;transform:scale(.965) translateY(-3px);pointer-events:none;transition:opacity var(--pw-dur-leave) cubic-bezier(.4,0,1,1),transform var(--pw-dur-leave) cubic-bezier(.4,0,1,1)}
+/* 隐藏那块用 content-visibility:hidden 试过（跳过子树渲染），
+   但：① 它让 getAnimations() 恒为空，动画总量这条断言失去意义；
+   ② 我没能做出端到端的开销量化（只验到属性生效，没验到 CPU 真降）。
+   收益不明 + 已经引出测试问题，先回滚。要做的话得先有一套能测「隐藏时到底省了多少」的量法。 */
 /* 培养皿外壳：双层描边（1px 外框 + 内发光 inset），不用彩色投影
    ——技能禁彩色阴影，且 DSH 浮层不重绘，静态描边才稳 */
 /* 调宽把手：右边缘 6px，贴右时挪到左边。透明——只做热区，不画出来。 */
