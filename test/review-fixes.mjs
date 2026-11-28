@@ -319,6 +319,57 @@ try {
     await ctx.close()
   }
 
+  // ── 断言 6：off 档真的一个动画都不剩（含伪元素）
+  // 这条之前完全没有覆盖：13 个浏览器组跑的都是 fx=full。
+  // 而且 count 的方式也错过——node.getAnimations({subtree:true}) **数不到伪元素动画**，
+  // off 档实测 apiCount=0 但实际有 3~5 个 bio-wave 在跑。只能逐元素读 getComputedStyle(el,'::before')。
+  {
+    const { ctx, page } = await openBoard({
+      browser, port: PORT, settle: 1600, hour: 14,
+      context: { viewport: { width: 1000, height: 760 }, deviceScaleFactor: 1 },
+      beforeMount: async (p) => {
+        await p.evaluate(() => {
+          localStorage.clear()
+          localStorage.setItem('dsh-pitwall:expanded', '1')
+          localStorage.setItem('dsh-pitwall:width', 'full')
+          localStorage.setItem('dsh-pitwall:skin', 'biotech')
+          localStorage.setItem('dsh-pitwall:hinted', '1')
+          localStorage.setItem('dsh-pitwall:filter', 'all')
+          localStorage.setItem('dsh-pitwall:showall', '1')
+          localStorage.setItem('dsh-pitwall:fx', 'off')
+          localStorage.setItem('dsh-pitwall:dock', JSON.stringify({ side: 'left', center: false, top: 8 }))
+          const n = Date.now()
+          // 三种状态都放一条：在跑（水纹）、等我（水纹）、完成未读超 90 秒（鲸鱼循环）
+          window.__set(['run', 'ping', 'done'], {
+            run: { id: 'run', title: '在跑', cwd: 'D:/x', updatedAt: n, blank: false, origin: 'user' },
+            ping: { id: 'ping', title: '等我', cwd: 'D:/x', updatedAt: n - 1000, blank: false, origin: 'user' },
+            done: { id: 'done', title: '完成未读', cwd: 'D:/x', updatedAt: n - 200000, blank: false, origin: 'user' },
+          }, new Map([
+            ['run', { running: true }],
+            ['ping', { pendingInteraction: { kind: 'approval' } }],
+            ['done', { running: false, completionUnread: true }],
+          ]))
+        })
+      },
+    })
+    await page.waitForTimeout(1400)
+    const leftover = await page.evaluate(() => {
+      const out = []
+      const root = document.querySelector('.dsh-pitwall-node')
+      if (!root) return ['(没有 node 元素)']
+      ;(function walk(el) {
+        for (const ps of [null, '::before', '::after']) {
+          const n = getComputedStyle(el, ps).animationName
+          if (n && n !== 'none') out.push((el.className || el.tagName) + String(ps || '') + '=' + n)
+        }
+        for (const c of el.children) walk(c)
+      })(root)
+      return out
+    })
+    check(leftover.length === 0, 'off 档零动画（含伪元素）' + (leftover.length ? ' → ' + leftover.join(' ') : ''))
+    await ctx.close()
+  }
+
   // ── 断言 5：cardWOf 单一出口 —— 三处抄写必须已经收成一个函数
   {
     const fs = await import('node:fs')

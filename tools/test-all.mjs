@@ -40,7 +40,9 @@ for (const n of FAST) await run(n)
 const tFast = Date.now() - t0
 const t1 = Date.now()
 // 并发上限 2：这台海光 C86 同时起 4 个 chromium 会超时，产生假红（已实测）
-const LIMIT = 3
+// 2026-11-28：这里曾写成 3，导致端口冲突（EADDRINUSE 127.0.0.1:8966）——
+// 表现是「某几组 0 断言 + Node 未捕获异常退出」，单跑却全绿，极具误导性。
+const LIMIT = 2
 const queue = SLOW.slice()
 const workers = Array.from({ length: Math.min(LIMIT, queue.length) }, async () => {
   while (queue.length > 0) {

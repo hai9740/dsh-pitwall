@@ -78,7 +78,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-11-28.01'
+    const BUILD = '2026-11-28.02'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -1011,15 +1011,16 @@ const BOOT_AT = Date.now()
 @keyframes ${PREFIX}-sweep{0%{transform:translate3d(-140%,0,0);opacity:0}22%{opacity:1}100%{transform:translate3d(280%,0,0);opacity:0}}
 @keyframes ${PREFIX}-burst{0%{transform:scale(.9);opacity:.85}100%{transform:scale(3.4);opacity:0}}
 .${PREFIX}-node[data-fx="off"] *, .${PREFIX}-node[data-fx="off"]{animation:none!important;transition:none!important;will-change:auto!important}
-/* off 档的伪元素动画：**故意不整体关**。
-   试过 [data-fx="off"] *::before, *::after{animation:none}，确实能把剩下的 3 个循环关掉，
-   但它同时关掉了皮肤装饰的动画实现（深绿完成行的细金边、赛博失败行的扫描线），
-   连带 5 组测试全红。收益 3 个动画不值这个代价——
-   要关就逐条点名关（像下面状态点那样），不要用通配。 */
-/* off 档剩下的 3 个 bio-wave（状态点的两圈水纹）**暂时没有关掉**。
-   试过两条路：通配 *::before/*::after 会把皮肤装饰的动画实现一起关（5 组测试全红）；
-   点名关 .dot::before/.dot::after 也一样会红，原因还没查清（visual-skins 那组默认 fx=full，
-   按理不该受影响）。在搞清楚之前先不关，收敛这块留着 —— 已经栽两次，不再硬撞。 */
+/* off 档：伪元素上的动画要单独点名关，通配 * 匹配不到它们。
+   - 元素上的动画由上面 .node[data-fx="off"] * 那条负责
+   - 伪元素要逐类点名：.dot::before/::after（状态点的水纹/方块脉冲）、
+     .railstat::after（收起态徽章的待办脉冲；展开时节点仍在 DOM 里，看不见但吃合成器）
+   - 必须一起写 opacity:0：bio-wave 的 0% 帧就是 opacity:.5，只关 animation 会留一圈静止的水纹环
+   - 别用 *::before/*::after 通配，也别写 .dot[data-run]：赛博皮肤在跑点的 ::before 是
+     bio-cyber-box（方块脉冲）不是水纹，按 data-run 点名会漏掉它 */
+.${PREFIX}-node[data-fx="off"] .${PREFIX}-dot::before,
+.${PREFIX}-node[data-fx="off"] .${PREFIX}-dot::after,
+.${PREFIX}-node[data-fx="off"] .${PREFIX}-railstat::after{animation:none!important;opacity:0!important}
 /* lite 档：完成态只留底色，关掉扫光/像素星/爆发——弱机上这几样是白烧 GPU；
    状态带的像素填充与硬闪也一起停掉（只留静态格子） */
 .${PREFIX}-node[data-fx="lite"] .${PREFIX}-row[data-fresh="1"]::before,
