@@ -78,7 +78,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-11-28.35'
+    const BUILD = '2026-11-28.36'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -1082,6 +1082,11 @@ const BOOT_AT = Date.now()
 .${PREFIX}-node[data-fx="lite"] .${PREFIX}-sbar::after,
 .${PREFIX}-node[data-fx="lite"] .${PREFIX}-sbar{animation:none!important;will-change:auto}
 .${PREFIX}-node[data-fx="lite"] .${PREFIX}-row[data-fresh="1"]{animation:none;will-change:auto}
+/* lite 档也要关掉行内加载占位（.pxload::before 是无限 spin）。
+   审查员实测：lite 档加载期 21 个运行中动画里 20 个就是这些加载环
+   （同一时刻 off 档是 0 个）——第 324 轮补漏时只补进了 off，lite 漏了。
+   lite 档最该省，反而漏了同一条清单。 */
+.${PREFIX}-node[data-fx="lite"] .${PREFIX}-pxload::before{animation:none!important;opacity:0!important}
 /* lite 档：未读完成的循环演出（鲸鱼 + 三层涟漪 + 水光，5 个 3.6s 无限动画）直接不渲染。
    实测 lite 档还剩 6 个无限动画，其中 5 个就是这组 —— 它是最重、最可能长期挂在屏上的装饰。
    这里点名关独立类名 .bio-burst-loop，不碰 .dot 的伪元素（那上面挂着皮肤装饰，会误伤）。 */
@@ -1268,9 +1273,19 @@ const BOOT_AT = Date.now()
 [data-skin]:not([data-skin="none"]) .bio-beam i{
   position:absolute;width:64px;height:1px;
   background:linear-gradient(90deg, transparent, var(--bio-mint), transparent);
-  offset-path:rect(0 auto auto 0 round 14px);
-  offset-distance:0%;
-  animation:bio-travel 8s linear infinite;
+  /* 原来这里是 offset-path:rect(...) + offset-distance 的写法 —— 和 bio-rowtravel
+     同一套（第 324 轮实测占 87% 稳态开销的那套）。.bio-beam 目前在 JS 里没有渲染点，
+     所以这段是死代码，但它原样留着就是个定时炸弹：哪天被接回渲染点就是 38% 主线程。
+     既然保留了这段规则，就一并换成合成层友好的 translateX。 */
+  left:0;
+  transform:translateX(-64px);
+  animation:bio-beamslide 8s linear infinite;
+}
+@keyframes bio-beamslide{
+  0%{transform:translateX(-64px);opacity:0}
+  10%{opacity:.8}
+  90%{opacity:.8}
+  100%{transform:translateX(420px);opacity:0}
 }
 
 /* HUD 四角：instrument 味的那一小笔 */
@@ -5971,6 +5986,10 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
                     {
                       key: row.id,
                       type: 'button',
+                      // 预览行是悬停才出来的（收起点悬停），平时不可见但**可聚焦** ——
+                      // 收起态按 Tab 会走进这三行，按 Enter 又会冒到 rail 的 keydown 变成展开。
+                      // 给 -1，只留鼠标路径。
+                      tabIndex: -1,
                       onClick: (event) => {
                         event.stopPropagation()
                         openRow(row.id)
