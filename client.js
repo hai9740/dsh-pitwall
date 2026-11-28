@@ -78,7 +78,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-11-28.16'
+    const BUILD = '2026-11-28.17'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -5012,6 +5012,13 @@ const rowLimit = mode === 'compact' ? Math.min(compactRowLimit(allRows), rowsByH
             }
           }
           if (event.key === '?') {
+            // 只在「面板展开 + 焦点不在输入框里」时响应。
+            // 原来是无条件 preventDefault：在搜索框、改名框、甚至页面别的输入框里打 ? 都被吞掉，
+            // 还会弹出一层拦住整块面板的全屏遮罩（z-index:80），而 Esc 以前又关不掉它。
+            const act = document.activeElement
+            const typing = act !== null && act !== undefined &&
+              (act.tagName === 'INPUT' || act.tagName === 'TEXTAREA' || act.isContentEditable === true)
+            if (typing || !expanded) return
             event.preventDefault()
             setKeysOpen((v) => !v)
             return
@@ -5962,7 +5969,13 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
                   onChange: (e) => setRenaming({ id: renaming.id, title: renaming.title, value: e.target.value }),
                   onKeyDown: (e) => {
                     if (e.key === 'Enter') { e.preventDefault(); commitRename() }
-                    else if (e.key === 'Escape') { e.preventDefault(); setRenaming(null) }
+                    else if (e.key === 'Escape') {
+              // 必须 stopPropagation：否则这次 Esc 还会冒泡到全局 handler，
+              // 把改名取消的同时顺手把整个面板收起（实测 expanded 变 "0"）。
+              e.preventDefault()
+              e.stopPropagation()
+              setRenaming(null)
+            }
                   },
                   onBlur: () => commitRename(),
                 }))
@@ -6038,11 +6051,13 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
                 },
                 onKeyDown: (event) => {
                   // 搜索框自己吃掉 Esc：优先清搜索，不再冒泡去收起整个面板
-                  if (event.key === 'Escape' && search !== '') {
+                  if (event.key === 'Escape') {
+                    // 不管有没有字都要吃掉：有字清字，没字只挡住。
+                    // 原来只在 search !== '' 时 stopPropagation，搜索框空着按 Esc 会冒泡到全局，
+                    // 把整个面板收起 —— 用户以为在清搜索，面板却没了。
                     event.preventDefault()
                     event.stopPropagation()
-                    setSearch('')
-                    writeSearch('')
+                    if (search !== '') { setSearch(''); writeSearch('') }
                   }
                 },
               }),
