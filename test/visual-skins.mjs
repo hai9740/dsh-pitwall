@@ -41,6 +41,15 @@ async function probe(skin) {
     },
   })
   const result = {}
+  // 卡片壳也要量：jade 的 [data-skin="jade"] .card 裸写是 (0,2,0)，
+  // 基础块 (0,3,0) 还写在它后面 —— 实测 jade 和 biotech 的卡片阴影逐字相同，
+  // 第三套皮的「壳」根本没换过。只量行不量壳，就盖不到这个身份。
+  result.card = await page.evaluate(() => {
+    const card = document.querySelector('.dsh-pitwall-card')
+    if (!card) return null
+    const cs = getComputedStyle(card)
+    return { shadow: cs.boxShadow || 'none', radius: cs.borderRadius || '' }
+  })
   for (const phase of ['done', 'fail']) {
     result[phase] = await page.evaluate((ph) => {
       const row = document.querySelector('.dsh-pitwall-row')
@@ -66,10 +75,17 @@ check('深绿：完成行带细金边', !!jadeDone && jadeDone.shadow.indexOf('r
 check('深绿：完成行背景是翡翠底（不是基础块那条 90deg）',
   !!jadeDone && jadeDone.bg.indexOf('26, 70, 50') >= 0 && jadeDone.bg.indexOf('90deg') < 0,
   jadeDone ? jadeDone.bg.slice(0, 70) : 'no row')
-// TODO(下轮)：再加一条「jade 卡片壳阴影不等于 biotech」的断言。
-// jade 的 [data-skin="jade"] .card 裸写是 (0,2,0)、基础块 (0,3,0) 还在它后面，
-// 第 332 轮实测两者阴影逐字相同、已用 !important 修好并人工验证过。
-// 但这轮加断言时 skins 对象里没有 card 字段，时间不够补构造，先撤掉不留会崩的代码。
+// jade 的卡片壳：裸写 [data-skin="jade"] .card 是 (0,2,0)，而基础块 (0,3,0)
+// 还写在它后面 —— 第 332 轮实测 jade 和 biotech 的卡片阴影逐字相同，
+// 第三套皮的「壳」从上线起就没换过。已用 :not() + !important 修好。
+const jadeCard = skins.jade && skins.jade.card
+const bioCard = skins.biotech && skins.biotech.card
+check('深绿：卡片壳阴影是自己的（不是 biotech 那条白色内描边）',
+  !!jadeCard && jadeCard.shadow.indexOf('127, 227, 180') >= 0 && jadeCard.shadow.indexOf('255, 255, 255') < 0,
+  jadeCard ? jadeCard.shadow.slice(0, 60) : 'no card')
+check('生物仪表的卡片壳仍是白色内描边（对照组）',
+  !!bioCard && bioCard.shadow.indexOf('255, 255, 255') >= 0,
+  bioCard ? bioCard.shadow.slice(0, 50) : 'no card')
 check('赛博：失败行带扫描线', !!cyberFail && cyberFail.bg.indexOf('repeating-linear-gradient') >= 0, cyberFail ? cyberFail.bg.slice(0, 34) : 'no row')
 check('生物仪表：不带扫描线（赛博专属）', !!bioFail && bioFail.bg.indexOf('repeating-linear-gradient') < 0)
 check('生物仪表：不带深绿金边', !!bioDone && bioDone.shadow.indexOf('rgba(255, 211, 122, 0.42') < 0, bioDone ? bioDone.shadow.slice(0, 30) : 'no row')
