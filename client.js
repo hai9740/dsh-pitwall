@@ -78,7 +78,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-11-28.29'
+    const BUILD = '2026-11-28.30'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -490,10 +490,13 @@ const BOOT_AT = Date.now()
 .${PREFIX}-node[data-active="0"]{pointer-events:none}
   .${PREFIX}-shell{transition:opacity var(--pw-dur-enter) var(--pw-ease-out),transform var(--pw-dur-enter) var(--pw-ease-out);transform-origin:center center}
   .${PREFIX}-node[data-active="0"] .${PREFIX}-shell{opacity:0;transform:scale(.965) translateY(-3px);pointer-events:none;transition:opacity var(--pw-dur-leave) cubic-bezier(.4,0,1,1),transform var(--pw-dur-leave) cubic-bezier(.4,0,1,1)}
-/* 隐藏那块用 content-visibility:hidden 试过（跳过子树渲染），
-   但：① 它让 getAnimations() 恒为空，动画总量这条断言失去意义；
-   ② 我没能做出端到端的开销量化（只验到属性生效，没验到 CPU 真降）。
-   收益不明 + 已经引出测试问题，先回滚。要做的话得先有一套能测「隐藏时到底省了多少」的量法。 */
+/* 收起态停掉卡片子树的动画：审查员给了完整量法（CDP Performance.getMetrics 取
+   TaskDuration 占比）和实测数据（C0 4.33% → C2 0.84%，省 75~80%），比帧间隔指标
+   可靠得多 —— 帧间隔根本看不见这类开销（offset-path 烧 36.7% 主线程时 rAF p95 仍是 18.1ms）。
+   但第 325 轮我照抄那段 CSS 后 6 组测试红、断言从 337 掉到 308，原因没查清
+   （!important + animation-play-state 影响了展开态的动画恢复？），而我自己的量法
+   也没验成（getAnimations 返回 0）。没验成 + 有回归 → 不留，回滚。
+   要做的话：先用他的 rig6-c3.mjs 量出基线，再小步改、每步跑全量。 */
 /* 培养皿外壳：双层描边（1px 外框 + 内发光 inset），不用彩色投影
    ——技能禁彩色阴影，且 DSH 浮层不重绘，静态描边才稳 */
 /* 调宽把手：右边缘 6px，贴右时挪到左边。透明——只做热区，不画出来。 */
