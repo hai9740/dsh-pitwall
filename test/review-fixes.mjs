@@ -441,7 +441,56 @@ try {
       })(root)
       return out
     })
-    check(leftover.length === 0, 'off 档零动画（含伪元素）' + (leftover.length ? ' → ' + leftover.join(' ') : ''))
+    check(leftover.length === 0, 'off 档静置零动画（含伪元素）' + (leftover.length ? ' → ' + leftover.join(' ') : ''))
+
+    // 静置干净不等于 off 档干净：走光挂在 .row::after 上（hover 才触发），
+    // 聚焦动画挂在 .search::after 上。只测静置的话这两条永远抓不到 ——
+    // 上一轮就是这么假绿的（断言没动过，我却在汇报里说补了状态）。
+    const scan = async () => page.evaluate(() => {
+      const out = []
+      const root = document.querySelector('.dsh-pitwall-node')
+      if (!root) return ['(没有 node)']
+      ;(function walk(el) {
+        for (const ps of [null, '::before', '::after']) {
+          const cs = getComputedStyle(el, ps)
+          const n = cs.animationName
+          if (n && n !== 'none' && cs.display !== 'none') out.push((el.className || el.tagName) + String(ps || '') + '=' + n)
+        }
+        for (const c of el.children) walk(c)
+      })(root)
+      return out
+    })
+
+    const rowBox = await page.evaluate(() => {
+      const r = document.querySelector('.dsh-pitwall-row')
+      if (!r) return null
+      const b = r.getBoundingClientRect()
+      return { x: Math.round(b.x + b.width / 2), y: Math.round(b.y + b.height / 2) }
+    })
+    if (rowBox) {
+      await page.mouse.move(rowBox.x, rowBox.y)
+      await page.waitForTimeout(150)
+      const hovered = await scan()
+      check(hovered.length === 0, 'off 档 hover 一行后零动画' + (hovered.length ? ' → ' + hovered.join(' ') : ''))
+    } else {
+      check(false, 'off 档断言：找到一行以测 hover')
+    }
+
+    const searchBox = await page.evaluate(() => {
+      const el = document.querySelector('.dsh-pitwall-search')
+      if (!el) return null
+      const b = el.getBoundingClientRect()
+      return { x: Math.round(b.x + b.width / 2), y: Math.round(b.y + b.height / 2) }
+    })
+    if (searchBox) {
+      await page.mouse.click(searchBox.x, searchBox.y)
+      await page.waitForTimeout(150)
+      const focused = await scan()
+      check(focused.length === 0, 'off 档聚焦搜索框后零动画' + (focused.length ? ' → ' + focused.join(' ') : ''))
+    } else {
+      check(false, 'off 档断言：找到搜索框以测聚焦')
+    }
+
     await ctx.close()
   }
 
