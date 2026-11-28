@@ -78,7 +78,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-11-28.06'
+    const BUILD = '2026-11-28.07'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -168,7 +168,7 @@ const BOOT_AT = Date.now()
         fxOff: '关闭',
         fxSlowHint: '这台机器偏慢，可在右键菜单把动效切「轻量」',
         menuWidthFull: '宽版（344）',
-        menuWidthCompact: '窄版（208）',
+        menuWidthCompact: '窄版',
         menuDemoWait: '演示等我态',
         menuDemoDone: '演示达成特效',
         menuDemoFail: '演示失败态',
@@ -342,7 +342,7 @@ const BOOT_AT = Date.now()
         fxOff: 'off',
         fxSlowHint: 'This machine is slow — switch Effects to lite in the right-click menu',
         menuWidthFull: 'Wide (344)',
-        menuWidthCompact: 'Narrow (208)',
+        menuWidthCompact: 'Narrow',
         menuDemoWait: 'Demo waiting state',
         menuDemoDone: 'Demo achieve effect',
         menuDemoFail: 'Demo failure state',
@@ -1022,6 +1022,15 @@ const BOOT_AT = Date.now()
 .${PREFIX}-node[data-fx="off"] .${PREFIX}-dot::before,
 .${PREFIX}-node[data-fx="off"] .${PREFIX}-dot::after,
 .${PREFIX}-node[data-fx="off"] .${PREFIX}-railstat::after{animation:none!important;opacity:0!important}
+/* off 档还要点名这几个伪元素：带 animation 的伪元素有 6 个以上，只点 3 个不够。
+   实测漏掉的三处在正常操作里都会跑到：鼠标划过任意行（.row::after 走光）、
+   点进搜索框（.search::after 聚焦）、有失败会话（.row::after 失败闪）。 */
+.${PREFIX}-node[data-fx="off"] .${PREFIX}-row::after,
+.${PREFIX}-node[data-fx="off"] .${PREFIX}-search::after,
+.${PREFIX}-node[data-fx="off"] .${PREFIX}-sbar::after{animation:none!important;opacity:0!important}
+/* lite 档：失败行的标题抖动（bio-glitch）是纯装饰，关掉；
+   只剩状态色和静态形状，免得「其他都安静下来、就标题每 3.4 秒抽一下」。 */
+.${PREFIX}-node[data-fx="lite"] .${PREFIX}-ttl{animation:none!important}
 /* lite 档：完成态只留底色，关掉扫光/像素星/爆发——弱机上这几样是白烧 GPU；
    状态带的像素填充与硬闪也一起停掉（只留静态格子） */
 .${PREFIX}-node[data-fx="lite"] .${PREFIX}-row[data-fresh="1"]::before,
@@ -2831,7 +2840,7 @@ const tok = r.state !== null && r.state !== undefined && r.state.total > 0 ? Str
 
     /** 用户拖出来的宽度（px）。有值就优先于三档偏好。 */
     const DRAGW_KEY = 'dsh-pitwall:dragw'
-    const DRAG_MIN_W = 240
+    const DRAG_MIN_W = 264
     const DRAG_MAX_W = 460
     function readDragW() {
       try {
@@ -4571,6 +4580,7 @@ function WhaleMark(props) {
           window.removeEventListener('pointercancel', finish)
           if (host !== null && host !== undefined) {
             setResizing(false)
+            resizingRef.current = false
             host.style.removeProperty('--pw-resize-w')
           }
         }
@@ -4588,6 +4598,10 @@ function WhaleMark(props) {
           setDragW(lastW)
           writeDragW(lastW)
         }
+        // 同步置位，不等 useEffect：cleanup 里对称复位，保证松手那一帧守卫已经放开
+        // （只靠 useEffect 的话，松手那帧 ref 还是 true，place() 跳过写宽，
+          // 越界的宽度要等到下一次轮询重渲染才收敛——实测卡 14 秒）
+        resizingRef.current = true
         setResizing(true)
         window.addEventListener('pointermove', onMove)
         window.addEventListener('pointerup', finish)
@@ -5891,6 +5905,11 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
           'data-skin': skin === 'none' ? undefined : skin,
           'data-hour': hourKind() || undefined,
           ref: cardRef,
+          // 拖拽调宽中：CSS 用 .node[data-dragging]{transition:none} 关掉 transform 过渡。
+          // 之前只挂在 card 元素上，而 card 的 transition 是 all 0s，挂了没用——
+          // 真正带 transition:transform 320ms 的是这个 node，于是拖动中每帧都被过渡重新定向，
+          // 卡片右缘冲出窗口约 300ms（实测右缘 1106 > 窗口 1000，关闭键在窗外）。
+          'data-dragging': resizing ? '1' : undefined, // 承载宽度的这个 node
           'data-active': expanded ? '1' : '0',
           // 构建标记：DSH 会缓存客户端模块，界面没变时靠它确认「加载的到底是哪一版」
           'data-build': BUILD,

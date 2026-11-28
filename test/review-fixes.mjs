@@ -176,7 +176,8 @@ try {
       { dragW: 400, wantW: 400, wantMode: 'full' },
       { dragW: 300, wantW: 300, wantMode: 'compact' },
       { dragW: 264, wantW: 264, wantMode: 'compact' },
-      { dragW: 240, wantW: 240, wantMode: 'compact' },
+      // 240 已不可达：DRAG_MIN_W 从 240 抬到 COMPACT_W=264（240 时标题被压成 5px 的一片残字）
+      { dragW: 264, wantW: 264, wantMode: 'compact' },
     ]
     for (const c of cases) {
       const { ctx, page } = await openBoard({
@@ -363,8 +364,9 @@ try {
       await page.mouse.move(h.x, h.y)
       await page.mouse.down()
       // 右停靠的把手在左边缘，往左拖才是加宽
-      await page.mouse.move(h.x - 56, h.y, { steps: 4 })
-      await page.waitForTimeout(200)
+      // 单帧快速拖宽，**立刻**取样：之前等 200ms 才读，读到的是过渡跑完的稳态，
+      // 而真实的「出窗」只存在于过渡的那 300ms 里 —— 那条断言因此是假绿。
+      await page.mouse.move(h.x - 116, h.y)
       const r = await page.evaluate(() => {
         const c = document.querySelector('.dsh-pitwall-card').getBoundingClientRect()
         const closeBtn = document.querySelector('.dsh-pitwall-x')
@@ -380,6 +382,12 @@ try {
       check(r.w > 344, '右停靠：拖动中宽度跟随（实测 ' + r.w + '）')
       check(r.right <= r.vw - 8, '右停靠：拖动中不出窗口（右缘 ' + r.right + ' ≤ ' + (r.vw - 8) + '）')
       check(r.closeIn === true, '右停靠：拖动中关闭键仍在卡内')
+      const nodeState = await page.evaluate(() => {
+        const n = document.querySelector('.dsh-pitwall-node[data-active="1"]') || document.querySelector('.dsh-pitwall-node')
+        return n ? { dragging: n.hasAttribute('data-dragging'), trans: getComputedStyle(n).transitionProperty } : null
+      })
+      check(nodeState !== null && nodeState.dragging === true, '右停靠：承载宽度的 node 带 data-dragging')
+      check(nodeState !== null && nodeState.trans === 'none', '右停靠：拖动中 transform 过渡已关（实测 ' + (nodeState ? nodeState.trans : '-') + '）')
       await page.mouse.up()
       await page.waitForTimeout(250)
     }
