@@ -78,7 +78,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-11-28.23'
+    const BUILD = '2026-11-28.24'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -621,7 +621,11 @@ const BOOT_AT = Date.now()
 .${PREFIX}-h{font-size:13px;font-weight:600;color:var(--dsw-alias-label-primary,#222);flex:1;min-width:0;display:flex;align-items:center;gap:5px}
   /* 标题里有鲸鱼 SVG，text-overflow 对「图标+文字」混合块不生效，会被硬切（真机截到「会话看」）。
      所以文字单独包一层 .htxt 承担省略号，SVG 固定不缩。 */
-  .${PREFIX}-htxt{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  /* 最小宽度 56px：原版是无条件 min-width:0，只要表头挤，标题第一个被压。
+     审查员实测英文档「Session board」需要 81px、实际只给 31px，显示成 "Ses…"，
+     而中文「会话看板」是 51/51px，零余量 —— 同一套布局，中文勉强、英文崩。
+     给它一个下限，让右边的分段按钮（seg）先收。 */
+.${PREFIX}-htxt{min-width:56px;flex:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 /* 分段控件：选中态用荧光绿实心，像培养皿里被点亮的样本 */
 .${PREFIX}-seg{display:flex;flex-direction:row;gap:2px;flex:none;margin-right:2px;background:var(--pw-tint-soft);border:1px solid var(--pw-tint);border-radius:6px;padding:2px}
 .${PREFIX}-seg button{all:unset;cursor:pointer;font-size:10px;line-height:1;min-height:18px;padding:3px 5px;border-radius:4px;color:var(--dsw-alias-label-secondary,#8a8f98);transition:background var(--pw-dur-1) linear,color var(--pw-dur-1) linear}
