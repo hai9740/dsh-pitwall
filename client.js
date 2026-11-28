@@ -78,7 +78,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-11-28.25'
+    const BUILD = '2026-11-28.26'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -1030,12 +1030,13 @@ const BOOT_AT = Date.now()
 /* 状态点按相位取皮肤色：原来这四档全靠内联 style 写宿主变量（--dsw-alias-state-*），
    于是同一档状态在组头（皮肤色）和行点（宿主色）是**两个颜色** ——
    实测 wait 行点 #F5A524、组头琥珀 #C9A87C；idle 行点比它自己的标题亮 3.6 倍。
-   内联只在 skin=none 时给（见 CSS 消费点），皮肤下走这里。 */
-[data-skin]:not([data-skin="none"]) .dsh-pitwall-dot[data-ping="1"]{background:var(--bio-amber)}
-[data-skin]:not([data-skin="none"]) .dsh-pitwall-dot[data-fail="1"]{background:var(--bio-rose)}
-[data-skin]:not([data-skin="none"]) .dsh-pitwall-dot[data-done="1"]{background:var(--bio-cyan)}
+   行点用内联 style 写宿主色，CSS 普通声明赢不过内联，所以这里必须 !important。
+   （先前想把内联改成「皮肤下不给」，但 Row 组件作用域里没有 skin 变量，崩了 14 组测试。） */
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-dot[data-ping="1"]{background:var(--bio-amber)!important}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-dot[data-fail="1"]{background:var(--bio-rose)!important}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-dot[data-done="1"]{background:var(--bio-cyan)!important}
 /* idle 档：dot 上四个 data-* 一个都没有，用 :not 组合兜住（原来写 data-idle 是错的，行 dot 没这个属性） */
-[data-skin]:not([data-skin="none"]) .dsh-pitwall-dot:not([data-run]):not([data-ping]):not([data-fail]):not([data-done]){background:var(--bio-ink-3)}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-dot:not([data-run]):not([data-ping]):not([data-fail]):not([data-done]){background:var(--bio-ink-3)!important}
 
 .${PREFIX}-node[data-fx="off"] .${PREFIX}-dot::before,
 .${PREFIX}-node[data-fx="off"] .${PREFIX}-dot::after,
