@@ -33,13 +33,18 @@ export const name = 'dsh-pitwall'
 export const inject = ['webServer']
 // 宿主构建标记：和 client.js 的 BUILD 一起更新。
 // 两边不一致 = 服务端是新的、浏览器还在用旧模块（缓存），排查时一眼可判。
-const HOST_BUILD = '2026-11-28.21'
+const HOST_BUILD = '2026-11-28.22'
 
 const ROUTES = ['/plugin/dsh-pitwall/state', '/plugin/dsh-pitwall/tokens']
 // 看板 8 秒轮询一次。TTL 必须**略大于**轮询间隔，否则每次请求都恰好过期、
 // 每次都要全量重算（实测首次 980ms、命中只要 148ms）。设 9 秒让相邻两次请求能命中，
 // 数据新鲜度不变（显示上最多还是 8 秒旧），但重算次数减半。
-const CACHE_TTL_MS = 9000
+// 缓存 TTL 必须**略大于最长轮询间隔**（客户端空闲档是 20s）。
+// 原来写 9000 是按忙时 8s 定的，结果空闲档相邻两次请求永远超过 TTL，
+// 缓存一次也命不中 —— 每次都要全量扫文件、解日志。
+// 真机实测：命中 11~30ms，未命中 763~1240ms，约 1.2s/20s。
+// 显示新鲜度本来就等于轮询间隔，调大 TTL 不损失任何东西。
+const CACHE_TTL_MS = 21000
 
 /** 一次要的投影 key；顺序无所谓，少一个就少一个字段，不报错。 */const KEYS = [
 	'tokenUsage',
