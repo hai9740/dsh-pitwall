@@ -78,7 +78,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-11-28.31'
+    const BUILD = '2026-11-28.32'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -236,6 +236,7 @@ const BOOT_AT = Date.now()
         fail: '失败',
         filterAll: '全部',
         railFilterTip: '点数字切筛选',
+        railExpandTip: '点数字展开面板',
         markAll: '全',
         markWait: '管',
         markRun: '跑',
@@ -408,6 +409,7 @@ const BOOT_AT = Date.now()
         fail: 'Failed',
         filterAll: 'All',
         railFilterTip: 'Click the number to switch filter',
+        railExpandTip: 'Click the number to expand',
         markAll: 'A',
         markWait: 'W',
         markRun: 'R',
@@ -5870,15 +5872,15 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
                 'data-ping': failPing ? '1' : undefined,
                 role: 'button',
                 tabIndex: -1,
-                title: t('railFilterTip') + ' · ' + filterLabel(filter, t),
+                // 点主数字 = 展开面板（原来这里是「静默循环切筛选」，UX 审查员判为硬坑：
+                // 改了持久化设置、面板没动、没有提示 —— 三重不可见。
+                // 用户想展开 → 点数字 → 什么都没发生 → 再点 → 又换一档。
+                // 筛选在展开态本来就有一整排 chips，不必挤在 44px 宽的数字上。）
+                title: t('railExpandTip') || t('railFilterTip'),
                 onClick: (event) => {
                   event.stopPropagation()
                   if (suppressClick.current) { suppressClick.current = false; return }
-                  const order = ['all', 'wait', 'run', 'fail']
-                  const at = order.indexOf(filter === undefined || filter === null ? 'all' : filter)
-                  const next = order[(at < 0 ? 0 : at + 1) % order.length]
-                  setFilter(next)
-                  writeFilter(next)
+                  toggle()
                 },
               },
               h('b', null, String(needCount)),
