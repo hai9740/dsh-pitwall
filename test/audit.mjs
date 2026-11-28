@@ -79,8 +79,8 @@ const CASES = [
   },
   {
     name: '卡片宽度窄窗留边距（不溢出被裁）',
-    from: 'const room = Math.max(80, vw - EDGE * 2)',
-    to: 'const room = Math.max(120, vw - EDGE * 2)',
+    from: 'const room = Math.max(80, avail)',
+    to: 'const room = Math.max(120, avail)',
     test: DOCK,
   },
   {

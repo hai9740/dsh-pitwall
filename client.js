@@ -78,7 +78,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-11-28.18'
+    const BUILD = '2026-11-28.19'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -2960,9 +2960,15 @@ const tok = r.state !== null && r.state !== undefined && r.state.total > 0 ? Str
 
     /** 展开态卡片宽度：优先 344，窄窗时跟着窗口缩，但两边一定留出边距。 */
     const CARD_MIN_W = 200
-    function cardWidthOf(vw, dragW) {
-      // 可用空间 = 窗口宽减两侧边距；无论窗口多窄都要留出这圈边距，否则卡片贴边被裁
-      const room = Math.max(80, vw - EDGE * 2)
+    function cardWidthOf(vw, dragW, dockSide, sidebarRight) {
+      // 可用空间要和 modeOf 用同一套算法：贴左时左边是会话栏、右边是窗口边。
+      // 原来这里只算 vw - EDGE*2（不减侧栏），而 modeOf 减了 —— 于是拖宽后
+      // 卡宽按前者（能到 460）、档位按后者（判 compact），结果是「卡很宽却走窄版表头」，
+      // 行数被 compactRowLimit 压到 3，用户拖宽的唯一意图（多看几条）被完全吃掉。
+      const avail = dockSide === 'right' || !(sidebarRight > 0)
+        ? vw - EDGE * 2
+        : vw - (sidebarRight + EDGE) - EDGE
+      const room = Math.max(80, avail)
       // 用户拖过宽度就听用户的，但永远不能超出可用空间（否则贴边被裁）
       const wanted = dragW > 0 ? Math.min(dragW, room) : CARD_MAX_W
       if (room <= CARD_MIN_W) return room
@@ -2972,8 +2978,8 @@ const tok = r.state !== null && r.state !== undefined && r.state.total > 0 ? Str
     /* 唯一的宽度出口：三处调用都走它。
        之前 `mode === 'compact' ? Math.min(COMPACT_W, cardWidthOf(vw, dragW)) : ...` 抄了三遍，
        compact 档下会把用户拖出来的宽度悄悄吃掉（min(264, 460) = 264），改一处漏两处。 */
-    function cardWOf(mode, vw, dragW) {
-      const room = cardWidthOf(vw, dragW)
+    function cardWOf(mode, vw, dragW, dockSide, sidebarRight) {
+      const room = cardWidthOf(vw, dragW, dockSide, sidebarRight)
       // 用户拖过宽度：宽度完全听用户的，mode 只决定「表头用满版还是窄版」。
       // 这两件事必须拆开：之前 mode=compact 会把宽度 clamp 到 264，
       // 结果拖到 400 反而缩小；而不 clamp 又会让满版表头挤在 240px 里把标题压成 0。
@@ -4720,7 +4726,7 @@ const rowLimit = mode === 'compact' ? Math.min(compactRowLimit(allRows), rowsByH
       // ── 位置：transform 由这里统一写，React 不管，免得和拖动直写打架 ──
       React.useLayoutEffect(() => {
         if (dragRef.current !== null) return
-        const cardW = cardWOf(mode, vw, dragW)
+        const cardW = cardWOf(mode, vw, dragW, dock.side, sidebarEdge)
         const rightLine = (w) => Math.max(EDGE, vw - w - EDGE)
         const leftLine = (w) => Math.max(EDGE, Math.min(sidebarEdge > 0 ? sidebarEdge + EDGE : EDGE, Math.max(EDGE, vw - w - EDGE)))
         // 形态指纹：展开与否 / 停靠侧 / 是否居中 / 视口 / 宽度形态。任一项变了才重新定心，
@@ -5380,7 +5386,7 @@ const rowLimit = mode === 'compact' ? Math.min(compactRowLimit(allRows), rowsByH
       // 展开/收起/中间态切换时形态立刻变，宽度同步跟上（place 里也会写，两处保险）
       React.useLayoutEffect(() => {
         applyWidth(railRef.current, RAIL_W)
-        applyWidth(cardRef.current, cardWOf(mode, vw, dragW))
+        applyWidth(cardRef.current, cardWOf(mode, vw, dragW, dock.side, sidebarEdge))
       }, [expanded, mode, vw])
 
       const setHint = (side) => {
@@ -5696,7 +5702,7 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
       }
       if (others === 0 && !keepAlive) return null
 
-      const cardW = cardWOf(mode, vw, dragW)
+      const cardW = cardWOf(mode, vw, dragW, dock.side, sidebarEdge)
       const focusIndex = rows.findIndex((row) => row.id === focusId)
 
       // 收缩态要「一眼看出 + 伸手可及」：
