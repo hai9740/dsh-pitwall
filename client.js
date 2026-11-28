@@ -78,7 +78,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-11-28.51'
+    const BUILD = '2026-11-28.52'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -624,6 +624,12 @@ const BOOT_AT = Date.now()
   outline:2px solid var(--bio-mint,#7FD9B4);
   outline-offset:1px;
   opacity:1;
+}
+/* 键盘焦点环：UA 默认是 1px auto 深灰，在深底窄条上等于看不见。
+   只补「非当前颗」—— 当前颗已经有薄荷 outline，再加会覆盖掉那个身份标记。 */
+.${PREFIX}-raildot:not([data-current]):focus-visible{
+  outline:2px solid var(--bio-mint,#7FD9B4);
+  outline-offset:1px;
 }
 .${PREFIX}-raildot:hover{transform:scale(1.25);opacity:1}
 .${PREFIX}-raildot[data-dot="wait"]{background:var(--dsw-alias-state-warn-primary,#f5a524)}
@@ -6031,6 +6037,13 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
                         // 只能靠 title 念个会话名，听不出哪个是当前。
                         'aria-current': r.id === currentId ? 'true' : undefined,
                         title: r.title + (isUnread ? ' · ' + t('previewDone') : ''),
+                        // 方点必须自己吃掉 Enter/Space：node 级 onKeyDown 会把它们
+                        // preventDefault + toggle()，于是 Tab 到方点按 Enter 结果是「展开面板」
+                        // 而不是「切到那条会话」，焦点还会掉回 body。
+                        // 预览行早就用 tabIndex:-1 规避了同一个坑，方点没跟上。
+                        onKeyDown: (e) => {
+                          if (e.key === 'Enter' || e.key === ' ' || e.key === 'Spacebar') e.stopPropagation()
+                        },
                         onClick: function (event) {
                           event.stopPropagation()
                           openRow(r.id)
