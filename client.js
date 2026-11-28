@@ -78,7 +78,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-11-28.27'
+    const BUILD = '2026-11-28.28'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -1956,6 +1956,9 @@ const BOOT_AT = Date.now()
   text-shadow:0 0 5px rgba(var(--bio-celebrate),.5);
   opacity:1;
   animation:bio-settle-rise .5s var(--bio-ease-out) 1;
+
+  /* 压住达成演出的鲸鱼和水花（.bio-burst 是 z-index:2）：结算是数据，不该被装饰盖住 */
+  z-index:3;
 }
 @keyframes bio-settle-rise{
   0%{transform:translateY(8px) scale(.92)}
