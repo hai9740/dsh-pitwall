@@ -63,6 +63,9 @@ const bioDone = skins.biotech && skins.biotech.done
 const bioFail = skins.biotech && skins.biotech.fail
 
 check('深绿：完成行带细金边', !!jadeDone && jadeDone.shadow.indexOf('rgba(255, 211, 122') >= 0, jadeDone ? jadeDone.shadow.slice(0, 40) : 'no row')
+check('深绿：完成行背景是翡翠底（不是基础块那条 90deg）',
+  !!jadeDone && jadeDone.bg.indexOf('26, 70, 50') >= 0 && jadeDone.bg.indexOf('90deg') < 0,
+  jadeDone ? jadeDone.bg.slice(0, 70) : 'no row')
 check('赛博：失败行带扫描线', !!cyberFail && cyberFail.bg.indexOf('repeating-linear-gradient') >= 0, cyberFail ? cyberFail.bg.slice(0, 34) : 'no row')
 check('生物仪表：不带扫描线（赛博专属）', !!bioFail && bioFail.bg.indexOf('repeating-linear-gradient') < 0)
 check('生物仪表：不带深绿金边', !!bioDone && bioDone.shadow.indexOf('rgba(255, 211, 122, 0.42') < 0, bioDone ? bioDone.shadow.slice(0, 30) : 'no row')

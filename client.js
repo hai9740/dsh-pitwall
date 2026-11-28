@@ -78,7 +78,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-11-28.37'
+    const BUILD = '2026-11-28.38'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -1182,11 +1182,17 @@ const BOOT_AT = Date.now()
 }
 /* 深绿的独有识别：完成行换「翡翠底 + 细金边」（其余两套没有）。
    静态 box-shadow —— meta 测试禁止关键帧动阴影，这里不涉及动画。 */
-[data-skin="jade"] .dsh-pitwall-row[data-phase="done"]{
-  background:linear-gradient(180deg,rgba(26,70,50,.55) 0%,rgba(14,40,29,.42) 100%);
+/* 这两条必须盖过基础块的 [data-skin]:not([data-skin="none"]) .row[data-phase="done"]
+   （L1424，同特异性 (0,4,0)）—— 而且**基础块在这段之后**，同特异性下后者赢，
+   所以光加 :not() 不够，这里必须 !important。
+   视觉审查员实测：jade 那条「翡翠底」linear-gradient(180deg, rgba(26,70,50,.55)…)
+   一次都没渲染出来，完成行背景一直是基础块的 linear-gradient(90deg, …)，
+   而 visual-skins.mjs 只断言了 box-shadow，所以测试全绿 —— 测试盖不到宣称的身份。 */
+[data-skin="jade"]:not([data-skin="none"]) .dsh-pitwall-row[data-phase="done"]{
+  background:linear-gradient(180deg,rgba(26,70,50,.55) 0%,rgba(14,40,29,.42) 100%)!important;
   box-shadow:inset 0 0 0 1px rgba(255,211,122,.42);
 }
-[data-skin="jade"] .dsh-pitwall-row[data-phase="done"] .dsh-pitwall-ttl{
+[data-skin="jade"]:not([data-skin="none"]) .dsh-pitwall-row[data-phase="done"] .dsh-pitwall-ttl{
   color:#D8F5E6;
 }[data-skin="jade"] .dsh-pitwall-card{
   box-shadow:inset 0 0 0 1px rgba(127,227,180,.10),0 8px 26px rgba(0,0,0,.46);
