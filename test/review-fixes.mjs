@@ -324,6 +324,68 @@ try {
     await ctx.close()
   }
 
+  // ── 断言 5b：右停靠拖宽（默认停靠，之前一次没测过）
+  // 左停靠时卡片的左边线跟着走，永远不越界；右停靠左边线是固定的，
+  // 只加宽会把右缘推出窗口——实测右缘 1050 > 窗口 1000，关闭键/宽度键/把手全被裁在窗外。
+  {
+    const { ctx, page } = await openBoard({
+      browser, port: PORT, settle: 1400, hour: 14,
+      context: { viewport: { width: 1000, height: 760 }, deviceScaleFactor: 1 },
+      beforeMount: async (p) => {
+        await p.evaluate(() => {
+          localStorage.clear()
+          localStorage.setItem('dsh-pitwall:expanded', '1')
+          localStorage.setItem('dsh-pitwall:width', 'auto')
+          localStorage.setItem('dsh-pitwall:skin', 'biotech')
+          localStorage.setItem('dsh-pitwall:hinted', '1')
+          localStorage.setItem('dsh-pitwall:filter', 'all')
+          localStorage.setItem('dsh-pitwall:showall', '1')
+          localStorage.setItem('dsh-pitwall:dock', JSON.stringify({ side: 'right', center: false, top: 8 }))
+          const n = Date.now()
+          window.__set(['a', 'b'], {
+            a: { id: 'a', title: '会话看板测试标题', cwd: 'D:/x', updatedAt: n, blank: false, origin: 'user' },
+            b: { id: 'b', title: 'B', cwd: 'D:/x', updatedAt: n - 1000, blank: false, origin: 'user' },
+          }, new Map([['a', { running: true }]]))
+        })
+      },
+    })
+    await page.waitForTimeout(600)
+
+    const h = await page.evaluate(() => {
+      const r = document.querySelector('.dsh-pitwall-resizer')
+      if (!r) return null
+      const b = r.getBoundingClientRect()
+      return { x: Math.round(b.x + b.width / 2), y: Math.round(b.y + b.height / 2) }
+    })
+    check(h !== null, '右停靠：存在调宽把手')
+
+    if (h) {
+      await page.mouse.move(h.x, h.y)
+      await page.mouse.down()
+      // 右停靠的把手在左边缘，往左拖才是加宽
+      await page.mouse.move(h.x - 56, h.y, { steps: 4 })
+      await page.waitForTimeout(200)
+      const r = await page.evaluate(() => {
+        const c = document.querySelector('.dsh-pitwall-card').getBoundingClientRect()
+        const closeBtn = document.querySelector('.dsh-pitwall-x')
+        const cb = closeBtn ? closeBtn.getBoundingClientRect() : null
+        return {
+          left: Math.round(c.x), right: Math.round(c.right), w: Math.round(c.width),
+          vw: window.innerWidth,
+          closeIn: cb ? (cb.right <= c.right + 1 && cb.left >= c.left - 1) : null,
+          dock: document.querySelector('.dsh-pitwall-card').getAttribute('data-dock'),
+        }
+      })
+      check(r.dock === 'right', '右停靠：卡片带 data-dock="right"')
+      check(r.w > 344, '右停靠：拖动中宽度跟随（实测 ' + r.w + '）')
+      check(r.right <= r.vw - 8, '右停靠：拖动中不出窗口（右缘 ' + r.right + ' ≤ ' + (r.vw - 8) + '）')
+      check(r.closeIn === true, '右停靠：拖动中关闭键仍在卡内')
+      await page.mouse.up()
+      await page.waitForTimeout(250)
+    }
+    await ctx.close()
+  }
+
   // ── 断言 6：off 档真的一个动画都不剩（含伪元素）
   // 这条之前完全没有覆盖：13 个浏览器组跑的都是 fx=full。
   // 而且 count 的方式也错过——node.getAnimations({subtree:true}) **数不到伪元素动画**，
