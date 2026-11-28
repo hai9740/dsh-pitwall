@@ -1,4 +1,4 @@
-﻿// 使用验收九步：展开 → 搜索 → 切档 → 置顶 → 隐藏撤销 → 快捷键。挂载走共用桩 test/harness.mjs。
+// 使用验收九步：展开 → 搜索 → 切档 → 置顶 → 隐藏撤销 → 快捷键。挂载走共用桩 test/harness.mjs。
 import { startServer, launch, openBoard, chromium } from './harness.mjs'
 
 const PORT = 8970
@@ -134,7 +134,11 @@ await page.waitForTimeout(400)
 // 07 无限动画总量：装饰动画必须有限额，否则 10 条会话能挂出几十个动画（弱机会掉帧）。
 // 这条是「限额真的生效」的渲染层证据——之前出现过限额写了但没生效。
 const s7 = await page.evaluate(() => {
-  const node = document.querySelector('.dsh-pitwall-node')
+  // 必须取**可见的**那个 node：querySelector 命中的是 rail（data-active="0"、
+  // 里面没有 card、只有 7 个动画），真正该量的 card 在可见那个 node 里（25 个）。
+  // 取错元素时「动画总量 ≤30」这条限额从来没在 card 上验过。
+  const node = document.querySelector('.dsh-pitwall-node[data-active="1"]') ||
+    document.querySelector('.dsh-pitwall-node')
   if (!node || !node.getAnimations) return { total: -1 }
   const all = node.getAnimations({ subtree: true })
   return {
