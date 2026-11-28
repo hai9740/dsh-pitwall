@@ -78,7 +78,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-11-28.07'
+    const BUILD = '2026-11-28.08'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -4716,9 +4716,15 @@ const rowLimit = mode === 'compact' ? Math.min(compactRowLimit(allRows), rowsByH
           // 拖拽中不要覆写宽度：place() 用的是 state 里的旧 dragW，
           // 一次无关的重渲染（token 轮询 / 时间滴答 / 会话推送）就会把用户拖出来的宽度打回旧值。
           if (!resizingRef.current && el.style.width !== nw + 'px') el.style.width = nw + 'px'
-          const x = dock.side === 'right' ? rightLine(w) : leftLine(w)
+          // 位置也要按「实际宽度」算，不能只用 state 里的 w：
+          // 拖动中宽度已经直写到 DOM，但 state 还是旧值（松手才更新），
+          // 这时候任何一次无关重渲染都会按旧宽度算 x —— 右停靠时 x = vw - w - EDGE，
+          // 于是宽度是新拖的、位置按旧的，卡片「啪」地右跳出窗 106px（鼠标一动就回来）。
+          // 宽度那条守卫只挡住了宽度覆写，位置是另一条路径。
+          const liveW = (el === cardRef.current && el.offsetWidth > 0) ? el.offsetWidth : w
+          const x = dock.side === 'right' ? rightLine(liveW) : leftLine(liveW)
           // 兜底：无论量到什么，卡片都不能跑到窗口左边外面去（真机踩过被裁）
-          const safeX = Math.max(EDGE, Math.min(x, Math.max(EDGE, vw - w - EDGE)))
+          const safeX = Math.max(EDGE, Math.min(x, Math.max(EDGE, vw - liveW - EDGE)))
           // 居中态**不能**跟实时高度走：列表增减一行、首开提示条 6 秒后消失、底栏多一个
           // 徽章，都会让 (vh-h)/2 变一次，整块面板就跟着上下位移 320ms——用户正要点某一行
           // 时面板自己在动，就是「点一下就弹一下」。改成记住定心高度，形态变了才重定心；
