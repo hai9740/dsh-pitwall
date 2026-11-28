@@ -205,15 +205,20 @@ try {
       const r = await page.evaluate(() => {
         const card = document.querySelector('.dsh-pitwall-card')
         const head = document.querySelector('.dsh-pitwall-head')
+        const htxt = document.querySelector('.dsh-pitwall-htxt')
         return {
           w: card ? Math.round(card.getBoundingClientRect().width) : 0,
           mode: card ? card.getAttribute('data-mode') : null,
           overflow: head ? head.scrollWidth - head.clientWidth : 0,
+          htxtW: htxt ? Math.round(htxt.getBoundingClientRect().width) : 0,
         }
       })
       check(r.w === c.wantW, 'dragW=' + c.dragW + ' → 卡宽 ' + r.w + '（期望 ' + c.wantW + '）')
       check(r.mode === c.wantMode, 'dragW=' + c.dragW + ' → 表头档 ' + r.mode + '（期望 ' + c.wantMode + '）')
       check(r.overflow <= 0, 'dragW=' + c.dragW + ' → 表头不溢出（实测 ' + r.overflow + 'px）')
+      // 溢出为 0 抓不到「标题被压成 0 宽」：.htxt 是 overflow:hidden 的 flex 子项，
+      // 压到 0 也不产生溢出（复审实测 dragW=240 时 headOverflow 恒为 0，标题却是 0px）。
+      check(r.htxtW >= 4, 'dragW=' + c.dragW + ' → 标题还有可见宽度（实测 ' + r.htxtW + 'px）')
       await ctx.close()
     }
   }

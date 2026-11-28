@@ -78,7 +78,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-11-28.04'
+    const BUILD = '2026-11-28.05'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -628,11 +628,9 @@ const BOOT_AT = Date.now()
 .${PREFIX}-foot .${PREFIX}-ico{width:10px;height:10px}
 .${PREFIX}-x{all:unset;cursor:pointer;width:24px;height:24px;flex:none;display:grid;place-items:center;border-radius:6px;color:var(--dsw-alias-label-secondary,#8a8f98);font-size:13px;line-height:1;transition:background var(--pw-dur-1) linear}
 .${PREFIX}-x:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.06))}
-/* 刷新键单独一个类名：原来和宽度键共用 -w，按类名取按钮会抓错（实测抓到刷新键） */
-.${PREFIX}-rf{composes:none}
-.${PREFIX}-rf,
-.${PREFIX}-w{all:unset;cursor:pointer;width:24px;height:24px;flex:none;display:grid;place-items:center;border-radius:6px;color:var(--dsw-alias-label-secondary,#8a8f98);font-size:12px;line-height:1;transition:background var(--pw-dur-1) linear}
-.${PREFIX}-w:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.06));color:var(--dsw-alias-label-primary,#222)}
+/* 刷新键单独一个类名：原来和宽度键共用 -w，按类名取按钮会抓到刷新键（实测踩过） */
+.${PREFIX}-w,.${PREFIX}-rf{all:unset;cursor:pointer;width:24px;height:24px;flex:none;display:grid;place-items:center;border-radius:6px;color:var(--dsw-alias-label-secondary,#8a8f98);font-size:12px;line-height:1;transition:background var(--pw-dur-1) linear}
+.${PREFIX}-w:hover,.${PREFIX}-rf:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.06));color:var(--dsw-alias-label-primary,#222)}
 .${PREFIX}-hint{padding:5px 10px 6px;font-size:10px;line-height:14px;color:var(--dsw-alias-label-secondary,#8a8f98);border-bottom:1px solid var(--dsw-alias-border-l2,rgba(0,0,0,.08));animation:${PREFIX}-in var(--pw-dur-3) var(--pw-ease-out)}
 .${PREFIX}-body{overflow:hidden;padding:6px;animation:${PREFIX}-in var(--pw-dur-3) var(--pw-ease-out);
   /* 宿主/浏览器默认开着滚动锚定：内容一变高就替你把 scrollTop 挪一下补偿。
@@ -5958,7 +5956,7 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
               // 点一下立刻走一次 load；load 内部有 busy 守卫，连点不会并发。
               h('button', {
                 type: 'button',
-                className: PREFIX + '-w',
+                className: PREFIX + '-rf',
                 title: t('refresh'),
                 'aria-label': t('refresh'),
                 onClick: () => {
