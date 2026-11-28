@@ -78,7 +78,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-11-28.03'
+    const BUILD = '2026-11-28.04'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -628,6 +628,9 @@ const BOOT_AT = Date.now()
 .${PREFIX}-foot .${PREFIX}-ico{width:10px;height:10px}
 .${PREFIX}-x{all:unset;cursor:pointer;width:24px;height:24px;flex:none;display:grid;place-items:center;border-radius:6px;color:var(--dsw-alias-label-secondary,#8a8f98);font-size:13px;line-height:1;transition:background var(--pw-dur-1) linear}
 .${PREFIX}-x:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.06))}
+/* 刷新键单独一个类名：原来和宽度键共用 -w，按类名取按钮会抓错（实测抓到刷新键） */
+.${PREFIX}-rf{composes:none}
+.${PREFIX}-rf,
 .${PREFIX}-w{all:unset;cursor:pointer;width:24px;height:24px;flex:none;display:grid;place-items:center;border-radius:6px;color:var(--dsw-alias-label-secondary,#8a8f98);font-size:12px;line-height:1;transition:background var(--pw-dur-1) linear}
 .${PREFIX}-w:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.06));color:var(--dsw-alias-label-primary,#222)}
 .${PREFIX}-hint{padding:5px 10px 6px;font-size:10px;line-height:14px;color:var(--dsw-alias-label-secondary,#8a8f98);border-bottom:1px solid var(--dsw-alias-border-l2,rgba(0,0,0,.08));animation:${PREFIX}-in var(--pw-dur-3) var(--pw-ease-out)}
@@ -2997,7 +3000,12 @@ const tok = r.state !== null && r.state !== undefined && r.state.total > 0 ? Str
     // 手动指定宽度（菜单里的「宽版/窄版」）：auto 才按空间算。
     // 这两条上一轮被整块替换删掉了，导致宽度按钮成了死控件——点「窄版」写进了 localStorage，
     // 卡宽却一直是 344；重启也回不来。补回来。
-    if (widthPref === 'full') return 'full'
+    // widthPref=full 也要夹紧：原来直接 return full，窄窗口下满版表头挤在 280 里，
+    // 标题被压成 0 宽（实测 vw=280/300 时 .htxt = 0px）。夹紧后放不下就回落 compact。
+    const roomPref = Math.max(80, dockSide === 'right'
+      ? vw - EDGE * 2
+      : vw - (sidebarRight > 0 ? sidebarRight + EDGE : EDGE) - EDGE)
+    if (widthPref === 'full') return Math.min(CARD_MAX_W, roomPref) >= CARD_MAX_W ? 'full' : 'compact'
     if (widthPref === 'compact') return 'compact'
       // 卡片实际能占多宽：贴左时右边是窗口边，贴右时左边是会话栏
       const available = dockSide === 'right'
@@ -4540,6 +4548,8 @@ function WhaleMark(props) {
         const side = dock.side === 'right' ? -1 : 1
         const startX = event.clientX
         const startW = rect.width
+        const startY = Math.round(rect.top)
+
         let lastW = Math.round(startW)
         // 复古：复用现成的 data-dragging（CSS 里已经写好 transition:none）
         const host = typeof el.closest === 'function' ? el.closest('.dsh-pitwall-node') : null
@@ -4548,6 +4558,13 @@ function WhaleMark(props) {
           lastW = Math.max(DRAG_MIN_W, Math.min(DRAG_MAX_W, next))
           if (host !== null && host !== undefined) host.style.setProperty('--pw-resize-w', lastW + 'px')
           el.style.width = lastW + 'px'
+          // 右停靠要同步位置：左边线固定在 vw-旧宽-EDGE，只加宽会把卡片右缘推出窗口
+          // （实测拖到 404 时右缘 1050 > 窗口 1000，关闭键/宽度键/把手全被裁在窗外）。
+          // 拖拽期间不重渲染，place() 不会跑，所以这里自己算一次。
+          if (dock.side === 'right') {
+            const nx = Math.max(EDGE, vw - lastW - EDGE)
+            el.style.transform = 'translate3d(' + Math.round(nx) + 'px,' + startY + 'px,0)'
+          }
         }
         let done = false
         const cleanup = () => {
@@ -4566,6 +4583,10 @@ function WhaleMark(props) {
           if (done) return
           done = true
           cleanup()
+          // 零位移不算拖拽：否则「在把手附近误点一下」就会把宽度从「跟随窗口 auto」
+          // 悄悄钉成固定值，而用户看不出任何变化——只发现宽版/窄版按钮哑了，且无法自愈
+          // （dragW 是持久化的，重启也回不来，只能清 localStorage）。
+          if (lastW === Math.round(startW)) return
           setDragW(lastW)
           writeDragW(lastW)
         }
@@ -5956,6 +5977,10 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
                   const next = mode === 'full' ? 'compact' : 'full'
                   setWidthPref(next)
                   writeWidthPref(next)
+                  // 同时清掉拖出来的宽度：否则 modeOf 里 dragW > 0 会一直抢在 widthPref 前面，
+                  // 按钮就点不动了（拖过一次就永久失效）。
+                  setDragW(0)
+                  writeDragW(0)
                 },
               }, h(IconWidth, { full: mode === 'full' })),
               h('button', {
