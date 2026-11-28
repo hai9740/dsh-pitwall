@@ -1,4 +1,4 @@
-﻿window.__ModuleLoader__.load({
+window.__ModuleLoader__.load({
   id: 'dsh-pitwall',
 
   factory(require) {
@@ -78,7 +78,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-11-28.28'
+    const BUILD = '2026-11-28.29'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -465,10 +465,13 @@ const BOOT_AT = Date.now()
   /* 皮肤变量的默认值：--bio-celebrate 原来只在三套皮肤块里定义，
      skin=none 时结算行的 color 取到 rgb(0,0,0)、text-shadow: none ——
      实测那套皮下「达成演出」是「白鲸 + 黑字」。这里给个中性金，皮肤块会覆盖它。 */
-  --bio-celebrate:255,211,122; /* 默认金 */
-  --bio-amber:201,168,124;
-  --bio-rose:201,138,143;
-  --bio-cyan:143,185,201;
+  --bio-celebrate:255,211,122; /* 默认金；这个用在 rgb(var(--bio-celebrate)) 里，所以必须是三元组 */
+  /* 下面三个必须写**完整颜色值**：它们被直接用在 box-shadow / color 里（var(--bio-amber)），
+     三元组不是合法颜色 → 计算值非法 → box-shadow:none、color 退回继承。
+     第 324 轮写成了三元组，结果 none 皮（默认皮）的卡住行状态点整个消失、标题纯黑。 */
+  --bio-amber:#C9A87C;
+  --bio-rose:#C98A8F;
+  --bio-cyan:#8FB9C9;
   --bio-mint:#7FD9B4;
   --bio-ink-2:#9AA9A4;
   --bio-ink-3:#67746F;
