@@ -78,7 +78,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-11-27.30'
+    const BUILD = '2026-11-28.01'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -1029,6 +1029,10 @@ const BOOT_AT = Date.now()
 .${PREFIX}-node[data-fx="lite"] .${PREFIX}-sbar::after,
 .${PREFIX}-node[data-fx="lite"] .${PREFIX}-sbar{animation:none!important;will-change:auto}
 .${PREFIX}-node[data-fx="lite"] .${PREFIX}-row[data-fresh="1"]{animation:none;will-change:auto}
+/* lite 档：未读完成的循环演出（鲸鱼 + 三层涟漪 + 水光，5 个 3.6s 无限动画）直接不渲染。
+   实测 lite 档还剩 6 个无限动画，其中 5 个就是这组 —— 它是最重、最可能长期挂在屏上的装饰。
+   这里点名关独立类名 .bio-burst-loop，不碰 .dot 的伪元素（那上面挂着皮肤装饰，会误伤）。 */
+.${PREFIX}-node[data-fx="lite"] .bio-burst-loop{display:none}
 .${PREFIX}-node[data-fx="lite"]{--pw-dur-2:120ms;--pw-dur-3:160ms;--pw-dur-4:200ms}
 /* lite 档：装饰层直接不渲染。
    原来只关了 data-fresh 那几样，走光/全息/光带/极光/培养孔全在跑——

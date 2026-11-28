@@ -1,11 +1,11 @@
 {
-  "at": "2026-11-27T13:45:18.406Z",
+  "at": "2026-11-28T05:19:28.324Z",
   "groups": 22,
-  "pass": 326,
+  "pass": 325,
   "perGroup": [
     {
       "name": "doc-health",
-      "pass": 10,
+      "pass": 9,
       "ok": true
     },
     {
