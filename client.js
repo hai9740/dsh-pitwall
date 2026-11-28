@@ -78,7 +78,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-11-28.19'
+    const BUILD = '2026-11-28.20'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -1021,7 +1021,12 @@ const BOOT_AT = Date.now()
      bio-cyber-box（方块脉冲）不是水纹，按 data-run 点名会漏掉它 */
 .${PREFIX}-node[data-fx="off"] .${PREFIX}-dot::before,
 .${PREFIX}-node[data-fx="off"] .${PREFIX}-dot::after,
-.${PREFIX}-node[data-fx="off"] .${PREFIX}-railstat::after{animation:none!important;opacity:0!important}
+/* .pxload 是行内加载占位（折叠态且从未展开时会一直挂着），
+   它的 ::before 是无限 spin，之前的 off 清单漏了它 —— 实测 off+折叠仍有 14 个 spinner 在跑。 */
+.${PREFIX}-node[data-fx="off"] .${PREFIX}-dot::before,
+.${PREFIX}-node[data-fx="off"] .${PREFIX}-dot::after,
+.${PREFIX}-node[data-fx="off"] .${PREFIX}-railstat::after,
+.${PREFIX}-node[data-fx="off"] .${PREFIX}-pxload::before{animation:none!important;opacity:0!important}
 /* off 档还要点名这几个伪元素：带 animation 的伪元素有 6 个以上，只点 3 个不够。
    实测漏掉的三处在正常操作里都会跑到：鼠标划过任意行（.row::after 走光）、
    点进搜索框（.search::after 聚焦）、有失败会话（.row::after 失败闪）。 */
@@ -1202,10 +1207,13 @@ const BOOT_AT = Date.now()
 .bio-rowbeam i{
   position:absolute;width:60px;height:1px;
   background:linear-gradient(90deg, transparent, color-mix(in srgb, var(--pw-state, var(--bio-mint)) 65%, white), color-mix(in srgb, var(--pw-state, var(--bio-mint)) 65%, white), transparent);
-  offset-path:rect(0 auto auto 0 round 10px);
-  offset-distance:0%;
-  animation:bio-rowtravel 4.4s linear infinite;
-  animation-delay:var(--d, 0s);
+  /* 用 translateX 而不是 offset-distance：
+     offset-distance（motion path）Chromium 不会提到合成线程，只能每帧重算样式 + 重栅格化。
+     实测 3 个元素吃掉 87% 的稳态主线程开销（17.1%→2.0%），合成层从 9 推到 79。
+     translateX 是纯合成属性，同样的「一道光走过去」的语义，代价差两个数量级。 */
+  left:0;
+  transform:translateX(-60px);
+  animation:bio-rowslide 4.4s linear infinite;
 }
 /* 面板那条光降级为「容器还活着」的辅信号：只有全程没有在跑的行时才走 */
 [data-skin]:not([data-skin="none"]) .dsh-pitwall-card .bio-beam{
@@ -1507,6 +1515,13 @@ const BOOT_AT = Date.now()
 
 /* ══════════ ⑩ 动效 ══════════ */
 @keyframes bio-travel{from{offset-distance:0%}to{offset-distance:100%}}
+/* 行程 400px：覆盖卡片最大宽度 344 + 自身 60，超出部分被行上的 overflow 裁掉 */
+@keyframes bio-rowslide{
+  0%{transform:translateX(-60px);opacity:0}
+  12%{opacity:.9}
+  88%{opacity:.9}
+  100%{transform:translateX(400px);opacity:0}
+}
 @keyframes bio-rowtravel{from{offset-distance:0%}to{offset-distance:100%}}
 @keyframes bio-load{from{transform:rotate(0)}to{transform:rotate(360deg)}}
 /* 波纹只有一种：从自身扩开、同时淡出。
