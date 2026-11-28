@@ -48,11 +48,22 @@ const activeTitle = () => page.evaluate(() => {
 const rows = await page.$$('.dsh-pitwall-row')
 check('四行都在', rows.length === 4, String(rows.length))
 
-// 先把焦点放到第一行
-await page.evaluate(() => {
-  const r = document.querySelectorAll('.dsh-pitwall-row')[0]
-  if (r) { r.setAttribute('tabindex', '0'); r.focus() }
-})
+  // 用真实 Tab 导航进入列表 —— 原来这里是手动 setAttribute('tabindex','0') 再 focus()，
+  // 等于绕过了「用户能不能进去」这个真问题：列表字面上一个 Tab 停点都没有，
+  // 但测试照样全绿（审查员指出，这是 340 条断言全绿却测不出键盘进不去的原因）。
+  await page.evaluate(() => {
+    if (document.activeElement && document.activeElement.blur) document.activeElement.blur()
+  });
+  let reachedRow = false
+  for (let i = 0; i < 20; i += 1) {
+    await page.keyboard.press('Tab')
+    const onRow = await page.evaluate(() => {
+      const el = document.activeElement
+      return !!(el && el.classList && el.classList.contains('dsh-pitwall-row'))
+    })
+    if (onRow) { reachedRow = true; break }
+  }
+  check('纯键盘能用 Tab 进入会话列表', reachedRow)
 const a0 = await activeTitle()
 await page.keyboard.press('ArrowDown')
 const a1 = await activeTitle()

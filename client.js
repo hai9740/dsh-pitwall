@@ -78,7 +78,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-11-28.15'
+    const BUILD = '2026-11-28.16'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -6160,7 +6160,12 @@ compactW: mode === 'compact',
                     loading: !tokenReady,
                     onOpen: openRow,
                     onMenu: onRowMenu,
-                    tabIndex: focusIndex < 0 ? (index === 0 ? 0 : -1) : (item.row.id === focusId ? 0 : -1),
+                    // 列表的 Tab 入口要落在「第一行」上，而不是 grouped[0]（那永远是分组标题）。
+                    // 原来写 (index === 0 ? 0 : -1)，index 是 grouped 的混合下标 → 任何一行都拿不到 0，
+                    // 纯键盘用户根本进不了列表（实测连按 18 次 Tab 一次都没落到行上）。
+                    tabIndex: focusIndex < 0
+                      ? (item.row.id === ((grouped.find((x) => x.kind === 'row') || {}).row || {}).id ? 0 : -1)
+                      : (item.row.id === focusId ? 0 : -1),
                     registerRow: (id, el) => {
                       if (el === null || el === undefined) rowEls.current.delete(id)
                       else rowEls.current.set(id, el)
