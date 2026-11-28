@@ -56,6 +56,17 @@ export async function openBoard(opts) {
   const { browser, port, beforeMount } = opts
   const ctx = await browser.newContext(Object.assign({ viewport: { width: 760, height: 640 } }, opts.context || {}))
   const page = await ctx.newPage()
+  // 页面里未捕获的异常要当场打出来。
+  // 起因：第 324 轮我在 Row 组件里用了不存在的 skin 变量，页面抛 ReferenceError，
+  // 但 14 个浏览器组的表现是「0 断言 + 退出 1 + 只印末两行 Node.js 版本号」，
+  // 那 14 组红被读成 14 个互不相干的问题。挂了 pageerror 之后，
+  // 每个组会直接打印 `ReferenceError: skin is not defined at Row` + 源码行。
+  page.on('pageerror', (err) => {
+    const name = err && err.name ? err.name : 'Error'
+    const msg = err && err.message ? err.message : String(err)
+    const stack = err && err.stack ? String(err.stack).split('\n').slice(0, 3).join('\n    ') : ''
+    process.stderr.write('\n[pageerror] ' + name + ': ' + msg + '\n    ' + stack + '\n')
+  })
   // 把 getHours 钉在白天（14 点）：界面现在会按时间换一档背景色，
   // 如果傍晚跑测试，断言颜色的用例会因为背景变暗而莫名失败。
   // 需要测夜色的用例传 hour: 23；想用真实时间传 hour: null。

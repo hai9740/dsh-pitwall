@@ -1,4 +1,4 @@
-﻿// 文档健康自查：章节编号是否连续、断言计数是否可复现、目录是否最新
+// 文档健康自查：章节编号是否连续、断言计数是否可复现、目录是否最新
 import fs from 'node:fs'
 import path from 'node:path'
 
@@ -154,15 +154,24 @@ console.log('')
       '慢组 ' + slowNames.length + ' 个且都用浏览器，实测浏览器组 ' + browserGroups + ' 个' + (mismatched.length ? '（不该进慢组：' + mismatched.join(',') + '）' : ''))
   }
 
-// 4. 文档里写的「断言 N 条」要与上次 test-all 实测一致（没有记录就跳过）
+// 4. 文档里写的「N 条断言」要与上次 test-all 实测一致（没有记录就跳过）
+// ⚠ 正则方向：文档的写法是「337 条断言」，不是「断言 337 条」。
+//   原正则写成 /断言\s*(\d+)\s*条/ 实测 0 命中 —— 那条 else if 于是永远不进，
+//   连 say() 都不调，是静默死代码（测试审查员量出来的）。
 try {
   const last = JSON.parse(fs.readFileSync(TEST + 'last-run.json', 'utf8'))
   // 只有上一轮全绿时才比：某组失败会让总数少一条 ✓，比出来是假差
   const allGreen = Array.isArray(last.perGroup) && last.perGroup.every(function (g) { return g.ok === true })
-  const claimedList = src.match(/断言\s*(\d+)\s*条/g)
+  // 用剥过反引号的正文比：反引号里的算「引用」不算「声明」
+  //（正文举例说「原来写着 `293 条断言`」是合理的，不能算过期）。
+  const bare2 = src.replace(/`[^`]*`/g, '`REF`')
+  const claimedList = bare2.match(/\d+\s*条断言/g)
   if (!allGreen) {
     say(true, '断言数核对跳过（上一轮有失败组，总数不可比）')
-  } else if (claimedList && claimedList.length > 0) {
+  } else if (!claimedList || claimedList.length === 0) {
+    // 没写数字也算通过：文末自动生成区才是权威，正文本来就不该手写
+    say(true, '正文没有手写断言数（以文末自动生成区为准）')
+  } else {
     const claimed = Number(claimedList[claimedList.length - 1].replace(/[^0-9]/g, ''))
     say(claimed === last.pass, '文档断言数 ' + claimed + ' = 实测 ' + last.pass + ' 条' + (claimed === last.pass ? '' : '（文档过期，请改数字）'))
   }

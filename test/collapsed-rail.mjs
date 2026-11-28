@@ -59,6 +59,10 @@ async function probe(waitCount) {
       num: (stat.querySelector('b') || {}).textContent || null,
       duration: after.animationDuration,
       name: after.animationName,
+      // 只比 duration 挡不住「脉冲被冻死」：测试审查员把
+      // .railstat::after 加上 animation-play-state:paused 之后，4 条断言照样全绿 ——
+      // duration 还在，动画却停了。那是用户能看见的「动效没了」。
+      playState: after.animationPlayState,
     }
   })
   await ctx.close()
@@ -70,8 +74,9 @@ const five = await probe(5)
 console.log('1 条 →', JSON.stringify(one))
 console.log('5 条 →', JSON.stringify(five))
 
-check('1 条待办 = lv1 慢脉冲', one.lv === '1' && one.duration === '2.6s', JSON.stringify(one))
-check('5 条待办 = lv2 快脉冲', five.lv === '2' && five.duration === '1.3s', JSON.stringify(five))
+const running = (x) => x && x.playState === 'running'
+check('1 条待办 = lv1 慢脉冲', one.lv === '1' && one.duration === '2.6s' && running(one), JSON.stringify(one))
+check('5 条待办 = lv2 快脉冲', five.lv === '2' && five.duration === '1.3s' && running(five), JSON.stringify(five))
 check('两级脉冲快慢不同', one.duration !== five.duration)
 check('窄条主数字跟着待办数', one.num === '1' && five.num === '5', one.num + ' / ' + five.num)
 
