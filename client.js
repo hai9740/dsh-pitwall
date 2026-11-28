@@ -78,7 +78,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-11-28.45'
+    const BUILD = '2026-11-28.46'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -980,6 +980,16 @@ const BOOT_AT = Date.now()
 /* 状态分组标题：让 10 条会话读成「3 类」，而不是 10 个独立项 */
 .${PREFIX}-group{display:flex;align-items:center;gap:5px;padding:8px 8px 3px;font-size:10px;font-weight:600;letter-spacing:.4px;color:var(--dsw-alias-label-tertiary,#9aa0a8)}
 .${PREFIX}-group u{display:block;width:5px;height:5px;border-radius:0;flex:none}
+/* 组头竖条的色必须走皮肤令牌（JSX 里是内联 DOT[phase]，写的是宿主色）。
+   视觉审查员实测：空闲组的小方块是 200,204,212，比「已达成」的 143,185,201
+   和「正在跑」的 127,217,180 **都亮** —— 最不重要的一组拿到了最醒目的标记。
+   皮肤只补了 run/wait/fail/done 四条，idle 漏了。 */
+[data-skin]:not([data-skin="none"]) .${PREFIX}-group[data-phase="wait"] u{background:var(--bio-amber)!important}
+[data-skin]:not([data-skin="none"]) .${PREFIX}-group[data-phase="run"] u{background:var(--bio-mint)!important}
+[data-skin]:not([data-skin="none"]) .${PREFIX}-group[data-phase="fail"] u{background:var(--bio-rose)!important}
+[data-skin]:not([data-skin="none"]) .${PREFIX}-group[data-phase="done"] u{background:var(--bio-cyan)!important}
+[data-skin]:not([data-skin="none"]) .${PREFIX}-group[data-phase="idle"] u,
+[data-skin]:not([data-skin="none"]) .${PREFIX}-group[data-phase="pinned"] u{background:var(--bio-ink-3)!important}
 .${PREFIX}-group b{font-weight:600;color:var(--dsw-alias-label-secondary,#8a8f98);font-variant-numeric:tabular-nums}
 .${PREFIX}-group:first-child{padding-top:2px}
 .${PREFIX}-emptyact{all:unset;cursor:pointer;display:inline-block;margin-top:8px;padding:4px 10px;border-radius:999px;font-size:10px;line-height:1;color:var(--dsw-alias-brand-primary,#1476ff);background:var(--dsw-alias-bg-multi-select,rgba(20,118,255,.12));transition:background var(--pw-dur-1) linear}
@@ -2278,9 +2288,12 @@ const BOOT_AT = Date.now()
   display:inline-block;width:5px;height:5px;margin-right:3px;border-radius:50%;
   background:var(--bio-mint);vertical-align:middle;
 }
-[data-skin]:not([data-skin="none"]) .dsh-pitwall-railmode-dot[data-mode="wait"]{background:#f5a524}
-[data-skin]:not([data-skin="none"]) .dsh-pitwall-railmode-dot[data-mode="run"]{background:#12a150}
-[data-skin]:not([data-skin="none"]) .dsh-pitwall-railmode-dot[data-mode="fail"]{background:#d33}[data-skin]:not([data-skin="none"]) .dsh-pitwall-railmode{
+/* 三档颜色必须走皮肤令牌：原来写死 #f5a524 / #12a150 / #d33，
+   所以 biotech 和 jade 的窄条小点是**一模一样**的（视觉审查员实测），
+   而 44px 窄条里它就是最艳的一颗 —— 换了皮它不跟着换。 */
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-railmode-dot[data-mode="wait"]{background:var(--bio-amber)}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-railmode-dot[data-mode="run"]{background:var(--bio-mint)}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-railmode-dot[data-mode="fail"]{background:var(--bio-rose)}[data-skin]:not([data-skin="none"]) .dsh-pitwall-railmode{
   display:block;margin-top:2px;font-size:8px;line-height:1;font-style:normal;
   letter-spacing:.04em;opacity:.55;color:var(--bio-ink-2);
 }
