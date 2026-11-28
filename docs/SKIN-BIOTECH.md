@@ -4610,7 +4610,7 @@ if (chromium 缺失) { console.log('跳过'); process.exit(0) }
 ```
 
 0 条断言也算 ✅。playwright 版本一变（`chromium` 导出为 undefined），
-全套会以 148 条断言打印「全部 22 组通过」。
+全套会只剩少量断言，却照样打印「全部 22 组通过」。
 
 改：12 处全部改成 `process.exit(1)`（跳过分枝里）。
 
