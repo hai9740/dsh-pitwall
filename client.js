@@ -78,7 +78,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-11-28.46'
+    const BUILD = '2026-11-28.47'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -611,6 +611,14 @@ const BOOT_AT = Date.now()
 /* 小窗方点：未读完成 / 等我，一个点一条会话，可直接点开（不靠 hover）。 */
 .${PREFIX}-raildots{display:flex;flex-direction:column;align-items:center;gap:3px;margin-top:2px}
 .${PREFIX}-raildot{width:14px;height:14px;padding:0;border:0;border-radius:3px;cursor:pointer;background:var(--pw-state,#8a8f98);opacity:.92;transition:transform var(--pw-dur-2) var(--pw-ease-out)}
+/* 当前会话：外面套一圈描边 + 提亮。
+   UX 审查员实测：收起态整条窄带上看不出「你现在在哪一条」，
+   而方点本身就是切会话的入口（44px 宽里它覆盖 34% 的数字区），
+   点完不知道落到哪、也没有撤销 —— 至少要能看出「我现在在这条」。 */
+.${PREFIX}-raildot[data-current="1"]{
+  box-shadow:0 0 0 2px var(--dsw-alias-card-fill,#fff),0 0 0 3px var(--bio-mint,#7FD9B4);
+  opacity:1;
+}
 .${PREFIX}-raildot:hover{transform:scale(1.25);opacity:1}
 .${PREFIX}-raildot[data-dot="wait"]{background:var(--dsw-alias-state-warn-primary,#f5a524)}
 .${PREFIX}-raildot[data-dot="fail"]{background:var(--dsw-alias-state-error-primary,#e5484d)}
@@ -5992,6 +6000,9 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
                         type: 'button',
                         className: PREFIX + '-raildot',
                         'data-dot': kind,
+                        // 当前会话要给个标记：收起态时整条窄带上完全看不出「你现在在哪一条」，
+                        // 而方点本身就是切会话的入口 —— 点完不知道落到哪，也没有撤销。
+                        'data-current': r.id === currentId ? '1' : undefined,
                         title: r.title + (isUnread ? ' · ' + t('previewDone') : ''),
                         onClick: function (event) {
                           event.stopPropagation()
