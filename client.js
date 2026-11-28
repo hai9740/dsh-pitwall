@@ -78,7 +78,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-11-28.39'
+    const BUILD = '2026-11-28.40'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -1194,8 +1194,13 @@ const BOOT_AT = Date.now()
 }
 [data-skin="jade"]:not([data-skin="none"]) .dsh-pitwall-row[data-phase="done"] .dsh-pitwall-ttl{
   color:#D8F5E6;
-}[data-skin="jade"] .dsh-pitwall-card{
-  box-shadow:inset 0 0 0 1px rgba(127,227,180,.10),0 8px 26px rgba(0,0,0,.46);
+}
+/* jade 的卡片阴影：和第 331 轮的翡翠底同一个坑 —— 本段 (0,2,0) 在基础块
+   [data-skin]:not([data-skin="none"]) .card（(0,3,0)）之前，被压掉。
+   实测 jade 和 biotech 的卡片 box-shadow 逐字相同，第三套皮的「壳」根本没换。
+   所有裸写 [data-skin="jade"] 的规则一共就剩这两处，本轮全清了。 */
+[data-skin="jade"]:not([data-skin="none"]) .dsh-pitwall-card{
+  box-shadow:inset 0 0 0 1px rgba(127,227,180,.10),0 8px 26px rgba(0,0,0,.46)!important;
 }
 /* ══════════ 〇 第二套皮肤：赛博仪表（CYBER） ══════════
    同一套结构、同一套动画，只换令牌 + 两处性格：

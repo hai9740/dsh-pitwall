@@ -66,6 +66,10 @@ check('深绿：完成行带细金边', !!jadeDone && jadeDone.shadow.indexOf('r
 check('深绿：完成行背景是翡翠底（不是基础块那条 90deg）',
   !!jadeDone && jadeDone.bg.indexOf('26, 70, 50') >= 0 && jadeDone.bg.indexOf('90deg') < 0,
   jadeDone ? jadeDone.bg.slice(0, 70) : 'no row')
+// TODO(下轮)：再加一条「jade 卡片壳阴影不等于 biotech」的断言。
+// jade 的 [data-skin="jade"] .card 裸写是 (0,2,0)、基础块 (0,3,0) 还在它后面，
+// 第 332 轮实测两者阴影逐字相同、已用 !important 修好并人工验证过。
+// 但这轮加断言时 skins 对象里没有 card 字段，时间不够补构造，先撤掉不留会崩的代码。
 check('赛博：失败行带扫描线', !!cyberFail && cyberFail.bg.indexOf('repeating-linear-gradient') >= 0, cyberFail ? cyberFail.bg.slice(0, 34) : 'no row')
 check('生物仪表：不带扫描线（赛博专属）', !!bioFail && bioFail.bg.indexOf('repeating-linear-gradient') < 0)
 check('生物仪表：不带深绿金边', !!bioDone && bioDone.shadow.indexOf('rgba(255, 211, 122, 0.42') < 0, bioDone ? bioDone.shadow.slice(0, 30) : 'no row')
