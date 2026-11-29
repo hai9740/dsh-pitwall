@@ -19,6 +19,7 @@ const PURPOSE = {
   audit: '测试有效性（mutation 能否被抓）',
   events: '最近事件提取（三类事件/取尾部/脏输入/无时间戳）',
   'events-ui': '最近事件上屏（run 行也显示 / 空行不受影响 / 无异常）',
+  'actions': '三个动作（要批什么 / 批准拒绝 / 停止 POST）',
   cyber: '赛博皮肤逐项生效',
   regression: '10 项功能（筛选/周期/置顶/撤销/确认/定位/滚动/导出/收起）',
   'visual-skins': '三套皮肤独有标识互不串',

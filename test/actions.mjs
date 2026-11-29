@@ -1,0 +1,165 @@
+// 三个「能动」能力的断言：要批什么 / 批准拒绝 / 停止。
+//
+// 为什么单独一组：
+// 2026-11-30 的第 3~5 轮做了这三件事（waitDetail、行内批准拒绝、行内停止），
+// 但一直到第 18 轮都没有任何断言覆盖它们 —— 和前 16 轮一样的毛病：
+// 功能做了，断言没跟上。
+//
+// 数据必须走 startServer 的 payload（→ stateMap），不是 __set（→ sessions/status）。
+// 这是第 14 轮花了四轮才查明的事。
+import { startServer, launch, openBoard } from './harness.mjs'
+
+const PORT = 8984
+
+let failed = 0
+const check = (name, ok, detail) => {
+  if (!ok) failed += 1
+  console.log((ok ? '✓' : '✗') + ' ' + name + (detail ? ' — ' + detail : ''))
+}
+
+const server = await startServer(PORT, {
+  sessions: {
+    ap1: {
+      total: 12000, failed: false, turnOpen: true, lastStepKind: '', step: null, tools: null,
+      verify: null, events: null, git: null, cwd: 'D:/x/pkg', plan: false, goal: null, todos: null, model: null, ctx: null,
+    },
+    rn1: {
+      total: 9000, failed: false, turnOpen: true, lastStepKind: '', step: null, tools: null,
+      verify: null, events: null, git: null, cwd: 'D:/x/run', plan: false, goal: null, todos: null, model: null, ctx: null,
+    },
+  },
+})
+
+const browser = await launch()
+
+try {
+  const errs = []
+  const { ctx, page } = await openBoard({
+    browser, port: PORT, settle: 1800, hour: 14,
+    context: { viewport: { width: 1100, height: 800 }, deviceScaleFactor: 1 },
+    beforeMount: async (p) => {
+      p.on('pageerror', (e) => errs.push(e.name + ': ' + e.message))
+      await p.evaluate(() => {
+        localStorage.clear()
+        localStorage.setItem('dsh-pitwall:expanded', '1')
+        localStorage.setItem('dsh-pitwall:hinted', '1')
+        localStorage.setItem('dsh-pitwall:width', 'full')
+        localStorage.setItem('dsh-pitwall:skin', 'biotech')
+        localStorage.setItem('dsh-pitwall:filter', 'all')
+        localStorage.setItem('dsh-pitwall:showall', '1')
+        localStorage.setItem('dsh-pitwall:dock', JSON.stringify({ side: 'left', center: false, top: 8 }))
+
+        // 截获 POST（停止按钮会发 /cancel）
+        const posts = []
+        window.__posts = posts
+        window.fetch = function (url, opts) {
+          if (opts && opts.method === 'POST') {
+            posts.push({ url: String(url), body: opts.body })
+            return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, accepted: true }) })
+          }
+          return Promise.resolve({ ok: false, status: 404, json: () => Promise.resolve(null) })
+        }
+
+        // 记录 answer() 被怎么调的
+        const answers = []
+        window.__answers = answers
+
+        const n = Date.now()
+        window.__set(['ap1', 'rn1'], {
+          ap1: { id: 'ap1', title: '发布构建', cwd: 'D:/x/pkg', updatedAt: n, blank: false, origin: 'user' },
+          rn1: { id: 'rn1', title: '在跑的', cwd: 'D:/x/run', updatedAt: n - 2000, blank: false, origin: 'user' },
+        }, new Map([
+          ['ap1', {
+            running: true,
+            pendingInteraction: {
+              kind: 'approval', key: 'k1', toolName: 'Bash',
+              displayReason: { zh: '删除 6 个包内 147 个文件，然后发布到 npm' },
+              get answerable() { return true },
+              answer(o) { answers.push(o); return Promise.resolve() },
+            },
+          }],
+          ['rn1', { running: true }],
+        ]))
+      })
+    },
+  })
+
+  await page.waitForTimeout(1500)
+
+  // ── ① 要批什么（waitDetail）────────────────────────────────
+  const rows = await page.evaluate(() => [...document.querySelectorAll('.dsh-pitwall-row')].map((r) => ({
+    title: (r.querySelector('.dsh-pitwall-ttl') || {}).textContent || '',
+    sub: (r.querySelector('.dsh-pitwall-sub') || {}).textContent || '',
+    hasAns: !!r.querySelector('.dsh-pitwall-ans'),
+    hasStop: !!r.querySelector('.dsh-pitwall-stop'),
+  })))
+  console.log('实测行: ' + JSON.stringify(rows))
+
+  const ap = rows.find((x) => x.title === '发布构建')
+  const rn = rows.find((x) => x.title === '在跑的')
+
+  check('① 待批准行显示 displayReason（要批什么）',
+    !!ap && ap.sub.indexOf('147 个文件') >= 0,
+    ap ? ap.sub : '没有那一行')
+
+  check('① 状态词退到第二位（动作在前）',
+    !!ap && ap.sub.indexOf('147 个文件') < ap.sub.indexOf('待批准'),
+    ap ? ap.sub : '没有那一行')
+
+  // ── ② 批准/拒绝按钮 ────────────────────────────────────────
+  check('② 待批准行有批准/拒绝按钮', !!ap && ap.hasAns, ap ? String(ap.hasAns) : '没有那一行')
+  check('② 在跑行没有批准按钮（不给假按钮）', !!rn && !rn.hasAns, rn ? String(rn.hasAns) : '没有那一行')
+
+  if (ap && ap.hasAns) {
+    // 点「拒绝」
+    const clicked = await page.evaluate(() => {
+      const b = document.querySelector('.dsh-pitwall-ansn')
+      if (!b) return false
+      b.click()
+      return true
+    })
+    await page.waitForTimeout(300)
+    const got = await page.evaluate(() => window.__answers || [])
+    check('② 点「拒绝」→ answer("rejected")',
+      clicked === true && got.length === 1 && got[0] === 'rejected',
+      JSON.stringify(got))
+  }
+
+  // ── ③ 停止按钮 ─────────────────────────────────────────────
+  check('③ 在跑行有停止按钮', !!rn && rn.hasStop, rn ? String(rn.hasStop) : '没有那一行')
+  check('③ 待批准行没有停止按钮', !!ap && !ap.hasStop, ap ? String(ap.hasStop) : '没有那一行')
+
+  if (rn && rn.hasStop) {
+    const clicked = await page.evaluate(() => {
+      const b = document.querySelector('.dsh-pitwall-stopb')
+      if (!b) return false
+      b.click()
+      return true
+    })
+    await page.waitForTimeout(400)
+    const posts = await page.evaluate(() => window.__posts || [])
+    check('③ 点停止 → POST 到 /plugin/dsh-pitwall/cancel',
+      clicked === true && posts.length === 1 && posts[0].url.indexOf('/cancel') >= 0,
+      JSON.stringify(posts))
+    check('③ 请求体带 sessionId',
+      posts.length === 1 && typeof posts[0].body === 'string' && posts[0].body.indexOf('rn1') >= 0,
+      posts.length ? posts[0].body : '没有请求')
+    const after = await page.evaluate(() => {
+      const b = document.querySelector('.dsh-pitwall-stopb')
+      return b ? { disabled: b.disabled, label: b.textContent.trim() } : null
+    })
+    check('③ 点后进入「停止中」且禁用（不谎报已停）',
+      after !== null && after.disabled === true,
+      JSON.stringify(after))
+  }
+
+  check('④ 全程无 pageerror', errs.length === 0, errs.length ? JSON.stringify(errs) : '干净')
+
+  await ctx.close()
+} finally {
+  await browser.close()
+  server.close()
+}
+
+console.log(failed === 0 ? '\n三个动作能力全部正确 ✅' : `\n有 ${failed} 项不对`)
+process.exit(failed === 0 ? 0 : 1)
