@@ -37,7 +37,7 @@ export const name = 'dsh-pitwall'
 export const inject = ['webServer', 'sessionController']
 // 宿主构建标记：和 client.js 的 BUILD 一起更新。
 // 两边不一致 = 服务端是新的、浏览器还在用旧模块（缓存），排查时一眼可判。
-const HOST_BUILD = '2026-11-30.06'
+const HOST_BUILD = '2026-11-30.07'
 
 const ROUTES = ['/plugin/dsh-pitwall/state', '/plugin/dsh-pitwall/tokens', '/plugin/dsh-pitwall/cancel']
 // 看板 8 秒轮询一次。TTL 必须**略大于**轮询间隔，否则每次请求都恰好过期、
@@ -435,10 +435,11 @@ export function gitInfoOf(cwd, fsSync) {
       seen.add(file)
       const known = logMemo.get(file)
       if (known !== undefined && known.mtimeMs === info.mtimeMs && known.size === info.size) {
-        result[s.name] = known.verify
+        result[s.name] = { verify: known.verify, events: known.events }
         continue
       }
       let verify
+      let events = []
       try {
         const buf = await readFile(file)
         let text = decodeLog(buf, LOG_TAIL_FRAMES)
@@ -450,11 +451,13 @@ export function gitInfoOf(cwd, fsSync) {
           got = verifyOf(text)
         }
         verify = got
+        // 顺带抽「最近几条会改变判断的事件」：反正 text 已经在手里，不额外解压。
+        events = eventsOf(text, 3)
       } catch {
         continue
       }
-      logMemo.set(file, { mtimeMs: info.mtimeMs, size: info.size, verify })
-      result[s.name] = verify
+      logMemo.set(file, { mtimeMs: info.mtimeMs, size: info.size, verify, events })
+      result[s.name] = { verify, events }
     }
   }
   for (const key of [...logMemo.keys()]) if (!seen.has(key)) logMemo.delete(key)
@@ -602,7 +605,9 @@ export function apply(ctx) {
 				for (const [id, v] of Object.entries(verified)) {
 					const entry = sessions[id]
 					if (entry === undefined) continue
-					entry.verify = v
+					entry.verify = v.verify
+					// 最近几条会改变判断的事件（带毫秒时间戳），客户端在行里展开。
+					if (v.events !== undefined && v.events.length > 0) entry.events = v.events
 					hit += 1
 				}
 				if (hit > 0) source = source + '+logs'
