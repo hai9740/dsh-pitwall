@@ -1,0 +1,165 @@
+{
+  "at": "2026-11-29T16:54:52.754Z",
+  "fx": "off",
+  "rows": [
+    {
+      "phase": "wait",
+      "narrow": "1",
+      "compact": "1",
+      "height": 20,
+      "title": "加单测",
+      "sub": "待批准 · 等了2h · 有工具报错 ENOENT · 给 login.test.js 补 3 个用例 · work/app · feature/auth · ▰▰▱▱▱ 2/6",
+      "aria": "加单测 · 待批准 · 2h · 有工具报错 ENOENT · 给 login.test.js 补 3 个用例 · 待办 2/6 · 41.2k tok · 91%",
+      "innerInteractive": 0,
+      "innerRoleButton": 0,
+      "tokens": "41.2k",
+      "ctxPill": "91%"
+    },
+    {
+      "phase": "fail",
+      "narrow": "1",
+      "compact": null,
+      "height": 44,
+      "title": "跑冒烟",
+      "sub": "等了25m · 被打断 · 跑 e2e 冒烟 · work/app · test/e2e · ▰▱▱ 1/3",
+      "aria": "跑冒烟 · 失败 · 25m · 被打断 · 跑 e2e 冒烟 · 待办 1/3 · 26k tok · 69%",
+      "innerInteractive": 0,
+      "innerRoleButton": 0,
+      "tokens": "26k",
+      "ctxPill": ""
+    },
+    {
+      "phase": "done",
+      "narrow": "1",
+      "compact": null,
+      "height": 44,
+      "title": "查依赖",
+      "sub": "work/app · chore/deps · ▰▰▰ 3/3",
+      "aria": "查依赖 · 已达成 · 待办 3/3 · 88.2k tok · 31%",
+      "innerInteractive": 0,
+      "innerRoleButton": 0,
+      "tokens": "88.2k",
+      "ctxPill": ""
+    },
+    {
+      "phase": "run",
+      "narrow": "1",
+      "compact": null,
+      "height": 44,
+      "title": "改登录页",
+      "sub": "跑工具 ×2 2m13s · 改 auth 路由的 401 分支 · ⑂auth-fix · ▰▱▱▱ 1/4",
+      "aria": "改登录页 · 在跑 · 跑工具 ×2 2m13s · 改 auth 路由的 401 分支 · 待办 1/4 · 15.6k tok · 48%",
+      "innerInteractive": 0,
+      "innerRoleButton": 0,
+      "tokens": "15.6k",
+      "ctxPill": ""
+    },
+    {
+      "phase": "idle",
+      "narrow": "1",
+      "compact": "1",
+      "height": 20,
+      "title": "写文档",
+      "sub": "work/app · main",
+      "aria": "写文档 · 3 小时前 · 3.2k tok · 9%",
+      "innerInteractive": 0,
+      "innerRoleButton": 0,
+      "tokens": "3.2k",
+      "ctxPill": ""
+    }
+  ],
+  "rowMenu": [
+    "打开会话",
+    "重命名这条",
+    "复制标题",
+    "复制目录路径",
+    "复制会话 ID",
+    "复制完整信息（token/模型/计划）",
+    "置顶这条",
+    "隐藏这条",
+    "隐藏其它 4"
+  ],
+  "headMenu": [
+    "导出当前视图 · 5",
+    "导出全部（不受筛选）",
+    "导出本周完成",
+    "导出本月完成",
+    "贴左",
+    "贴右",
+    "垂直居中",
+    "复位位置",
+    "紧凑密度",
+    "动效：关闭",
+    "皮肤：生物仪表（点一下切换）",
+    "演示等我态",
+    "演示失败态",
+    "演示达成特效"
+  ],
+  "keys": [
+    "/ = 聚焦搜索框",
+    "Esc = 收起 / 关浮层",
+    "? = 打开/关闭本表",
+    "↑ ↓ = 在列表里移动",
+    "Enter = 打开选中会话",
+    "右键 = 更多操作（复制 / 置顶 / 隐藏）",
+    "表头右键 = 导出 / 位置 / 外观都在这里",
+    "双击表头 = 把面板位置复位"
+  ],
+  "filters": [
+    "全部",
+    "等我 1",
+    "在跑 1",
+    "失败 1"
+  ],
+  "foot": "1 在跑1 待处理1 失败今日完成 1定位当前174.2k tok",
+  "net": [
+    "GET /plugin/dsh-pitwall/state"
+  ],
+  "opened": [
+    "s-run"
+  ],
+  "csvHead": "﻿状态,标题,等了,token,目录,会话ID\r\n待处理,加单测,2h,41234,D:/work/app,s-wait\r",
+  "perf": {
+    "taskMsPer10s": 58,
+    "scriptMsPer10s": 36,
+    "recalcStyle10s": 1,
+    "layout10s": 1,
+    "jsHeapMB": 12.3
+  },
+  "unit": {
+    "activity": {
+      "tools20min": "tools/1200s",
+      "noFirstToken100s": "slow/100s",
+      "noFirstToken300s": "stalled/300s",
+      "streaming30s": "streaming/30s",
+      "noTurn": "none"
+    },
+    "verdict": {
+      "clean": "clean",
+      "toolErr": "errored",
+      "interrupted": "interrupted",
+      "maxTokens": "errored",
+      "unknown": "unknown"
+    },
+    "waitLabel": {
+      "approval": "approval",
+      "permission": "approval",
+      "question": "question",
+      "unknown": "interaction permission_request"
+    },
+    "stallMs": 90000,
+    "order": [
+      "b:wait",
+      "c:done",
+      "a:run",
+      "d:idle"
+    ]
+  },
+  "controlHits": {
+    "批准": 3
+  },
+  "errors": [],
+  "rowsNestedControls": 0,
+  "interactiveInRow": 5,
+  "interactiveTotal": 26
+}

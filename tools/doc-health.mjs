@@ -82,11 +82,22 @@ const headingCount = lines.map((l) => /^##\s+(.+)$/.exec(l)).filter(Boolean).map
 say(tocCount === headingCount, '目录 ' + tocCount + ' 条 = 正文 ' + headingCount + ' 节' + (tocCount === headingCount ? '' : '（请重跑 build-toc.mjs）'))
 
 // 3. 断言计数可复现（只报告，不判定——不同文件断言方式不同）
-const files = fs.readdirSync(TEST).filter((f) => f.endsWith('.mjs') && f !== 'harness.mjs').sort()
-const counts = files.map((f) => {
-  const c = fs.readFileSync(TEST + f, 'utf8')
+// ⚠ 组名单只能从 tools/test-all.mjs 的 FAST + SLOW 解析，不能数 test/ 目录。
+// 数目录会把任何临时探针（并行审查时随手丢进来的 probe-*.mjs / bench-*.mjs）算成一组，
+// 于是「22 行 / 24 组」这种假红反复出现，而 test-all 根本没跑那些文件。
+const taSrc = fs.readFileSync(SRC + 'tools/test-all.mjs', 'utf8')
+const listOf = (name) => {
+  const m = taSrc.match(new RegExp('const ' + name + ' = \\[([^\\]]*)\\]'))
+  if (!m) return []
+  return (m[1].match(/'([^']+)'/g) || []).map((s) => s.replace(/'/g, '').trim()).filter(Boolean)
+}
+const declared = listOf('FAST').concat(listOf('SLOW'))
+const counts = declared.map((name) => {
+  const f = name + '.mjs'
+  let c = ''
+  try { c = fs.readFileSync(TEST + f, 'utf8') } catch (e) { c = '' }
   return {
-    file: f.replace('.mjs', ''),
+    file: name,
     check: (c.match(/\bcheck\(/g) || []).length,
     actCase: (c.match(/\bactCase\(/g) || []).length,
     pseudo: (c.match(/\bpseudoCase\(/g) || []).length,

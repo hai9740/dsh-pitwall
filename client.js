@@ -78,7 +78,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-11-28.52'
+    const BUILD = '2026-11-30.01'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -120,6 +120,7 @@ const BOOT_AT = Date.now()
         running: '在跑',
         waiting: '待处理',
         approval: '待批准',
+        approvalPlan: '待批准计划',
         question: '待回答',
         interaction: '待处理',
         confirm: '待确认',
@@ -297,6 +298,7 @@ const BOOT_AT = Date.now()
         running: 'Running',
         waiting: 'Needs you',
         approval: 'Approval',
+        approvalPlan: 'Plan review',
         question: 'Question',
         interaction: 'Needs you',
         confirm: 'Confirm',
@@ -3330,7 +3332,48 @@ const tok = r.state !== null && r.state !== undefined && r.state.total > 0 ? Str
       if (kind === 'question') return t('question')
       if (kind === 'confirm') return t('confirm')
       if (kind === 'choice' || kind === 'select') return t('choice')
-      return t('interaction') + ' ' + kind.slice(0, 12)
+      // plan-review 是 PendingQuestion 的合法 kind，以前掉进兜底分支，
+      // 中文界面里直接吐「待处理 plan-review」——混一句英文 slug。
+      if (kind === 'plan-review') return t('approvalPlan')
+      // 不再 slice(0,12)：半截词（「待处理 bash-approva」）比原样更误导。
+      return t('interaction') + ' ' + kind
+    }
+
+    // 等我那一条「到底要你做什么」——这块板存在的理由就是「一眼知道谁在等我」，
+    // 但原来只读了 pendingInteraction.kind（一个字面量常量），于是屏幕永远只显示
+    // 「待批准」三个字：批准什么？不知道；什么范围？不知道；批了会怎样？不知道。
+    //
+    // 而宿主（DSH 内核的 PendingApproval）其实给了：
+    //   toolName       —— 具体动作（哪个工具）
+    //   reason         —— 人话理由
+    //   displayReason  —— 已本地化的人话（{ en, zh, ... }），这才是最该给用户看的
+    // 官方批准卡自己就是这么写的：'工具 {toolName} 请求越权执行' + 「允许一次/拒绝/始终允许」。
+    // 这里按 displayReason → reason → toolName 降级；问题类则取第一条问题正文。
+    function waitDetail(pi, t) {
+      if (pi === null || pi === undefined) return ''
+      var loc = typeof navigator !== 'undefined' && navigator.language ? navigator.language : 'zh'
+      var short = loc.slice(0, 2)
+      function pickLoc(obj) {
+        if (obj === null || obj === undefined || typeof obj !== 'object') return ''
+        if (typeof obj[loc] === 'string' && obj[loc] !== '') return obj[loc]
+        if (typeof obj[short] === 'string' && obj[short] !== '') return obj[short]
+        if (typeof obj.zh === 'string' && obj.zh !== '') return obj.zh
+        if (typeof obj.en === 'string' && obj.en !== '') return obj.en
+        return ''
+      }
+      var dr = pickLoc(pi.displayReason)
+      if (dr !== '') return dr
+      // 问题类：第一条问题正文最有信息量（「合并到 main 还是开分支？」）
+      var qs = pi.questions
+      if (qs !== undefined && qs !== null && qs.length > 0) {
+        var q0 = qs[0]
+        var qt = typeof q0 === 'string' ? q0 : (q0 && typeof q0.question === 'string' ? q0.question : pickLoc(q0 && q0.display && q0.display.question))
+        if (typeof qt === 'string' && qt !== '') return qt.length > 42 ? qt.slice(0, 42) + '…' : qt
+      }
+      var r = typeof pi.reason === 'string' ? pi.reason : ''
+      if (r !== '') return r.length > 40 ? r.slice(0, 40) + '…' : r
+      if (typeof pi.toolName === 'string' && pi.toolName !== '') return pi.toolName
+      return ''
     }
 
     /** 等了多久的简短标记：10 分钟内不显示（刚停下），否则 m/h/d。 */
@@ -4237,6 +4280,18 @@ function WhaleMark(props) {
       }
       // 0a. 等我的**类型**：原来只在读屏标签里，视觉上只有「等了1h」，
       // 看不出是在等批、等答还是等确认。等批最急，所以排在等待时长前面。
+      // 2026-11-30：在类型前面再插一条「到底要你做什么」（waitDetail）。
+      // 这块板存在的理由就是「一眼知道谁在等我」，可原来只读 kind 一个常量，
+      // 屏幕上永远只有「待批准」三个字 —— 批准什么、什么范围、批了会怎样，全没有。
+      // 宿主其实给了 toolName / reason / displayReason，此前一个都没读。
+      // 状态词退到第二位：动作是事实，状态只是分类。
+      if (row.phase === 'wait' && row.status !== undefined && row.status !== null
+        && row.status.pendingInteraction !== undefined && row.status.pendingInteraction !== null) {
+        const detail = waitDetail(row.status.pendingInteraction, t)
+        if (detail !== '') {
+          subParts.push({ text: detail, tone: row.status.pendingInteraction.kind === 'approval' ? 'bad' : 'warn' })
+        }
+      }
       if (row.phase === 'wait' && baseTag !== '') {
         subParts.push({ text: baseTag, tone: row.status !== undefined && row.status.pendingInteraction !== undefined
           && row.status.pendingInteraction !== null && row.status.pendingInteraction.kind === 'approval' ? 'bad' : 'warn' })
