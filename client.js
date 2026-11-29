@@ -84,7 +84,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-11-30.12'
+    const BUILD = '2026-11-30.13'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -3804,6 +3804,20 @@ const tok = r.state !== null && r.state !== undefined && r.state.total > 0 ? Str
       // 演示会话要从「已经通过过滤的行」里挑：早先在这里预挑 id、没走 cwd 过滤，
       // 默认「本工作区」下第一个候选常在别的工作区，渲染时被滤掉 → 演示看不到效果。
       let demoAssigned = false
+      // 子智能体不单列（见下面 continue），但父行要能看到「挂了几个子」。
+      // 可观测性评审把这条列为「四家参考产品都没有的能力」：
+      // Cursor 3 / Copilot / Agentforce / Fiddler 都是「一行一个 agent，点进去看」，
+      // 没有一家在常驻 HUD 上把 agent 之间的等待边画出来。
+      // 数据不用新请求：SessionSummary 自带 parentId / origin。
+      const childrenOf = new Map()
+      for (let ci = 0; ci < ids.length; ci += 1) {
+        const cs = byId[ids[ci]]
+        if (cs === undefined || cs === null || cs.origin !== 'subagent') continue
+        const pid = typeof cs.parentId === 'string' ? cs.parentId : ''
+        if (pid === '') continue
+        if (!childrenOf.has(pid)) childrenOf.set(pid, [])
+        childrenOf.get(pid).push(cs)
+      }
       for (let i = 0; i < ids.length; i += 1) {
         const id = ids[i]
         const summary = byId[id]
@@ -3897,6 +3911,21 @@ const tok = r.state !== null && r.state !== undefined && r.state.total > 0 ? Str
             // 最近几条会改变判断的事件（带毫秒时间戳，宿主 eventsOf 从日志尾部抽的）。
             // 必须搬到 row 顶层：右键菜单拿到的是 row，不是 row.state。
             // 前两轮我把它塞在 readStatePayload 和 row.state 里，菜单一直取不到 —— 就是这一跳没做。
+            // 挂了几个子智能体（在跑 / 完成 / 失败各几个），父行就靠它显示「3 子」
+            subCounts: (function () {
+              const kids = childrenOf.get(id)
+              if (kids === undefined || kids.length === 0) return null
+              let running = 0
+              let done = 0
+              let failed = 0
+              for (let k = 0; k < kids.length; k += 1) {
+                const ks = statusOf(statusMap, kids[k].id)
+                if (ks !== undefined && ks !== null && ks.running === true) running += 1
+                else if (ks !== undefined && ks !== null && ks.failed === true) failed += 1
+                else done += 1
+              }
+              return { total: kids.length, running, done, failed }
+            })(),
             events: state !== null && state !== undefined && Array.isArray(state.events) && state.events.length > 0
               ? state.events : null,
           })
@@ -4419,6 +4448,16 @@ function WhaleMark(props) {
       }
         // 最近那条事件放最前面：它是「刚才发生了什么」的直接证据，
         // 比「待批准」这种状态词更能让人判断要不要管。
+        // 子智能体 roll-up：父行一眼看到「挂了 3 个子，其中 2 个在跑」。
+        // 可观测性评审点名这是四家参考产品都没有的能力 —— 它们都是「一行一个 agent」，
+        // 而这块板是唯一会同时挂 4~15 个会话的表面，父子关系本来就在数据里。
+        if (row.subCounts !== null && row.subCounts !== undefined && row.subCounts.total > 0) {
+          const sc = row.subCounts
+          let txt = sc.total + ' 子'
+          if (sc.running > 0) txt += '·' + sc.running + ' 跑'
+          if (sc.failed > 0) txt += '·' + sc.failed + ' 败'
+          subParts.push({ text: txt, tone: sc.failed > 0 ? 'bad' : (sc.running > 0 ? 'warn' : 'idle') })
+        }
         if (lastEvent !== '') subParts.push({ text: lastEvent, tone: 'idle' })
       if (row.phase === 'wait' && baseTag !== '') {
         subParts.push({ text: baseTag, tone: row.status !== undefined && row.status.pendingInteraction !== undefined
