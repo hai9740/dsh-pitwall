@@ -99,6 +99,44 @@ try {
   // ④ 页面不能有未捕获异常
   check('无 pageerror', errs.length === 0, errs.length ? JSON.stringify(errs) : '干净')
 
+  // ── 子智能体 roll-up（2026-11-30 第 17 轮）─────────────────────
+  // 可观测性评审把这条列为「四家参考产品都没有的能力」：
+  // 它们都是「一行一个 agent，点进去看」，没有一家在常驻 HUD 上画 agent 之间的关系。
+  // 锁三件事：子会话不单列 / 父行显示子数 / 在跑数正确。
+  {
+    // 复用主页面重设数据：boot-flip.js 的 __set 只注入在 openBoard 建的那个页面里，
+    // 用 ctx.newPage() 新开的页面没有它（第一版就这么错了一次）。
+    const subErrs = errs
+    await page.evaluate(() => {
+      localStorage.clear()
+      localStorage.setItem('dsh-pitwall:expanded', '1')
+      localStorage.setItem('dsh-pitwall:hinted', '1')
+      localStorage.setItem('dsh-pitwall:width', 'full')
+      localStorage.setItem('dsh-pitwall:skin', 'biotech')
+      localStorage.setItem('dsh-pitwall:filter', 'all')
+      localStorage.setItem('dsh-pitwall:showall', '1')
+      localStorage.setItem('dsh-pitwall:dock', JSON.stringify({ side: 'left', center: false, top: 8 }))
+      const n = Date.now()
+      window.__set(['p1', 'c1', 'c2', 'c3'], {
+        p1: { id: 'p1', title: '父会话', cwd: 'D:/x/a', updatedAt: n, blank: false, origin: 'user' },
+        c1: { id: 'c1', title: '子一', cwd: 'D:/x/a', updatedAt: n, blank: false, origin: 'subagent', parentId: 'p1' },
+        c2: { id: 'c2', title: '子二', cwd: 'D:/x/a', updatedAt: n, blank: false, origin: 'subagent', parentId: 'p1' },
+        c3: { id: 'c3', title: '子三', cwd: 'D:/x/a', updatedAt: n, blank: false, origin: 'subagent', parentId: 'p1' },
+      }, new Map([['p1', { running: true }], ['c1', { running: true }], ['c2', { running: true }], ['c3', { running: false }]]))
+    })
+    await page.waitForTimeout(1200)
+    const subRows = await page.evaluate(() => [...document.querySelectorAll('.dsh-pitwall-row')].map((r) => ({
+      title: (r.querySelector('.dsh-pitwall-ttl') || {}).textContent || '',
+      sub: (r.querySelector('.dsh-pitwall-sub') || {}).textContent || '',
+    })))
+    console.log('roll-up 实测: ' + JSON.stringify(subRows))
+    const dad = subRows.find((x) => x.title === '父会话')
+    check('子会话不单列（3 个子 + 1 个父只出 1 行）', subRows.length === 1, '实际 ' + subRows.length + ' 行')
+    check('父行显示子会话总数', !!dad && /3\s*子/.test(dad.sub), dad ? dad.sub : '没有父行')
+    check('父行显示在跑子数', !!dad && /2\s*跑/.test(dad.sub), dad ? dad.sub : '没有父行')
+    check('roll-up 页无 pageerror', subErrs.length === 0, subErrs.length ? JSON.stringify(subErrs) : '干净')
+  }
+
   await ctx.close()
 } finally {
   await browser.close()
