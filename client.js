@@ -87,7 +87,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-11-30.20'
+    const BUILD = '2026-11-30.21'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -3424,9 +3424,13 @@ const tok = r.state !== null && r.state !== undefined && r.state.total > 0 ? Str
         // **要批的那件事一个字都看不见** —— 这块板存在的理由就是「看一眼知道要批什么」。
         dr = dr.replace(/^允许本次操作使用 .{0,40}?权限[:：]\s*/, '')
         dr = dr.replace(/^Auto review (?:拒绝|接受)了此调用[:：]\s*/, '')
-        // 截 28 字：和 reason(40) / question(42) 同一档。
-        // 之前唯独最常用的这条不限长，一长就把状态词和事件全挤到屏幕外。
-        if (dr.length > 28) dr = dr.slice(0, 28) + '…'
+        // 截 12 字：这是按**实测像素**定的，不是拍脑袋。
+        // 第 24 轮实测：副标题可用宽度 189~212px，CJK 约 12px/字 → 约 15 个字的预算；
+        // 再留 3 个字给「· 待批准」，所以 detail 只给 12 字。
+        // 第 24 轮我先按 28 字截 + 丢 cwd，实测仍然被裁（client=189 scroll=246）——
+        // 光丢目录不够，detail 本身就得短。
+        // 完整文本不丢：它在 title（悬停）和右键「复制完整信息」里。
+        if (dr.length > 12) dr = dr.slice(0, 12) + '…'
         if (dr !== '') return dr
       }
       // 问题类：第一条问题正文最有信息量（「合并到 main 还是开分支？」）

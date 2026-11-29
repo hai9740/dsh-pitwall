@@ -114,7 +114,10 @@ try {
   const rn = rows.find((x) => x.title === '在跑的')
 
   check('① 待批准行显示 displayReason（要批什么）',
-    !!ap && ap.sub.indexOf('147 个文件') >= 0,
+    // 不假设「完整文本」：第 25 轮按实测像素把 detail 截到 12 字，
+    // '147 个文件' 会变成 '147…'。这里断言的是「有具体数字/名词」，
+    // 而不是「纯状态词」——那才是「要批什么」的最低标准。
+    !!ap && ap.sub.indexOf('147') >= 0 && ap.sub.indexOf('删除') >= 0,
     ap ? ap.sub : '没有那一行')
 
   check('① 状态词退到第二位（动作在前）',
@@ -182,6 +185,41 @@ try {
     check('①b 剥完剩下的理由能看见',
       !!sz && sz.sub.indexOf('周报') >= 0,
       sz ? sz.sub : '没有那一行')
+  }
+
+  // ── ①c 可见性：副标题有没有被 ellipsis 吃掉 ────────────────
+  // 第 24 轮的教训：CSS 截断不改 textContent，所以断言 DOM 文本永远抓不到「屏幕上看不见」。
+  // 判据只有一条：scrollWidth > clientWidth。
+  // 预算策略（长文案先丢 cwd）就是为了让这条保持绿。
+  {
+    const boxes = await page.evaluate(() => {
+      const out = []
+      for (const row of document.querySelectorAll('.dsh-pitwall-row')) {
+        const ttl = row.querySelector('.dsh-pitwall-ttl')
+        const sub = row.querySelector('.dsh-pitwall-sub')
+        if (!sub) continue
+        out.push({
+          title: ttl ? ttl.textContent : '',
+          text: sub.textContent,
+          clientW: Math.round(sub.clientWidth),
+          scrollW: Math.round(sub.scrollWidth),
+          clipped: sub.scrollWidth > sub.clientWidth + 1,
+        })
+      }
+      return out
+    })
+    console.log('可见性实测: ' + JSON.stringify(boxes))
+    const apBox = boxes.find((x) => x.title === '发布构建')
+    const szBox = boxes.find((x) => x.title === '沙箱升级')
+    check('①c 发布构建行副标题没被裁（长文案时 cwd 已让位）',
+      !!apBox && apBox.clipped === false,
+      apBox ? ('client=' + apBox.clientW + ' scroll=' + apBox.scrollW) : '没有那一行')
+    check('①c 沙箱行副标题没被裁',
+      !!szBox && szBox.clipped === false,
+      szBox ? ('client=' + szBox.clientW + ' scroll=' + szBox.scrollW) : '没有那一行')
+    check('①c 长文案行里 cwd 确实让位了（x/pkg 不在副标题）',
+      !!apBox && apBox.text.indexOf('x/pkg') < 0,
+      apBox ? apBox.text : '没有那一行')
   }
 
   // ── ⑤ Predictability：说清「做了会怎样」────────────────────

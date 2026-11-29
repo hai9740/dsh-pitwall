@@ -90,3 +90,30 @@ export async function openBoard(opts) {
   await page.waitForTimeout(opts.settle || 900)
   return { ctx, page }
 }
+
+
+/**
+ * 量一段文字在屏幕上到底看不看得见。
+ *
+ * 为什么需要它（2026-11-30 第 24 轮的教训）：
+ * 副标题是 overflow:ellipsis，CSS 截断**不改 textContent**。
+ * 所以 assert(sub.textContent.includes('…')) 这种写在 DOM 上的断言，
+ * 在文字被省略号吃掉时**照样是绿的** —— 这就是「DOM 有、屏幕没有」。
+ * 判据只有一条：scrollWidth > clientWidth 就是被裁了。
+ *
+ * @param {any} page  playwrigt page
+ * @param {string} selector  CSS 选择器
+ * @returns {Promise<null|{text:string, clientW:number, scrollW:number, clipped:boolean, visibleChars:number}>}
+ */
+export async function textBox(page, selector) {
+  return page.evaluate((sel) => {
+    const el = document.querySelector(sel)
+    if (el === null || el === undefined) return null
+    const clientW = Math.round(el.clientWidth)
+    const scrollW = Math.round(el.scrollWidth)
+    const text = el.textContent === null ? '' : el.textContent
+    // 粗略估「看得见几个字」：按 clientW / scrollW 的比例乘总字数
+    const visibleChars = scrollW <= clientW ? text.length : Math.floor(text.length * (clientW / scrollW))
+    return { text, clientW, scrollW, clipped: scrollW > clientW + 1, visibleChars }
+  }, selector)
+}
