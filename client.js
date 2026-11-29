@@ -46,9 +46,13 @@ function shouldCompactRow(row, narrow) {
   // 评审员实测：760 视口下 wait/fail 行高 20px，「有工具报错 ENOENT」不可见。
   // 这三档是「要你管 / 出事了 / 正在干活」，缩略它们等于把这板的存在理由缩掉。
   if (row.phase === 'wait' || row.phase === 'fail' || row.phase === 'run') return false
-  // 父自己闲着但子会话还在跑 / 失败了 —— 这一行承载「N 子·N 跑」这个信息，
+  // 父自己闲着但子会话还在跑 / 等我 / 失败了 —— 这一行承载「N 子·N 跑·N 等」这个信息，
   // 压成 20px 等于把刚建的能力藏起来（可观测性评审实测到的）。
-  if (row.subCounts !== undefined && row.subCounts !== null && (row.subCounts.running > 0 || row.subCounts.failed > 0)) return false
+  // ⚠ waiting 必须一起豁免（第 40 轮）：可指挥评审实测「昨天的父行，孩子还在等我」
+  // → h=22px、副标题不可见，DOM 里有「2 子」，屏幕上一个字没有。
+  // 这正是我在上面 L44-48 为 wait/fail 行修过的那个 bug，只是没往子行推广。
+  if (row.subCounts !== undefined && row.subCounts !== null
+    && (row.subCounts.running > 0 || row.subCounts.failed > 0 || row.subCounts.waiting > 0)) return false
   if (row.phase === 'done' && row.unread === true) return false
   return row.isToday !== true
 }
@@ -87,7 +91,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-11-30.35'
+    const BUILD = '2026-11-30.36'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -4055,15 +4059,25 @@ const tok = r.state !== null && r.state !== undefined && r.state.total > 0 ? Str
               const kids = childrenOf.get(id)
               if (kids === undefined || kids.length === 0) return null
               let running = 0
+              let waiting = 0
               let done = 0
               let failed = 0
               for (let k = 0; k < kids.length; k += 1) {
                 const ks = statusOf(statusMap, kids[k].id)
-                if (ks !== undefined && ks !== null && ks.running === true) running += 1
+                // ⚠ 顺序要紧：等我 > 失败 > 在跑 > 完成。
+                // 可观测和可指挥两位评审第 39 轮都独立指出了同一个病根：
+                // 原来只有 running / done / failed 三桶，一个卡在审批上的孩子
+                // running !== true 就被计成「完成」→ 父行读作「2 子」+ idle 灰，
+                // 和「两个孩子都干完了」一模一样。
+                // 可指挥的原话：「这是乐观方向的谎 —— 唯一漏报的，
+                // 恰好是『谁在等我』里最难被注意的那一类。」
+                const pending = ks !== undefined && ks !== null && ks.pendingInteraction !== undefined && ks.pendingInteraction !== null
+                if (pending) waiting += 1
                 else if (ks !== undefined && ks !== null && ks.failed === true) failed += 1
+                else if (ks !== undefined && ks !== null && ks.running === true) running += 1
                 else done += 1
               }
-              return { total: kids.length, running, done, failed }
+              return { total: kids.length, running, waiting, done, failed }
             })(),
             events: state !== null && state !== undefined && Array.isArray(state.events) && state.events.length > 0
               ? state.events : null,
@@ -4663,9 +4677,14 @@ function WhaleMark(props) {
         if (row.subCounts !== null && row.subCounts !== undefined && row.subCounts.total > 0) {
           const sc = row.subCounts
           let txt = sc.total + ' 子'
+          // 「等我」排最前：这是「谁在等我」这块板的核心承诺，
+          // 一个孩子在等审批，比三个孩子在跑更重要（可指挥评审第 39 轮的原话：
+          // 漏报「等」是「乐观方向的谎」）。
+          const nWait = typeof sc.waiting === 'number' ? sc.waiting : 0
+          if (nWait > 0) txt += '·' + nWait + ' 等'
           if (sc.running > 0) txt += '·' + sc.running + ' 跑'
           if (sc.failed > 0) txt += '·' + sc.failed + ' 败'
-          subParts.push({ text: txt, tone: sc.failed > 0 ? 'bad' : (sc.running > 0 ? 'warn' : 'idle') })
+          subParts.push({ text: txt, tone: (nWait > 0 || sc.failed > 0) ? 'warn' : (sc.running > 0 ? 'warn' : 'idle') })
         }
         if (lastEvent !== '') subParts.push({ text: lastEvent, tone: 'idle' })
       if (row.phase === 'wait' && baseTag !== '') {

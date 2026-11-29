@@ -137,6 +137,48 @@ try {
     check('roll-up 页无 pageerror', subErrs.length === 0, subErrs.length ? JSON.stringify(subErrs) : '干净')
   }
 
+  // ── 子会话「等我」必须被算进 roll-up（第 40 轮）──────────────
+  // 可观测 + 可指挥两位评审第 39 轮都独立指出了同一个病根：
+  // subCounts 原来只有 running / done / failed 三桶，一个卡在审批上的孩子
+  // running !== true 就被计成「完成」→ 父行读作「2 子」+ idle 灰，
+  // 和「两个孩子都干完了」一模一样。
+  // 可指挥的原话：「这是乐观方向的谎 —— 唯一漏报的，恰好是
+  // 『谁在等我』里最容易被忽略的那一类。」
+  // 这条同时锁两件事：①「N 等」出现 ② 这种父行不被缩略。
+  {
+    await page.evaluate(() => {
+      const n = Date.now()
+      window.__set(['pw', 'cw1', 'cw2'], {
+        pw: { id: 'pw', title: '父在等', cwd: 'D:/x/w', updatedAt: n, blank: false, origin: 'user' },
+        cw1: { id: 'cw1', title: '子一', cwd: 'D:/x/w', updatedAt: n, blank: false, origin: 'subagent', parentId: 'pw' },
+        cw2: { id: 'cw2', title: '子二', cwd: 'D:/x/w', updatedAt: n, blank: false, origin: 'subagent', parentId: 'pw' },
+      }, new Map([
+        ['pw', { running: false }],
+        ['cw1', { running: true }],
+        ['cw2', { running: true, pendingInteraction: { kind: 'approval', key: 'kw', toolName: 'Bash',
+          get answerable() { return true }, answer() { return Promise.resolve() } } }],
+      ]))
+    })
+    await page.waitForTimeout(900)
+    const w = await page.evaluate(() => {
+      const rows = [...document.querySelectorAll('.dsh-pitwall-row')]
+      const t = rows.find((r) => {
+        const x = r.querySelector('.dsh-pitwall-ttl')
+        return x !== null && x.textContent === '父在等'
+      })
+      const sub = t ? t.querySelector('.dsh-pitwall-sub') : null
+      return {
+        sub: sub ? sub.textContent : null,
+        rowH: t ? Math.round(t.getBoundingClientRect().height) : -1,
+      }
+    })
+    console.log('父在等: ' + JSON.stringify(w))
+    check('等审批的子会话被算进 roll-up（出现「1 等」）',
+      typeof w.sub === 'string' && /1\s*等/.test(w.sub), String(w.sub))
+    check('有子在等的父行不被缩略（行高 ≥ 40）',
+      w.rowH >= 40, w.rowH + 'px')
+  }
+
   await ctx.close()
 } finally {
   await browser.close()
