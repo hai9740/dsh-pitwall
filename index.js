@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Host half of the session-board bundle（会话看板）。
  *
  * 客户端那半边只拿到「会话列表 + 运行状态」，拿不到每个会话的 token、上下文占用、
@@ -30,12 +30,16 @@ import { join } from 'node:path'
 import { zstdDecompressSync } from 'node:zlib'
 
 export const name = 'dsh-pitwall'
-export const inject = ['webServer']
+// 2026-11-30：加了 sessionController —— 这是「行内停止」唯一的能力来源。
+// 它提供 'session/cancel'（描述：Cancel one active Agent turn without dropping its pending inbox，
+// 参数就一个 { sessionId: string }，invocation.kind='direct'）。
+// 之前只 inject webServer，两条路由全是只读，所以看板能看不能动。
+export const inject = ['webServer', 'sessionController']
 // 宿主构建标记：和 client.js 的 BUILD 一起更新。
 // 两边不一致 = 服务端是新的、浏览器还在用旧模块（缓存），排查时一眼可判。
-const HOST_BUILD = '2026-11-30.03'
+const HOST_BUILD = '2026-11-30.04'
 
-const ROUTES = ['/plugin/dsh-pitwall/state', '/plugin/dsh-pitwall/tokens']
+const ROUTES = ['/plugin/dsh-pitwall/state', '/plugin/dsh-pitwall/tokens', '/plugin/dsh-pitwall/cancel']
 // 看板 8 秒轮询一次。TTL 必须**略大于**轮询间隔，否则每次请求都恰好过期、
 // 每次都要全量重算（实测首次 980ms、命中只要 148ms）。设 9 秒让相邻两次请求能命中，
 // 数据新鲜度不变（显示上最多还是 8 秒旧），但重算次数减半。
@@ -598,6 +602,54 @@ export function apply(ctx) {
 
 	const handler = async (req, res) => {
 		try {
+		// ── 行内停止：POST /plugin/dsh-pitwall/cancel  { sessionId } ──────────
+		// 唯一的写路由。原来整条链路只有 GET，看板能看不能动。
+		// 能力来自 sessionController 的 'session/cancel'（参数 { sessionId }）。
+		// ⚠ accepted:true 只代表「受理」，不代表已经停了 —— 真正落地是 turnOpen 变 false，
+		//   客户端必须盯到那一步才改灯，否则只是把「只读谎言」换成「按了没反应的谎言」。
+		if (typeof req.url === 'string' && req.url.indexOf('/plugin/dsh-pitwall/cancel') === 0) {
+			if (req.method !== 'POST') {
+				res.writeHead(405, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
+				res.end(JSON.stringify({ ok: false, error: 'method-not-allowed' }))
+				return
+			}
+			let raw = ''
+			await new Promise((resolve) => {
+				req.on('data', (chunk) => {
+					raw += chunk
+					if (raw.length > 4096) raw = raw.slice(0, 4096)
+				})
+				req.on('end', resolve)
+				req.on('error', resolve)
+			})
+			let sessionId = ''
+			try {
+				const parsed = JSON.parse(raw === '' ? '{}' : raw)
+				if (parsed !== null && typeof parsed === 'object' && typeof parsed.sessionId === 'string') sessionId = parsed.sessionId
+			} catch (_) { /* 坏 JSON 走参数校验 */ }
+			let out
+			if (sessionId === '') {
+				out = { ok: false, error: 'sessionId-required' }
+			} else if (ctx.sessionController === undefined || ctx.sessionController === null || typeof ctx.sessionController.cancel !== 'function') {
+				out = { ok: false, error: 'sessionController-unavailable' }
+			} else {
+				try {
+					const r = await ctx.sessionController.cancel({ sessionId })
+					out = { ok: true, accepted: r !== null && r !== undefined && r.accepted === true }
+				} catch (error) {
+					const code = error !== null && error !== undefined && typeof error.code === 'string' ? error.code : ''
+					out = { ok: false, error: code === '' ? 'cancel-failed' : code, message: String(error && error.message ? error.message : error) }
+				}
+			}
+			const body = JSON.stringify(out)
+			res.writeHead(200, {
+				'content-type': 'application/json; charset=utf-8',
+				'cache-control': 'no-store',
+				'content-length': Buffer.byteLength(body),
+			})
+			res.end(body)
+			return
+		}
 			// ?fresh=1 绕过缓存立即重算（用户手动刷新 / 刚操作完要看到新数据时用）
 			const fresh = typeof req.url === 'string' && /[?&]fresh=1(&|$)/.test(req.url)
 			const payload = await collect(fresh)
