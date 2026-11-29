@@ -13,3 +13,4 @@ __pycache__/
 # 截图与草稿
 _shots/
 *.png.tmp
+test/.suite.lock

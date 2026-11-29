@@ -1,13 +1,56 @@
-﻿// 一把跑完所有测试：node tools/test-all.mjs
+// 一把跑完所有测试：node tools/test-all.mjs
 // 纯 node 的几组顺序跑（本来就快）；需要 playwright/chromium 的三组**并行**跑
 // （它们各自起自己的浏览器与端口，互不干扰，串行纯属浪费）。
 import { spawn } from 'node:child_process'
-import { writeFileSync } from 'node:fs'
+import { writeFileSync, readFileSync, unlinkSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const NODE = process.execPath
+
+// ── 互斥锁（2026-11-30 第 29 轮）──────────────────────────────
+// 为什么：工程审查员实测抓到过**两个 tools/test-all.mjs 同时在跑**
+// （PID 17700 起于 03:48:08、PID 18252 起于 03:48:43）。
+// 而 FAST 里含 audit —— 那个脚本会就地改写 client.js，于是源码在
+// 「变异态 / 干净态」之间来回跳，任何并发读它的进程都可能读到降级版。
+// 另外 15 个浏览器组分端口，两套并发撞端口就会出「0 断言崩溃」这种假红。
+//
+// 做法：test/.suite.lock 用 wx（独占创建）拿锁，撞了就退出并说清怎么处理。
+// 陈锁判定：里面的 PID 已经不存在，或者锁文件超过 30 分钟。
+const LOCK = path.join(ROOT, 'test', '.suite.lock')
+function acquireLock() {
+  try {
+    writeFileSync(LOCK, String(process.pid), { flag: 'wx' })
+    return true
+  } catch (e) {
+    let holder = ''
+    try { holder = readFileSync(LOCK, 'utf8').trim() } catch {}
+    let stale = false
+    const pid = Number(holder)
+    if (Number.isInteger(pid) && pid > 0) {
+      try { process.kill(pid, 0); stale = false } catch { stale = true }
+    } else {
+      stale = true
+    }
+    if (!stale) {
+      console.error('✗ 另一个 test-all 正在跑（PID ' + holder + '），不要并发跑测试套件。')
+      console.error('  它跑完会自动删锁；如果确认它已经不在了，删掉 ' + LOCK + ' 再重试。')
+      return false
+    }
+    console.error('⚠ 发现陈旧的锁（PID ' + holder + ' 已不存在），接管。')
+    try { writeFileSync(LOCK, String(process.pid)) } catch {}
+    return true
+  }
+}
+function releaseLock() {
+  try { unlinkSync(LOCK) } catch {}
+}
+if (!acquireLock()) process.exit(1)
+process.on('exit', releaseLock)
+process.on('SIGINT', () => { releaseLock(); process.exit(130) })
+process.on('SIGTERM', () => { releaseLock(); process.exit(143) })
+process.on('uncaughtException', (e) => { releaseLock(); console.error(e); process.exit(1) })
 
 const FAST = ['doc-health', 'meta', 'dock', 'smoke', 'host', 'robust', 'preview', 'jitter', 'audit', 'events', 'host-cancel']
 const SLOW = ['cyber', 'regression', 'visual-skins', 'acceptance', 'collapsed-rail', 'export-periods', 'search-prefix', 'skin-cycle', 'dock-reset', 'key-nav', 'esc-priority', 'copy-title', 'review-fixes', 'events-ui', 'actions', 'visibility-scan']

@@ -1,4 +1,4 @@
-﻿/**
+/**
  * 回退审计：逐个回退关键修复点，跑测试看是否变红。
  *   变红 = 断言有效；仍绿 = 假测试，需要加强断言。
  *
@@ -12,8 +12,43 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
+import os from 'node:os'
 
-const here = path.dirname(fileURLToPath(import.meta.url))
+const hereReal = path.dirname(fileURLToPath(import.meta.url))
+
+// ── 在副本上跑（2026-11-30 第 29 轮）──────────────────────────
+// 为什么：这个脚本会就地改写 client.js / index.js，而
+// ~/.dsh/profiles/desktop/node_modules/dsh-pitwall 是 SymbolicLink 指向仓库，
+// 所以它改的就是 DSH 正在读的那份文件。工程审查员实测抓到过：
+// 审查期间 git status 出现 M client.js、几秒后又恢复 ——
+// 源码在「变异态 / 干净态」之间来回跳，任何并发读它的进程都可能读到降级版。
+// 还抓到过一次文件被写成 467KB 的 GBK 乱码。
+//
+// 做法：把 client.js / index.js / test/ 整体复制到 %TEMP%，
+// 然后**只改 here 这个变量**（下面所有 path.join(here, ...) 就自动指向副本）。
+const REPO = path.join(hereReal, '..')
+const WORK = fs.mkdtempSync(path.join(os.tmpdir(), 'pitwall-audit-'))
+for (const name of ['client.js', 'index.js']) {
+  fs.copyFileSync(path.join(REPO, name), path.join(WORK, name))
+}
+fs.cpSync(path.join(REPO, 'test'), path.join(WORK, 'test'), { recursive: true })
+for (const name of ['package.json', 'README.md']) {
+  const p = path.join(REPO, name)
+  if (fs.existsSync(p)) fs.copyFileSync(p, path.join(WORK, name))
+}
+let cleaned = false
+const cleanup = () => {
+  if (cleaned) return
+  cleaned = true
+  try { fs.rmSync(WORK, { recursive: true, force: true }) } catch {}
+}
+process.on('exit', cleanup)
+process.on('SIGINT', () => { cleanup(); process.exit(130) })
+process.on('SIGTERM', () => { cleanup(); process.exit(143) })
+process.on('uncaughtException', (e) => { cleanup(); console.error(e); process.exit(1) })
+
+// 下面所有路径都以 here 为基准 —— 现在 here 指向副本里的 test/ 目录
+const here = path.join(WORK, 'test')
 const SRC = path.join(here, '..', 'client.js')
 // 有些修复在宿主半边，得单独指定源文件
 const SRC_HOST = path.join(here, '..', 'index.js')
