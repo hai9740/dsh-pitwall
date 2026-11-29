@@ -345,6 +345,107 @@ try {
       'found=' + after.found + ' disabled=' + after.disabled)
   }
 
+// ── ⑤b 能力位 features.cancel（第 45 轮补第 43 轮的断言）────────
+// 第 43 轮加了能力位但没写断言，可观测第 39 轮的原话还记着：
+//   「27 组 415 条是真的……但 415 里给你的新能力一条都没有。」
+// 这里补上：宿主说不能停时，停止按钮根本不出现。
+// 判据：把 /state 的 features.cancel 设成 false，看屏上还有没有 .dsh-pitwall-stopb。
+{
+  const m = await startServer(PORT + 1, {
+    features: { cancel: false },
+    sessions: {
+      nc1: { total: 1000, failed: false, turnOpen: true, lastStepKind: '', step: null, tools: null,
+             verify: null, events: null, git: null, cwd: 'D:/x/nc', plan: false, goal: null, todos: null, model: null, ctx: null },
+    },
+  })
+  try {
+    const w = await openBoard({
+      browser, port: PORT + 1, settle: 1500, hour: 14,
+      context: { viewport: { width: 1100, height: 800 }, deviceScaleFactor: 1 },
+      beforeMount: async (p) => {
+        await p.evaluate(() => {
+          localStorage.clear()
+          localStorage.setItem('dsh-pitwall:expanded', '1')
+          localStorage.setItem('dsh-pitwall:hinted', '1')
+          localStorage.setItem('dsh-pitwall:width', 'full')
+          localStorage.setItem('dsh-pitwall:skin', 'biotech')
+          localStorage.setItem('dsh-pitwall:filter', 'all')
+          localStorage.setItem('dsh-pitwall:showall', '1')
+          localStorage.setItem('dsh-pitwall:dock', JSON.stringify({ side: 'left', center: false, top: 8 }))
+          const n = Date.now()
+          window.__set(['nc1'], { nc1: { id: 'nc1', title: '在跑但不能停', cwd: 'D:/x/nc', updatedAt: n, blank: false, origin: 'user' } },
+            new Map([['nc1', { running: true }]]))
+        })
+      },
+    })
+    await w.page.waitForTimeout(1200)
+    const r = await w.page.evaluate(() => ({
+      stop: document.querySelectorAll('.dsh-pitwall-stopb').length,
+      go: document.querySelectorAll('.dsh-pitwall-go').length,
+    }))
+    console.log('features.cancel=false 时: ' + JSON.stringify(r))
+    check('⑤b features.cancel=false → 停止按钮不出现（不给假 affordance）',
+      r.stop === 0, '找到 ' + r.stop + ' 个停止按钮')
+    check('⑤b features.cancel=false 时，进入按钮仍在（那是客户端自己的能力）',
+      r.go >= 1, '找到 ' + r.go + ' 个进入按钮')
+    await w.ctx.close()
+  } finally {
+    m.close()
+  }
+}
+
+// ── ⑤c 停止失败的即时提示（第 45 轮补第 44 轮的断言）──────────
+// 第 44 轮加了 stopError 但没写断言。判据：让 POST 回 ok:false，
+// 看屏上有没有 .dsh-pitwall-stoperr。
+{
+  const m = await startServer(PORT + 2, { sessions: {} })
+  try {
+    const w = await openBoard({
+      browser, port: PORT + 2, settle: 1500, hour: 14,
+      context: { viewport: { width: 1100, height: 800 }, deviceScaleFactor: 1 },
+      beforeMount: async (p) => {
+        await p.evaluate(() => {
+          localStorage.clear()
+          localStorage.setItem('dsh-pitwall:expanded', '1')
+          localStorage.setItem('dsh-pitwall:hinted', '1')
+          localStorage.setItem('dsh-pitwall:width', 'full')
+          localStorage.setItem('dsh-pitwall:skin', 'biotech')
+          localStorage.setItem('dsh-pitwall:filter', 'all')
+          localStorage.setItem('dsh-pitwall:showall', '1')
+          localStorage.setItem('dsh-pitwall:dock', JSON.stringify({ side: 'left', center: false, top: 8 }))
+          // 截获 POST：这次让它失败
+          window.fetch = function (url, opts) {
+            if (opts && opts.method === 'POST') {
+              return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: false, error: 'sessionController-unavailable' }) })
+            }
+            return Promise.resolve({ ok: false, status: 404, json: () => Promise.resolve(null) })
+          }
+          const n = Date.now()
+          window.__set(['sc1'], { sc1: { id: 'sc1', title: '停止会失败', cwd: 'D:/x/sc', updatedAt: n, blank: false, origin: 'user' } },
+            new Map([['sc1', { running: true }]]))
+        })
+      },
+    })
+    await w.page.waitForTimeout(1100)
+    const before = await w.page.evaluate(() => document.querySelectorAll('.dsh-pitwall-stoperr').length)
+    await w.page.evaluate(() => {
+      const b = document.querySelector('.dsh-pitwall-stopb')
+      if (b) b.click()
+    })
+    await w.page.waitForTimeout(500)
+    const after = await w.page.evaluate(() => ({
+      err: document.querySelectorAll('.dsh-pitwall-stoperr').length,
+      busy: document.querySelector('.dsh-pitwall-stopb') ? document.querySelector('.dsh-pitwall-stopb').getAttribute('data-busy') : null,
+    }))
+    console.log('停止失败前/后: ' + before + ' / ' + JSON.stringify(after))
+    check('⑤c 停止失败后出现 ⚠ 标记（不再无声）', after.err === 1, String(after.err))
+    check('⑤c 失败后按钮不再挂在「停止中」', after.busy !== '1', String(after.busy))
+    await w.ctx.close()
+  } finally {
+    m.close()
+  }
+}
+
   await ctx.close()
 } finally {
   await browser.close()
