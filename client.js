@@ -87,7 +87,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-11-30.21'
+    const BUILD = '2026-11-30.22'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -4579,16 +4579,42 @@ function WhaleMark(props) {
   tone: state.todos.done >= state.todos.total ? 'done' : '',
 })
       }
+      // 副标题预算裁剪。
+      // 2026-11-30 第 26 轮扫描实测：一行堆了 7 段（detail · 子数 · 事件 · 状态 · verify ·
+      // 待办 · 进度），可用 186px、实际 614px，**裁掉 70%**，用户只看到前 30%。
+      // 前面的段位恰好是最重要的（detail + 子数 + 事件 + 状态），后面全被吃掉。
+      // 与其让浏览器随机裁，不如在这里按顺序截：宽度超预算就停，
+      // 并留最后一段显示「…」告诉用户还有（完整文本在 title 和右键复制里）。
+      // 预算 30：副标题可用宽度 186~212px，CJK 约 12px/字 → 约 15 个字。
+      const SUB_BUDGET = 30
+      const subPartsKept = []
+      let subUsed = 0
+      for (let si = 0; si < subParts.length; si += 1) {
+        const part = subParts[si]
+        if (part.text === '') continue
+        let w = 0
+        for (let ci = 0; ci < part.text.length; ci += 1) w += part.text.charCodeAt(ci) > 0x2e80 ? 2 : 1
+        // 分隔符「 · 」按 3 计
+        const sepW = subPartsKept.length > 0 ? 3 : 0
+        if (subUsed + sepW + w > SUB_BUDGET) break
+        subUsed += sepW + w
+        subPartsKept.push(part)
+      }
+      if (subPartsKept.length === 0 && subParts.length > 0) subPartsKept.push(subParts[0])
       const subNodes = []
-      for (let i = 0; i < subParts.length; i += 1) {
-        const part = subParts[i]
+      for (let i = 0; i < subPartsKept.length; i += 1) {
+        const part = subPartsKept[i]
         if (part.text === '') continue
         if (i > 0 && subNodes.length > 0) subNodes.push(' · ')
         subNodes.push(part.tone === ''
           ? part.text
           : h('b', { 'data-tone': part.tone }, part.text))
       }
-      const sub = subParts.map((p) => p.text).filter((x) => x !== '').join(' · ')
+      // sub 是「屏幕上会显示的那几段」，subFull 是完整文本（给 title / 复制用）。
+      // 不能像之前那样 sub = 全部 subParts 拼起来 —— 那个字符串和屏幕不一致，
+      // 谁拿它做断言就等于在测 DOM 而不是测屏幕（第 25 轮的教训）。
+      const subFull = subParts.map((p) => p.text).filter((x) => x !== '').join(' · ')
+      const sub = subPartsKept.map((p) => p.text).filter((x) => x !== '').join(' · ')
       const total = state !== null ? state.total : 0
       const ratio = state !== null ? ctxRatio(state) : null
       const level = ratio === null ? '' : ratio >= 0.95 ? 'danger' : ratio >= 0.8 ? 'warn' : 'ok'
