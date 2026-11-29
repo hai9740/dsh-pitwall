@@ -27,6 +27,10 @@ const server = await startServer(PORT, {
       total: 9000, failed: false, turnOpen: true, lastStepKind: '', step: null, tools: null,
       verify: null, events: null, git: null, cwd: 'D:/x/run', plan: false, goal: null, todos: null, model: null, ctx: null,
     },
+    sz1: {
+      total: 5000, failed: false, turnOpen: true, lastStepKind: '', step: null, tools: null,
+      verify: null, events: null, git: null, cwd: 'D:/x/sz', plan: false, goal: null, todos: null, model: null, ctx: null,
+    },
   },
 })
 
@@ -65,9 +69,10 @@ try {
         window.__answers = answers
 
         const n = Date.now()
-        window.__set(['ap1', 'rn1'], {
+        window.__set(['ap1', 'rn1', 'sz1'], {
           ap1: { id: 'ap1', title: '发布构建', cwd: 'D:/x/pkg', updatedAt: n, blank: false, origin: 'user' },
           rn1: { id: 'rn1', title: '在跑的', cwd: 'D:/x/run', updatedAt: n - 2000, blank: false, origin: 'user' },
+          sz1: { id: 'sz1', title: '沙箱升级', cwd: 'D:/x/sz', updatedAt: n - 4000, blank: false, origin: 'user' },
         }, new Map([
           ['ap1', {
             running: true,
@@ -79,6 +84,16 @@ try {
             },
           }],
           ['rn1', { running: true }],
+          ['sz1', {
+            running: true,
+            pendingInteraction: {
+              kind: 'approval', key: 'k2', toolName: 'Bash',
+              // 宿主沙箱升级那条的真实形状（dsh-sandbox 里拼的）
+              displayReason: { zh: '允许本次操作使用 danger-full-access 权限：把 24 个目录里的周报合并成一页' },
+              get answerable() { return true },
+              answer(o) { answers.push(o); return Promise.resolve() },
+            },
+          }],
         ]))
       })
     },
@@ -151,6 +166,22 @@ try {
     check('③ 点后进入「停止中」且禁用（不谎报已停）',
       after !== null && after.disabled === true,
       JSON.stringify(after))
+  }
+
+  // ── ①b 沙箱前缀剥离 + 截断 ────────────────────────────────
+  // 可预测评审实测：真实卡宽 183px，而沙箱的固定前缀
+  // 「允许本次操作使用 danger-full-access 权限：」有 24 字，
+  // 吃光之后「要批的那件事一个字都看不见」。
+  // 修法是剥前缀 + 截 28 字，这条锁住它。
+  {
+    const sz = rows.find((x) => x.title === '沙箱升级')
+    console.log('沙箱行: ' + JSON.stringify(sz))
+    check('①b 沙箱固定前缀被剥掉（不再以「允许本次操作使用」开头）',
+      !!sz && sz.sub.indexOf('允许本次操作使用') < 0,
+      sz ? sz.sub : '没有那一行')
+    check('①b 剥完剩下的理由能看见',
+      !!sz && sz.sub.indexOf('周报') >= 0,
+      sz ? sz.sub : '没有那一行')
   }
 
   // ── ⑤ Predictability：说清「做了会怎样」────────────────────

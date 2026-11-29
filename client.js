@@ -87,7 +87,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-11-30.17'
+    const BUILD = '2026-11-30.18'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -3415,7 +3415,20 @@ const tok = r.state !== null && r.state !== undefined && r.state.total > 0 ? Str
         return ''
       }
       var dr = pickLoc(pi.displayReason)
-      if (dr !== '') return dr
+      if (dr !== '') {
+        // 剥掉宿主自己加的固定前缀。沙箱升级那条是
+        //   '允许本次操作使用 danger-full-access 权限：<理由>'
+        // 24 个字就把 183px 的副标题吃光（可预测评审实测：真实卡宽
+        // CARD_MAX_W=344 时副标题可用宽度只有 183px），
+        // 于是屏幕上永远停在「允许本次操作使用 danger-full-access」，
+        // **要批的那件事一个字都看不见** —— 这块板存在的理由就是「看一眼知道要批什么」。
+        dr = dr.replace(/^允许本次操作使用 .{0,40}?权限[:：]\s*/, '')
+        dr = dr.replace(/^Auto review (?:拒绝|接受)了此调用[:：]\s*/, '')
+        // 截 28 字：和 reason(40) / question(42) 同一档。
+        // 之前唯独最常用的这条不限长，一长就把状态词和事件全挤到屏幕外。
+        if (dr.length > 28) dr = dr.slice(0, 28) + '…'
+        if (dr !== '') return dr
+      }
       // 问题类：第一条问题正文最有信息量（「合并到 main 还是开分支？」）
       var qs = pi.questions
       if (qs !== undefined && qs !== null && qs.length > 0) {
