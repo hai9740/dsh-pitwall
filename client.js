@@ -40,6 +40,12 @@ const MAX_ROWS = 14
  */
 function shouldCompactRow(row, narrow) {
   if (narrow !== true || row === null || row === undefined) return false
+  // ⚠ 需要你动手 / 出问题 / 正在跑 的行**永远不缩略**，哪怕它不是今天的。
+  // 原来只豁免了「未读完成」，于是凌晨零点的分界一过，一条挂着「待批准 · 等了2h」的
+  // 会话就被压成 20px 单行，副标题整段不显示 —— DOM 里字还在，屏幕上一个都看不到。
+  // 评审员实测：760 视口下 wait/fail 行高 20px，「有工具报错 ENOENT」不可见。
+  // 这三档是「要你管 / 出事了 / 正在干活」，缩略它们等于把这板的存在理由缩掉。
+  if (row.phase === 'wait' || row.phase === 'fail' || row.phase === 'run') return false
   if (row.phase === 'done' && row.unread === true) return false
   return row.isToday !== true
 }
@@ -78,7 +84,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-11-30.01'
+    const BUILD = '2026-11-30.02'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344

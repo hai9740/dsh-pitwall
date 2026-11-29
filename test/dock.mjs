@@ -1,4 +1,4 @@
-﻿/**
+/**
  * 贴边计算离线测试：验证 computeSidebarRight 在四种场景下的结果。
  * 不需要真实 DOM，直接喂 rect 与父链，确定性地覆盖关 UI 美化后暴露的 bug。
  */
@@ -299,3 +299,11 @@ compactCase('窄版 + 今天有活动 → 不缩略', { phase: 'done', unread: f
 compactCase('窄版 + 更早已读 → 缩略', { phase: 'done', unread: false, isToday: false }, true, true)
 compactCase('窄版 + 更早未读 → 不缩略（要放演出）', { phase: 'done', unread: true, isToday: false }, true, false)
 compactCase('宽版（narrow=false）永不缩略', { phase: 'done', unread: false, isToday: false }, false, false)
+// ⚠ 这三条是补的漏洞：原来只豁免了「未读完成」，于是跨过零点之后，
+// 一条挂着「待批准 · 等了2h」的会话会被压成 20px 单行，副标题整段消失
+//（DOM 里字还在，屏幕上一个都看不到）。评审员实测 760 视口 wait/fail 行高 20px。
+// 要你管 / 出事了 / 正在干活 —— 这三档哪怕不是今天的也绝不许缩略。
+compactCase('窄版 + 更早等我 → 不缩略（要你管）', { phase: 'wait', unread: false, isToday: false }, true, false)
+compactCase('窄版 + 更早失败 → 不缩略（出事了）', { phase: 'fail', unread: false, isToday: false }, true, false)
+compactCase('窄版 + 更早在跑 → 不缩略（正在干活）', { phase: 'run', unread: false, isToday: false }, true, false)
+compactCase('窄版 + 更早空闲 → 仍缩略（没活儿就该省地方）', { phase: 'idle', unread: false, isToday: false }, true, true)
