@@ -87,7 +87,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-11-30.22'
+    const BUILD = '2026-11-30.23'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -4582,15 +4582,24 @@ function WhaleMark(props) {
       // 副标题预算裁剪。
       // 2026-11-30 第 26 轮扫描实测：一行堆了 7 段（detail · 子数 · 事件 · 状态 · verify ·
       // 待办 · 进度），可用 186px、实际 614px，**裁掉 70%**，用户只看到前 30%。
-      // 前面的段位恰好是最重要的（detail + 子数 + 事件 + 状态），后面全被吃掉。
-      // 与其让浏览器随机裁，不如在这里按顺序截：宽度超预算就停，
-      // 并留最后一段显示「…」告诉用户还有（完整文本在 title 和右键复制里）。
+      //
+      // 第 27 轮加了显式优先级：**先排「有状态」的段，再排「背景信息」的段**。
+      // 判据是 tone —— 19 处 push 里，tone !== '' 的恰好都是「要你看」的
+      //（detail / 子数 / 事件 / 状态词 / 等了多久 / verify / 活动 / 进度），
+      // tone === '' 的恰好都是背景（cwd / 待办 / plan / worktree）。
+      // 这样就不再依赖「push 的先后顺序」这种碰巧的东西 ——
+      // 将来谁在 detail 前面插一段背景信息，也挤不掉「要批什么」。
+      const ranked = subParts.slice().sort((a, b) => {
+        const wa = a !== null && a !== undefined && typeof a.tone === 'string' && a.tone !== '' ? 0 : 1
+        const wb = b !== null && b !== undefined && typeof b.tone === 'string' && b.tone !== '' ? 0 : 1
+        return wa - wb
+      })
       // 预算 30：副标题可用宽度 186~212px，CJK 约 12px/字 → 约 15 个字。
       const SUB_BUDGET = 30
       const subPartsKept = []
       let subUsed = 0
-      for (let si = 0; si < subParts.length; si += 1) {
-        const part = subParts[si]
+      for (let si = 0; si < ranked.length; si += 1) {
+        const part = ranked[si]
         if (part.text === '') continue
         let w = 0
         for (let ci = 0; ci < part.text.length; ci += 1) w += part.text.charCodeAt(ci) > 0x2e80 ? 2 : 1
