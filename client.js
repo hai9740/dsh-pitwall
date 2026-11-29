@@ -84,7 +84,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-11-30.07'
+    const BUILD = '2026-11-30.08'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -194,6 +194,7 @@ const BOOT_AT = Date.now()
         menuCopyPath: '复制目录路径',
         menuCopyId: '复制会话 ID',
         menuCopyDetail: '复制完整信息（token/模型/计划）',
+        menuCopyEvents: '复制最近事件',
         menuHide: '隐藏这条',
         menuHideOthers: '隐藏其它',
         menuExportCsv: '导出当前视图',
@@ -377,6 +378,7 @@ const BOOT_AT = Date.now()
         menuCopyPath: 'Copy folder path',
         menuCopyId: 'Copy session ID',
         menuCopyDetail: 'Copy full details (tokens/model/plan)',
+        menuCopyEvents: 'Copy recent events',
         menuHide: 'Hide this one',
         menuHideOthers: 'Hide others',
         menuExportCsv: 'Export current view',
@@ -3674,6 +3676,9 @@ const tok = r.state !== null && r.state !== undefined && r.state.total > 0 ? Str
             tools: raw.tools !== null && typeof raw.tools === 'object' && raw.tools.count > 0 ? raw.tools : null,
             // 验证车道：这轮是怎么结束的、有没有工具报错（来自会话日志）
             verify: raw.verify !== null && typeof raw.verify === 'object' ? raw.verify : null,
+            // 最近几条会改变判断的事件（带毫秒时间戳），宿主 eventsOf() 从日志尾部抽的。
+            // 走右键菜单「复制最近事件」：副标题已经会被截断，行高又不许动。
+            events: Array.isArray(raw.events) && raw.events.length > 0 ? raw.events : null,
             // worktree / 分支：同 repo 多会话要靠它分开
             git: raw.git !== null && typeof raw.git === 'object' ? raw.git : null,
             cwd: typeof raw.cwd === 'string' ? raw.cwd : '',
@@ -3684,7 +3689,7 @@ const tok = r.state !== null && r.state !== undefined && r.state.total > 0 ? Str
             ctx: raw.ctx !== null && typeof raw.ctx === 'object' && raw.ctx.window > 0 ? raw.ctx : null,
           }
           // 一点有用的都没有就不必占位置
-          if (total > 0 || entry.failed || entry.plan || entry.ctx !== null || entry.todos !== null) map.set(id, entry)
+          if (total > 0 || entry.failed || entry.plan || entry.ctx !== null || entry.todos !== null || entry.events !== null) map.set(id, entry)
         }
         return map
       }
@@ -5892,6 +5897,28 @@ const rowLimit = mode === 'compact' ? Math.min(compactRowLimit(allRows), rowsByH
       }
 
       /** 右键某一行：弹出这一条会话的操作菜单（打开/复制/隐藏），和表头的全局菜单分开。 */
+      // 把宿主 eventsOf() 给的最近事件拼成一段可读、可复制的文本。
+      // 输入：[{t:毫秒时间戳, kind:'tool'|'error'|'end', text:'跑 pwsh'}, ...]
+      // 输出：'09:12 跑 pwsh · 09:14 工具报错 ENOENT · 09:15 这轮 completed'
+      // 只到分钟：秒对「这一轮大概怎么走的」没有意义，还会让行太长。
+      const formatEvents = (list) => {
+        if (list === undefined || list === null || !Array.isArray(list) || list.length === 0) return ''
+        const parts = []
+        for (let i = 0; i < list.length; i += 1) {
+          const e = list[i]
+          if (e === null || e === undefined) continue
+          const t = typeof e.t === 'number' ? e.t : 0
+          if (t === 0) continue
+          const d = new Date(t)
+          const hh = String(d.getHours()).padStart(2, '0')
+          const mm = String(d.getMinutes()).padStart(2, '0')
+          const txt = typeof e.text === 'string' ? e.text : ''
+          if (txt === '') continue
+          parts.push(hh + ':' + mm + ' ' + txt)
+        }
+        return parts.join(' · ')
+      }
+
       const onRowMenu = (row, event, detail) => {
         // 原生 tooltip 画在合成器最上层，z-index 压不住，会把菜单前两项盖掉（真机反复看到）。
         // 手动摘掉 title 属性就能挡住它——React 只在 title prop 值变化时才重设，
@@ -5920,6 +5947,10 @@ const rowLimit = mode === 'compact' ? Math.min(compactRowLimit(allRows), rowsByH
           rowTitle: row.title,
           rowCwd: row.cwd === undefined ? '' : row.cwd,
           rowDetail: typeof detail === 'string' ? detail : '',
+          // 最近 3 条「会改变判断」的事件（带时间戳），来自宿主 eventsOf()。
+          // 不上行内副标题：副标题本来就长、会被截断，而且先生要求过不改行高。
+          // 放菜单里既能看又能复制，不占布局。
+          rowEvents: formatEvents(row.events),
           x: Math.min(x, vw - 168),
           y: Math.min(y, vh - 300),
         })
@@ -6848,6 +6879,14 @@ compactW: mode === 'compact',
             role: 'menuitem',
             onClick: () => copyFromMenu(menu.rowDetail),
           }, t('menuCopyDetail')),
+        // 最近事件：正常行（log 里有 tool/call、工具报错、turn/end）才出现。
+        menu.rowEvents === undefined || menu.rowEvents === ''
+          ? null
+          : h('button', {
+            type: 'button',
+            role: 'menuitem',
+            onClick: () => copyFromMenu(menu.rowEvents),
+          }, t('menuCopyEvents')),
         h('div', { className: PREFIX + '-menu-sep', role: 'separator', 'aria-hidden': 'true' }),
         h('div', { className: PREFIX + '-menu-label', 'aria-hidden': 'true' }, t('menuGroupManage')),
         h('button', {

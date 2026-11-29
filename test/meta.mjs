@@ -1,4 +1,4 @@
-﻿/**
+/**
  * 元数据一致性检查：package.json / locale 文案是否还跟得上实际功能。
  *
  * 为什么需要：功能改了十几轮，描述文案很容易停在第一版
@@ -372,8 +372,11 @@ check('列表行数常量未被动过（14 / 3 / 8 / 264）', () => {
 
 // 这条过滤决定了「什么样的会话会有 token/分支/计划等状态数据」。
 // 调松会让空会话占位，调紧会让有量的会话丢状态——两头都出过问题。
-check('stateMap 只收有活动的会话（total>0 / failed / plan / ctx / todos）', () => {
-  const re = /if \(total > 0 \|\| entry\.failed \|\| entry\.plan \|\| entry\.ctx !== null \|\| entry\.todos !== null\) map\.set\(id, entry\)/
+// 2026-11-30：加了 entry.events（宿主 eventsOf 从日志抽的最近事件）。
+// 不加这一条的话，一条「只有事件、没有 token/plan/ctx/todos」的会话会被整条丢掉，
+// 右键菜单里的「复制最近事件」就永远不出现 —— 这个坑我这轮踩了两次。
+check('stateMap 只收有活动的会话（total>0 / failed / plan / ctx / todos / events）', () => {
+  const re = /if \(total > 0 \|\| entry\.failed \|\| entry\.plan \|\| entry\.ctx !== null \|\| entry\.todos !== null \|\| entry\.events !== null\) map\.set\(id, entry\)/
   if (!re.test(CLIENT_SRC)) throw new Error('readStatePayload 的取舍条件变了（见文档 §一百一十六）')
 })
 
