@@ -91,7 +91,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-11-30.38'
+    const BUILD = '2026-11-30.39'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -3764,9 +3764,22 @@ const tok = r.state !== null && r.state !== undefined && r.state.total > 0 ? Str
       return true
     }
 
+     // 宿主有没有「停止」能力（/state 的 features.cancel）。
+     // 默认 true：老宿主不返回 features 字段，不能因此把按钮误禁用 ——
+     // 那种情况下的真失败会走 ok:false 分支，那时候才放开并提示。
+     var CANCEL_AVAILABLE = true
+
     function readStatePayload(body) {
       const map = new Map()
       if (body === null || typeof body !== 'object') return map
+      // 能力位（第 43 轮）：/state 现在会带 features: { cancel: boolean }。
+      // 它是全局的（不是 per-session），所以存模块级变量，Row 直接读。
+      // 为什么要这个：可指挥 + 工程都点名「宿主回 ok:false 时按钮 80ms 内悄悄回到 ■，
+      // 整块板文字零变化」—— 用户点了一个永远承诺不了事情的 affordance。
+      // 有了能力位，客户端就能在画按钮**之前**决定：禁用 + 说明原因。
+      if (body.features !== null && body.features !== undefined && typeof body.features === 'object') {
+        CANCEL_AVAILABLE = body.features.cancel === true
+      }
       const sessions = body.sessions
       if (sessions !== null && typeof sessions === 'object') {
         for (const id of Object.keys(sessions)) {
@@ -4512,7 +4525,9 @@ function WhaleMark(props) {
       //   所以这里落一个 localStopping 状态，按钮变成「停止中…」并禁用；
       //   直到这一行的 phase 不再是 run（下一轮轮询把它变成 idle/done/fail）才清掉。
       //   不加这一步的话，就是评审员警告的「按了没反应的谎言」——比只读更糟。
-      const canStop = row.phase === 'run'
+      // 宿主说没有 cancel 能力时，按钮根本不出现 ——
+      // 而不是让它出现、点了 80ms 后悄悄弹回原样（可指挥 + 工程都点名的那个病）。
+      const canStop = row.phase === 'run' && CANCEL_AVAILABLE === true
       const [stopping, setStopping] = React.useState(false)
       // 12 秒兜底定时器的句柄（0 表示没有挂着的）。存起来才能「点新一次先清旧的」，
       // 否则旧定时器会把下一次尝试提前放开。

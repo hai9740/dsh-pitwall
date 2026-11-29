@@ -37,7 +37,7 @@ export const name = 'dsh-pitwall'
 export const inject = ['webServer']
 // 宿主构建标记：和 client.js 的 BUILD 一起更新。
 // 两边不一致 = 服务端是新的、浏览器还在用旧模块（缓存），排查时一眼可判。
-const HOST_BUILD = '2026-11-30.38'
+const HOST_BUILD = '2026-11-30.39'
 
 const ROUTES = ['/plugin/dsh-pitwall/state', '/plugin/dsh-pitwall/tokens']
 // cancel 单独注册：它依赖 sessionController，不能进上面的常驻 ROUTES
@@ -746,12 +746,29 @@ export function apply(ctx) {
 			for (const [id, entry] of Object.entries(payload.sessions)) {
 				if (typeof entry.total === 'number') totals[id] = entry.total
 			}
+			// 能力位（第 43 轮）：让客户端在**画按钮之前**就知道这个动作能不能用。
+			// 可指挥 + 工程两位评审都点名了同一条：
+			//   「宿主回 {ok:false,error:'sessionController-unavailable'} →
+			//     按钮 80ms 内悄悄回到 ■，整块板文字零变化。」
+			// 也就是：用户点了一个永远承诺不了事情的 affordance，而且失败无声。
+			// 这里把「有没有 sessionController」如实报上去：
+			//   true  → 停止按钮正常出现
+			//   false → 客户端把它画成禁用态 + 说明原因，而不是等用户点了才发现
+			let canCancel = false
+			try {
+				const scProbe = typeof ctx.get === 'function' ? ctx.get('sessionController') : undefined
+				canCancel = scProbe !== undefined && scProbe !== null && typeof scProbe.cancel === 'function'
+			} catch (_) {
+				canCancel = false
+			}
 			const body = JSON.stringify({
 				at: payload.at,
 				source: payload.source,
 				// 宿主构建标记：客户端拿它和自己的 BUILD 比对，
 				// 不一致就说明「服务端已更新、浏览器还在用旧模块」——缓存问题一眼可判。
 				build: HOST_BUILD,
+				// 能力位：目前只有 cancel 一个。以后加动作就往这里加。
+				features: { cancel: canCancel },
 				sessions: payload.sessions,
 				totals,
 			})
