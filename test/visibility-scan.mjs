@@ -34,6 +34,14 @@ const server = await startServer(PORT, {
       total: 300, failed: false, turnOpen: true, lastStepKind: '', step: null, tools: null,
       verify: null, events: null, git: null, cwd: 'D:/x', plan: false, goal: null, todos: null, model: null, ctx: null,
     },
+    s4: {
+      total: 400, failed: false, turnOpen: true, lastStepKind: '', step: null, tools: null,
+      verify: null, events: null, git: null, cwd: 'D:/x/q', plan: false, goal: null, todos: null, model: null, ctx: null,
+    },
+    s5: {
+      total: 500, failed: false, turnOpen: true, lastStepKind: '', step: null, tools: null,
+      verify: null, events: null, git: null, cwd: 'D:/x/r', plan: false, goal: null, todos: null, model: null, ctx: null,
+    },
   },
 })
 
@@ -53,10 +61,12 @@ const ctxWrap = await openBoard({
       localStorage.setItem('dsh-pitwall:dock', JSON.stringify({ side: 'left', center: false, top: 8 }))
       const n = Date.now()
       const t = n - 3600000
-      window.__set(['s1', 's2', 's3', 'c1', 'c2'], {
+      window.__set(['s1', 's2', 's3', 's4', 's5', 'c1', 'c2'], {
         s1: { id: 's1', title: '优化模型列表并修复 Qoder 的兼容性问题', cwd: 'D:/Documents/车辆管理工作/月度报表', updatedAt: n, blank: false, origin: 'user' },
         s2: { id: 's2', title: '整理 ETC 发票台账', cwd: 'D:/Documents/deepseek-harness/default-workspace', updatedAt: n - 60000, blank: false, origin: 'user' },
         s3: { id: 's3', title: '短', cwd: 'D:/x', updatedAt: n - 120000, blank: false, origin: 'user' },
+        s4: { id: 's4', title: '待回答', cwd: 'D:/x/q', updatedAt: n - 130000, blank: false, origin: 'user' },
+        s5: { id: 's5', title: '仅理由', cwd: 'D:/x/r', updatedAt: n - 140000, blank: false, origin: 'user' },
         c1: { id: 'c1', title: '子一', cwd: 'D:/Documents/车辆管理工作/月度报表', updatedAt: n, blank: false, origin: 'subagent', parentId: 's1' },
         c2: { id: 'c2', title: '子二', cwd: 'D:/Documents/车辆管理工作/月度报表', updatedAt: n, blank: false, origin: 'subagent', parentId: 's1' },
       }, new Map([
@@ -67,6 +77,19 @@ const ctxWrap = await openBoard({
         } }],
         ['s2', { running: false, failed: true }],
         ['s3', { running: true }],
+        // question 类：第一条问题正文 42 个汉字（waitDetail 对 questions 放到 42 字）
+        ['s4', { running: true, pendingInteraction: {
+          kind: 'question', key: 'q1',
+          questions: [{ id: 'qq1', question: '合并到 main 还是先开一个特性分支再走一遍完整的回归测试流程然后再合并' }],
+          get answerable() { return false },
+        } }],
+        // 只有 reason（40 字），没有 displayReason
+        ['s5', { running: true, pendingInteraction: {
+          kind: 'approval', key: 'r1', toolName: 'Bash',
+          reason: '需要写权限才能把构建产物复制到发布目录并更新版本号再打标签',
+          get answerable() { return true },
+          answer() { return Promise.resolve() },
+        } }],
         ['c1', { running: true }],
         ['c2', { running: true }],
       ]))

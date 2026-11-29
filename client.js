@@ -87,7 +87,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-11-30.28'
+    const BUILD = '2026-11-30.29'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -3414,6 +3414,18 @@ const tok = r.state !== null && r.state !== undefined && r.state.total > 0 ? Str
         if (typeof obj.en === 'string' && obj.en !== '') return obj.en
         return ''
       }
+      // ⚠ 关于「影响面计数」（第 33 轮查证，别再试）：
+      // 对标评审建议「宿主从 tool args 抽出『删了 147 个文件』这种数字，行内放得下」。
+      // 但从 app.asar 抽出来的 PendingApproval 完整字段是：
+      //   sessionId / kind / key / toolName / callId / reason / displayReason / result
+      // **没有 args / input / target** —— 工具参数根本不在这个对象里，插件拿不到。
+      // 除非改 DSH 本体（那是宿主的事，不是插件的），否则这个数字做不出来。
+      // 能做的是「让已有的那句话完整可达」：title 用 subFull（第 32 轮做了）。
+      //
+      // 顺带记一条对得上的事实：官方卡片的 title 就是
+      //   displayReason ?? reason ?? t('escalation', { toolName })
+      // 和下面这条降级链完全一致，不是我们自创的口径。
+
       var dr = pickLoc(pi.displayReason)
       if (dr !== '') {
         // 剥掉宿主自己加的固定前缀。沙箱升级那条是
