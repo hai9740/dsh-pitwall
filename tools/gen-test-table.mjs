@@ -13,6 +13,7 @@ const PURPOSE = {
   dock: '贴边计算、卡住两级判定（边界两侧）',
   smoke: 'DOM 渲染、分组、结算行、等待标签、搜索高亮',
   host: '宿主半边：路由、权限、缺 hook 兜底',
+  'host-cancel': '写路由 /cancel（405/空id/非字符串/服务未挂/error.code/4096上限）',
   robust: '异常输入不崩、文案回落',
   preview: '预览页产物内容（五档/三宽/皮肤块/浮层样式）',
   jitter: 'FLIP 位移、换屏不位移、档内次序',
