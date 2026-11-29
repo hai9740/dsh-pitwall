@@ -91,7 +91,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-11-30.39'
+    const BUILD = '2026-11-30.40'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -691,6 +691,10 @@ const BOOT_AT = Date.now()
   transition:background var(--pw-dur-2) var(--pw-ease-out),color var(--pw-dur-2) var(--pw-ease-out);
 }
 .${PREFIX}-stop .${PREFIX}-stopb:hover{background:rgba(201,138,143,.18);color:var(--bio-rose,#C98A8F);border-color:var(--bio-rose,#C98A8F)}
+.${PREFIX}-stoperr{
+  font-size:10px;line-height:1;color:var(--dsw-alias-state-error-primary,#e5484d);
+  margin-right:3px;cursor:help;
+}
 .${PREFIX}-stopb[data-busy="1"]{opacity:.6;cursor:progress}
 .${PREFIX}-stopb:focus-visible{outline:2px solid var(--bio-mint,#7FD9B4);outline-offset:1px}
 /* 行级入口（第 36 轮）：尺寸和停止按钮一致，但用 mint 而不是 rose ——
@@ -4541,6 +4545,15 @@ function WhaleMark(props) {
       React.useEffect(() => {
         if (stopping && row.phase !== 'run') setStopping(false)
       }, [stopping, row.phase])
+      // 停止失败的提示（第 44 轮）。
+      // 第 43 轮做了「事前」的能力位（这个动作能不能用），
+      // 这里补「事后」——之前失败全是无声的，用户只看到按钮 80ms 弹回原样。
+      // 文案用字典里已有的 answerFailed（它一直是 0 引用），4 秒后自清。
+      const [stopError, setStopError] = React.useState('')
+      const stopErrTimer = React.useRef(0)
+      React.useEffect(() => () => {
+        if (stopErrTimer.current !== 0) { try { window.clearTimeout(stopErrTimer.current) } catch (_) {} }
+      }, [])
       const askStop = () => {
         if (!canStop || stopping) return
         setStopping(true)
@@ -4584,7 +4597,18 @@ function WhaleMark(props) {
                 // 可指挥性评审实测：404 下 phase 永远不变，按钮会一直转「停止中…」，
                 // 正是我自己在注释里警告的「按了没反应的谎言」。
                 const failed = out === null || out === undefined || out.ok !== true || out.accepted !== true
-                if (failed) setStopping(false)
+                if (failed) {
+                  setStopping(false)
+                  // 落一句提示，4 秒后自清（不是永久横幅，不占常驻空间）。
+                  // 第 43 轮做了「事前」的能力位（能不能用），
+                  // 这里补「事后」（为什么没用上）——两位评审要的是两半。
+                  setStopError(t('answerFailed'))
+                  if (stopErrTimer.current !== 0) { try { window.clearTimeout(stopErrTimer.current) } catch (_) {} }
+                  stopErrTimer.current = window.setTimeout(() => {
+                    stopErrTimer.current = 0
+                    setStopError('')
+                  }, 4000)
+                }
               })
               .catch(() => { setStopping(false) })
           } else {
@@ -5189,6 +5213,12 @@ function WhaleMark(props) {
         // 直到下一轮轮询把这一行从 run 改掉才复位 —— 见上面 askStop 的注释。
         canStop === true
           ? h('span', { className: PREFIX + '-stop', key: 'sk-stop' },
+            // 停止失败的即时标记（第 44 轮）：一个 ⚠，4 秒后自清。
+            // 两位评审要的是「事后也有话」——之前失败全是无声的，
+            // 用户只看到按钮 80ms 内悄悄弹回原样。
+            stopError !== ''
+              ? h('b', { className: PREFIX + '-stoperr', title: stopError, 'aria-label': stopError }, '⚠')
+              : null,
             h('button', {
               type: 'button',
               className: PREFIX + '-stopb',
