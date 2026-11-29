@@ -91,7 +91,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-11-30.36'
+    const BUILD = '2026-11-30.37'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -3998,7 +3998,28 @@ const tok = r.state !== null && r.state !== undefined && r.state.total > 0 ? Str
         else if (filter === 'today') passFilter = basePhase === 'done' && (typeof summary.updatedAt === 'number' ? summary.updatedAt : 0) >= dayStart
         else if (filter === 'week') passFilter = basePhase === 'done' && (typeof summary.updatedAt === 'number' ? summary.updatedAt : 0) >= weekStart
         else if (filter === 'month') passFilter = basePhase === 'done' && (typeof summary.updatedAt === 'number' ? summary.updatedAt : 0) >= monthStart
-        else passFilter = phase === filter
+        else {
+          // 父行自己有子在跑 / 在等 → 它也算进那一档（第 41 轮）。
+          // 可观测评审的实测：「1 父 idle + 2 子在跑 → 点『在跑』→ 0 行，
+          // 屏上写『这个筛选下空空的』，而同一块板上两个绿点正在跑。
+          // 不是显示 1 实际 3，是**假否定**。」
+          // 只改 tally 不够（chip 会显示「在跑 1」但点进去还是 0 行），筛选本身也得认子。
+          let kidPhase = ''
+          const kidsForFilter = childrenOf.get(id)
+          if (kidsForFilter !== undefined && kidsForFilter !== null && kidsForFilter.length > 0) {
+            let hasWait = false
+            let hasRun = false
+            for (let kf = 0; kf < kidsForFilter.length; kf += 1) {
+              const ksf = statusOf(statusMap, kidsForFilter[kf].id)
+              if (ksf === undefined || ksf === null) continue
+              if (ksf.pendingInteraction !== undefined && ksf.pendingInteraction !== null) hasWait = true
+              else if (ksf.running === true) hasRun = true
+            }
+            if (hasWait) kidPhase = 'wait'
+            else if (hasRun) kidPhase = 'run'
+          }
+          passFilter = phase === filter || (kidPhase !== '' && kidPhase === filter)
+        }
         if (passFilter) {
           rows.push({
             id,
@@ -4084,9 +4105,20 @@ const tok = r.state !== null && r.state !== undefined && r.state.total > 0 ? Str
           })
         }
         // 顺手统计「未过滤」的各档数量，给筛选 chip 用——省掉再遍历一遍全部会话
-        if (phase === 'wait') tally.wait += 1
+        //
+        // ⚠ 子会话必须算进来（第 41 轮）。可观测评审第 39 轮的实测：
+        //   「1 父 idle + 2 子在跑 → 点『在跑』→ 0 行，屏上写『这个筛选下空空的』，
+        //     而同一块板上两个绿点正在跑。不是显示 1 实际 3，是**假否定**。」
+        // 根因：子会话在 buildRows 里被 continue 掉，tally 只数父行；
+        // 父行自己的 phase 是 idle，于是「在跑」档里一个都没有。
+        // 修法：刚 push 的这行如果有子在跑/在等，就把它的那一票记到对应档去。
+        const justRow = rows.length > 0 ? rows[rows.length - 1] : null
+        const sc2 = justRow !== null && justRow !== undefined ? justRow.subCounts : null
+        const kidWait = sc2 !== null && sc2 !== undefined && sc2.waiting > 0
+        const kidRun = sc2 !== null && sc2 !== undefined && sc2.running > 0
+        if (phase === 'wait' || kidWait) tally.wait += 1
         else if (phase === 'fail') tally.fail += 1
-        else if (phase === 'run') tally.run += 1
+        else if (phase === 'run' || kidRun) tally.run += 1
       }
       // 上一屏的行序（用来在档位内「粘住」先后次序，别让并发会话互相换位）
       const rankOf = new Map()
