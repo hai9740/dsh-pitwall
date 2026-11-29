@@ -1,0 +1,171 @@
+### seq 37987 agent/inbox/spliced
+Background subagent rev2-benchmark finished and will do no further work unless you send it more.
+---
+## 四维对照表（重做）
+
+沿用上轮的 DOPE 四维（Directability / Observability / Predictability / Efficiency），格子按能不能动手、能不能看见、说不说得清、费不费神拆细。参考产品按各自公开能力判（Agentforce 侧有 [Observability/Command Center](https://www.salesforce.com/agentforce/observability/)、[session tracing](https://dev.to/dipojjal/agentforce-command-center-a-practical-admin-guide-1ogn) 说明），我**没有逐家跑真机**，这四列是「公开能力判定」，不是实测。
+
+| 维度 · 格 | 本产品 build .16 | Agentforce | Fiddler | Cursor 3 | Copilot |
+|---|---|---|---|---|---|
+| **D1 可控** | | | | | |
+| 批准 / 拒绝 | 行内 2 键，带 `displayReason`（「删除 6 个包内 147 个文件」） | Flow 审批 / 转人工，无会话级逐动作批 | 无 | 编辑器内 accept/reject | 无逐动作批 |
+| 中断 | 行内 ■ → `POST /cancel` → `sessionController.cancel`，落地前「停止中…」 | 会话级中断未见公开能力 | 无 | 有 | 有 Stop session |
+| 插话 / 排队 | ✗ / ✗ | 转人工＝接管，非 steer | ✗ | 有 / 有 | 弱（PR 评论异步） |
+| 共享 diff | ✗ | 回放含动作入参，不是 diff | span，不是 diff | 有 | PR diff |
+| 判词 | **3 个动词，最薄但真能用** | 重流程 | 只读 | 动词最全 | 2 个动词 |
+| **D2 可观测** | | | | | |
+| 态（现在） | ★ 0 点击一眼：等多久 / 在干什么 / 活动态 / 失败 / 完成未读 | 要进 Studio | 要查仪表盘 | agent 列表有状态 | 会话列表 |
+| 迹（刚才发生什么） | 3 条带时间戳事件 + verify 车道（怎么结束 / 工具错） | 会话回放、逐决策 span | trace 树 | 终端日志 | Actions 日志 |
+| 迹深（时序 / 聚合 / trace 树） | ✗ 只有 token 总量 + ctx 压力 | ★ 时序 + 聚合 + 回放 | ★★ 树 + 指标 + eval | 弱 | 弱 |
+| 关系（子智能体） | ★ 父行「3 子·2 跑」，子会话不单列 | ✗ | 嵌套 span 是近似物 | 平铺 | 平铺 |
+| 判词 | **「态」「关系」两格第一，「迹深」垫底** | 深 | 最深 | 中 | 浅 |
+| **D3 可预期** | | | | | |
+| 批什么 | 人话 + 范围 | 动作名 + 入参 | 守卫命中原因 | diff 本体 | PR 变更 |
+| 批了会怎样 | 两颗按钮 title 各写一句后果 | 弱 | 弱 | diff 即后果 | 弱 |
+| 不谎报 | `accepted` ≠ 已停；`ok:false` 立刻放开；build 不一致明示 | — | — | — | — |
+| 判词 | **说得最清，但只能「说」，不能「看」** | 中 | 中 | 强（能看） | 中 |
+| **Efficiency** | | | | | |
+| 形态 / 成本 | 344px 常驻浮窗、0 点击、20px 缩略、8~20s 自适应、单路由、~12MB 堆 | 控制台要导航 | 要查 | IDE 占一列 | 网页往返 |
+| 判词 | ★ **明确第一** | 慢 | 慢 | 中 | 慢 |
+
+口径修正一处：上轮说「只有 Observability 的态一格赢」，本轮**多了一格**——子智能体「关系」四家都没有（Fiddler 的嵌套 span 是最接近的东西，但它画的是 span 不是会话父子）。
+
+## 定位变了吗
+
+变了，但只变了一半，得说准确：
+
+- **态势板：还是第一**，而且从「一格第一」变成「两格第一」。
+- **控制台：摘掉「最差」，没拿到「最好」。** 上轮是 0 个按钮 0 个字；现在是 3 个动词 + 范围 + 后果，排在 Cursor 3 之后、Copilot 上下、Fiddler/Agentforce 之前（Fiddler 一个动词都没有，Agentforce 只能转人工）。**不再是最后一名，但仍是最薄的那个。**
+- 新定位一句话：**最好的态势板 + 最薄的可用控制台**。
+
+这个词要落地成事实，不是感觉：`test/actions.mjs` 13 条断言锁住了三件事——待批准行副标题里「147 个文件」出现在「待批准」之前、点「拒绝」→ `answer('rejected')`、点 ■ → `POST /cancel` 且带 `sessionId`、点完禁用并显示「停止中」，以及两颗按钮的 title 各写了后果。本轮实跑 25 组 380 断言全绿（144.5s），不是只看代码。
+
+## 能不能说「三维明显强于四家」
+
+**不能。现在是 1 个明确 + 2 个「赢三输一」+ 1 个「两格赢一格垫底」。**
+
+- Efficiency：明确全赢 → **1/4**
+- Directability：赢 Agentforce / Fiddler / Copilot，输 Cursor 3（插话 + 排队 + diff-accept）
+- Predictability：赢三家，输 Cursor 3——因为 Cursor 3 能**看 diff** 再接受，我们只能**读一句话**再接受
+- Observability：态 + 关系两格赢，迹深一格垫底（时序 / 聚合 / trace 树三样都缺）
+
+差的距离很具体，不是一堆：**补一块共享 diff** → Predictability 变全赢（1→2）；再补**一条单调的时间序列**（或 steer/queue）→ 才摸到 3/4，也就是【超标准】。**一块 diff + 一条曲线**，就这两件。
+
+## 没做的算不算阻塞
+
+按「单人 4~15 会话的常驻 HUD」这个定位判，逐条：
+
+| 没做的 | 判定 | 理由 |
+|---|---|---|
+| 时间序列 / 聚合 | **不阻塞** | HUD 要的是「现在」。而且上轮那句「看着它烧 token 到天亮却不能停」是用**停止**闭环的，不是用时序图闭环的——停止已经有了 |
+| 层级 trace | **不阻塞** | 3 条带时间戳事件 + verify 车道（这轮怎么结束的 / 有没有工具报错）已经答了「它为什么停在这」。做成 APM 才阻塞 |
+| 队列 / steer | **不阻塞** | 切过去说话只多**一次点击**（点行＝打开会话）。它是控制台的**上限**，不是及格线 |
+| 共享 diff | **半个阻塞** | 不是因为 HUD 要看代码，而是「批准删除 147 个文件」这种动作，影响清单是比 `displayReason` 更硬的证据。它同时是 Predictability 唯一短板——所以它是**性价比最高的一块**，不是最急的一块 |
+| 停止失败无提示 | **小而真要修** | `ok:false` 时只 `setStopping(false)`，不出一句话。真机上若撞到 `session/not-found`，用户看到的是「按钮闪一下、什么都没发生」——正是代码注释里自己警告的「按了没反应的谎言」，只差一行 flash |
+
+**两条「真机账」这轮替你结掉了，都和你的自述不一样：**
+
+1. **`/cancel` 不需要重启。** 我用 Node 原生 http 打真机 `POST /plugin/dsh-pitwall/cancel {"sessionId":"__node_probe__"}`，回的是 `{"ok":false,"error":"session/not-found","message":"session \"__node_probe__\" not found (not attached)"}`——body 解析通了、`sessionController` 也在。再查 `git diff 7de9823 HEAD -- index.js`：宿主 .12 到 .16 **只差 HOST_BUILD 一行**。所以「重启才生效」是误记；重启只是消掉客户端那条 build 不一致提示。
+   - 顺带记一笔防下轮再踩：我先前用 `curl.exe -d '{"sessionId":...}'` 得到 `sessionId-required`，是 PowerShell 传参把 JSON 引号吃了，**不是路由坏**。差点据此判「停止按钮真机必挂」。
+2. **「复制最近事件」可以销案，已经通了。** 按你说的走 `startServer(payload)` → stateMap，实测菜单项出现，点下去剪贴板拿到 `14:45 跑 pwsh · 14:47 工具报错 ENOENT · 14:48 这轮 completed`，提示「已复制」；没事件的行这项**不出现**（不给空复制）。根因就是第 14 轮那个 `__set` 桩，代码侧从 .10 起就是对的。
+3. 真机**唯一还没验的**其实是另一件事：**屏幕上跑的是不是 .16 客户端**。判据是头部有没有「宿主 .xx / 本页 .yy」提示；没有提示只说明两边一致——也可能两边**都是 .12**，那 roll-up 和后果 title 就不在屏幕上。这一条我隔着进程验不到。
+
+顺带核了两条你自己报的修复：窄档 bug 确实修了，`shouldCompactRow` 里 `wait/fail/run` 三档直接 `return false`，`test/dock.mjs` 72 条断言里专有 5 条锁它（760 视口下 wait 行不再被压成 20px）；子会话 roll-up 见 `test/events-ui.mjs`，实测「3 子 / 2 跑」、子会话不单列、页无异常。
+
+小账三条（不阻塞）：`test/bench-review.mjs` 和 `bench-review.out.json` 其实还在仓库里（只是没进 test-all 清单，本次 25 组全绿、无假红，与「已移走」的说法不符）；「停止中…」没有超时兜底，只等 phase 变，宿主受理但迟迟不停会一直禁着；3 条事件在副标题里只留 text，`kind`（tool/error/end）被丢掉了，肉眼分不出哪条是报错。
+
+## 当前判定
+
+【达标】——从「看得见、动不了」升到「看得最好、能动手三下」：态势板仍是第一，控制台已不是最后一名，但离「三维全赢」还差一块共享 diff 和一条 token 曲线。
+---
+Background subagent rev2-benchmark finished and will do no further work unless you send it more.
+---
+ee4d6c2a-3cef-4559-af8a-c02930026928
+---
+e5e204e2-2f51-486e-a06b-122c016ef097
+
+### seq 37991 user/message
+Background subagent rev2-benchmark finished and will do no further work unless you send it more.
+---
+## 四维对照表（重做）
+
+沿用上轮的 DOPE 四维（Directability / Observability / Predictability / Efficiency），格子按能不能动手、能不能看见、说不说得清、费不费神拆细。参考产品按各自公开能力判（Agentforce 侧有 [Observability/Command Center](https://www.salesforce.com/agentforce/observability/)、[session tracing](https://dev.to/dipojjal/agentforce-command-center-a-practical-admin-guide-1ogn) 说明），我**没有逐家跑真机**，这四列是「公开能力判定」，不是实测。
+
+| 维度 · 格 | 本产品 build .16 | Agentforce | Fiddler | Cursor 3 | Copilot |
+|---|---|---|---|---|---|
+| **D1 可控** | | | | | |
+| 批准 / 拒绝 | 行内 2 键，带 `displayReason`（「删除 6 个包内 147 个文件」） | Flow 审批 / 转人工，无会话级逐动作批 | 无 | 编辑器内 accept/reject | 无逐动作批 |
+| 中断 | 行内 ■ → `POST /cancel` → `sessionController.cancel`，落地前「停止中…」 | 会话级中断未见公开能力 | 无 | 有 | 有 Stop session |
+| 插话 / 排队 | ✗ / ✗ | 转人工＝接管，非 steer | ✗ | 有 / 有 | 弱（PR 评论异步） |
+| 共享 diff | ✗ | 回放含动作入参，不是 diff | span，不是 diff | 有 | PR diff |
+| 判词 | **3 个动词，最薄但真能用** | 重流程 | 只读 | 动词最全 | 2 个动词 |
+| **D2 可观测** | | | | | |
+| 态（现在） | ★ 0 点击一眼：等多久 / 在干什么 / 活动态 / 失败 / 完成未读 | 要进 Studio | 要查仪表盘 | agent 列表有状态 | 会话列表 |
+| 迹（刚才发生什么） | 3 条带时间戳事件 + verify 车道（怎么结束 / 工具错） | 会话回放、逐决策 span | trace 树 | 终端日志 | Actions 日志 |
+| 迹深（时序 / 聚合 / trace 树） | ✗ 只有 token 总量 + ctx 压力 | ★ 时序 + 聚合 + 回放 | ★★ 树 + 指标 + eval | 弱 | 弱 |
+| 关系（子智能体） | ★ 父行「3 子·2 跑」，子会话不单列 | ✗ | 嵌套 span 是近似物 | 平铺 | 平铺 |
+| 判词 | **「态」「关系」两格第一，「迹深」垫底** | 深 | 最深 | 中 | 浅 |
+| **D3 可预期** | | | | | |
+| 批什么 | 人话 + 范围 | 动作名 + 入参 | 守卫命中原因 | diff 本体 | PR 变更 |
+| 批了会怎样 | 两颗按钮 title 各写一句后果 | 弱 | 弱 | diff 即后果 | 弱 |
+| 不谎报 | `accepted` ≠ 已停；`ok:false` 立刻放开；build 不一致明示 | — | — | — | — |
+| 判词 | **说得最清，但只能「说」，不能「看」** | 中 | 中 | 强（能看） | 中 |
+| **Efficiency** | | | | | |
+| 形态 / 成本 | 344px 常驻浮窗、0 点击、20px 缩略、8~20s 自适应、单路由、~12MB 堆 | 控制台要导航 | 要查 | IDE 占一列 | 网页往返 |
+| 判词 | ★ **明确第一** | 慢 | 慢 | 中 | 慢 |
+
+口径修正一处：上轮说「只有 Observability 的态一格赢」，本轮**多了一格**——子智能体「关系」四家都没有（Fiddler 的嵌套 span 是最接近的东西，但它画的是 span 不是会话父子）。
+
+## 定位变了吗
+
+变了，但只变了一半，得说准确：
+
+- **态势板：还是第一**，而且从「一格第一」变成「两格第一」。
+- **控制台：摘掉「最差」，没拿到「最好」。** 上轮是 0 个按钮 0 个字；现在是 3 个动词 + 范围 + 后果，排在 Cursor 3 之后、Copilot 上下、Fiddler/Agentforce 之前（Fiddler 一个动词都没有，Agentforce 只能转人工）。**不再是最后一名，但仍是最薄的那个。**
+- 新定位一句话：**最好的态势板 + 最薄的可用控制台**。
+
+这个词要落地成事实，不是感觉：`test/actions.mjs` 13 条断言锁住了三件事——待批准行副标题里「147 个文件」出现在「待批准」之前、点「拒绝」→ `answer('rejected')`、点 ■ → `POST /cancel` 且带 `sessionId`、点完禁用并显示「停止中」，以及两颗按钮的 title 各写了后果。本轮实跑 25 组 380 断言全绿（144.5s），不是只看代码。
+
+## 能不能说「三维明显强于四家」
+
+**不能。现在是 1 个明确 + 2 个「赢三输一」+ 1 个「两格赢一格垫底」。**
+
+- Efficiency：明确全赢 → **1/4**
+- Directability：赢 Agentforce / Fiddler / Copilot，输 Cursor 3（插话 + 排队 + diff-accept）
+- Predictability：赢三家，输 Cursor 3——因为 Cursor 3 能**看 diff** 再接受，我们只能**读一句话**再接受
+- Observability：态 + 关系两格赢，迹深一格垫底（时序 / 聚合 / trace 树三样都缺）
+
+差的距离很具体，不是一堆：**补一块共享 diff** → Predictability 变全赢（1→2）；再补**一条单调的时间序列**（或 steer/queue）→ 才摸到 3/4，也就是【超标准】。**一块 diff + 一条曲线**，就这两件。
+
+## 没做的算不算阻塞
+
+按「单人 4~15 会话的常驻 HUD」这个定位判，逐条：
+
+| 没做的 | 判定 | 理由 |
+|---|---|---|
+| 时间序列 / 聚合 | **不阻塞** | HUD 要的是「现在」。而且上轮那句「看着它烧 token 到天亮却不能停」是用**停止**闭环的，不是用时序图闭环的——停止已经有了 |
+| 层级 trace | **不阻塞** | 3 条带时间戳事件 + verify 车道（这轮怎么结束的 / 有没有工具报错）已经答了「它为什么停在这」。做成 APM 才阻塞 |
+| 队列 / steer | **不阻塞** | 切过去说话只多**一次点击**（点行＝打开会话）。它是控制台的**上限**，不是及格线 |
+| 共享 diff | **半个阻塞** | 不是因为 HUD 要看代码，而是「批准删除 147 个文件」这种动作，影响清单是比 `displayReason` 更硬的证据。它同时是 Predictability 唯一短板——所以它是**性价比最高的一块**，不是最急的一块 |
+| 停止失败无提示 | **小而真要修** | `ok:false` 时只 `setStopping(false)`，不出一句话。真机上若撞到 `session/not-found`，用户看到的是「按钮闪一下、什么都没发生」——正是代码注释里自己警告的「按了没反应的谎言」，只差一行 flash |
+
+**两条「真机账」这轮替你结掉了，都和你的自述不一样：**
+
+1. **`/cancel` 不需要重启。** 我用 Node 原生 http 打真机 `POST /plugin/dsh-pitwall/cancel {"sessionId":"__node_probe__"}`，回的是 `{"ok":false,"error":"session/not-found","message":"session \"__node_probe__\" not found (not attached)"}`——body 解析通了、`sessionController` 也在。再查 `git diff 7de9823 HEAD -- index.js`：宿主 .12 到 .16 **只差 HOST_BUILD 一行**。所以「重启才生效」是误记；重启只是消掉客户端那条 build 不一致提示。
+   - 顺带记一笔防下轮再踩：我先前用 `curl.exe -d '{"sessionId":...}'` 得到 `sessionId-required`，是 PowerShell 传参把 JSON 引号吃了，**不是路由坏**。差点据此判「停止按钮真机必挂」。
+2. **「复制最近事件」可以销案，已经通了。** 按你说的走 `startServer(payload)` → stateMap，实测菜单项出现，点下去剪贴板拿到 `14:45 跑 pwsh · 14:47 工具报错 ENOENT · 14:48 这轮 completed`，提示「已复制」；没事件的行这项**不出现**（不给空复制）。根因就是第 14 轮那个 `__set` 桩，代码侧从 .10 起就是对的。
+3. 真机**唯一还没验的**其实是另一件事：**屏幕上跑的是不是 .16 客户端**。判据是头部有没有「宿主 .xx / 本页 .yy」提示；没有提示只说明两边一致——也可能两边**都是 .12**，那 roll-up 和后果 title 就不在屏幕上。这一条我隔着进程验不到。
+
+顺带核了两条你自己报的修复：窄档 bug 确实修了，`shouldCompactRow` 里 `wait/fail/run` 三档直接 `return false`，`test/dock.mjs` 72 条断言里专有 5 条锁它（760 视口下 wait 行不再被压成 20px）；子会话 roll-up 见 `test/events-ui.mjs`，实测「3 子 / 2 跑」、子会话不单列、页无异常。
+
+小账三条（不阻塞）：`test/bench-review.mjs` 和 `bench-review.out.json` 其实还在仓库里（只是没进 test-all 清单，本次 25 组全绿、无假红，与「已移走」的说法不符）；「停止中…」没有超时兜底，只等 phase 变，宿主受理但迟迟不停会一直禁着；3 条事件在副标题里只留 text，`kind`（tool/error/end）被丢掉了，肉眼分不出哪条是报错。
+
+## 当前判定
+
+【达标】——从「看得见、动不了」升到「看得最好、能动手三下」：态势板仍是第一，控制台已不是最后一名，但离「三维全赢」还差一块共享 diff 和一条 token 曲线。
+---
+Background subagent rev2-benchmark finished and will do no further work unless you send it more.
+---
+ee4d6c2a-3cef-4559-af8a-c02930026928
+---
+e5e204e2-2f51-486e-a06b-122c016ef097

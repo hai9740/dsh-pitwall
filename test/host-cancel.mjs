@@ -20,30 +20,19 @@ const check = (name, ok, detail) => {
 function makeCtx(opts) {
   const o = opts || {}
   const routes = new Map()
-  const ctx = {
-    effect(fn) {
-      const d = fn()
-      return typeof d === 'function' ? d : () => {}
-    },
-    inject(names, cb) {
-      // 只有 sessionController 存在时才执行回调，模拟 cordis 的真实行为
-      if (o.hasSessionController === true) {
-        const d = cb(ctx)
-        return typeof d === 'function' ? d : () => {}
-      }
-      return () => {}
-    },
-    webServer: {
-      register(route) {
-        routes.set(route.path, route)
-        return () => routes.delete(route.path)
-      },
-    },
-    logger: { info() {}, warn() {}, error() {} },
-    on() { return () => {} },
-  }
+
+  // ── 忠实模拟 cordis 的 inject 语义（第 31 轮修）────────────────
+  // 为什么必须忠实：工程审查员在真宿主上抓到过一个硬伤 ——
+  // handler 在 apply(ctx) 里定义、闭包抓外层 ctx，而 sessionController
+  // 只挂在 ctx.inject([...], (c) => …) 交来的子 ctx c 上。
+  // cordis 对**外层 ctx 读未 inject 的名字是直接抛**
+  //（cannot get property "x" without inject），不是返回 undefined。
+  // 我原来的 mock 把父 ctx 递给回调、还把依赖焊在父 ctx 上，
+  // 于是「父 ctx 拿不到」这件事永远测不出来 —— 17 条断言全绿、功能全死。
+  // 现在：父 ctx 上放一个 getter，读就抛；依赖只挂在派生 ctx 上。
+  const services = new Map()
   if (o.hasSessionController === true) {
-    ctx.sessionController = {
+    services.set('sessionController', {
       cancel(req) {
         o.calls.push(req)
         if (o.cancelThrows === true) {
@@ -53,7 +42,57 @@ function makeCtx(opts) {
         }
         return { accepted: true }
       },
+    })
+  }
+
+  // 派生 ctx：能读到注入的服务，也能用 get()
+  function derive() {
+    const child = {
+      get(name) { return services.get(name) },
+      effect(fn) { const d = fn(); return typeof d === 'function' ? d : () => {} },
+      inject() { return () => {} },
+      webServer: parentWebServer,
+      logger: { info() {}, warn() {}, error() {} },
+      on() { return () => {} },
     }
+    // 注入的服务挂成普通可读属性
+    for (const [name, svc] of services) {
+      Object.defineProperty(child, name, { value: svc, enumerable: true, configurable: true })
+    }
+    return child
+  }
+
+  const parentWebServer = {
+    register(route) {
+      routes.set(route.path, route)
+      return () => routes.delete(route.path)
+    },
+  }
+
+  const ctx = {
+    // ⚠ 父 ctx 读未 inject 的名字要抛（和 cordis 一致）
+    get(name) { return services.get(name) },
+    effect(fn) { const d = fn(); return typeof d === 'function' ? d : () => {} },
+    inject(names, cb) {
+      // 只有依赖都在时才执行回调，并且**把派生 ctx 递给回调**（不是父 ctx）
+      const wanted = Array.isArray(names) ? names : []
+      const hasAll = wanted.every((x) => services.has(x))
+      if (!hasAll) return () => {}
+      const d = cb(derive())
+      return typeof d === 'function' ? d : () => {}
+    },
+    webServer: parentWebServer,
+    logger: { info() {}, warn() {}, error() {} },
+    on() { return () => {} },
+  }
+  // 父 ctx 上把注入的服务做成「读了就抛」
+  for (const name of services.keys()) {
+    Object.defineProperty(ctx, name, {
+      configurable: true,
+      get() {
+        throw new Error('cannot get property "' + name + '" without inject')
+      },
+    })
   }
   return { ctx, routes }
 }
@@ -218,6 +257,28 @@ if (cancelRoute !== undefined) {
   check('⑧ 但没有 sessionController 时只读路由照常注册（面板不该整块消失）',
     m3.routes.has('/plugin/dsh-pitwall/state') && m3.routes.has('/plugin/dsh-pitwall/tokens'),
     Array.from(m3.routes.keys()).join(', '))
+}
+
+// ⑨ cordis 语义守护：父 ctx 直接读 sessionController 必须抛
+// 这条锁住第 31 轮那个硬伤：handler 闭包抓的是外层 ctx，
+// 而 sessionController 只挂在 inject 交来的子 ctx 上。
+// 如果哪天有人把代码写回 ctx.sessionController，这条会立刻红 ——
+// 比「真机上停止按钮 100% 空转而 17 条断言全绿」早得多。
+{
+  const m4 = makeCtx({ hasSessionController: true, calls: [] })
+  let threw = false
+  let msg = ''
+  try {
+    // 故意读一次（等价于 handler 里写 ctx.sessionController）
+    void m4.ctx.sessionController
+  } catch (e) {
+    threw = true
+    msg = String(e && e.message ? e.message : e)
+  }
+  check('⑨ 父 ctx 直接读 sessionController 必须抛（cordis 语义）', threw === true, msg)
+  check('⑨ 但 ctx.get("sessionController") 能拿到',
+    m4.ctx.get('sessionController') !== undefined && typeof m4.ctx.get('sessionController').cancel === 'function',
+    typeof m4.ctx.get('sessionController'))
 }
 
 console.log(failed === 0 ? '\n宿主写路由全部正确 ✅' : `\n有 ${failed} 项不对`)

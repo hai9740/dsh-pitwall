@@ -37,7 +37,7 @@ export const name = 'dsh-pitwall'
 export const inject = ['webServer']
 // 宿主构建标记：和 client.js 的 BUILD 一起更新。
 // 两边不一致 = 服务端是新的、浏览器还在用旧模块（缓存），排查时一眼可判。
-const HOST_BUILD = '2026-11-30.26'
+const HOST_BUILD = '2026-11-30.27'
 
 const ROUTES = ['/plugin/dsh-pitwall/state', '/plugin/dsh-pitwall/tokens']
 // cancel 单独注册：它依赖 sessionController，不能进上面的常驻 ROUTES
@@ -701,15 +701,33 @@ export function apply(ctx) {
 			let out
 			if (sessionId === '') {
 				out = { ok: false, error: 'sessionId-required' }
-			} else if (ctx.sessionController === undefined || ctx.sessionController === null || typeof ctx.sessionController.cancel !== 'function') {
-				out = { ok: false, error: 'sessionController-unavailable' }
 			} else {
+				// ⚠ 必须用 ctx.get('sessionController')，不能写 ctx.sessionController。
+				// 根因（工程审查员在真宿主上抓到的，第 31 轮）：
+				// handler 是在 apply(ctx) 里定义的，闭包抓的是**外层 ctx**，
+				// 而 sessionController 只挂在 ctx.inject(['sessionController'], (c) => …)
+				// 交给我们的**子 ctx c** 上。cordis 对外层 ctx 读未 inject 的名字是**直接抛**
+				// （cannot get property "sessionController" without inject），
+				// 所以连 `=== undefined` 那个优雅分支都走不到，直接掉进 500 兜底 ——
+				// 结果就是「路由注册成功、一调用就 500、cancel 一次都没被调用」，
+				// 也就是行内停止 100% 空转。
+				// ctx.get() 是无守卫口（本文件里读 sessions 也是这么写的），读不到返回 undefined。
+				let sc
 				try {
-					const r = await ctx.sessionController.cancel({ sessionId })
-					out = { ok: true, accepted: r !== null && r !== undefined && r.accepted === true }
-				} catch (error) {
-					const code = error !== null && error !== undefined && typeof error.code === 'string' ? error.code : ''
-					out = { ok: false, error: code === '' ? 'cancel-failed' : code, message: String(error && error.message ? error.message : error) }
+					sc = typeof ctx.get === 'function' ? ctx.get('sessionController') : undefined
+				} catch (_) {
+					sc = undefined
+				}
+				if (sc === undefined || sc === null || typeof sc.cancel !== 'function') {
+					out = { ok: false, error: 'sessionController-unavailable' }
+				} else {
+					try {
+						const r = await sc.cancel({ sessionId })
+						out = { ok: true, accepted: r !== null && r !== undefined && r.accepted === true }
+					} catch (error) {
+						const code = error !== null && error !== undefined && typeof error.code === 'string' ? error.code : ''
+						out = { ok: false, error: code === '' ? 'cancel-failed' : code, message: String(error && error.message ? error.message : error) }
+					}
 				}
 			}
 			const body = JSON.stringify(out)
