@@ -87,7 +87,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-11-30.30'
+    const BUILD = '2026-11-30.31'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -4719,6 +4719,28 @@ function WhaleMark(props) {
       const tokenEl = React.useRef(null)
       const prevTotal = React.useRef(total)
 
+      // 迷你时间序列的点（第 35 轮）。
+      // 每个点是「这一轮轮询相比上一轮新增了多少 token」。
+      // total 没变就不加点（否则是一条没信息的平线）；
+      // 最多 20 点，够看出「正在烧 / 已经烧完了」。
+      // 全部客户端自己攒，不发新请求 —— 这是它比 diff 面板便宜两个数量级的原因。
+      const [spark, setSpark] = React.useState([])
+      // 上一次见过的 total（用 ref 而不是 state：它只用来算增量，不参与渲染）
+      const sparkTotalRef = React.useRef(0)
+      React.useEffect(() => {
+        if (total <= 0) return
+        if (sparkTotalRef.current === total) return
+        const prev = sparkTotalRef.current
+        sparkTotalRef.current = total
+        // 第一次见到这个会话的总量：只记基线，不产生点（否则第一个点是莫名其妙的巨值）
+        if (prev === 0) return
+        const delta = total - prev
+        setSpark((old) => {
+          const next = old.concat([delta < 0 ? 0 : delta])
+          return next.length > 20 ? next.slice(next.length - 20) : next
+        })
+      }, [total])
+
       // token 数字变了就闪一下，不做滚动计数（弱机上滚动计数要每帧重排）
       React.useEffect(() => {
         const el = tokenEl.current
@@ -4905,6 +4927,44 @@ function WhaleMark(props) {
         total > 0
           ? h('span', { className: PREFIX + '-tok', ref: tokenEl, title: tokenTip(state, t) }, h(FlipTok, { text: formatTokens(total), on: flip === true }))
           : (loading ? h('span', { className: PREFIX + '-pxload', 'aria-hidden': 'true', title: t('loading') }) : null),
+        // 迷你时间序列（第 35 轮）。
+        // 对标评审说的「再谈超标准还是那两件」，第一件（影响面计数）已确认做不了，
+        // 这是第二件的最小实现：**客户端自己攒，无新请求**。
+        // 每个点是一次轮询的 token 增量；total 没变就不加点（否则平线没信息）。
+        // 最多 20 点，够看出「正在烧 / 已经烧完了」。
+        spark.length >= 2
+          ? h('svg', {
+            className: PREFIX + '-spk',
+            key: 'sk-spk',
+            viewBox: '0 0 40 12',
+            width: 40,
+            height: 12,
+            'aria-hidden': 'true',
+            title: (function () {
+              var sum = 0
+              for (var si = 0; si < spark.length; si += 1) sum += spark[si]
+              return '最近 ' + spark.length + ' 次采样共 +' + formatTokens(sum)
+            })(),
+          }, (function () {
+            var maxV = 1
+            for (var mi = 0; mi < spark.length; mi += 1) if (spark[mi] > maxV) maxV = spark[mi]
+            var nodes = []
+            var bw = 40 / 20
+            var x0 = 40 - spark.length * bw
+            for (var bi = 0; bi < spark.length; bi += 1) {
+              var hv = Math.max(1, (spark[bi] / maxV) * 12)
+              nodes.push(h('rect', {
+                key: 'sb' + bi,
+                x: x0 + bi * bw,
+                y: 12 - hv,
+                width: bw - 0.4,
+                height: hv,
+                fill: 'currentColor',
+              }))
+            }
+            return nodes
+          })())
+          : null,
         // 鲸鱼娘只在「等我」的行出现：她在等你回话。贴在行尾，做成一枚小圆章。
         avatar === true && row.phase === 'wait'
           ? h('span', { className: PREFIX + '-avatar', key: 'sk-avatar', title: '在等你' }, h(WhaleGirlMark))
