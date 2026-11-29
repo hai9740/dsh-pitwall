@@ -121,8 +121,40 @@ try {
     ap ? ap.sub : '没有那一行')
 
   check('① 状态词退到第二位（动作在前）',
-    !!ap && ap.sub.indexOf('147 个文件') < ap.sub.indexOf('待批准'),
+    // 原版是 ap.sub.indexOf('147 个文件') < ap.sub.indexOf('待批准')，
+    // 但 indexOf 找不到时返回 -1，-1 < 16 恒真 —— 这条断言永远绿，
+    // 「待批准被挤掉」和「动作词丢了」它都抓不到（可预测评审第 4 轮点出的）。
+    // 现在两边都必须存在，再比位置。
+    (function () {
+      if (!ap) return false
+      const iAction = ap.sub.indexOf('删除')
+      const iState = ap.sub.indexOf('待批准')
+      if (iAction < 0 || iState < 0) return false
+      return iAction < iState
+    })(),
     ap ? ap.sub : '没有那一行')
+
+  // ── ①d 完整原文必须可达（第 40 轮）────────────────────────
+  // 可预测评审的原话：waitDetail 是先切片再 push，subFull 是把 subParts 拼起来，
+  // 所以 title 救回了预算丢掉的段，但救不回被源头切掉的那半句 ——
+  // 「删除 6 个包内 147 个文件，然后发布到 npm」的「个文件，然后发布到 npm」
+  // 在整个 UI 里都不存在。这条锁住「悬停能看到全句」。
+  {
+    const ti = await page.evaluate(() => {
+      const rows = [...document.querySelectorAll('.dsh-pitwall-row')]
+      const t = rows.find((r) => {
+        const x = r.querySelector('.dsh-pitwall-ttl')
+        return x !== null && x.textContent === '发布构建'
+      })
+      const sub = t ? t.querySelector('.dsh-pitwall-sub') : null
+      return { visible: sub ? sub.textContent : null, title: sub ? sub.getAttribute('title') : null }
+    })
+    console.log('①d 可见: ' + ti.visible)
+    console.log('①d title: ' + (ti.title === null ? 'null' : ti.title.split('\n')[0]))
+    check('①d 悬停 title 里有完整原句（含「个文件，然后发布到 npm」）',
+      typeof ti.title === 'string' && ti.title.indexOf('个文件') >= 0,
+      ti.title === null ? 'null' : 'title 里没有「个文件」')
+  }
 
   // ── ② 批准/拒绝按钮 ────────────────────────────────────────
   check('② 待批准行有批准/拒绝按钮', !!ap && ap.hasAns, ap ? String(ap.hasAns) : '没有那一行')

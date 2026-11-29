@@ -87,7 +87,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-11-30.34'
+    const BUILD = '2026-11-30.35'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -3437,6 +3437,41 @@ const tok = r.state !== null && r.state !== undefined && r.state.total > 0 ? Str
     //   displayReason  —— 已本地化的人话（{ en, zh, ... }），这才是最该给用户看的
     // 官方批准卡自己就是这么写的：'工具 {toolName} 请求越权执行' + 「允许一次/拒绝/始终允许」。
     // 这里按 displayReason → reason → toolName 降级；问题类则取第一条问题正文。
+    // 完整原文（不切片）—— 只给 title / 复制文本用（第 40 轮）。
+    // 和 waitDetail 的区别只有一处：displayReason 不截断、reason 不截断、question 不截断。
+    // 副标题必须短（133~189px），但「删除 6 个包内 147 个文件，然后发布到 npm」
+    // 这句话不该在整个 UI 里都不存在 —— 这正是可预测评审点出的问题。
+    function waitDetailFull(pi) {
+      if (pi === null || pi === undefined) return ''
+      var loc2 = typeof navigator !== 'undefined' && navigator.language ? navigator.language : 'zh'
+      var short2 = loc2.slice(0, 2)
+      function pickLoc2(obj) {
+        if (obj === null || obj === undefined || typeof obj !== 'object') return ''
+        if (typeof obj[loc2] === 'string' && obj[loc2] !== '') return obj[loc2]
+        if (typeof obj[short2] === 'string' && obj[short2] !== '') return obj[short2]
+        if (typeof obj.zh === 'string' && obj.zh !== '') return obj.zh
+        if (typeof obj.en === 'string' && obj.en !== '') return obj.en
+        return ''
+      }
+      var dr2 = pickLoc2(pi.displayReason)
+      if (dr2 !== '') {
+        // 前缀还是要剥（那是宿主加的噪音，不是用户要看的内容）
+        dr2 = dr2.replace(/^允许本次操作使用 .{0,40}?权限[:：]\s*/, '')
+        dr2 = dr2.replace(/^Auto review (?:拒绝|接受)了此调用[:：]\s*/, '')
+        if (dr2 !== '') return dr2
+      }
+      var qs2 = pi.questions
+      if (qs2 !== undefined && qs2 !== null && qs2.length > 0) {
+        var q02 = qs2[0]
+        var qt2 = typeof q02 === 'string' ? q02 : (q02 && typeof q02.question === 'string' ? q02.question : pickLoc2(q02 && q02.display && q02.display.question))
+        if (typeof qt2 === 'string' && qt2 !== '') return qt2
+      }
+      var r2 = typeof pi.reason === 'string' ? pi.reason : ''
+      if (r2 !== '') return r2
+      if (typeof pi.toolName === 'string' && pi.toolName !== '') return pi.toolName
+      return ''
+    }
+
     function waitDetail(pi, t) {
       if (pi === null || pi === undefined) return ''
       var loc = typeof navigator !== 'undefined' && navigator.language ? navigator.language : 'zh'
@@ -4762,6 +4797,18 @@ function WhaleMark(props) {
       // 走的是 review.approve 对象），做错就是一个「点了没反应或答错」的按钮 ——
       // 也就是第 32 轮刚学到的「不要给假的 affordance」。宁可不做。
       let subTitle = subFull
+      // 把「被源头切掉的那半句」补回 title（第 40 轮）。
+      // 可预测评审的原话：waitDetail 是先切片再 push，subFull 是把 subParts 拼起来，
+      // 所以 title 救回了预算丢掉的段，但救不回被源头切掉的那半句 ——
+      // 「删除 6 个包内 147 个文件，然后发布到 npm」的「个文件，然后发布到 npm」
+      // 在整个 UI 里都不存在。原句在切片之前就在手里，所以单独取一份完整的。
+      const piFull = (row.status !== undefined && row.status !== null) ? row.status.pendingInteraction : undefined
+      if (piFull !== undefined && piFull !== null) {
+        const fullDetail = waitDetailFull(piFull)
+        if (fullDetail !== '' && subFull.indexOf(fullDetail) < 0) {
+          subTitle = fullDetail + (subFull !== '' ? '\n' + subFull : '')
+        }
+      }
       const pi0 = (row.status !== undefined && row.status !== null) ? row.status.pendingInteraction : undefined
       if (pi0 !== undefined && pi0 !== null && Array.isArray(pi0.questions) && pi0.questions.length > 0) {
         const q0x = pi0.questions[0]
@@ -5149,17 +5196,14 @@ function WhaleMark(props) {
       const openSession = props.openSession
       const t = props.t
 
-      // 哪些父行的子会话列表是展开的（第 38 轮）。
-      // 用对象而不是 Set：React 对 Set 的原地 mutate 感知不到变化。
-      const [openKids, setOpenKids] = React.useState({})
-      const toggleKids = (rid) => {
-        setOpenKids((old) => {
-          const next = Object.assign({}, old)
-          if (next[rid] === true) delete next[rid]
-          else next[rid] = true
-          return next
-        })
-      }
+      // 子会话展开在下面按 mode === 'full' 守卫（第 39 轮）。
+      // 第 38 轮这里有过一个 openKids 状态 + toggleKids，但：
+      //   · toggleKids 全文件引用 0 次（没有折叠按钮）
+      //   · 唯一的写者只会写 true 或删除，永远产生不了 false
+      //   · 而消费者判的是 openKids[id] === false → 状态彻底 inert
+      //   · 后果不是「没做完」而是「compact 档溢出」：264 档的行高预算
+      //     compactRowLimit 只按行数算，一个挂 8 个子的父行会多吃约 208px
+      // 工程评审给了两个方案，选了第二个：删掉这个死状态，改成按档守卫。
 
       const list = useSessions((snapshot) => snapshot)
       const statusMap = useSessionStatus((snapshot) => snapshot)
@@ -5990,12 +6034,13 @@ const rowLimit = mode === 'compact' ? Math.min(compactRowLimit(allRows), rowsByH
       let loopCount = 0
       const beamIds = new Set()
       let beamCount = 0
-      // ── 展开子智能体（第 38 轮）────────────────────────────────
+      // ── 展开子智能体（第 38 轮做，第 39 轮修）─────────────────
       // 做法：**不改 Row**，只在渲染前把子行当成 kind:'kid' 的条目插进 grouped。
       // 为什么不在 Row 内部渲染：Row 返回的是单个 h('div')，
       // 外面套一层会破坏边框 / FLIP 的位移计算（第 37 轮查过）。
-      // 只在默认展开（openKids[id] !== false）且有 children 时插；
-      // 子行不给 data-narrow，所以永远是紧凑的一行。
+      // ⚠ 只在 mode === 'full' 展开（第 39 轮修）：264 档的行高预算
+      // compactRowLimit 只按行数算，一个挂 8 个子的父行会多吃约 208px，
+      // 列表直接溢出成滚动 —— 而第 38 轮那个 openKids 折叠是死的（见 Board 里的注释）。
       {
         const expanded = []
         for (let gi = 0; gi < grouped.length; gi += 1) {
@@ -6004,8 +6049,9 @@ const rowLimit = mode === 'compact' ? Math.min(compactRowLimit(allRows), rowsByH
           if (item.kind !== 'row') continue
           const kids = item.row.children
           if (!Array.isArray(kids) || kids.length === 0) continue
-          // 默认展开；用户点过折叠（openKids[id] === false）就不展开
-          if (openKids[item.row.id] === false) continue
+          // 只在 full 档展开（第 39 轮修）。窄档根本不插子行 ——
+          // 那里行高预算只按行数算，多插 8 条会直接溢出成滚动。
+          if (mode !== 'full') continue
           for (let kj = 0; kj < kids.length && kj < 8; kj += 1) {
             expanded.push({ kind: 'kid', parent: item.row, kid: kids[kj] })
           }
@@ -7069,7 +7115,19 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
                       key: 'kid-' + item.kid.id,
                       className: PREFIX + '-kid',
                       'data-phase': item.kid.phase,
-                      role: 'listitem',
+                      // role/tabIndex/onKeyDown：第 39 轮补。
+                      // 工程评审指出「子行是 div + onClick，纯鼠标可达」——
+                      // 而我们早前专门修过「纯键盘用户根本进不了列表」那个口子，
+                      // 这轮不能又开一处。
+                      role: 'button',
+                      tabIndex: 0,
+                      onKeyDown: (e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault()
+                          e.stopPropagation()
+                          openSession(item.kid.id)
+                        }
+                      },
                       title: item.kid.title + (item.kid.last !== '' ? '\n' + item.kid.last : ''),
                       onClick: () => openSession(item.kid.id),
                       style: { '--row-i': String(index) },
