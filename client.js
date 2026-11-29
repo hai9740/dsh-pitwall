@@ -87,7 +87,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-11-30.29'
+    const BUILD = '2026-11-30.30'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -4691,6 +4691,28 @@ function WhaleMark(props) {
       // 谁拿它做断言就等于在测 DOM 而不是测屏幕（第 25 轮的教训）。
       const subFull = subParts.map((p) => p.text).filter((x) => x !== '').join(' · ')
       const sub = subPartsKept.map((p) => p.text).filter((x) => x !== '').join(' · ')
+      // title 比副标题多一条：**问题类的选项**。
+      // 为什么只放 title 不放副标题：副标题预算只有 30 权重（约 15 字），
+      // 加「（2 选 1）」会把问题正文挤掉 —— 第 26~27 轮的教训。
+      // 为什么不做「question 行可批」：PendingQuestion.answer(answer) 的入参形状
+      // 从 app.asar 里没查清（answer 接受任意值，值取决于 options[]，而 plan-review
+      // 走的是 review.approve 对象），做错就是一个「点了没反应或答错」的按钮 ——
+      // 也就是第 32 轮刚学到的「不要给假的 affordance」。宁可不做。
+      let subTitle = subFull
+      const pi0 = (row.status !== undefined && row.status !== null) ? row.status.pendingInteraction : undefined
+      if (pi0 !== undefined && pi0 !== null && Array.isArray(pi0.questions) && pi0.questions.length > 0) {
+        const q0x = pi0.questions[0]
+        const opts = q0x !== null && q0x !== undefined && Array.isArray(q0x.options) ? q0x.options : []
+        const labels = []
+        for (let oi = 0; oi < opts.length && oi < 8; oi += 1) {
+          const op = opts[oi]
+          if (op !== null && op !== undefined && typeof op.label === 'string' && op.label !== '') labels.push(op.label)
+        }
+        if (labels.length > 0) {
+          const multi = q0x !== null && q0x !== undefined && q0x.multiSelect === true
+          subTitle = subTitle + '\n' + (multi ? '可多选' : '可选项') + '：' + labels.join(' / ')
+        }
+      }
       const total = state !== null ? state.total : 0
       const ratio = state !== null ? ctxRatio(state) : null
       const level = ratio === null ? '' : ratio >= 0.95 ? 'danger' : ratio >= 0.8 ? 'warn' : 'ok'
@@ -4878,7 +4900,7 @@ function WhaleMark(props) {
           // 搜索命中词高亮：只包一层 span（inline，不动行高），
           // 否则搜完还得自己在标题里找那两个字在哪
           h('span', { className: PREFIX + '-ttl' }, highlightTitle(row.title, row.hlKey, PREFIX)),
-          sub === '' ? null : h('span', { className: PREFIX + '-sub', title: subFull }, subNodes),
+          sub === '' ? null : h('span', { className: PREFIX + '-sub', title: subTitle }, subNodes),
         ),
         total > 0
           ? h('span', { className: PREFIX + '-tok', ref: tokenEl, title: tokenTip(state, t) }, h(FlipTok, { text: formatTokens(total), on: flip === true }))
