@@ -37,7 +37,7 @@ export const name = 'dsh-pitwall'
 export const inject = ['webServer']
 // 宿主构建标记：和 client.js 的 BUILD 一起更新。
 // 两边不一致 = 服务端是新的、浏览器还在用旧模块（缓存），排查时一眼可判。
-const HOST_BUILD = '2026-11-30.25'
+const HOST_BUILD = '2026-11-30.26'
 
 const ROUTES = ['/plugin/dsh-pitwall/state', '/plugin/dsh-pitwall/tokens']
 // cancel 单独注册：它依赖 sessionController，不能进上面的常驻 ROUTES
@@ -661,6 +661,27 @@ export function apply(ctx) {
 				res.end(JSON.stringify({ ok: false, error: 'method-not-allowed' }))
 				return
 			}
+			// Origin 同源校验（第 30 轮加）。
+			// 为什么必须有：这是整个插件唯一的写接口，而 dsh-host-webserver 的 handle()
+			// 对 handler 路由**不做任何 Origin / Host / cookie 校验**（工程审查员实测：
+			// 带 Origin: https://evil.example 的 POST 直接被受理并走到 sessionController.cancel）。
+			// 影响是「中止一轮」，可恢复，但这是个写动作，不该让任意页面能触发。
+			// 判据：有 Origin 就必须与 Host 同源；没有 Origin 说明不是浏览器发起的（放行）。
+			const originHdr = typeof req.headers.origin === 'string' ? req.headers.origin : ''
+			const hostHdr = typeof req.headers.host === 'string' ? req.headers.host : ''
+			if (originHdr !== '') {
+				let sameOrigin = false
+				try {
+					sameOrigin = new URL(originHdr).host === hostHdr
+				} catch (_) {
+					sameOrigin = false
+				}
+				if (!sameOrigin) {
+					res.writeHead(403, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
+					res.end(JSON.stringify({ ok: false, error: 'cross-origin-forbidden' }))
+					return
+				}
+			}
 			let raw = ''
 			await new Promise((resolve) => {
 				req.on('data', (chunk) => {
@@ -669,6 +690,8 @@ export function apply(ctx) {
 				})
 				req.on('end', resolve)
 				req.on('error', resolve)
+				// close 也 resolve：客户端发一半就断开时不要悬着（工程说更稳）
+				req.on('close', resolve)
 			})
 			let sessionId = ''
 			try {

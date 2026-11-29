@@ -67,11 +67,15 @@ function makeRes() {
     end(chunk) { out.body = chunk === undefined ? '' : String(chunk) },
   }
 }
-function makeReq(method, url, body) {
+function makeReq(method, url, body, headers) {
   const listeners = {}
   const req = {
     method,
     url,
+    // 真机的 req 是 Node 原生 IncomingMessage，一定有 headers；
+    // 桩里必须补上，否则 handler 里读 req.headers.origin 会抛 TypeError
+    // （第 30 轮加 Origin 校验时踩到的）。
+    headers: headers === undefined ? {} : headers,
     on(ev, fn) {
       if (listeners[ev] === undefined) listeners[ev] = []
       listeners[ev].push(fn)
@@ -87,9 +91,9 @@ function makeReq(method, url, body) {
   }, 0)
   return req
 }
-async function call(handler, method, url, body) {
+async function call(handler, method, url, body, headers) {
   const res = makeRes()
-  await handler(makeReq(method, url, body), res)
+  await handler(makeReq(method, url, body, headers), res)
   let parsed = null
   try { parsed = JSON.parse(res.out.body) } catch (e) { parsed = null }
   return { status: res.out.status, body: parsed, raw: res.out.body }
@@ -106,8 +110,9 @@ check('① sessionController 在时，cancel 路由被注册', cancelRoute !== u
 check('① 只读的两条路由也都在', m1.routes.has('/plugin/dsh-pitwall/state') && m1.routes.has('/plugin/dsh-pitwall/tokens'),
   Array.from(m1.routes.keys()).join(', '))
 
+// handler 提到块外：第 30 轮的 Origin 断言在块之后，也要用它
+const handler = cancelRoute === undefined ? null : cancelRoute.handler
 if (cancelRoute !== undefined) {
-  const handler = cancelRoute.handler
 
   // ② 非 POST → 405，而且不能碰 cancel
   {
@@ -151,6 +156,40 @@ if (cancelRoute !== undefined) {
     check('⑥ 超长 body 被截断且 fail-closed', r.body !== null && r.body.ok !== true, JSON.stringify(r.body))
     check('⑥ 截断时不调用 cancel', calls.length === 0, String(calls.length))
   }
+}
+
+// ── ⑥b Origin 同源校验（第 30 轮）────────────────────────────
+// 为什么要管：dsh-host-webserver 对 handler 路由**不做任何 Origin 校验**，
+// 工程审查员实测带 Origin: https://evil.example 的 POST 直接被受理。
+// 这是插件唯一的写接口，不该让任意页面能触发。
+{
+  // 跨源 → 403，且不调用 cancel
+  calls.length = 0
+  const r1 = await call(handler, 'POST', '/plugin/dsh-pitwall/cancel',
+    JSON.stringify({ sessionId: 'abc' }),
+    { origin: 'https://evil.example', host: '127.0.0.1:51821', 'content-type': 'application/json' })
+  check('⑥b 跨源 POST → 403 cross-origin-forbidden',
+    r1.status === 403 && r1.body !== null && r1.body.error === 'cross-origin-forbidden',
+    r1.status + ' ' + JSON.stringify(r1.body))
+  check('⑥b 跨源时没有调用 cancel', calls.length === 0, String(calls.length))
+
+  // 同源 → 放行
+  calls.length = 0
+  const r2 = await call(handler, 'POST', '/plugin/dsh-pitwall/cancel',
+    JSON.stringify({ sessionId: 'abc' }),
+    { origin: 'http://127.0.0.1:51821', host: '127.0.0.1:51821', 'content-type': 'application/json' })
+  check('⑥b 同源 POST → 放行（ok:true）',
+    r2.body !== null && r2.body.ok === true && calls.length === 1,
+    JSON.stringify(r2.body))
+
+  // 没有 Origin（非浏览器发起，比如 curl / 别的进程）→ 放行
+  calls.length = 0
+  const r3 = await call(handler, 'POST', '/plugin/dsh-pitwall/cancel',
+    JSON.stringify({ sessionId: 'abc' }),
+    { host: '127.0.0.1:51821', 'content-type': 'application/json' })
+  check('⑥b 无 Origin 的 POST → 放行（服务端/命令行发起）',
+    r3.body !== null && r3.body.ok === true && calls.length === 1,
+    JSON.stringify(r3.body))
 }
 
 // ⑦ service 抛 session/not-found → 透出 error.code，不能假装成功
