@@ -37,7 +37,7 @@ export const name = 'dsh-pitwall'
 export const inject = ['webServer', 'sessionController']
 // 宿主构建标记：和 client.js 的 BUILD 一起更新。
 // 两边不一致 = 服务端是新的、浏览器还在用旧模块（缓存），排查时一眼可判。
-const HOST_BUILD = '2026-11-30.05'
+const HOST_BUILD = '2026-11-30.06'
 
 const ROUTES = ['/plugin/dsh-pitwall/state', '/plugin/dsh-pitwall/tokens', '/plugin/dsh-pitwall/cancel']
 // 看板 8 秒轮询一次。TTL 必须**略大于**轮询间隔，否则每次请求都恰好过期、
@@ -301,10 +301,51 @@ export function verifyOf(text) {
           const code = typeof err.code === 'string' ? err.code : (typeof err.name === 'string' ? err.name : '')
           if (code !== '') lastToolError = code
         }
+
       } catch {}
     }
   }
   return { lastEnd, toolErrors, toolTotal, lastToolError }
+}
+
+/**
+ * 从同一份日志文本里抽「最近几条会改变判断的事件」。
+ *
+ * 为什么只要三类：这块板是常驻的一行摘要，不是日志浏览器。
+ * 用户要的是「刚才发生了什么、要不要我管」，不是完整 trace。
+ * 所以只留 tool/call（开始干活）、工具报错（出事了）、turn/end（这轮怎么结束的）。
+ * 每条带毫秒时间戳（实测日志行里就有 time：{"type":"tool/result","seq":46701,"time":1795975419395,...}）。
+ *
+ * @returns {Array<{t:number, kind:string, text:string}>} 按时间正序，最多 max 条
+ */
+export function eventsOf(text, max) {
+	const limit = typeof max === 'number' && max > 0 ? max : 3
+	const out = []
+	for (const line of text.split('\n')) {
+		if (line === '') continue
+		if (line.indexOf('"tool/call"') < 0 && line.indexOf('"tool/result"') < 0 && line.indexOf('"turn/end"') < 0) continue
+		let o
+		try { o = JSON.parse(line) } catch { continue }
+		if (o === null || typeof o !== 'object') continue
+		const t = typeof o.time === 'number' ? o.time : 0
+		if (t === 0) continue
+		const type = typeof o.type === 'string' ? o.type : ''
+		const d = o.data !== null && typeof o.data === 'object' ? o.data : {}
+		if (type === 'tool/call') {
+			const name = typeof d.name === 'string' ? d.name : ''
+			out.push({ t, kind: 'tool', text: name === '' ? '跑工具' : '跑 ' + name })
+		} else if (type === 'tool/result') {
+			const err = d.error
+			if (err !== null && err !== undefined) {
+				const code = typeof err.code === 'string' ? err.code : (typeof err.name === 'string' ? err.name : '出错')
+				out.push({ t, kind: 'error', text: '工具报错 ' + code })
+			}
+		} else if (type === 'turn/end') {
+			const kind = d.reason !== null && typeof d.reason === 'object' && typeof d.reason.kind === 'string' ? d.reason.kind : ''
+			if (kind !== '') out.push({ t, kind: 'end', text: '这轮 ' + kind })
+		}
+	}
+	return out.slice(-limit)
 }
 
 /**
