@@ -87,7 +87,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-11-30.31'
+    const BUILD = '2026-11-30.32'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -138,6 +138,7 @@ const BOOT_AT = Date.now()
         rejectOnceHint: '拒绝 —— 这次工具调用失败，会话继续（不会中止整轮）',
         stopTurn: '停止这一轮',
         stopTurnHint: '停止 —— 只中止这一轮，队列还在；停止不可撤销，只能重新发一句',
+    goToSession: '进入这个会话（日志和产出都在里面）',
         stopping: '停止中…',
         rejectOnce: '拒绝',
         answerFailed: '没答上，去会话里处理',
@@ -325,6 +326,7 @@ const BOOT_AT = Date.now()
         rejectOnceHint: 'Reject — this tool call fails, the turn continues (not aborted)',
         stopTurn: 'Stop this turn',
         stopTurnHint: 'Stop — aborts this turn only, the queue stays; cannot be undone',
+    goToSession: 'Open this session (logs and output are inside)',
         stopping: 'Stopping…',
         rejectOnce: 'Reject',
         answerFailed: 'Could not answer',
@@ -687,6 +689,16 @@ const BOOT_AT = Date.now()
 .${PREFIX}-stop .${PREFIX}-stopb:hover{background:rgba(201,138,143,.18);color:var(--bio-rose,#C98A8F);border-color:var(--bio-rose,#C98A8F)}
 .${PREFIX}-stopb[data-busy="1"]{opacity:.6;cursor:progress}
 .${PREFIX}-stopb:focus-visible{outline:2px solid var(--bio-mint,#7FD9B4);outline-offset:1px}
+/* 行级入口（第 36 轮）：尺寸和停止按钮一致，但用 mint 而不是 rose ——
+   「进入」不是危险动作，不该染成红色。 */
+.${PREFIX}-go{
+  width:18px;height:18px;padding:0;border:1px solid var(--dsw-alias-border-l2,rgba(0,0,0,.12));
+  border-radius:5px;background:transparent;cursor:pointer;line-height:1;
+  font-size:10px;color:var(--dsw-alias-label-secondary,#8a8f98);
+  transition:background var(--pw-dur-2) var(--pw-ease-out),color var(--pw-dur-2) var(--pw-ease-out);
+}
+.${PREFIX}-go:hover{background:rgba(127,217,180,.16);color:var(--bio-mint,#7FD9B4);border-color:var(--bio-mint,#7FD9B4)}
+.${PREFIX}-go:focus-visible{outline:2px solid var(--bio-mint,#7FD9B4);outline-offset:1px}
 .${PREFIX}-raildot[data-dot="wait"]{background:var(--dsw-alias-state-warn-primary,#f5a524)}
 .${PREFIX}-raildot[data-dot="fail"]{background:var(--dsw-alias-state-error-primary,#e5484d)}
 .${PREFIX}-raildot[data-dot="today"]{background:var(--pw-tint-line,rgba(150,210,185,.28));box-shadow:inset 0 0 0 1px rgba(150,210,185,.35)}
@@ -4969,7 +4981,26 @@ function WhaleMark(props) {
         avatar === true && row.phase === 'wait'
           ? h('span', { className: PREFIX + '-avatar', key: 'sk-avatar', title: '在等你' }, h(WhaleGirlMark))
           : null,
-        // 行内「停止」：Directability 的第二个动作（第一个是批准/拒绝）。
+        // 行级入口（第 36 轮）。
+        // 可观测性评审判定【不达标】的那一刀正是这个：「现在 0 个 a[href]，
+        // 唯一动作是切会话。四家参考产品都能从『看到一个 agent』走到『它的日志』；
+        // 这一条不过，看板就只是记分牌。」
+        //
+        // 查证过 DSH 的契约：没有 openLog / revealFile 这类 API；
+        // 日志在会话内部，所以「打开会话」就是「走到日志」的唯一正路（openSession）。
+        // 原来只能靠「点整行」，那是一个看不见的 affordance ——
+        // 这轮给它一个看得见的按钮（↗）。
+        // ⚠ 不要用 narrow 做条件：narrow = (mode !== 'rail')，满宽时也是 true，
+        // 判断 narrow !== true 的话按钮永远不显示（我第一版就这么错了）。
+        // 18px 宽，歌档也放得下，无条件显示。
+        h('button', {
+          type: 'button',
+          className: PREFIX + '-go',
+          key: 'sk-go',
+          title: t('goToSession'),
+          'aria-label': t('goToSession'),
+          onClick: (e) => { e.stopPropagation(); onOpen(row.id) },
+        }, '↗'),
         // 只在 phase==='run' 的行出现；点下去变成「停止中…」并禁用，
         // 直到下一轮轮询把这一行从 run 改掉才复位 —— 见上面 askStop 的注释。
         canStop === true
