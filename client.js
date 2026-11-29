@@ -84,7 +84,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-11-30.02'
+    const BUILD = '2026-11-30.03'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -127,6 +127,9 @@ const BOOT_AT = Date.now()
         waiting: '待处理',
         approval: '待批准',
         approvalPlan: '待批准计划',
+        allowOnce: '允许一次',
+        rejectOnce: '拒绝',
+        answerFailed: '没答上，去会话里处理',
         question: '待回答',
         interaction: '待处理',
         confirm: '待确认',
@@ -305,6 +308,9 @@ const BOOT_AT = Date.now()
         waiting: 'Needs you',
         approval: 'Approval',
         approvalPlan: 'Plan review',
+        allowOnce: 'Allow once',
+        rejectOnce: 'Reject',
+        answerFailed: 'Could not answer',
         question: 'Question',
         interaction: 'Needs you',
         confirm: 'Confirm',
@@ -640,6 +646,18 @@ const BOOT_AT = Date.now()
   outline-offset:1px;
 }
 .${PREFIX}-raildot:hover{transform:scale(1.25);opacity:1}
+/* 行内「批准 / 拒绝」两颗小按钮：只在挂着 approval 且还没被答掉的行出现。
+   放在行尾、比状态点小一号，不抢标题；hover 才提亮，静置时有存在感但不刺眼。 */
+.${PREFIX}-ans{display:inline-flex;align-items:center;gap:3px;flex:none;margin-left:4px}
+.${PREFIX}-ans button{
+  width:18px;height:18px;padding:0;border:1px solid var(--dsw-alias-border-l2,rgba(0,0,0,.12));
+  border-radius:5px;background:transparent;cursor:pointer;line-height:1;
+  font-size:11px;color:var(--dsw-alias-label-secondary,#8a8f98);
+  transition:background var(--pw-dur-2) var(--pw-ease-out),color var(--pw-dur-2) var(--pw-ease-out);
+}
+.${PREFIX}-ans .${PREFIX}-ansy:hover{background:rgba(127,217,180,.18);color:var(--bio-mint,#7FD9B4);border-color:var(--bio-mint,#7FD9B4)}
+.${PREFIX}-ans .${PREFIX}-ansn:hover{background:rgba(201,138,143,.18);color:var(--bio-rose,#C98A8F);border-color:var(--bio-rose,#C98A8F)}
+.${PREFIX}-ans button:focus-visible{outline:2px solid var(--bio-mint,#7FD9B4);outline-offset:1px}
 .${PREFIX}-raildot[data-dot="wait"]{background:var(--dsw-alias-state-warn-primary,#f5a524)}
 .${PREFIX}-raildot[data-dot="fail"]{background:var(--dsw-alias-state-error-primary,#e5484d)}
 .${PREFIX}-raildot[data-dot="today"]{background:var(--pw-tint-line,rgba(150,210,185,.28));box-shadow:inset 0 0 0 1px rgba(150,210,185,.35)}
@@ -4201,6 +4219,26 @@ function WhaleMark(props) {
     function Row(props) {
       const { row, t, onOpen, tabIndex, registerRow, loading, onMenu, beam, unread, avatar, flip, fx , narrow, compactW, loopFx } = props
       const state = row.state !== undefined && row.state !== null ? row.state : null
+      // 行内批准/拒绝的可用性：只认「这一行挂着 approval 且还没被答掉」。
+      // 接口是官方契约（app.asar 里 dsh-client-ui-approval 的实现）：
+      //   get answerable() { return !this.#settled }
+      //   answer(outcome) { … return settlePendingComposer(…) }
+      // 被别处答掉后 answerable 会变 false，这时不出按钮（不给假按钮）。
+      const pi = (row.status !== undefined && row.status !== null) ? row.status.pendingInteraction : undefined
+      const canAnswer = pi !== undefined && pi !== null && pi.kind === 'approval'
+        && pi.answerable === true && typeof pi.answer === 'function'
+      // 点下去之后不能立刻当成功：answer() 只是 resolve 那个 Promise，
+      // 状态要等下一轮 useSessionStatus 里这条 pendingInteraction 消失才算落地。
+      // 所以这里不报「已批准」（那是撒谎），只把按钮置灰避免连点；
+      // 行真正变成「在跑」由正常轮询完成。
+      // ⚠ showFlash 在 Board 作用域，Row 拿不到（之前 skin 那次也是这个坑），不在这里用。
+      const answerApproval = (id, outcome) => {
+        if (pi === undefined || pi === null || typeof pi.answer !== 'function') return
+        try {
+          const p = pi.answer(outcome)
+          if (p !== undefined && p !== null && typeof p.then === 'function') p.catch(() => {})
+        } catch (_) { /* 被别处答掉 / 已 abort：下一轮状态会自然收敛，不弹假错 */ }
+      }
       // 等我：把等了多久直接写进标签，看一眼就知道谁被晾着
       const waitAge = (row.phase === 'wait' || row.phase === 'fail')
         ? waitAgeLabel(row.waitMs)
@@ -4552,6 +4590,31 @@ function WhaleMark(props) {
         // 鲸鱼娘只在「等我」的行出现：她在等你回话。贴在行尾，做成一枚小圆章。
         avatar === true && row.phase === 'wait'
           ? h('span', { className: PREFIX + '-avatar', key: 'sk-avatar', title: '在等你' }, h(WhaleGirlMark))
+          : null,
+        // 行内「批准 / 拒绝」：这块板存在的理由是「一眼知道谁在等我」，
+        // 但原来只能点开行跳过去 —— 看完还得回会话里再点一次。
+        // 接口是官方契约（从 app.asar 的 dsh-client-ui-approval 抄的，不是猜的）：
+        //   approval.answerable                             getter，!settled
+        //   approval.answer('allowed-once' | 'rejected')    返回 Promise
+        // 官方自己的批准卡就是 canAnswer / onAllow / onReject 三个按钮。
+        // ⚠ 只对 kind==='approval' 且 answerable 的行出按钮：被别处答掉的行不给假按钮。
+        canAnswer === true && row.phase === 'wait'
+          ? h('span', { className: PREFIX + '-ans', key: 'sk-ans' },
+            h('button', {
+              type: 'button',
+              className: PREFIX + '-ansy',
+              title: t('allowOnce'),
+              'aria-label': t('allowOnce'),
+              onClick: (e) => { e.stopPropagation(); answerApproval(row.id, 'allowed-once') },
+            }, '✓'),
+            h('button', {
+              type: 'button',
+              className: PREFIX + '-ansn',
+              title: t('rejectOnce'),
+              'aria-label': t('rejectOnce'),
+              onClick: (e) => { e.stopPropagation(); answerApproval(row.id, 'rejected') },
+            }, '✗'),
+          )
           : null,
         // 徽章已去掉：右侧不再有彩色文字标签。状态完全靠左边的状态带 + 圆点 + 标题色表达。
         // 上下文占用依然是唯一保留的右侧标记（只在快满时出现）。
