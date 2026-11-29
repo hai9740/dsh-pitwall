@@ -46,6 +46,9 @@ function shouldCompactRow(row, narrow) {
   // 评审员实测：760 视口下 wait/fail 行高 20px，「有工具报错 ENOENT」不可见。
   // 这三档是「要你管 / 出事了 / 正在干活」，缩略它们等于把这板的存在理由缩掉。
   if (row.phase === 'wait' || row.phase === 'fail' || row.phase === 'run') return false
+  // 父自己闲着但子会话还在跑 / 失败了 —— 这一行承载「N 子·N 跑」这个信息，
+  // 压成 20px 等于把刚建的能力藏起来（可观测性评审实测到的）。
+  if (row.subCounts !== undefined && row.subCounts !== null && (row.subCounts.running > 0 || row.subCounts.failed > 0)) return false
   if (row.phase === 'done' && row.unread === true) return false
   return row.isToday !== true
 }
@@ -84,7 +87,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-11-30.16'
+    const BUILD = '2026-11-30.17'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -4295,12 +4298,21 @@ function WhaleMark(props) {
       // 所以这里不报「已批准」（那是撒谎），只把按钮置灰避免连点；
       // 行真正变成「在跑」由正常轮询完成。
       // ⚠ showFlash 在 Board 作用域，Row 拿不到（之前 skin 那次也是这个坑），不在这里用。
+      // answered：点过就本地锁住，防连点。
+      // 可指挥性评审实测：不锁的话点第二下 answer() 又被调一次（第二次 reject 被 catch 吞掉），
+      // 而注释里写着「只把按钮置灰避免连点」—— 注释在说谎。
+      // 官方批准卡有 setAnswered(true) + aria-busy，这里对齐。
+      const [answered, setAnswered] = React.useState(false)
       const answerApproval = (id, outcome) => {
+        if (answered) return
         if (pi === undefined || pi === null || typeof pi.answer !== 'function') return
+        setAnswered(true)
         try {
           const p = pi.answer(outcome)
-          if (p !== undefined && p !== null && typeof p.then === 'function') p.catch(() => {})
-        } catch (_) { /* 被别处答掉 / 已 abort：下一轮状态会自然收敛，不弹假错 */ }
+          if (p !== undefined && p !== null && typeof p.then === 'function') {
+            p.catch(() => { setAnswered(false) })
+          }
+        } catch (_) { setAnswered(false) }
       }
       // 行内「停止」：Directability 的第二个动作。宿主侧 2026-11-30 新开了
       // POST /plugin/dsh-pitwall/cancel { sessionId } → sessionController.cancel。
@@ -4316,8 +4328,20 @@ function WhaleMark(props) {
       const askStop = () => {
         if (!canStop || stopping) return
         setStopping(true)
+        // 超时兜底：12 秒还没等到 phase 变，就放开按钮。
+        // 对标评审指出的真问题：「停止中…」只等 phase 变，
+        // 宿主受理但迟迟不停（或那轮本来就停不下来）会一直禁着，
+        // 用户看到的是一个永远转不动的按钮 —— 比谎报「已停」好，但还是很差。
+        // 放开之后如果其实已经停了，下一轮轮询会正常把行变掉，不会留下错误状态。
+        window.setTimeout(() => { setStopping(false) }, 12000)
         try {
-          const url = stateRouteUrl(0).replace(/\/state$/, '/cancel')
+          // ⚠ 不能从 stateRouteUrl(0) 派生：轮询降级时会用 routeIndex=1/2，
+          // 而这里永远打 0 —— 一旦降级，POST 就会落到 /tokens，
+          // 宿主把 /tokens 当读请求返回 200 + state JSON（实测过），
+          // 于是 out.ok 是 undefined、不等于 false，setStopping(false) 不执行，
+          // 按钮永久转「停止中…」，而取消**根本没发出去**。
+          // 写死路径，不要再从轮询路由派生。
+          const url = new URL('plugin/dsh-pitwall/cancel', new URL('./', document.baseURI)).toString()
           const p = window.fetch(url, {
             method: 'POST',
             headers: { 'content-type': 'application/json' },
@@ -4326,8 +4350,14 @@ function WhaleMark(props) {
           if (p !== undefined && p !== null && typeof p.then === 'function') {
             p.then((res) => (res !== undefined && res !== null && res.ok ? res.json() : null))
               .then((out) => {
-                // ok:false（service 没挂载 / session 已不在）→ 立刻放开，让用户知道没成
-                if (out !== null && out !== undefined && out.ok === false) setStopping(false)
+                // 三种「没成」都要立刻放开，别等 12 秒兜底：
+                //   · out 为 null —— HTTP 404/405（宿主没重启或路由没注册）
+                //   · out.ok !== true —— service 没挂载 / session 已不在
+                //   · out.accepted !== true —— 宿主收到了但没受理
+                // 可指挥性评审实测：404 下 phase 永远不变，按钮会一直转「停止中…」，
+                // 正是我自己在注释里警告的「按了没反应的谎言」。
+                const failed = out === null || out === undefined || out.ok !== true || out.accepted !== true
+                if (failed) setStopping(false)
               })
               .catch(() => { setStopping(false) })
           } else {
@@ -4409,11 +4439,15 @@ function WhaleMark(props) {
           const txt = typeof e.text === 'string' ? e.text : ''
           if (txt === '') continue
           const t = typeof e.t === 'number' ? e.t : 0
-          if (t === 0) return '· ' + txt
+          // kind 是「这条要不要紧」的信号，不能丢（对标评审指出的：
+          // 只留 text 的话，肉眼分不出哪条是报错）。
+          // 用单个符号而不是文字，省横向空间：⚠ 报错 / ✓ 结束 / ↻ 干活。
+          const mark = e.kind === 'error' ? '⚠ ' : (e.kind === 'end' ? '✓ ' : '↻ ')
+          if (t === 0) return mark + txt
           const d = new Date(t)
           const hh = String(d.getHours()).padStart(2, '0')
           const mm = String(d.getMinutes()).padStart(2, '0')
-          return '· ' + hh + ':' + mm + ' ' + txt
+          return mark + hh + ':' + mm + ' ' + txt
         }
         return ''
       })()
@@ -4751,6 +4785,10 @@ function WhaleMark(props) {
             h('button', {
               type: 'button',
               className: PREFIX + '-ansy',
+              // 点过就禁用：评审实测不锁的话点第二下 answer() 又被调一次。
+              disabled: answered === true,
+              'data-busy': answered === true ? '1' : undefined,
+              'aria-busy': answered === true ? 'true' : undefined,
               title: t('allowOnceHint'),
               'aria-label': t('allowOnce'),
               onClick: (e) => { e.stopPropagation(); answerApproval(row.id, 'allowed-once') },
@@ -4758,6 +4796,9 @@ function WhaleMark(props) {
             h('button', {
               type: 'button',
               className: PREFIX + '-ansn',
+              disabled: answered === true,
+              'data-busy': answered === true ? '1' : undefined,
+              'aria-busy': answered === true ? 'true' : undefined,
               title: t('rejectOnceHint'),
               'aria-label': t('rejectOnce'),
               onClick: (e) => { e.stopPropagation(); answerApproval(row.id, 'rejected') },

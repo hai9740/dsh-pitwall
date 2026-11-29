@@ -12,7 +12,7 @@
 //   只有「待批准」的行才显示事件，run/idle 永远不显示。
 import { startServer, launch, openBoard } from './harness.mjs'
 
-const PORT = 8979
+const PORT = 8998
 
 const now = Date.now()
 const t0 = now - 3600000

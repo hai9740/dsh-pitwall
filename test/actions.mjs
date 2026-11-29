@@ -9,7 +9,7 @@
 // 这是第 14 轮花了四轮才查明的事。
 import { startServer, launch, openBoard } from './harness.mjs'
 
-const PORT = 8984
+const PORT = 8999
 
 let failed = 0
 const check = (name, ok, detail) => {
