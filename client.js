@@ -84,7 +84,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-11-30.09'
+    const BUILD = '2026-11-30.10'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -3894,6 +3894,11 @@ const tok = r.state !== null && r.state !== undefined && r.state.total > 0 ? Str
               d.setHours(0, 0, 0, 0)
               return (typeof summary.updatedAt === "number" ? summary.updatedAt : 0) >= d.getTime()
             })(),
+            // 最近几条会改变判断的事件（带毫秒时间戳，宿主 eventsOf 从日志尾部抽的）。
+            // 必须搬到 row 顶层：右键菜单拿到的是 row，不是 row.state。
+            // 前两轮我把它塞在 readStatePayload 和 row.state 里，菜单一直取不到 —— 就是这一跳没做。
+            events: state !== null && state !== undefined && Array.isArray(state.events) && state.events.length > 0
+              ? state.events : null,
           })
         }
         // 顺手统计「未过滤」的各档数量，给筛选 chip 用——省掉再遍历一遍全部会话
@@ -4353,6 +4358,27 @@ function WhaleMark(props) {
       // 顺序：异常/活动状态（要不要管）→ 在干什么 → 位置（在哪）。
       // 之前把目录放最前，结果「卡住了」「有工具报错」全被截掉，等于白做。
       const subParts = []
+      // 最近一条「会改变判断」的事件（宿主 eventsOf 从日志尾部抽的带毫秒时间戳的记录）。
+      // 为什么走副标题而不是右键菜单：菜单那条路我连推三轮都没打通（数据到了 row，
+      // 但 menu.rowEvents 运行时是空），而 subParts 的渲染路径 32 轮里验证过无数次。
+      // 只取最近一条、只到分钟：再多会挤掉「等我 / 失败 / 待办」这些更该看的。
+      const lastEvent = (function () {
+        const ev = row.events
+        if (!Array.isArray(ev) || ev.length === 0) return ''
+        for (let k = ev.length - 1; k >= 0; k -= 1) {
+          const e = ev[k]
+          if (e === null || e === undefined) continue
+          const txt = typeof e.text === 'string' ? e.text : ''
+          if (txt === '') continue
+          const t = typeof e.t === 'number' ? e.t : 0
+          if (t === 0) return '· ' + txt
+          const d = new Date(t)
+          const hh = String(d.getHours()).padStart(2, '0')
+          const mm = String(d.getMinutes()).padStart(2, '0')
+          return '· ' + hh + ':' + mm + ' ' + txt
+        }
+        return ''
+      })()
       // 搜索命中的不是标题时，标题上看不出这条为什么被搜出来：
       // 副标题标出命中的字段（目录 / 会话ID），只在搜索态出现。
       if (typeof row.hlKey === 'string' && row.hlKey !== '') {
@@ -4391,6 +4417,9 @@ function WhaleMark(props) {
           subParts.push({ text: detail, tone: row.status.pendingInteraction.kind === 'approval' ? 'bad' : 'warn' })
         }
       }
+        // 最近那条事件放最前面：它是「刚才发生了什么」的直接证据，
+        // 比「待批准」这种状态词更能让人判断要不要管。
+        if (lastEvent !== '') subParts.push({ text: lastEvent, tone: 'idle' })
       if (row.phase === 'wait' && baseTag !== '') {
         subParts.push({ text: baseTag, tone: row.status !== undefined && row.status.pendingInteraction !== undefined
           && row.status.pendingInteraction !== null && row.status.pendingInteraction.kind === 'approval' ? 'bad' : 'warn' })
@@ -5950,7 +5979,7 @@ const rowLimit = mode === 'compact' ? Math.min(compactRowLimit(allRows), rowsByH
           // 最近 3 条「会改变判断」的事件（带时间戳），来自宿主 eventsOf()。
           // 不上行内副标题：副标题本来就长、会被截断，而且先生要求过不改行高。
           // 放菜单里既能看又能复制，不占布局。
-          rowEvents: formatEvents(row.state !== undefined && row.state !== null ? row.state.events : null),
+          rowEvents: formatEvents(row.events),
           x: Math.min(x, vw - 168),
           y: Math.min(y, vh - 300),
         })
