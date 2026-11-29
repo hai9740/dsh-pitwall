@@ -84,7 +84,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-11-30.04'
+    const BUILD = '2026-11-30.05'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -128,6 +128,8 @@ const BOOT_AT = Date.now()
         approval: '待批准',
         approvalPlan: '待批准计划',
         allowOnce: '允许一次',
+        stopTurn: '停止这一轮',
+        stopping: '停止中…',
         rejectOnce: '拒绝',
         answerFailed: '没答上，去会话里处理',
         question: '待回答',
@@ -309,6 +311,8 @@ const BOOT_AT = Date.now()
         approval: 'Approval',
         approvalPlan: 'Plan review',
         allowOnce: 'Allow once',
+        stopTurn: 'Stop this turn',
+        stopping: 'Stopping…',
         rejectOnce: 'Reject',
         answerFailed: 'Could not answer',
         question: 'Question',
@@ -658,6 +662,17 @@ const BOOT_AT = Date.now()
 .${PREFIX}-ans .${PREFIX}-ansy:hover{background:rgba(127,217,180,.18);color:var(--bio-mint,#7FD9B4);border-color:var(--bio-mint,#7FD9B4)}
 .${PREFIX}-ans .${PREFIX}-ansn:hover{background:rgba(201,138,143,.18);color:var(--bio-rose,#C98A8F);border-color:var(--bio-rose,#C98A8F)}
 .${PREFIX}-ans button:focus-visible{outline:2px solid var(--bio-mint,#7FD9B4);outline-offset:1px}
+/* 行内「停止」：只在正在跑的行出现。方形符号 ■ 比 ✕ 更像「停」而不是「关」。 */
+.${PREFIX}-stop{display:inline-flex;align-items:center;flex:none;margin-left:4px}
+.${PREFIX}-stopb{
+  width:18px;height:18px;padding:0;border:1px solid var(--dsw-alias-border-l2,rgba(0,0,0,.12));
+  border-radius:5px;background:transparent;cursor:pointer;line-height:1;
+  font-size:10px;color:var(--dsw-alias-label-secondary,#8a8f98);
+  transition:background var(--pw-dur-2) var(--pw-ease-out),color var(--pw-dur-2) var(--pw-ease-out);
+}
+.${PREFIX}-stop .${PREFIX}-stopb:hover{background:rgba(201,138,143,.18);color:var(--bio-rose,#C98A8F);border-color:var(--bio-rose,#C98A8F)}
+.${PREFIX}-stopb[data-busy="1"]{opacity:.6;cursor:progress}
+.${PREFIX}-stopb:focus-visible{outline:2px solid var(--bio-mint,#7FD9B4);outline-offset:1px}
 .${PREFIX}-raildot[data-dot="wait"]{background:var(--dsw-alias-state-warn-primary,#f5a524)}
 .${PREFIX}-raildot[data-dot="fail"]{background:var(--dsw-alias-state-error-primary,#e5484d)}
 .${PREFIX}-raildot[data-dot="today"]{background:var(--pw-tint-line,rgba(150,210,185,.28));box-shadow:inset 0 0 0 1px rgba(150,210,185,.35)}
@@ -4239,6 +4254,41 @@ function WhaleMark(props) {
           if (p !== undefined && p !== null && typeof p.then === 'function') p.catch(() => {})
         } catch (_) { /* 被别处答掉 / 已 abort：下一轮状态会自然收敛，不弹假错 */ }
       }
+      // 行内「停止」：Directability 的第二个动作。宿主侧 2026-11-30 新开了
+      // POST /plugin/dsh-pitwall/cancel { sessionId } → sessionController.cancel。
+      // ⚠ 关键在「点了之后怎么办」：accepted:true 只代表受理，不代表已经停了。
+      //   所以这里落一个 localStopping 状态，按钮变成「停止中…」并禁用；
+      //   直到这一行的 phase 不再是 run（下一轮轮询把它变成 idle/done/fail）才清掉。
+      //   不加这一步的话，就是评审员警告的「按了没反应的谎言」——比只读更糟。
+      const canStop = row.phase === 'run'
+      const [stopping, setStopping] = React.useState(false)
+      React.useEffect(() => {
+        if (stopping && row.phase !== 'run') setStopping(false)
+      }, [stopping, row.phase])
+      const askStop = () => {
+        if (!canStop || stopping) return
+        setStopping(true)
+        try {
+          const url = stateRouteUrl(0).replace(/\/state$/, '/cancel')
+          const p = window.fetch(url, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ sessionId: row.id }),
+          })
+          if (p !== undefined && p !== null && typeof p.then === 'function') {
+            p.then((res) => (res !== undefined && res !== null && res.ok ? res.json() : null))
+              .then((out) => {
+                // ok:false（service 没挂载 / session 已不在）→ 立刻放开，让用户知道没成
+                if (out !== null && out !== undefined && out.ok === false) setStopping(false)
+              })
+              .catch(() => { setStopping(false) })
+          } else {
+            setStopping(false)
+          }
+        } catch (_) {
+          setStopping(false)
+        }
+      }
       // 等我：把等了多久直接写进标签，看一眼就知道谁被晾着
       const waitAge = (row.phase === 'wait' || row.phase === 'fail')
         ? waitAgeLabel(row.waitMs)
@@ -4590,6 +4640,22 @@ function WhaleMark(props) {
         // 鲸鱼娘只在「等我」的行出现：她在等你回话。贴在行尾，做成一枚小圆章。
         avatar === true && row.phase === 'wait'
           ? h('span', { className: PREFIX + '-avatar', key: 'sk-avatar', title: '在等你' }, h(WhaleGirlMark))
+          : null,
+        // 行内「停止」：Directability 的第二个动作（第一个是批准/拒绝）。
+        // 只在 phase==='run' 的行出现；点下去变成「停止中…」并禁用，
+        // 直到下一轮轮询把这一行从 run 改掉才复位 —— 见上面 askStop 的注释。
+        canStop === true
+          ? h('span', { className: PREFIX + '-stop', key: 'sk-stop' },
+            h('button', {
+              type: 'button',
+              className: PREFIX + '-stopb',
+              'data-busy': stopping ? '1' : undefined,
+              disabled: stopping,
+              title: stopping ? t('stopping') : t('stopTurn'),
+              'aria-label': stopping ? t('stopping') : t('stopTurn'),
+              onClick: (e) => { e.stopPropagation(); askStop() },
+            }, stopping ? '…' : '■'),
+          )
           : null,
         // 行内「批准 / 拒绝」：这块板存在的理由是「一眼知道谁在等我」，
         // 但原来只能点开行跳过去 —— 看完还得回会话里再点一次。
