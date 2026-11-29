@@ -1,14 +1,14 @@
 {
-  "at": "2026-11-29T16:54:52.754Z",
+  "at": "2026-11-29T21:41:51.402Z",
   "fx": "off",
   "rows": [
     {
       "phase": "wait",
       "narrow": "1",
-      "compact": "1",
-      "height": 20,
+      "compact": null,
+      "height": 44,
       "title": "加单测",
-      "sub": "待批准 · 等了2h · 有工具报错 ENOENT · 给 login.test.js 补 3 个用例 · work/app · feature/auth · ▰▰▱▱▱ 2/6",
+      "sub": "待批准 · 等了2h",
       "aria": "加单测 · 待批准 · 2h · 有工具报错 ENOENT · 给 login.test.js 补 3 个用例 · 待办 2/6 · 41.2k tok · 91%",
       "innerInteractive": 0,
       "innerRoleButton": 0,
@@ -21,7 +21,7 @@
       "compact": null,
       "height": 44,
       "title": "跑冒烟",
-      "sub": "等了25m · 被打断 · 跑 e2e 冒烟 · work/app · test/e2e · ▰▱▱ 1/3",
+      "sub": "等了25m · 被打断 · 跑 e2e 冒烟",
       "aria": "跑冒烟 · 失败 · 25m · 被打断 · 跑 e2e 冒烟 · 待办 1/3 · 26k tok · 69%",
       "innerInteractive": 0,
       "innerRoleButton": 0,
@@ -34,7 +34,7 @@
       "compact": null,
       "height": 44,
       "title": "查依赖",
-      "sub": "work/app · chore/deps · ▰▰▰ 3/3",
+      "sub": "▰▰▰ 3/3 · work/app",
       "aria": "查依赖 · 已达成 · 待办 3/3 · 88.2k tok · 31%",
       "innerInteractive": 0,
       "innerRoleButton": 0,
@@ -47,9 +47,9 @@
       "compact": null,
       "height": 44,
       "title": "改登录页",
-      "sub": "跑工具 ×2 2m13s · 改 auth 路由的 401 分支 · ⑂auth-fix · ▰▱▱▱ 1/4",
-      "aria": "改登录页 · 在跑 · 跑工具 ×2 2m13s · 改 auth 路由的 401 分支 · 待办 1/4 · 15.6k tok · 48%",
-      "innerInteractive": 0,
+      "sub": "跑工具 ×2 2m12s",
+      "aria": "改登录页 · 在跑 · 跑工具 ×2 2m12s · 改 auth 路由的 401 分支 · 待办 1/4 · 15.6k tok · 48%",
+      "innerInteractive": 1,
       "innerRoleButton": 0,
       "tokens": "15.6k",
       "ctxPill": ""
@@ -57,8 +57,8 @@
     {
       "phase": "idle",
       "narrow": "1",
-      "compact": "1",
-      "height": 20,
+      "compact": null,
+      "height": 44,
       "title": "写文档",
       "sub": "work/app · main",
       "aria": "写文档 · 3 小时前 · 3.2k tok · 9%",
@@ -120,11 +120,11 @@
   ],
   "csvHead": "﻿状态,标题,等了,token,目录,会话ID\r\n待处理,加单测,2h,41234,D:/work/app,s-wait\r",
   "perf": {
-    "taskMsPer10s": 58,
-    "scriptMsPer10s": 36,
+    "taskMsPer10s": 23,
+    "scriptMsPer10s": 17,
     "recalcStyle10s": 1,
     "layout10s": 1,
-    "jsHeapMB": 12.3
+    "jsHeapMB": 12.5
   },
   "unit": {
     "activity": {
@@ -156,10 +156,11 @@
     ]
   },
   "controlHits": {
+    "停止": 1,
     "批准": 3
   },
   "errors": [],
-  "rowsNestedControls": 0,
-  "interactiveInRow": 5,
-  "interactiveTotal": 26
+  "rowsNestedControls": 1,
+  "interactiveInRow": 6,
+  "interactiveTotal": 28
 }

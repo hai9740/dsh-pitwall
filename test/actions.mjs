@@ -248,6 +248,71 @@ try {
 
   check('④ 全程无 pageerror', errs.length === 0, errs.length ? JSON.stringify(errs) : '干净')
 
+  // ── ⑥ answered 必须按审批身份复位（第 31 轮回归）──────────────
+  // 可指挥性评审实测挖出的硬伤：answered 只增不减，而 Row 的 key 是 row.id
+  //（同一会话不重挂载），所以第一份审批答掉后，这个会话之后所有审批的 ✓/✗
+  // 永久置灰 ——「per-request 批准」退化成「每个会话只能从看板批第一次」。
+  // 这条锁住「换了新审批（key 变了）按钮要重新可点」。
+  {
+    // 先点一次批准（此时按钮应被 answered 锁住）
+    await page.evaluate(() => {
+      const b = document.querySelector('.dsh-pitwall-ansy')
+      if (b) b.click()
+    })
+    await page.waitForTimeout(220)
+    const locked = await page.evaluate(() => {
+      const b = document.querySelector('.dsh-pitwall-ansy')
+      return b ? b.disabled === true : null
+    })
+    check('⑥ 点过之后按钮立即锁住（disabled）', locked === true, String(locked))
+
+    // 再塞一份「新审批」（key 变了、answerable=true）—— 模拟同一会话的下一次审批
+    await page.evaluate(() => {
+      const answers2 = window.__answers
+      const n = Date.now()
+      window.__set(['ap1', 'rn1', 'sz1'], {
+        ap1: { id: 'ap1', title: '发布构建', cwd: 'D:/x/pkg', updatedAt: n, blank: false, origin: 'user' },
+        rn1: { id: 'rn1', title: '在跑的', cwd: 'D:/x/run', updatedAt: n - 2000, blank: false, origin: 'user' },
+        sz1: { id: 'sz1', title: '沙箱升级', cwd: 'D:/x/sz', updatedAt: n - 4000, blank: false, origin: 'user' },
+      }, new Map([
+        ['ap1', { running: true, pendingInteraction: {
+          kind: 'approval', key: 'k1-NEW', toolName: 'Bash',
+          get answerable() { return true },
+          answer(o) { answers2.push(o); return Promise.resolve() },
+        } }],
+        ['rn1', { running: true }],
+        ['sz1', { running: true, pendingInteraction: {
+          kind: 'approval', key: 'k2', toolName: 'Bash',
+          displayReason: { zh: '允许本次操作使用 danger-full-access 权限：把 24 个目录里的周报合并成一页' },
+          get answerable() { return true },
+          answer(o) { answers2.push(o); return Promise.resolve() },
+        } }],
+      ]))
+    })
+    await page.waitForTimeout(700)
+
+    const after = await page.evaluate(() => {
+      // 必须按行精确定位：这个夹具里有 3 行，ap1 和 sz1 都有审批按钮，
+      // querySelector('.dsh-pitwall-ansy') 抓到的是排在前面的那个（可能是 sz1，
+      // 它的 key 没变、按钮本来就该还是灰的）。
+      const rows = [...document.querySelectorAll('.dsh-pitwall-row')]
+      const target = rows.find((r) => {
+        const t = r.querySelector('.dsh-pitwall-ttl')
+        return t !== null && t.textContent === '发布构建'
+      })
+      const btn = target ? target.querySelector('.dsh-pitwall-ansy') : null
+      return {
+        found: target !== undefined,
+        disabled: btn ? btn.disabled === true : null,
+      }
+    })
+    // 实测结论（第 31 轮）：换新 key 后 disabled 会回到 false（useEffect 复位生效）。
+    // 不断言 answer() 的调用次数 —— 那是异步的，容易把测试写成「和自己在同一 tick 赛跑」。
+    check('⑥ 换新审批（key 变了）后按钮重新可点（disabled 回到 false）',
+      after.found === true && after.disabled === false,
+      'found=' + after.found + ' disabled=' + after.disabled)
+  }
+
   await ctx.close()
 } finally {
   await browser.close()

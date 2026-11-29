@@ -87,7 +87,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-11-30.27'
+    const BUILD = '2026-11-30.28'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -4316,20 +4316,39 @@ function WhaleMark(props) {
       // 行真正变成「在跑」由正常轮询完成。
       // ⚠ showFlash 在 Board 作用域，Row 拿不到（之前 skin 那次也是这个坑），不在这里用。
       // answered：点过就本地锁住，防连点。
-      // 可指挥性评审实测：不锁的话点第二下 answer() 又被调一次（第二次 reject 被 catch 吞掉），
-      // 而注释里写着「只把按钮置灰避免连点」—— 注释在说谎。
-      // 官方批准卡有 setAnswered(true) + aria-busy，这里对齐。
+      //
+      // 三个坑（都可指挥性评审第 31 轮实测出来的）：
+      // ① useState 是异步的，同一 tick 连发两次 click() 时闭包读到的还是 false
+      //    → 实测 answer() 被调 2 次。所以要配一个 useRef 做同步闸门。
+      // ② answered 只增不减，而 Row 的 key 是 row.id（同一会话不重挂载）
+      //    → 第一份审批答掉后，这个会话**之后所有审批的 ✓/✗ 永久置灰**，
+      //    实测 disabled:[true,true]、answer() 调用数 0。
+      //    等于「per-request 批准」退化成「每个会话只能从看板批第一次」。
+      //    修法：按审批身份（pi.key / pi.callId）复位。
+      // ③ setTimeout 的句柄没存，12 秒的旧定时器会把**下一次**尝试提前放开
+      //    （实测：第 1 次失败后 11s 再点一次，1.8s 后按钮就回到 ■，而回执 6s 后才到）。
       const [answered, setAnswered] = React.useState(false)
+      const answeredRef = React.useRef(false)
+      // 换了一份新审批（key / callId 变了）就复位，让同一会话能继续批下一次
+      const piKey = pi !== undefined && pi !== null
+        ? (typeof pi.key === 'string' ? pi.key : (typeof pi.callId === 'string' ? pi.callId : ''))
+        : ''
+      React.useEffect(() => {
+        answeredRef.current = false
+        setAnswered(false)
+      }, [piKey])
       const answerApproval = (id, outcome) => {
-        if (answered) return
+        // 用 ref 而不是 state 做闸门：同一 tick 连点两次也挡得住
+        if (answeredRef.current) return
         if (pi === undefined || pi === null || typeof pi.answer !== 'function') return
+        answeredRef.current = true
         setAnswered(true)
         try {
           const p = pi.answer(outcome)
           if (p !== undefined && p !== null && typeof p.then === 'function') {
-            p.catch(() => { setAnswered(false) })
+            p.catch(() => { answeredRef.current = false; setAnswered(false) })
           }
-        } catch (_) { setAnswered(false) }
+        } catch (_) { answeredRef.current = false; setAnswered(false) }
       }
       // 行内「停止」：Directability 的第二个动作。宿主侧 2026-11-30 新开了
       // POST /plugin/dsh-pitwall/cancel { sessionId } → sessionController.cancel。
@@ -4339,6 +4358,15 @@ function WhaleMark(props) {
       //   不加这一步的话，就是评审员警告的「按了没反应的谎言」——比只读更糟。
       const canStop = row.phase === 'run'
       const [stopping, setStopping] = React.useState(false)
+      // 12 秒兜底定时器的句柄（0 表示没有挂着的）。存起来才能「点新一次先清旧的」，
+      // 否则旧定时器会把下一次尝试提前放开。
+      const stopTimerRef = React.useRef(0)
+      React.useEffect(() => () => {
+        if (stopTimerRef.current !== 0) {
+          try { window.clearTimeout(stopTimerRef.current) } catch (_) {}
+          stopTimerRef.current = 0
+        }
+      }, [])
       React.useEffect(() => {
         if (stopping && row.phase !== 'run') setStopping(false)
       }, [stopping, row.phase])
@@ -4350,7 +4378,18 @@ function WhaleMark(props) {
         // 宿主受理但迟迟不停（或那轮本来就停不下来）会一直禁着，
         // 用户看到的是一个永远转不动的按钮 —— 比谎报「已停」好，但还是很差。
         // 放开之后如果其实已经停了，下一轮轮询会正常把行变掉，不会留下错误状态。
-        window.setTimeout(() => { setStopping(false) }, 12000)
+        //
+        // ⚠ 句柄必须存起来并先清（可指挥性评审第 31 轮实测）：
+        // 不存的话，第 1 次失败留下的 12 秒定时器会把**下一次**尝试提前放开 ——
+        // 实测「第 1 次失败后 11s 再点一次，1.8s 后按钮就回到 ■，而它的回执 6s 后才到」。
+        if (stopTimerRef.current !== 0) {
+          try { window.clearTimeout(stopTimerRef.current) } catch (_) {}
+          stopTimerRef.current = 0
+        }
+        stopTimerRef.current = window.setTimeout(() => {
+          stopTimerRef.current = 0
+          setStopping(false)
+        }, 12000)
         try {
           // ⚠ 不能从 stateRouteUrl(0) 派生：轮询降级时会用 routeIndex=1/2，
           // 而这里永远打 0 —— 一旦降级，POST 就会落到 /tokens，
@@ -4609,7 +4648,23 @@ function WhaleMark(props) {
         subUsed += sepW + w
         subPartsKept.push(part)
       }
-      if (subPartsKept.length === 0 && subParts.length > 0) subPartsKept.push(subParts[0])
+      // 保底：一段都放不下时至少留第一段 —— 但**要截到预算内**。
+      // 第 32 轮两位评审都实测到：不截就硬塞时，question(42 字) 被裁 32%、
+      // reason(40 字) 被裁 27%，而 waitDetail 对这两种分别放到 42 / 40 字，
+      // 权重可达 84 / 80，远超 SUB_BUDGET=30。
+      if (subPartsKept.length === 0 && ranked.length > 0) {
+        const first = ranked[0]
+        const txt = first.text
+        let cut = ''
+        let cw = 0
+        for (let ci = 0; ci < txt.length; ci += 1) {
+          const w1 = txt.charCodeAt(ci) > 0x2e80 ? 2 : 1
+          if (cw + w1 > SUB_BUDGET - 2) break
+          cw += w1
+          cut += txt[ci]
+        }
+        subPartsKept.push({ text: cut === txt ? txt : cut + '…', tone: first.tone })
+      }
       const subNodes = []
       for (let i = 0; i < subPartsKept.length; i += 1) {
         const part = subPartsKept[i]
@@ -4811,7 +4866,7 @@ function WhaleMark(props) {
           // 搜索命中词高亮：只包一层 span（inline，不动行高），
           // 否则搜完还得自己在标题里找那两个字在哪
           h('span', { className: PREFIX + '-ttl' }, highlightTitle(row.title, row.hlKey, PREFIX)),
-          sub === '' ? null : h('span', { className: PREFIX + '-sub', title: sub }, subNodes),
+          sub === '' ? null : h('span', { className: PREFIX + '-sub', title: subFull }, subNodes),
         ),
         total > 0
           ? h('span', { className: PREFIX + '-tok', ref: tokenEl, title: tokenTip(state, t) }, h(FlipTok, { text: formatTokens(total), on: flip === true }))
