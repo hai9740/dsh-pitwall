@@ -84,7 +84,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-11-30.15'
+    const BUILD = '2026-11-30.16'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -128,7 +128,13 @@ const BOOT_AT = Date.now()
         approval: '待批准',
         approvalPlan: '待批准计划',
         allowOnce: '允许一次',
+        // 「批了会怎样」——DOPE 的 Predictability 要求「执行前说清会发生什么」。
+        // 协议的 ApprovalDecision 就两种：allowed-once / rejected，语义本来就是明确的，
+        // 只是原来没讲给用户听。放 title 里：不占布局，悬停可读。
+        allowOnceHint: '允许一次 —— 这次工具调用放行，会话继续跑',
+        rejectOnceHint: '拒绝 —— 这次工具调用失败，会话继续（不会中止整轮）',
         stopTurn: '停止这一轮',
+        stopTurnHint: '停止 —— 只中止这一轮，队列还在；停止不可撤销，只能重新发一句',
         stopping: '停止中…',
         rejectOnce: '拒绝',
         answerFailed: '没答上，去会话里处理',
@@ -312,7 +318,10 @@ const BOOT_AT = Date.now()
         approval: 'Approval',
         approvalPlan: 'Plan review',
         allowOnce: 'Allow once',
+        allowOnceHint: 'Allow once — this tool call runs, the turn continues',
+        rejectOnceHint: 'Reject — this tool call fails, the turn continues (not aborted)',
         stopTurn: 'Stop this turn',
+        stopTurnHint: 'Stop — aborts this turn only, the queue stays; cannot be undone',
         stopping: 'Stopping…',
         rejectOnce: 'Reject',
         answerFailed: 'Could not answer',
@@ -4724,7 +4733,7 @@ function WhaleMark(props) {
               className: PREFIX + '-stopb',
               'data-busy': stopping ? '1' : undefined,
               disabled: stopping,
-              title: stopping ? t('stopping') : t('stopTurn'),
+              title: stopping ? t('stopping') : t('stopTurnHint'),
               'aria-label': stopping ? t('stopping') : t('stopTurn'),
               onClick: (e) => { e.stopPropagation(); askStop() },
             }, stopping ? '…' : '■'),
@@ -4742,14 +4751,14 @@ function WhaleMark(props) {
             h('button', {
               type: 'button',
               className: PREFIX + '-ansy',
-              title: t('allowOnce'),
+              title: t('allowOnceHint'),
               'aria-label': t('allowOnce'),
               onClick: (e) => { e.stopPropagation(); answerApproval(row.id, 'allowed-once') },
             }, '✓'),
             h('button', {
               type: 'button',
               className: PREFIX + '-ansn',
-              title: t('rejectOnce'),
+              title: t('rejectOnceHint'),
               'aria-label': t('rejectOnce'),
               onClick: (e) => { e.stopPropagation(); answerApproval(row.id, 'rejected') },
             }, '✗'),

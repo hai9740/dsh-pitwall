@@ -153,6 +153,30 @@ try {
       JSON.stringify(after))
   }
 
+  // ── ⑤ Predictability：说清「做了会怎样」────────────────────
+  // DOPE 的 Predictability 要求「执行前说清会发生什么」。
+  // 协议里 ApprovalDecision 只有 allowed-once / rejected 两种，语义本来明确，
+  // 只是原来没讲给用户听。这条锁住 title 里确实写了后果。
+  {
+    const titles = await page.evaluate(() => {
+      const y = document.querySelector('.dsh-pitwall-ansy')
+      const n = document.querySelector('.dsh-pitwall-ansn')
+      const st = document.querySelector('.dsh-pitwall-stopb')
+      return {
+        allow: y ? y.getAttribute('title') : null,
+        reject: n ? n.getAttribute('title') : null,
+        stop: st ? st.getAttribute('title') : null,
+      }
+    })
+    console.log('按钮 title: ' + JSON.stringify(titles))
+    check('⑤ 允许按钮 title 讲清后果（会话继续跑）',
+      typeof titles.allow === 'string' && titles.allow.indexOf('会话继续') >= 0,
+      String(titles.allow))
+    check('⑤ 拒绝按钮 title 讲清后果（会失败但不中止整轮）',
+      typeof titles.reject === 'string' && titles.reject.indexOf('不会中止') >= 0,
+      String(titles.reject))
+  }
+
   check('④ 全程无 pageerror', errs.length === 0, errs.length ? JSON.stringify(errs) : '干净')
 
   await ctx.close()
