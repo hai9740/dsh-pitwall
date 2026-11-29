@@ -87,7 +87,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-11-30.32'
+    const BUILD = '2026-11-30.33'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -3965,7 +3965,35 @@ const tok = r.state !== null && r.state !== undefined && r.state.total > 0 ? Str
             // 必须搬到 row 顶层：右键菜单拿到的是 row，不是 row.state。
             // 前两轮我把它塞在 readStatePayload 和 row.state 里，菜单一直取不到 —— 就是这一跳没做。
             // 挂了几个子智能体（在跑 / 完成 / 失败各几个），父行就靠它显示「3 子」
-            subCounts: (function () {
+            // 子行明细（第 37 轮）：二级列表要的是「每个子的标题 + 状态 + 最近事件」，
+          // 不只是「2 子·2 跑」这个计数。数据全在 childrenOf 里（第 17 轮就建好了）。
+          children: (function () {
+            const kids = childrenOf.get(id)
+            if (kids === undefined || kids.length === 0) return null
+            const out = []
+            for (let ki = 0; ki < kids.length; ki += 1) {
+              const k = kids[ki]
+              if (k === null || k === undefined) continue
+              const kid = k.id
+              const ks = statusOf(statusMap, kid)
+              const kstate = stateMap !== null && stateMap !== undefined ? stateMap.get(kid) : undefined
+              let klast = ''
+              if (kstate !== null && kstate !== undefined && Array.isArray(kstate.events) && kstate.events.length > 0) {
+                for (let ke = kstate.events.length - 1; ke >= 0; ke -= 1) {
+                  const e = kstate.events[ke]
+                  if (e !== null && e !== undefined && typeof e.text === 'string' && e.text !== '') { klast = e.text; break }
+                }
+              }
+              out.push({
+                id: kid,
+                title: typeof k.title === 'string' ? k.title : '',
+                phase: phaseOf(k, ks, kstate),
+                last: klast,
+              })
+            }
+            return out.length > 0 ? out : null
+          })(),
+          subCounts: (function () {
               const kids = childrenOf.get(id)
               if (kids === undefined || kids.length === 0) return null
               let running = 0
@@ -4724,6 +4752,26 @@ function WhaleMark(props) {
           const multi = q0x !== null && q0x !== undefined && q0x.multiSelect === true
           subTitle = subTitle + '\n' + (multi ? '可多选' : '可选项') + '：' + labels.join(' / ')
         }
+      }
+      // 子智能体明细（第 37 轮）：可观测性评审要的「二级列表」的最小可见版本。
+      // 真正的可展开列表要改 JSX 结构（子行在父行外面、纵向排列），
+      // 这一版先把「每个子在干什么」放进 title —— 悬停就能看到，
+      // 不占副标题预算（那边只有 30 权重）。
+      // 形态：「子任务一：拉数据 · 在跑 · 跑 子任务一」
+      if (Array.isArray(row.children) && row.children.length > 0) {
+        const lines = []
+        for (let ci2 = 0; ci2 < row.children.length; ci2 += 1) {
+          const k = row.children[ci2]
+          if (k === null || k === undefined) continue
+          const ph = k.phase === 'run' ? '在跑'
+            : k.phase === 'wait' ? '等我'
+              : k.phase === 'fail' ? '失败'
+                : k.phase === 'done' ? '完成' : '空闲'
+          let line = '· ' + (k.title !== '' ? k.title : String(k.id).slice(0, 8)) + ' · ' + ph
+          if (k.last !== '') line += ' · ' + k.last
+          lines.push(line)
+        }
+        if (lines.length > 0) subTitle = subTitle + '\n子智能体：\n' + lines.join('\n')
       }
       const total = state !== null ? state.total : 0
       const ratio = state !== null ? ctxRatio(state) : null
