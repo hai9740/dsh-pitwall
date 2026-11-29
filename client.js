@@ -87,7 +87,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-11-30.19'
+    const BUILD = '2026-11-30.20'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -4548,10 +4548,21 @@ function WhaleMark(props) {
       // 4. 在哪（同 repo 多会话时 worktree 名 / 分支才是区分点）
       const g = state !== null ? state.git : null
       const wt = g !== null && g !== undefined && typeof g.worktree === 'string' ? g.worktree : ''
+      // 预算策略（可预测评审实测 212px 可用宽、269px 实际宽 → 被 ellipsis 吃掉）：
+      // 前面已经堆得够长时，先牺牲 cwd —— 它最不重要，而且 hover 的 title
+      // 和右键「复制完整信息」里都还在。保 detail（要批什么）和状态词。
+      // 阈值 16：212px 约合 17 个 CJK 字，超过就别再加目录了。
+      let usedLen = 0
+      for (let sp = 0; sp < subParts.length; sp += 1) {
+        const tx = subParts[sp] !== undefined && subParts[sp] !== null && typeof subParts[sp].text === 'string' ? subParts[sp].text : ''
+        // CJK 按 2 计，ASCII 按 1 计（和 212px 的实际排布对齐）
+        for (let ci = 0; ci < tx.length; ci += 1) usedLen += tx.charCodeAt(ci) > 0x2e80 ? 2 : 1
+      }
+      const roomForCwd = usedLen <= 16
       if (wt !== '') {
-        subParts.push({ text: '⑂' + wt, tone: '' })
+        if (roomForCwd) subParts.push({ text: '⑂' + wt, tone: '' })
       } else {
-        const tail = tailOf(row.cwd)
+        const tail = roomForCwd ? tailOf(row.cwd) : ''
         if (tail !== '') subParts.push({ text: tail, tone: '' })
         if (g !== null && g !== undefined && typeof g.branch === 'string' && g.branch !== '') {
           subParts.push({ text: g.branch, tone: '' })
