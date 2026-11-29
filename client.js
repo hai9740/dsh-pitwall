@@ -87,7 +87,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-11-30.33'
+    const BUILD = '2026-11-30.34'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -699,6 +699,29 @@ const BOOT_AT = Date.now()
 }
 .${PREFIX}-go:hover{background:rgba(127,217,180,.16);color:var(--bio-mint,#7FD9B4);border-color:var(--bio-mint,#7FD9B4)}
 .${PREFIX}-go:focus-visible{outline:2px solid var(--bio-mint,#7FD9B4);outline-offset:1px}
+/* 子智能体行（第 38 轮）：缩进 + 矮一点，一眼看出是从属关系。
+   不用行高 44px，是因为它不是「要你看」的一条，是父行的一条注解。 */
+.${PREFIX}-kid{
+  display:flex;align-items:center;gap:6px;
+  min-height:26px;padding:2px 8px 2px 26px;cursor:pointer;
+  opacity:.92;
+}
+.${PREFIX}-kid:hover{background:rgba(127,217,180,.08)}
+.${PREFIX}-kiddot{
+  width:5px;height:5px;border-radius:50%;flex:0 0 auto;
+  background:var(--dsw-alias-label-secondary,#8a8f98);
+}
+.${PREFIX}-kid[data-phase="run"] .${PREFIX}-kiddot{background:var(--dsw-alias-state-success-primary,#3fb950)}
+.${PREFIX}-kid[data-phase="wait"] .${PREFIX}-kiddot{background:var(--dsw-alias-state-warn-primary,#f5a524)}
+.${PREFIX}-kid[data-phase="fail"] .${PREFIX}-kiddot{background:var(--dsw-alias-state-error-primary,#e5484d)}
+.${PREFIX}-kidttl{
+  font-size:11px;color:var(--dsw-alias-label-primary,#222);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:0 1 auto;min-width:0;
+}
+.${PREFIX}-kidsub{
+  font-size:10px;color:var(--dsw-alias-label-secondary,#8a8f98);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1 1 auto;min-width:0;
+}
 .${PREFIX}-raildot[data-dot="wait"]{background:var(--dsw-alias-state-warn-primary,#f5a524)}
 .${PREFIX}-raildot[data-dot="fail"]{background:var(--dsw-alias-state-error-primary,#e5484d)}
 .${PREFIX}-raildot[data-dot="today"]{background:var(--pw-tint-line,rgba(150,210,185,.28));box-shadow:inset 0 0 0 1px rgba(150,210,185,.35)}
@@ -5126,6 +5149,18 @@ function WhaleMark(props) {
       const openSession = props.openSession
       const t = props.t
 
+      // 哪些父行的子会话列表是展开的（第 38 轮）。
+      // 用对象而不是 Set：React 对 Set 的原地 mutate 感知不到变化。
+      const [openKids, setOpenKids] = React.useState({})
+      const toggleKids = (rid) => {
+        setOpenKids((old) => {
+          const next = Object.assign({}, old)
+          if (next[rid] === true) delete next[rid]
+          else next[rid] = true
+          return next
+        })
+      }
+
       const list = useSessions((snapshot) => snapshot)
       const statusMap = useSessionStatus((snapshot) => snapshot)
       let panelCurrent
@@ -5955,8 +5990,33 @@ const rowLimit = mode === 'compact' ? Math.min(compactRowLimit(allRows), rowsByH
       let loopCount = 0
       const beamIds = new Set()
       let beamCount = 0
+      // ── 展开子智能体（第 38 轮）────────────────────────────────
+      // 做法：**不改 Row**，只在渲染前把子行当成 kind:'kid' 的条目插进 grouped。
+      // 为什么不在 Row 内部渲染：Row 返回的是单个 h('div')，
+      // 外面套一层会破坏边框 / FLIP 的位移计算（第 37 轮查过）。
+      // 只在默认展开（openKids[id] !== false）且有 children 时插；
+      // 子行不给 data-narrow，所以永远是紧凑的一行。
+      {
+        const expanded = []
+        for (let gi = 0; gi < grouped.length; gi += 1) {
+          const item = grouped[gi]
+          expanded.push(item)
+          if (item.kind !== 'row') continue
+          const kids = item.row.children
+          if (!Array.isArray(kids) || kids.length === 0) continue
+          // 默认展开；用户点过折叠（openKids[id] === false）就不展开
+          if (openKids[item.row.id] === false) continue
+          for (let kj = 0; kj < kids.length && kj < 8; kj += 1) {
+            expanded.push({ kind: 'kid', parent: item.row, kid: kids[kj] })
+          }
+        }
+        grouped = expanded
+      }
+
       for (const item of grouped) {
         if (item.kind === 'group') continue
+        // 子行没有 item.row（只有 item.kid），统计循环要跳过它
+        if (item.kind !== 'row') continue
         if (item.row.phase === 'run' && beamCount < 4) {
           beamIds.add(item.row.id)
           beamCount += 1
@@ -7004,9 +7064,22 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
                     t('group' + item.phase.charAt(0).toUpperCase() + item.phase.slice(1)),
                     h('b', null, String(item.count)),
                   )
-                  : h(Row, {
-                    key: item.row.id,
-                    // 入场次序：让每行比上一行晚 26ms 滑入，像水波一层层推过来
+                  : item.kind === 'kid'
+                    ? h('div', {
+                      key: 'kid-' + item.kid.id,
+                      className: PREFIX + '-kid',
+                      'data-phase': item.kid.phase,
+                      role: 'listitem',
+                      title: item.kid.title + (item.kid.last !== '' ? '\n' + item.kid.last : ''),
+                      onClick: () => openSession(item.kid.id),
+                      style: { '--row-i': String(index) },
+                    },
+                    h('span', { className: PREFIX + '-kiddot', 'aria-hidden': 'true' }),
+                    h('span', { className: PREFIX + '-kidttl' }, item.kid.title !== '' ? item.kid.title : String(item.kid.id).slice(0, 10)),
+                    item.kid.last !== '' ? h('span', { className: PREFIX + '-kidsub' }, item.kid.last) : null,
+                    )
+                    : h(Row, {
+                    key: item.row.id,                    // 入场次序：让每行比上一行晚 26ms 滑入，像水波一层层推过来
                     bootIndex: index,
                     // 搜索词传给行：标题里命中处高亮（不改行高，只包一层 mark）
                     row: Object.assign({}, item.row, { hlKey: search }),
