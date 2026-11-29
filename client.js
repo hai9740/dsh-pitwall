@@ -84,7 +84,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-11-30.08'
+    const BUILD = '2026-11-30.09'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -5950,7 +5950,7 @@ const rowLimit = mode === 'compact' ? Math.min(compactRowLimit(allRows), rowsByH
           // 最近 3 条「会改变判断」的事件（带时间戳），来自宿主 eventsOf()。
           // 不上行内副标题：副标题本来就长、会被截断，而且先生要求过不改行高。
           // 放菜单里既能看又能复制，不占布局。
-          rowEvents: formatEvents(row.events),
+          rowEvents: formatEvents(row.state !== undefined && row.state !== null ? row.state.events : null),
           x: Math.min(x, vw - 168),
           y: Math.min(y, vh - 300),
         })
