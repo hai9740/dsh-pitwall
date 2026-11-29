@@ -34,12 +34,14 @@ export const name = 'dsh-pitwall'
 // 它提供 'session/cancel'（描述：Cancel one active Agent turn without dropping its pending inbox，
 // 参数就一个 { sessionId: string }，invocation.kind='direct'）。
 // 之前只 inject webServer，两条路由全是只读，所以看板能看不能动。
-export const inject = ['webServer', 'sessionController']
+export const inject = ['webServer']
 // 宿主构建标记：和 client.js 的 BUILD 一起更新。
 // 两边不一致 = 服务端是新的、浏览器还在用旧模块（缓存），排查时一眼可判。
-const HOST_BUILD = '2026-11-30.18'
+const HOST_BUILD = '2026-11-30.19'
 
-const ROUTES = ['/plugin/dsh-pitwall/state', '/plugin/dsh-pitwall/tokens', '/plugin/dsh-pitwall/cancel']
+const ROUTES = ['/plugin/dsh-pitwall/state', '/plugin/dsh-pitwall/tokens']
+// cancel 单独注册：它依赖 sessionController，不能进上面的常驻 ROUTES
+const CANCEL_ROUTE = '/plugin/dsh-pitwall/cancel'
 // 看板 8 秒轮询一次。TTL 必须**略大于**轮询间隔，否则每次请求都恰好过期、
 // 每次都要全量重算（实测首次 980ms、命中只要 148ms）。设 9 秒让相邻两次请求能命中，
 // 数据新鲜度不变（显示上最多还是 8 秒旧），但重算次数减半。
@@ -743,4 +745,18 @@ export function apply(ctx) {
 		},
 		'dsh-pitwall: session state routes',
 	)
+
+	// /cancel 单独注册，**只在 sessionController 存在时**。
+	// 为什么不用 inject 数组：cordis 的 _refresh() 要求 inject 里每个名字都在 store 里，
+	// 缺一个就把 fiber 置 INACTIVE、apply 一次都不跑 —— 后果是三条路由全消失、
+	// 面板整块空屏，而不是「停止按钮不可用」。
+	// 停止是可选能力，看板是核心能力：少一个服务只该丢按钮，不该丢整块板。
+	ctx.inject(['sessionController'], (c) => {
+		const dispose = c.webServer.register({ kind: 'exact', path: CANCEL_ROUTE, handler })
+		return () => {
+			try {
+				if (typeof dispose === 'function') dispose()
+			} catch {}
+		}
+	})
 }
