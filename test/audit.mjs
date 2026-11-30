@@ -315,18 +315,45 @@ try {
     fs.writeFileSync(srcFile, base.replace(c.from, c.to), 'utf8')
     let failed = false
     let errText = ''
+    let crashed = ''
     try {
       execFileSync(process.execPath, [c.test || SMOKE], { stdio: 'pipe' })
     } catch (e) {
-      failed = true
-      errText = String(e.stderr || e.message || '').split('\n').find((l) => l.includes('Error:')) || ''
+      // ⚠ 这里必须区分「断言失败」和「测试根本没跑起来」（第 46 轮修）。
+      // 工程审查员两次点名：
+      //   「catch 里任何抛出都记 ✓ 有效，测试崩溃也算『证伪成功』。
+      //    这项脚本的证明力就靠这一处。」
+      // 反例是现成的：from 找到了、变异写进去了、但测试文件路径写错 →
+      // execFileSync 抛 ENOENT → 旧代码记「✓ 有效」。
+      // 而 audit 是「验证断言有没有牙」的工具，它自己撒谎的话，
+      // 它验证出来的所有结论都是假的。
+      //
+      // 判据：Node 的 execFileSync 失败时
+      //   · 被测进程正常退出且退出码非 0 → e.status 是数字 → 断言失败 ✓
+      //   · 根本没起来（ENOENT / 语法错误前就崩）→ e.status 是 null/undefined
+      //   · 被信号杀死 → e.signal 有值
+      const status = e !== null && e !== undefined ? e.status : undefined
+      const signal = e !== null && e !== undefined ? e.signal : undefined
+      const code = e !== null && e !== undefined ? e.code : undefined
+      if (signal !== undefined && signal !== null) {
+        crashed = '被信号杀死（' + String(signal) + '）'
+      } else if (typeof status !== 'number') {
+        crashed = (typeof code === 'string' ? code + '：' : '') + '测试没跑起来'
+      } else {
+        failed = true
+        errText = String(e.stderr || e.message || '').split('\n').find((l) => l.includes('Error:')) || ''
+      }
     }
     fs.writeFileSync(srcFile, base, 'utf8')
-    results.push({
-      name: c.name,
-      verdict: failed ? 'ok' : 'fake',
-      detail: failed ? errText.trim().slice(0, 90) : '回退后测试仍通过',
-    })
+    if (crashed !== '') {
+      results.push({ name: c.name, verdict: 'crash', detail: crashed })
+    } else {
+      results.push({
+        name: c.name,
+        verdict: failed ? 'ok' : 'fake',
+        detail: failed ? errText.trim().slice(0, 90) : '回退后测试仍通过',
+      })
+    }
   }
 } finally {
   fs.writeFileSync(SRC, original, 'utf8')
@@ -336,20 +363,30 @@ try {
 console.log('=== 回退审计：断言是否真的抓得住 bug ===')
 let fake = 0
 let skipped = 0
+let crashed = 0
 for (const r of results) {
-  const mark = r.verdict === 'ok' ? '✓ 有效' : r.verdict === 'fake' ? '✗ 假测试' : '✗ 过时(跳过)'
+  const mark = r.verdict === 'ok' ? '✓ 有效'
+    : r.verdict === 'fake' ? '✗ 假测试'
+      : r.verdict === 'crash' ? '✗ 跑不起来(不等于有效)'
+        : '✗ 过时(跳过)'
   if (r.verdict === 'fake') fake += 1
   if (r.verdict === 'skip') skipped += 1
+  if (r.verdict === 'crash') crashed += 1
   console.log(`${mark}  ${r.name}${r.detail ? '  →  ' + r.detail : ''}`)
 }
 // ⚠ 跳过也算失败：from 对不上就是这条断言已经废了，却一直没人发现。
 // 原来跳过只印一行「– 跳过」，汇总照样说「全部有效」，等于给假绿开了后门。
-if (fake === 0 && skipped === 0) {
+//
+// ⚠ 崩溃同样算失败（第 46 轮加）：被测测试根本没跑起来时，
+// 「退出码非 0」证明不了「断言抓住了 bug」—— ENOENT / 语法错误也算非 0。
+// 这一条不修，audit 的证明力是零：它会把「测试没跑起来」当成「证伪成功」。
+if (fake === 0 && skipped === 0 && crashed === 0) {
   console.log(`\n全部 ${results.length} 项断言有效。`)
 } else {
   const bits = []
   if (fake > 0) bits.push(`${fake} 项是假测试`)
   if (skipped > 0) bits.push(`${skipped} 项 from 已过时（跳过 = 这条断言废了）`)
-  console.log(`\n失败：${bits.join('，')}。请修 from 或删掉用例。`)
+  if (crashed > 0) bits.push(`${crashed} 项测试没跑起来（崩溃不等于断言有效）`)
+  console.log(`\n失败：${bits.join('，')}。请修 from / 检查测试路径 / 删掉用例。`)
 }
-process.exitCode = fake === 0 && skipped === 0 ? 0 : 1
+process.exitCode = fake === 0 && skipped === 0 && crashed === 0 ? 0 : 1
