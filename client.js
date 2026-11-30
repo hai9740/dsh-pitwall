@@ -91,7 +91,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-11-30.42'
+    const BUILD = '2026-11-30.43'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -4976,9 +4976,18 @@ function WhaleMark(props) {
 
       // 读屏标签要和眼睛看到的一致：副标题里那些「报错 / 卡住了 / 分支」
       // 必须也读出来，否则视觉用户能看见、听屏用户听不到，等于信息不平权。
+      //
+      // ⚠ subFull 必须进 label（第 47 轮）。可观测评审第 39 轮的实测：
+      //   「父行 aria-label 是『父会话 · 刚刚 · 12k tok』：没有『10 子·2 跑·1 败』，
+      //     没有最近事件。button 是 children presentational 的角色，
+      //     写了 aria-label 名字就只认它 → **整条副标题在读屏那边是零**。」
+      // subFull 是完整副标题（detail / 子数 / 最近事件 / 分支 / 待办全在里面），
+      // 而且不经过预算裁剪 —— 正是读屏需要的「完整而不是屏幕简写」。
+      // 放在 shownTag 之后：先报状态，再报明细。
       const label = [
         row.title,
         shownTag,
+        subFull,
         verdict.kind === 'errored'
           ? (verdict.code !== '' ? t('vErrored') + ' ' + verdict.code : t('vErrored'))
           : verdict.kind === 'aborted' ? t('vAborted')
