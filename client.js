@@ -91,7 +91,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-11-30.47'
+    const BUILD = '2026-11-30.48'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -707,6 +707,19 @@ const BOOT_AT = Date.now()
 }
 .${PREFIX}-go:hover{background:rgba(127,217,180,.16);color:var(--bio-mint,#7FD9B4);border-color:var(--bio-mint,#7FD9B4)}
 .${PREFIX}-go:focus-visible{outline:2px solid var(--bio-mint,#7FD9B4);outline-offset:1px}
+/* 子会话展开按钮（第 52 轮）：比 ↗ 略宽（要放下「8 ▾」），但同样 18px 高，
+   这样它不会把行撑高。默认折叠 = 一行都不占，先生说的「太占空间」根治在这。 */
+.${PREFIX}-kidbtn{
+  min-width:16px;height:18px;padding:0 1px;margin-right:2px;
+  border:1px solid var(--dsw-alias-border-l2,rgba(0,0,0,.12));
+  border-radius:5px;background:transparent;cursor:pointer;line-height:1;
+  font-size:9px;color:var(--dsw-alias-label-secondary,#8a8f98);
+  font-variant-numeric:tabular-nums;
+  transition:background var(--pw-dur-2) var(--pw-ease-out),color var(--pw-dur-2) var(--pw-ease-out);
+}
+.${PREFIX}-kidbtn:hover{background:rgba(127,217,180,.16);color:var(--bio-mint,#7FD9B4);border-color:var(--bio-mint,#7FD9B4)}
+.${PREFIX}-kidbtn[data-open="1"]{background:rgba(127,217,180,.16);color:var(--bio-mint,#7FD9B4);border-color:var(--bio-mint,#7FD9B4)}
+.${PREFIX}-kidbtn:focus-visible{outline:2px solid var(--bio-mint,#7FD9B4);outline-offset:1px}
 /* 子智能体行（第 38 轮）：缩进 + 矮一点，一眼看出是从属关系。
    不用行高 44px，是因为它不是「要你看」的一条，是父行的一条注解。 */
 .${PREFIX}-kid{
@@ -4507,7 +4520,7 @@ function WhaleMark(props) {
 
 
     function Row(props) {
-      const { row, t, onOpen, tabIndex, registerRow, loading, onMenu, beam, unread, avatar, flip, fx , narrow, compactW, loopFx } = props
+      const { row, t, onOpen, tabIndex, registerRow, loading, onMenu, beam, unread, avatar, flip, fx , narrow, compactW, loopFx, kidsOpen, onToggleKids } = props
       const state = row.state !== undefined && row.state !== null ? row.state : null
       // 行内批准/拒绝的可用性：只认「这一行挂着 approval 且还没被答掉」。
       // 接口是官方契约（app.asar 里 dsh-client-ui-approval 的实现）：
@@ -4781,15 +4794,21 @@ function WhaleMark(props) {
         // 而这块板是唯一会同时挂 4~15 个会话的表面，父子关系本来就在数据里。
         if (row.subCounts !== null && row.subCounts !== undefined && row.subCounts.total > 0) {
           const sc = row.subCounts
-          let txt = sc.total + ' 子'
+          // 「N 子」不再写进副标题（第 52 轮）：父行右边那个「N ▾」按钮已经在说这件事。
+          // 为什么必须去掉：按钮占掉副标题 18px，而副标题是有像素预算的
+          // （visibility-scan 实测「删除 6 个包内 147… · 3 子·3 跑」被挤掉 16px）。
+          // 去掉重复的「3 子」正好把按钮占的空间换回来。
+          const nWait = typeof sc.waiting === 'number' ? sc.waiting : 0
+          const bits = []
           // 「等我」排最前：这是「谁在等我」这块板的核心承诺，
           // 一个孩子在等审批，比三个孩子在跑更重要（可指挥评审第 39 轮的原话：
           // 漏报「等」是「乐观方向的谎」）。
-          const nWait = typeof sc.waiting === 'number' ? sc.waiting : 0
-          if (nWait > 0) txt += '·' + nWait + ' 等'
-          if (sc.running > 0) txt += '·' + sc.running + ' 跑'
-          if (sc.failed > 0) txt += '·' + sc.failed + ' 败'
-          subParts.push({ text: txt, tone: (nWait > 0 || sc.failed > 0) ? 'warn' : (sc.running > 0 ? 'warn' : 'idle') })
+          if (nWait > 0) bits.push(nWait + ' 等')
+          if (sc.running > 0) bits.push(sc.running + ' 跑')
+          if (sc.failed > 0) bits.push(sc.failed + ' 败')
+          if (bits.length > 0) {
+            subParts.push({ text: bits.join('·'), tone: (nWait > 0 || sc.failed > 0 || sc.running > 0) ? 'warn' : 'idle' })
+          }
         }
         if (lastEvent !== '') subParts.push({ text: lastEvent, tone: 'idle' })
       if (row.phase === 'wait' && baseTag !== '') {
@@ -5244,6 +5263,25 @@ function WhaleMark(props) {
         // ⚠ 不要用 narrow 做条件：narrow = (mode !== 'rail')，满宽时也是 true，
         // 判断 narrow !== true 的话按钮永远不显示（我第一版就这么错了）。
         // 18px 宽，歌档也放得下，无条件显示。
+        // 子会话展开按钮（第 52 轮）。
+        // 先生原话：「你把子代理在会话展开太占空间了」——
+        // 第 38 轮默认展开 8 条 = 208px。现在默认折叠，点这个才展开。
+        // 只在有子会话、且非 rail 档（18px 放不下）时出现。
+        (onToggleKids !== null && onToggleKids !== undefined
+          && row.subCounts !== null && row.subCounts !== undefined && row.subCounts.total > 0)
+          ? h('button', {
+            type: 'button',
+            className: PREFIX + '-kidbtn',
+            key: 'sk-kidbtn',
+            'data-open': kidsOpen === true ? '1' : undefined,
+            title: kidsOpen === true
+              ? '收起 ' + row.subCounts.total + ' 个子会话'
+              : '展开 ' + row.subCounts.total + ' 个子会话',
+            'aria-label': kidsOpen === true ? '收起子会话' : '展开子会话',
+            'aria-expanded': kidsOpen === true ? 'true' : 'false',
+            onClick: (e) => { e.stopPropagation(); onToggleKids(row.id) },
+          }, String(row.subCounts.total) + (kidsOpen === true ? ' ▴' : ' ▾'))
+          : null,
         h('button', {
           type: 'button',
           className: PREFIX + '-go',
@@ -5335,14 +5373,28 @@ function WhaleMark(props) {
       const openSession = props.openSession
       const t = props.t
 
-      // 子会话展开在下面按 mode === 'full' 守卫（第 39 轮）。
-      // 第 38 轮这里有过一个 openKids 状态 + toggleKids，但：
-      //   · toggleKids 全文件引用 0 次（没有折叠按钮）
-      //   · 唯一的写者只会写 true 或删除，永远产生不了 false
-      //   · 而消费者判的是 openKids[id] === false → 状态彻底 inert
-      //   · 后果不是「没做完」而是「compact 档溢出」：264 档的行高预算
-      //     compactRowLimit 只按行数算，一个挂 8 个子的父行会多吃约 208px
-      // 工程评审给了两个方案，选了第二个：删掉这个死状态，改成按档守卫。
+      // 子会话列表的展开状态（第 52 轮重做）。
+      //
+      // 历史：第 38 轮默认展开 8 条 → 一个挂 8 个子的父行多吃 208px，
+      //       先生原话「你把子代理在会话展开太占空间了」。
+      //       第 39 轮我把它删了、改成按 mode 守卫（工程给的两个方案里选了第二个），
+      //       但那是「完全不展开」——等于把可观测性评审要的那一刀又收回去了。
+      //
+      // 这轮按工程给的第一个方案做对：
+      //   · 默认**折叠**（openKids 里没有这个 id = 不展开，一行都不占）
+      //   · 父行上一个「N 子 ▾」按钮，点了才展开
+      //   · 状态用对象，且**两个方向都写得进去**（true / delete），
+      //     不是第 38 轮那个「永远产生不了 false」的死状态
+      //   · 展开时最多 8 条 + 「还有 N 个」
+      const [openKids, setOpenKids] = React.useState({})
+      const toggleKids = (rid) => {
+        setOpenKids((old) => {
+          const next = Object.assign({}, old)
+          if (next[rid] === true) delete next[rid]
+          else next[rid] = true
+          return next
+        })
+      }
 
       const list = useSessions((snapshot) => snapshot)
       const statusMap = useSessionStatus((snapshot) => snapshot)
@@ -6188,9 +6240,11 @@ const rowLimit = mode === 'compact' ? Math.min(compactRowLimit(allRows), rowsByH
           if (item.kind !== 'row') continue
           const kids = item.row.children
           if (!Array.isArray(kids) || kids.length === 0) continue
-          // 只在 full 档展开（第 39 轮修）。窄档根本不插子行 ——
-          // 那里行高预算只按行数算，多插 8 条会直接溢出成滚动。
-          if (mode !== 'full') continue
+          // 只在用户点开这一行时才插子行（第 52 轮）。
+          // 第 38 轮是默认展开 → 208px；第 39 轮改成「只在 full 档」→ 完全不展开。
+          // 现在：默认折叠、点「N 子 ▾」才展开。展开时窄档也允许（用户自己点的，
+          // 他知道要多占空间），但仍在 264 档以上才允许 —— rail 档没地方放按钮。
+          if (openKids[item.row.id] !== true) continue
           // 最多展开 8 条，超出的明说「还有 N 个」（第 48 轮）。
           // 可观测评审第 39 轮的实测：
           //   「实测（10 个子）：父行写『10 子·2 跑·1 败』，下面只有 8 行
@@ -7328,6 +7382,11 @@ compactW: mode === 'compact',
                     loading: !tokenReady,
                     onOpen: openRow,
                     onMenu: onRowMenu,
+                    // 子会话展开状态（第 52 轮）：Row 里画「N 子 ▾」按钮，
+                    // 点了回调 Board 的 toggleKids。
+                    // 只在 full / compact 档给按钮 —— rail 档 18px 宽放不下。
+                    kidsOpen: openKids[item.row.id] === true,
+                    onToggleKids: mode === 'rail' ? null : toggleKids,
                     // 列表的 Tab 入口要落在「第一行」上，而不是 grouped[0]（那永远是分组标题）。
                     // 原来写 (index === 0 ? 0 : -1)，index 是 grouped 的混合下标 → 任何一行都拿不到 0，
                     // 纯键盘用户根本进不了列表（实测连按 18 次 Tab 一次都没落到行上）。

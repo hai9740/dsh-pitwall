@@ -132,7 +132,14 @@ try {
     console.log('roll-up 实测: ' + JSON.stringify(subRows))
     const dad = subRows.find((x) => x.title === '父会话')
     check('子会话不单列（3 个子 + 1 个父只出 1 行）', subRows.length === 1, '实际 ' + subRows.length + ' 行')
-    check('父行显示子会话总数', !!dad && /3\s*子/.test(dad.sub), dad ? dad.sub : '没有父行')
+    // ⚠ 第 52 轮改了副标题文案：不再写「N 子」。
+    // 原因：父行右边那个「N ▾」展开按钮已经在说「这行挂了 N 个子」，
+    // 副标题再写一遍是重复信息 —— 而按钮占掉副标题 18px，
+    // visibility-scan 实测「删除 6 个包内 147… · 3 子·3 跑」被挤掉 16px。
+    // 去掉重复的「3 子」正好把按钮占的空间换回来（实测 0 行被裁）。
+    // 所以这条断言改成：副标题只报「状态分布」，总数看按钮。
+    check('父行副标题报状态分布（不再重复写「N 子」）',
+      !!dad && !/3\s*子/.test(dad.sub), dad ? dad.sub : '没有父行')
     check('父行显示在跑子数', !!dad && /2\s*跑/.test(dad.sub), dad ? dad.sub : '没有父行')
     check('roll-up 页无 pageerror', subErrs.length === 0, subErrs.length ? JSON.stringify(subErrs) : '干净')
   }
@@ -238,6 +245,69 @@ try {
     // 复现不出同一个结果（chip 显示「在跑」不带数字）。差异未查清。
     // 所以这里不留断言 —— 留一条会误报的红，比不写更糟：
     // 它会掩盖后面真正的新问题。等差异查清了再补。
+  }
+
+  // ── 子会话默认折叠 + 可展开可收回（第 52 轮）──────────────
+  // 先生原话：「你把子代理在会话展开太占空间了」。
+  // 第 38 轮默认展开 8 条 = 面板多吃 208px（实测 312px vs 82px）。
+  // 现在默认折叠，父行上一个「N ▾」按钮点了才展开。
+  // 三条断言锁住：默认不展开 / 点开真的展开 / 再点真的收得回去。
+  {
+    await page.evaluate(() => {
+      const n = Date.now()
+      const ids = ['pf']
+      const byId = { pf: { id: 'pf', title: '折叠测试', cwd: 'D:/x/f', updatedAt: n, blank: false, origin: 'user' } }
+      const st = new Map([['pf', { running: false }]])
+      for (let i = 1; i <= 5; i += 1) {
+        const cid = 'fc' + i
+        ids.push(cid)
+        byId[cid] = { id: cid, title: '子' + i, cwd: 'D:/x/f', updatedAt: n, blank: false, origin: 'subagent', parentId: 'pf' }
+        st.set(cid, { running: false })
+      }
+      window.__set(ids, byId, st)
+    })
+    await page.waitForTimeout(800)
+
+    const snap = () => page.evaluate(() => {
+      const btns = [...document.querySelectorAll('.dsh-pitwall-kidbtn')]
+      const btn = btns.length > 0 ? btns[0] : null
+      return {
+        kids: document.querySelectorAll('.dsh-pitwall-kid').length,
+        btn: btn === null ? null : btn.textContent,
+        expanded: btn === null ? null : btn.getAttribute('aria-expanded'),
+        bodyH: document.querySelector('[class*="dsh-pitwall-body"]')
+          ? Math.round(document.querySelector('[class*="dsh-pitwall-body"]').scrollHeight) : -1,
+      }
+    })
+
+    const f1 = await snap()
+    console.log('折叠默认: ' + JSON.stringify(f1))
+    check('子会话默认折叠（0 条子行，不占空间）',
+      f1.kids === 0 && f1.btn !== null, 'kids=' + f1.kids + ' btn=' + f1.btn)
+    check('折叠按钮带 aria-expanded=false（读屏知道收着）',
+      f1.expanded === 'false', String(f1.expanded))
+
+    await page.evaluate(() => {
+      const b = document.querySelector('.dsh-pitwall-kidbtn')
+      if (b !== null) b.click()
+    })
+    await page.waitForTimeout(500)
+    const f2 = await snap()
+    console.log('点开后: ' + JSON.stringify(f2))
+    check('点折叠按钮真的展开子行',
+      f2.kids > 0 && f2.expanded === 'true', 'kids=' + f2.kids + ' expanded=' + f2.expanded)
+    check('展开后确实更占空间（说明折叠真的省下来了）',
+      f2.bodyH > f1.bodyH, f1.bodyH + 'px → ' + f2.bodyH + 'px')
+
+    await page.evaluate(() => {
+      const b = document.querySelector('.dsh-pitwall-kidbtn')
+      if (b !== null) b.click()
+    })
+    await page.waitForTimeout(500)
+    const f3 = await snap()
+    console.log('再点后: ' + JSON.stringify(f3))
+    check('再点能收回（第 38 轮那个「永远折不起来」的死状态真的修好了）',
+      f3.kids === 0 && f3.expanded === 'false', 'kids=' + f3.kids + ' expanded=' + f3.expanded)
   }
 
   await ctx.close()
