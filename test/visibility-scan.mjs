@@ -106,6 +106,19 @@ const ctxWrap = await openBoard({
 
 const { page } = ctxWrap
 await page.waitForTimeout(1400)
+// ⚠ 默认折叠时子行是 0 个，必须先点开（第 82 轮，可观测八审）。
+// 他实测：「原样跑：共 5 行，子行节点 0 个。我把副本加了三行『先点开父行再量』，
+// 子行节点出来 3 个。」如果点不开也照样往下跑，并在总结里说明。
+const opened = await page.evaluate(() => {
+  const btns = [...document.querySelectorAll('.dsh-pitwall-kidbtn')]
+  let n = 0
+  for (const b of btns) {
+    if (b.getAttribute('aria-expanded') !== 'true') { b.click(); n += 1 }
+  }
+  return { btns: btns.length, clicked: n }
+})
+await page.waitForTimeout(900)
+console.log('父行折叠按钮: ' + opened.btns + ' 个，点了 ' + opened.clicked + ' 个展开')
 
 const rows = await page.evaluate(() => {
   const out = []
@@ -145,29 +158,49 @@ const rows = await page.evaluate(() => {
     const ev = ksub ? ksub.textContent : ''
     const hasExit = (typeof kTitle === 'string' && kTitle.indexOf(nm) >= 0)
       || (typeof kAria === 'string' && kAria.indexOf(nm) >= 0)
+    // ⚠ 真的量（第 82 轮，可观测八审）。
+    // 上一版这里是 `clientW: 0, scrollW: 0` 硬写的 —— 他实测：
+    //   「子行节点出来 3 个，输出却是 ✓ 完整 client=0 scroll=0。
+    //    它不是『样本少』，是**度量被写成永远不可能失败**。」
+    // 后果：那条 172 vs 242 的子行明明被裁，尺子判「完整」；
+    // 它越绿，「0 行被裁」越不可信。
+    const cw = kttl !== null ? kttl.clientWidth : 0
+    const sw = kttl !== null ? kttl.scrollWidth : 0
+    const evCw = ksub !== null ? ksub.clientWidth : 0
+    const evSw = ksub !== null ? ksub.scrollWidth : 0
+    // 两个口径分开（他上轮说的「字段要拆成两栏」）：
+    //   visClipped  = 视觉上被 ellipsis 切了（子行是设计如此）
+    //   clipped     = 被切**且没有出口**（真缺陷）
+    const visClipped = sw > cw + 1 || evSw > evCw + 1
     out.push({
       title: '子行 ' + nm.slice(0, 16),
       text: nm + (ev ? ' | ' + ev : ''),
-      clientW: 0, scrollW: 0,
-      // clipped 在这里的含义改成「没有出口」：文字被省略且 title/aria 也没有
-      clipped: hasExit === false,
-      lostPx: 0,
-      lostRatio: 0,
+      clientW: cw, scrollW: sw,
+      evClientW: evCw, evScrollW: evSw,
+      clipped: visClipped && hasExit === false,
+      visClipped, hasExit,
+      lostPx: Math.max(0, sw - cw),
+      lostRatio: sw > 0 ? Math.max(0, (sw - cw) / sw) : 0,
     })
   }
   return out
 })
 
 console.log('=== 副标题可见性扫描（可用宽 / 实际宽 / 裁掉）===')
+// ⚠ 两个口径分开印（第 82 轮，可观测八审「字段要拆成两栏」）：
+//   ⚠ 无出口 = 被 ellipsis 切了**且** title/aria 里也没有全文 —— 真缺陷，算失败
+//   · 视觉截断 = 被切了但有出口 —— 子行本来就这么设计，只报数不算失败
 let clippedCount = 0
+let visCount = 0
 for (const r of rows) {
-  const flag = r.clipped ? '⚠ 被裁 ' + r.lostPx + 'px（' + Math.round(r.lostRatio * 100) + '%）' : '✓ 完整'
+  let flag = '✓ 完整'
+  if (r.clipped === true) { flag = '⚠ 无出口 ' + r.lostPx + 'px'; clippedCount += 1 }
+  else if (r.visClipped === true) { flag = '· 视觉截断 ' + r.lostPx + 'px'; visCount += 1 }
   console.log('  ' + flag.padEnd(22) + ' client=' + String(r.clientW).padEnd(5) + ' scroll=' + String(r.scrollW).padEnd(5) + ' | ' + r.text)
-  if (r.clipped) clippedCount += 1
 }
 console.log('')
-console.log('共 ' + rows.length + ' 行，其中 ' + clippedCount + ' 行被裁')
-console.log(clippedCount === 0 ? '  ✓ 副标题全部完整可见' : '  ⚠ 有 ' + clippedCount + ' 行在屏幕上显示不全')
+console.log('共 ' + rows.length + ' 行：⚠ 无出口 ' + clippedCount + ' 行 / · 视觉截断（有出口）' + visCount + ' 行')
+console.log(clippedCount === 0 ? '  ✓ 没有「被裁且读不到全文」的行' : '  ⚠ 有 ' + clippedCount + ' 行被裁且没有出口')
 
 await ctxWrap.ctx.close()
 await browser.close()
