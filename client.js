@@ -91,7 +91,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-11-30.60'
+    const BUILD = '2026-11-30.63'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -4039,6 +4039,21 @@ const tok = r.state !== null && r.state !== undefined && r.state.total > 0 ? Str
         if (!childrenOf.has(pid)) childrenOf.set(pid, [])
         childrenOf.get(pid).push(cs)
       }
+      // ── 孩子的「失败」到底在哪（第 68 轮）────────────────────────
+      // 可观测七审的原话：
+      //   「effectivePhaseOf 只读 statusOf(statusMap,kid)，而宿主 SessionStatus 只有
+      //    {running, pendingInteraction, completionUnread}，ks.failed 恒 undefined。
+      //    上一轮我按你的夹具信了『1 败』，这轮拿接口定义对表才发现。」
+      //
+      // 我核了：文件顶部 L17 的注释自己就写着 useSessionStatus →
+      //   Map<sessionId, { running, pendingInteraction, completionUnread }>
+      // —— 没有 failed。而 phaseOf（L3507）用的是 state.failed。
+      // 也就是说：**孩子的失败在 stateMap 里，不在 statusMap 里**。
+      // 我这两处读错了源，真机上「孩子失败」永远不计入父行 —— 夹具里给了 failed:true 才绿。
+      const kidFailedOf = (kidId) => {
+        const st = stateMap !== null && stateMap !== undefined ? stateMap.get(kidId) : undefined
+        return st !== undefined && st !== null && st.failed === true
+      }
       // ── 统一的「这一行算哪一档」（第 60 轮）─────────────────────
       // 可观测六审实测到两个矛盾，根因是**同一个事实两处各算一遍**：
       //   ① chip「在跑 2」，点进去 3 行 —— tally 是独占优先级
@@ -4057,7 +4072,7 @@ const tok = r.state !== null && r.state !== undefined && r.state.total > 0 ? Str
             const ks = statusOf(statusMap, kids[ki].id)
             if (ks === undefined || ks === null) continue
             if (ks.pendingInteraction !== undefined && ks.pendingInteraction !== null) kw = true
-            else if (ks.failed === true) kf = true
+            else if (kidFailedOf(kids[ki].id)) kf = true
             else if (ks.running === true) kr = true
           }
         }
@@ -4257,7 +4272,7 @@ const tok = r.state !== null && r.state !== undefined && r.state.total > 0 ? Str
                 // 恰好是『谁在等我』里最难被注意的那一类。」
                 const pending = ks !== undefined && ks !== null && ks.pendingInteraction !== undefined && ks.pendingInteraction !== null
                 if (pending) waiting += 1
-                else if (ks !== undefined && ks !== null && ks.failed === true) failed += 1
+                else if (kidFailedOf(kids[k].id)) failed += 1
                 else if (ks !== undefined && ks !== null && ks.running === true) running += 1
                 else done += 1
               }
