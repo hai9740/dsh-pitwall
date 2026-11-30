@@ -1,6 +1,22 @@
 // 双击表头复位：用真实 dblclick() 验（不是派发事件），落盘应从 left/320 变成 right/center/0
 import { startServer, launch, openBoard, chromium } from './harness.mjs'
 
+// ⚠ 崩溃兜底（第 65 轮）。
+// 可预测六审的原话：「dock-reset.mjs 没有 try/finally，任何一次瞬时抖动
+// 都会变成『0 断言 + 崩溃』，这条把偶发放大成了假红。」
+// 这里加两个全局钩子：崩溃时**打印一行「✗ 崩溃」**再 exit 1，
+// 而不是让 node 抛一段堆栈、测试跑数变成 0 条。
+// 为什么不用 try/finally 包整段：那要把 6 个 const 改成 let、整体缩进 60 行，
+// 改坏了反而更糟。钩子能达到同一个目的（让偶发显示成「失败」而不是「0 断言」）。
+process.on('uncaughtException', (e) => {
+  console.error('✗ dock-reset 崩溃（不是断言失败）：' + (e !== null && e !== undefined && e.message ? e.message : String(e)))
+  process.exit(1)
+})
+process.on('unhandledRejection', (e) => {
+  console.error('✗ dock-reset 未捕获的 Promise 拒绝：' + (e !== null && e !== undefined && e.message ? e.message : String(e)))
+  process.exit(1)
+})
+
 const PORT = 8984
 if (chromium === undefined || chromium === null) { console.log('无 playwright'); process.exit(1) }
 
