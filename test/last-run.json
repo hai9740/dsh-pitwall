@@ -1,5 +1,5 @@
 {
-  "at": "2026-11-30T10:36:42.357Z",
+  "at": "2026-11-30T10:48:50.521Z",
   "groups": 27,
   "pass": 435,
   "perGroup": [
@@ -10,7 +10,7 @@
     },
     {
       "name": "meta",
-      "pass": 22,
+      "pass": 23,
       "ok": true
     },
     {
@@ -120,8 +120,8 @@
     },
     {
       "name": "review-fixes",
-      "pass": 39,
-      "ok": true
+      "pass": 38,
+      "ok": false
     },
     {
       "name": "events-ui",

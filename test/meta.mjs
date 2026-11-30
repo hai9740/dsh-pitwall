@@ -188,6 +188,25 @@ check('状态色同源：五个 phase 都有 --pw-state，且状态带/圆点/�
 // 同类插件实测过：12 行全挂无限动画 1.298s，改成只挂 1 个后 0.243s（差 5 倍）。
 // 规矩：行内无限动画只允许出现在 wait / fail 两档（少见且紧急），
 // 「在跑」往往同时好几个，绝不能每行都动。
+check('lite 档下加载动画必须降到 1 层', () => {
+  // 对标六审实测：「lite 档只关了 11-28 那一版的 ::before；
+  // 新增的 pxring / ::after / pxcore / pxcomet 四层是 11-30 加的，
+  // 在 lite 档下仍然 infinite 转。off 档没问题（全杀），lite 档漏了。」
+  // 规矩：lite 档只留主环那一层（它是「在加载」的唯一信号），
+  // 其余三层（雷达弧 / 中心核 / 彗尾）必须 animation:none。
+  const css = CSS_SRC
+  const liteKill = /\.pwp-node\[data-fx="lite"\][^{]*\.pwp-pxload::after[^{]*\{[^}]*animation:\s*none/
+  if (!liteKill.test(css)) throw new Error('lite 档没关掉雷达弧（.pxload::after）')
+  if (!/\.pwp-node\[data-fx="lite"\][^{]*\.pwp-pxcore[^{]*\{[^}]*animation:\s*none/.test(css)) {
+    throw new Error('lite 档没关掉中心核呼吸（.pxcore）')
+  }
+  if (!/\.pwp-node\[data-fx="lite"\][^{]*\.pwp-pxcomet[^{]*\{[^}]*animation:\s*none/.test(css)) {
+    throw new Error('lite 档没关掉彗尾（.pxcomet）')
+  }
+  // 主环必须还在转 —— lite 不等于「看不出在加载」
+  if (!/\.pwp-pxring\{[^}]*animation:/.test(css)) throw new Error('主环没有动画（lite 档会看不出在加载）')
+})
+
 check('无限动画只给 wait / fail，不在跑的行不许常驻动', () => {
   // 先去掉 CSS 注释再扫——否则注释里的「在跑」字样会被当成选择器误抓
   const cssNoComment = CSS_SRC.replace(/\/\*[\s\S]*?\*\//g, '')

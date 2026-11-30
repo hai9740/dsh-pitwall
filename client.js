@@ -91,7 +91,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-11-30.58'
+    const BUILD = '2026-11-30.60'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -1310,6 +1310,18 @@ const BOOT_AT = Date.now()
    （同一时刻 off 档是 0 个）——第 324 轮补漏时只补进了 off，lite 漏了。
    lite 档最该省，反而漏了同一条清单。 */
 .${PREFIX}-node[data-fx="lite"] .${PREFIX}-pxload::before{animation:none!important;opacity:0!important}
+/* lite 档：第 53 轮加的四层也要关（第 64 轮补）。
+   对标六审实测：「lite 档只关了 11-28 那一版的 ::before；
+   新增的 pxring / ::after / pxcore / pxcomet 四层是 11-30 加的，
+   在 lite 档下仍然 infinite 转。off 档没问题（全杀），lite 档漏了。」
+   自家有过「12 行 1.298s → 0.243s」的账，这台是信创弱机 —— 新加的四层照转是性能负债。
+   保留什么：主环 .pxring 那一层旋转（它是「在加载」的唯一信号，不能全没），
+   关掉：雷达弧 ::after、中心核呼吸、彗尾。lite 档从 5 个动画降到 1 个。 */
+.${PREFIX}-node[data-fx="lite"] .${PREFIX}-pxload::after,
+.${PREFIX}-node[data-fx="lite"] .${PREFIX}-pxcore,
+.${PREFIX}-node[data-fx="lite"] .${PREFIX}-pxcomet{animation:none!important;opacity:0!important}
+/* lite 档下主环仍在转，但把它的缓动换成线性（少一次每帧的贝塞尔求值） */
+.${PREFIX}-node[data-fx="lite"] .${PREFIX}-pxring{animation-timing-function:linear}
 /* lite 档：未读完成的循环演出（鲸鱼 + 三层涟漪 + 水光，5 个 3.6s 无限动画）直接不渲染。
    实测 lite 档还剩 6 个无限动画，其中 5 个就是这组 —— 它是最重、最可能长期挂在屏上的装饰。
    这里点名关独立类名 .bio-burst-loop，不碰 .dot 的伪元素（那上面挂着皮肤装饰，会误伤）。 */
