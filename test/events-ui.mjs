@@ -178,6 +178,59 @@ try {
     check('有子在等的父行不被缩略（行高 ≥ 40）',
       w.rowH >= 40, w.rowH + 'px')
 
+    // ── 搜索不得抹待批（第 51 轮修，可预测评审第 50 轮排第一的那件）──
+    // 他的实测：
+    //   「搜索前：行数 3、底栏徽章 = 2 待处理
+    //    搜 zzzznotfound：行数 0、底栏徽章 = **空闲**（title = null）」
+    //   「说错 vs 少说：它说『空闲』，方向反了。」
+    // 根因：搜索的 continue 在计票之前，而 tally 的注释写着「未过滤」——
+    // 它只对状态筛选未过滤，对搜索词是过滤后的。
+    // 修法：把计票提到搜索 continue 之前，用 childrenOf 直接算子会话的票。
+    // 判据：搜索后行数归零（真过滤），但底栏不许说「空闲」（假否定）。
+    {
+      const searchBefore = await page.evaluate(() => {
+        const t = document.body.innerText || ''
+        return {
+          rows: document.querySelectorAll('.dsh-pitwall-row').length,
+          hasWait: t.indexOf('待处理') >= 0,
+          hasIdle: t.indexOf('空闲') >= 0,
+        }
+      })
+      // 在搜索框里打一个绝对不命中的词
+      await page.evaluate(() => {
+        const inp = document.querySelector('input[type="text"]')
+        if (inp === null) return
+        const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set
+        setter.call(inp, 'zzzznotfound')
+        inp.dispatchEvent(new Event('input', { bubbles: true }))
+      })
+      await page.waitForTimeout(700)
+      const searchAfter = await page.evaluate(() => {
+        const t = document.body.innerText || ''
+        return {
+          rows: document.querySelectorAll('.dsh-pitwall-row').length,
+          hasWait: t.indexOf('待处理') >= 0,
+          hasIdle: t.indexOf('空闲') >= 0,
+        }
+      })
+      console.log('搜索前: ' + JSON.stringify(searchBefore))
+      console.log('搜索后: ' + JSON.stringify(searchAfter))
+      check('搜索后行数归零（搜索真的过滤了）',
+        searchAfter.rows === 0, '搜索后 ' + searchAfter.rows + ' 行')
+      check('搜索不让底栏说「空闲」（不假否定）',
+        searchAfter.hasIdle === false || searchBefore.hasWait === false,
+        'hasIdle=' + searchAfter.hasIdle + ' hasWait=' + searchAfter.hasWait)
+      // 清空搜索框，别影响后面的断言
+      await page.evaluate(() => {
+        const inp = document.querySelector('input[type="text"]')
+        if (inp === null) return
+        const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set
+        setter.call(inp, '')
+        inp.dispatchEvent(new Event('input', { bubbles: true }))
+      })
+      await page.waitForTimeout(500)
+    }
+
     // ── 「在跑」筛选认子 ──────────────────────────────────────
     // 第 41 轮改了 tally + passFilter，用一个独立探针验过：
     //   [pitwall] filter=run phase=idle id=p1 → 行数=1（不再假否定）

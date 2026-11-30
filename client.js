@@ -91,7 +91,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-11-30.46'
+    const BUILD = '2026-11-30.47'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -3976,6 +3976,37 @@ const tok = r.state !== null && r.state !== undefined && r.state.total > 0 ? Str
         const isCurrent = id === currentId
         if (summary.blank === true && basePhase === 'idle' && !isCurrent) continue
         if (!showAll && cwd !== undefined && cwd !== null && summary.cwd !== cwd) continue
+        // ── 计票必须放在搜索过滤**之前**（第 51 轮修）──────────────
+        // 可预测评审第 50 轮的实测：
+        //   「搜索前：行数 3、底栏徽章 = 2 待处理
+        //    搜 zzzznotfound：行数 0、底栏徽章 = **空闲**（title = null）
+        //    列表区文案 = 没找到，换个词试试？」
+        //   「说错 vs 少说：它说『空闲』，方向反了。」
+        // 根因：搜索的 continue 在计票之前，而 tally 的注释写着「未过滤」——
+        // 它只对**状态筛选**未过滤，对**搜索词**是过滤后的。
+        // 更关键的是底栏那行注释明写「窄条是常驻可见的，数字必须用全局真实计数，
+        // 不能用受当前筛选影响的 counts」，可 railCounts = chipCounts —— 代码没遵守自己的注释。
+        // 修法：把计票提到这里，用 childrenOf 直接算子会话的票（不依赖 rows.push）。
+        {
+          const kidVote = childrenOf.get(id)
+          let kidWaitVote = false
+          let kidRunVote = false
+          if (kidVote !== undefined && kidVote !== null) {
+            for (let kv = 0; kv < kidVote.length; kv += 1) {
+              const ksv = statusOf(statusMap, kidVote[kv].id)
+              if (ksv === undefined || ksv === null) continue
+              if (ksv.pendingInteraction !== undefined && ksv.pendingInteraction !== null) kidWaitVote = true
+              else if (ksv.running === true) kidRunVote = true
+            }
+          }
+          // ⚠ 用 basePhase 不是 phase：`let phase = demo ? demoPhase : basePhase`
+          // 定义在下面（L4042 附近），这里读 phase 会落进 TDZ 直接抛 ReferenceError。
+          // 而且 basePhase 本来就更对 —— tally 是「全局真实计数」，
+          // 不该被 demo 演示态污染。
+          if (basePhase === 'wait' || kidWaitVote) tally.wait += 1
+          else if (basePhase === 'fail') tally.fail += 1
+          else if (basePhase === 'run' || kidRunVote) tally.run += 1
+        }
         // 搜索：标题 + 目录 + 会话ID + git分支，大小写不敏感子串。
         // 后两项来自调研（Gemini 长ID反查 / Copilot 分支过滤）：多 worktree 并发时，
         // 直接搜分支名或粘一个会话ID就能定位，不用记住标题。
@@ -4135,21 +4166,10 @@ const tok = r.state !== null && r.state !== undefined && r.state.total > 0 ? Str
               ? state.events : null,
           })
         }
-        // 顺手统计「未过滤」的各档数量，给筛选 chip 用——省掉再遍历一遍全部会话
-        //
-        // ⚠ 子会话必须算进来（第 41 轮）。可观测评审第 39 轮的实测：
-        //   「1 父 idle + 2 子在跑 → 点『在跑』→ 0 行，屏上写『这个筛选下空空的』，
-        //     而同一块板上两个绿点正在跑。不是显示 1 实际 3，是**假否定**。」
-        // 根因：子会话在 buildRows 里被 continue 掉，tally 只数父行；
-        // 父行自己的 phase 是 idle，于是「在跑」档里一个都没有。
-        // 修法：刚 push 的这行如果有子在跑/在等，就把它的那一票记到对应档去。
-        const justRow = rows.length > 0 ? rows[rows.length - 1] : null
-        const sc2 = justRow !== null && justRow !== undefined ? justRow.subCounts : null
-        const kidWait = sc2 !== null && sc2 !== undefined && sc2.waiting > 0
-        const kidRun = sc2 !== null && sc2 !== undefined && sc2.running > 0
-        if (phase === 'wait' || kidWait) tally.wait += 1
-        else if (phase === 'fail') tally.fail += 1
-        else if (phase === 'run' || kidRun) tally.run += 1
+        // 计票已提到搜索过滤之前（第 51 轮），原来的这一段删掉了。
+        // 为什么必须挪走：可预测评审第 50 轮实测 ——
+        //   「搜索前：底栏徽章 = 2 待处理；搜 zzzznotfound：底栏徽章 = **空闲**（title = null）」
+        // 搜索的 continue 在计票之前，于是「未过滤」的注释只对状态筛选成立，对搜索词不成立。
       }
       // 上一屏的行序（用来在档位内「粘住」先后次序，别让并发会话互相换位）
       const rankOf = new Map()
