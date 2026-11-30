@@ -91,7 +91,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-11-30.71'
+    const BUILD = '2026-11-30.72'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -4070,10 +4070,22 @@ const tok = r.state !== null && r.state !== undefined && r.state.total > 0 ? Str
         if (kids !== undefined && kids !== null) {
           for (let ki = 0; ki < kids.length; ki += 1) {
             const ks = statusOf(statusMap, kids[ki].id)
+            // ⚠ 不能先 continue（第 79 轮，可观测八审实测）。
+            // 上一版是：
+            //   const ks = statusOf(...)
+            //   if (ks === undefined || ks === null) continue   ← 这道门
+            //   if (ks.pendingInteraction ...) kw = true
+            //   else if (kidFailedOf(...)) kf = true
+            // 后果：孩子挂了但 status 里没有条目时（phaseOf 本来就允许这种缺席，
+            // 它自己写着「status 里没有这个会话时才退回列表摘要」），
+            // 失败判定被门挡在外面 —— 副标题写「1 败」、点「失败」却筛不出来。
+            // 现在：等我 / 失败 两档先判（它们不依赖 status 存在），再看 status。
+            const kidWait = ks !== undefined && ks !== null
+              && ks.pendingInteraction !== undefined && ks.pendingInteraction !== null
+            if (kidWait) { kw = true; continue }
+            if (kidFailedOf(kids[ki].id)) { kf = true; continue }
             if (ks === undefined || ks === null) continue
-            if (ks.pendingInteraction !== undefined && ks.pendingInteraction !== null) kw = true
-            else if (kidFailedOf(kids[ki].id)) kf = true
-            else if (ks.running === true) kr = true
+            if (ks.running === true) kr = true
           }
         }
         if (ownPhase === 'wait' || kw) return 'wait'
