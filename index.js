@@ -37,7 +37,7 @@ export const name = 'dsh-pitwall'
 export const inject = ['webServer']
 // 宿主构建标记：和 client.js 的 BUILD 一起更新。
 // 两边不一致 = 服务端是新的、浏览器还在用旧模块（缓存），排查时一眼可判。
-const HOST_BUILD = '2026-11-30.72'
+const HOST_BUILD = '2026-11-30.73'
 
 const ROUTES = ['/plugin/dsh-pitwall/state', '/plugin/dsh-pitwall/tokens']
 // cancel 单独注册：它依赖 sessionController，不能进上面的常驻 ROUTES

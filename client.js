@@ -91,7 +91,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-11-30.72'
+    const BUILD = '2026-11-30.73'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -5292,7 +5292,15 @@ function WhaleMark(props) {
           'data-cur': row.isCurrent ? '1' : undefined,
           // 状态色源：状态带 / 徽章 / 圆点 / 标题全从这个属性取色与取动画，
           // 一处改全行联动，不必在三处硬写同一个颜色。
-          'data-phase': row.phase,
+          // ⚠ data-phase 必须和分组同源（第 80 轮，可观测八审）。
+        // 第 61 轮我给分组加了 groupPhase（含子会话），但**故意没换 data-phase**，
+        // 理由是「phase 还驱动状态带、圆点、标题色，换掉会连带动一批视觉」。
+        // 可观测八审实测的后果：「一行在『失败』组里却画成灰的」——
+        // 父二（孩子挂了，status 有条目）人站在「失败了2」组里，行是 idle 灰。
+        // 同一事实两个面，这正是第 60/61/62 轮一直在修的那类。
+        // groupPhase 的 fallback 是 ownPhase（effectivePhaseOf 的最后的 return），
+        // 所以「没有孩子」的行和以前完全一样。
+        'data-phase': row.groupPhase !== undefined && row.groupPhase !== null ? row.groupPhase : row.phase,
           'data-fail': row.phase === 'fail' ? '1' : undefined,
           // 完成态：刚跑完的会话要「炸」一下，让人一眼看到战果
           'data-done': row.phase === 'done' ? '1' : undefined,
