@@ -416,8 +416,17 @@ try {
       } else if (typeof status !== 'number') {
         crashed = (typeof code === 'string' ? code + '：' : '') + '测试没跑起来'
       } else {
-        failed = true
-        errText = String(e.stderr || e.message || '').split('\n').find((l) => l.includes('Error:')) || ''
+        // ⚠ 变异写出语法错也要算 crash（第 69 轮，工程七审注入 C 抓到的真漏）。
+        // 第 46 轮修的是「ENOENT 被当成断言有效」，这是同一类换了个入口：
+        // 改坏语法后 node 照样以退出码 1 退出，typeof status === 'number'
+        // → 记 failed → 判「有效」。真实使用中 to 少个括号/引号完全可能。
+        const rawErr = String((e !== null && e !== undefined && e.stderr) || '')
+        if (/SyntaxError|Unexpected token|Unexpected identifier/.test(rawErr)) {
+          crashed = '变异写出语法错（没测到断言）'
+        } else {
+          failed = true
+          errText = rawErr.split('\n').find((l) => l.includes('Error:')) || ''
+        }
       }
     }
     fs.writeFileSync(srcFile, base, 'utf8')

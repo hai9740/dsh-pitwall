@@ -1,12 +1,13 @@
 ﻿// 全功能回归自检：把几十轮新增的功能逐条跑一遍，输出 PASS/FAIL 表
 import fs from 'node:fs'
 import http from 'node:http'
+import { fileURLToPath } from 'node:url'
 import PW from 'file:///C:/Users/Administrator/.dsh/profiles/desktop/node_modules/playwright-core/index.js'
 const pw = PW.default || PW
 const chromium = pw.chromium || pw.chromium
 
-const DIR = new URL('./fixtures/', import.meta.url).pathname.replace(/^\//, '')
-const CLIENT = new URL('../client.js', import.meta.url).pathname.replace(/^\//, '')
+const DIR = fileURLToPath(new URL('./fixtures/', import.meta.url))
+const CLIENT = fileURLToPath(new URL('../client.js', import.meta.url))
 const PORT = 8951
 const results = []
 const check = (name, ok, detail) => {

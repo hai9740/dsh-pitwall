@@ -1,5 +1,11 @@
 // 浏览器组的共用桩：起静态服务 + 挂载看板。七个组原来各写一份，改夹具要改七处。
 import http from 'node:http'
+// ⚠ 必须用 fileURLToPath，不能用 new URL(...).pathname（第 69 轮）。
+// pathname 不做 URL 解码：路径里的 `~` 会变成 %7E、空格会变成 %20。
+// 工程七审实测被它绊了一跤：ENOENT … ADMINI%7E1 … fixtures\react.development.js。
+// 这台机器 %TEMP% 就是 ADMINI~1，而 audit 正是把副本拷到 %TEMP% 里跑 ——
+// 只要以后有一条用例指向 dock-reset/review-fixes 这类浏览器组，audit 会 38/38 全崩。
+import { fileURLToPath } from 'node:url'
 // 允许用环境变量覆盖：硬编码绝对路径一换机器就整组 ENOENT，
 // 而 12 个浏览器组都写着「chromium 缺失就跳过 + exit 0」，于是会静默变成 0 断言全绿。
 const PW_PATH = process.env.PITWALL_PLAYWRIGHT ||
@@ -9,8 +15,8 @@ const PW = (await import(PW_PATH)).default
 const pw = PW.default || PW
 export const chromium = pw.chromium || pw.chromium
 
-export const FIXTURES = new URL('./fixtures/', import.meta.url).pathname.replace(/^\/+/, '')
-export const CLIENT = new URL('../client.js', import.meta.url).pathname.replace(/^\/+/, '')
+export const FIXTURES = fileURLToPath(new URL('./fixtures/', import.meta.url))
+export const CLIENT = fileURLToPath(new URL('../client.js', import.meta.url))
 export const CHROME = process.env.PITWALL_CHROME ||
   'C:/Users/Administrator/AppData/Local/ms-playwright/chromium-1248/chrome-win64/chrome.exe'
 
