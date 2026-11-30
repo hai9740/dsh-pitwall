@@ -343,10 +343,37 @@ try {
       }
     })
     // 实测结论（第 31 轮）：换新 key 后 disabled 会回到 false（useEffect 复位生效）。
-    // 不断言 answer() 的调用次数 —— 那是异步的，容易把测试写成「和自己在同一 tick 赛跑」。
+    //
+    // ⚠ 第 66 轮补上 answer() 的调用次数断言。
+    // 第 32 轮我在这里写的是「不断言 —— 那是异步的，容易和自己在同一 tick 赛跑」，
+    // 可指挥六审实测后说：「它不赛跑，点完 waitForTimeout 再数数组就行，
+    // 我这份探针已经证明它稳（同步 push，零赛跑，3 行）。」
+    // 而它正是 437 条里**唯一一条只能靠读代码、不能靠跑机器**的断言 ——
+    // 「按钮看着能点、点了被 ref 吞掉」这条路，原来没有任何测试守着。
     check('⑥ 换新审批（key 变了）后按钮重新可点（disabled 回到 false）',
       after.found === true && after.disabled === false,
       'found=' + after.found + ' disabled=' + after.disabled)
+
+    // 真的点下去，看 answer() 落地几次、落的是什么
+    {
+      const before2 = await page.evaluate(() => (window.__answers || []).length)
+      await page.evaluate(() => {
+        const rows = [...document.querySelectorAll('.dsh-pitwall-row')]
+        const target = rows.find((r) => {
+          const t = r.querySelector('.dsh-pitwall-ttl')
+          return t !== null && t.textContent === '发布构建'
+        })
+        const btn = target ? target.querySelector('.dsh-pitwall-ansy') : null
+        if (btn !== null) btn.click()
+      })
+      await page.waitForTimeout(400)
+      const list = await page.evaluate(() => window.__answers || [])
+      check('⑥ 换新 key 后点下去，answer() 恰好被调 1 次',
+        list.length === before2 + 1, before2 + ' → ' + list.length)
+      check('⑥ 落地的决定是 allowed-once（不是 rejected）',
+        list.length > 0 && list[list.length - 1] === 'allowed-once',
+        list.length > 0 ? String(list[list.length - 1]) : '没有调用')
+    }
   }
 
 // ── ⑤b 能力位 features.cancel（第 45 轮补第 43 轮的断言）────────
