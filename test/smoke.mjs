@@ -1349,11 +1349,16 @@ const CSS_SRC = code.split('${PREFIX}').join('pwp')
   if (/\.className: PREFIX \+ '-tag'/.test(code)) {
     throw new Error('状态徽章还在渲染（行里还有 -tag 节点）')
   }
-  // 等了多久要并入副标题开头，否则信息丢了
-  if (!/subParts\.push\(\{ text: '等了' \+ waitAge/.test(code)) {
+  // 等了多久要并入副标题开头，否则信息丢了。
+  // ⚠ 第 54 轮给它加了 must:true（预算保底位），所以正则要允许这个前缀。
+  if (!/subParts\.push\(\{\s*(?:must:\s*true,\s*)?text:\s*'等了'\s*\+\s*waitAge/.test(code)) {
     throw new Error('等待时长没并入副标题（徽章去掉后信息丢了）')
   }
-  console.log('✓ 状态徽章已移除，等待时长并入副标题')
+  // 状态词同样要有保底位（第 54 轮）
+  if (!/subParts\.push\(\{\s*must:\s*true,\s*text:\s*baseTag/.test(code)) {
+    throw new Error('状态词没标 must:true（预算吃紧时会被明细挤掉）')
+  }
+  console.log('✓ 状态徽章已移除，等待时长并入副标题，且状态词/等时都有保底位')
 }
 
 // 10) 状态区分要有静态形状，不能只靠动画

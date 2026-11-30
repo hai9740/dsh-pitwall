@@ -91,7 +91,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-11-30.49'
+    const BUILD = '2026-11-30.50'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -4855,13 +4855,16 @@ function WhaleMark(props) {
         }
         if (lastEvent !== '') subParts.push({ text: lastEvent, tone: 'idle' })
       if (row.phase === 'wait' && baseTag !== '') {
-        subParts.push({ text: baseTag, tone: row.status !== undefined && row.status.pendingInteraction !== undefined
+        // must:true —— 这两段是「这条行为什么要你看」的全部答案，预算必须给它们留位。
+        // 可预测评审第 50 轮实测量到：纯 CJK 理由被 slice(0,12) 到权重 25，
+        // 25+3+6=34 > SUB_BUDGET=30，于是「待批准」整段被 break 掉。
+        subParts.push({ must: true, text: baseTag, tone: row.status !== undefined && row.status.pendingInteraction !== undefined
           && row.status.pendingInteraction !== null && row.status.pendingInteraction.kind === 'approval' ? 'bad' : 'warn' })
       }
       // 0. 等了多久：徽章去掉后挪到这里。等我/失败最要紧，排在最前面，
       //    副标题截断时也保得住（「等了2小时 · 有工具报错…」）。
       if (waitAge !== '') {
-        subParts.push({ text: '等了' + waitAge, tone: waitedLong ? 'bad' : 'warn' })
+        subParts.push({ must: true, text: '等了' + waitAge, tone: waitedLong ? 'bad' : 'warn' })
       }
       // 0b. 演示标记：必须在，否则先生会误以为真有会话挂了
       if (row.demo === true) subParts.push({ text: t('demoTag'), tone: 'demo' })
@@ -4931,18 +4934,62 @@ function WhaleMark(props) {
       })
       // 预算 30：副标题可用宽度 186~212px，CJK 约 12px/字 → 约 15 个字。
       const SUB_BUDGET = 30
+      const subW = (s) => {
+        let w = 0
+        for (let ci = 0; ci < s.length; ci += 1) w += s.charCodeAt(ci) > 0x2e80 ? 2 : 1
+        return w
+      }
+      // ── 先给 must 段留位（第 54 轮）────────────────────────────────
+      // 可预测评审第 50 轮要求：「状态词给保底位（预算先扣 6 给 baseTag），
+      // 或把同档 push 顺序换成显式权重表」，并给了具体算法：
+      // 「先扣 12 给『状态词 6 + 等了 6』，明细只吃剩下的」。
+      //
+      // 为什么必须这样：原来的循环按 ranked 顺序吃预算，超了直接 break ——
+      // 明细排在前面（它权重高、先消耗），等轮到最后那段「待批准」时预算已经干了。
+      // 而明细恰恰是「可以砍」的那部分，状态词不是。
+      let mustW = 0
+      for (let mi = 0; mi < ranked.length; mi += 1) {
+        if (ranked[mi].must !== true) continue
+        mustW += subW(ranked[mi].text) + 3
+      }
+      // 明细能用的额度：总预算减去 must 预留，但至少留 6（否则明细全被挤光，
+      // 「等你批什么」这件事又看不见了）。
+      const detailBudget = Math.max(6, SUB_BUDGET - mustW)
       const subPartsKept = []
       let subUsed = 0
+      // 明细用完之后不再放明细，但**继续循环**让 must 段还有机会 ——
+      // 第一版我在这里直接 break，结果明细吃饱后状态词永远轮不到（实测副标题只剩「删除远程仓…」）。
+      let detailFull = false
       for (let si = 0; si < ranked.length; si += 1) {
         const part = ranked[si]
         if (part.text === '') continue
-        let w = 0
-        for (let ci = 0; ci < part.text.length; ci += 1) w += part.text.charCodeAt(ci) > 0x2e80 ? 2 : 1
-        // 分隔符「 · 」按 3 计
+        if (part.must !== true && detailFull) continue
+        const w = subW(part.text)
         const sepW = subPartsKept.length > 0 ? 3 : 0
-        if (subUsed + sepW + w > SUB_BUDGET) break
-        subUsed += sepW + w
-        subPartsKept.push(part)
+        const cap = part.must === true ? SUB_BUDGET : detailBudget
+        if (subUsed + sepW + w <= cap) {
+          subUsed += sepW + w
+          subPartsKept.push(part)
+          continue
+        }
+        // 超预算时**截断**而不是 break（第 54 轮）：
+        // 原来 break 让后面所有段全丢，哪怕还能塞下半个。
+        const room = cap - subUsed - sepW
+        if (room >= 2) {
+          let cut = ''
+          let cw = 0
+          for (let ci = 0; ci < part.text.length; ci += 1) {
+            const w1 = part.text.charCodeAt(ci) > 0x2e80 ? 2 : 1
+            if (cw + w1 > room - 1) break
+            cw += w1
+            cut += part.text[ci]
+          }
+          if (cut !== '') {
+            subUsed += sepW + cw + 1
+            subPartsKept.push({ text: cut + '…', tone: part.tone, must: part.must })
+          }
+        }
+        if (part.must !== true) detailFull = true
       }
       // 保底：一段都放不下时至少留第一段 —— 但**要截到预算内**。
       // 第 32 轮两位评审都实测到：不截就硬塞时，question(42 字) 被裁 32%、

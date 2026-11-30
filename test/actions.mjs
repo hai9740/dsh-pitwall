@@ -446,6 +446,75 @@ try {
   }
 }
 
+  // ── 状态词有保底位（第 54 轮，可预测评审第 50 轮排的那条）──
+  // 他的实测：
+  //   「改历史提交 | sub=删除远程仓库的历史提交记…          ← 待批准 整段没了」
+  // 根因：排序只按 tone!=='' 分两档（同档内看 push 先后），预算耗尽时直接 break，
+  // 所以先 push 的明细会把后 push 的状态词和等待时长整段挤掉。
+  // 他给的算法：「先扣 12 给『状态词 6 + 等了 6』，明细只吃剩下的，
+  // 且超预算时截断而不是 break。」
+  //
+  // 判据：造一个「纯 CJK 长理由 + 事件 + token」的最坏情况，
+  // 状态词和等待时长都必须在，且不能把副标题撑到被裁。
+  {
+    const m = await startServer(PORT + 3, {
+      sessions: {
+        mw1: { total: 800, failed: false, turnOpen: true, lastStepKind: '', step: null, tools: null,
+          verify: null, events: [{ t: Date.now() - 60000, kind: 'tool', text: '工具报错 ENOENT' }],
+          git: null, cwd: 'D:/x/mw', plan: false, goal: null, todos: null, model: null, ctx: null },
+      },
+    })
+    try {
+      const w = await openBoard({
+        browser, port: PORT + 3, settle: 1500, hour: 14,
+        context: { viewport: { width: 1100, height: 700 }, deviceScaleFactor: 1 },
+        beforeMount: async (p) => {
+          await p.evaluate(() => {
+            localStorage.clear()
+            localStorage.setItem('dsh-pitwall:expanded', '1')
+            localStorage.setItem('dsh-pitwall:hinted', '1')
+            localStorage.setItem('dsh-pitwall:width', 'full')
+            localStorage.setItem('dsh-pitwall:skin', 'biotech')
+            localStorage.setItem('dsh-pitwall:filter', 'all')
+            localStorage.setItem('dsh-pitwall:showall', '1')
+            localStorage.setItem('dsh-pitwall:dock', JSON.stringify({ side: 'left', center: false, top: 8 }))
+            const n = Date.now()
+            const pi = { kind: 'approval', key: 'k1', toolName: 'Bash',
+              displayReason: { zh: '删除远程仓库的历史提交记录并强制推送覆盖所有分支' },
+              get answerable() { return true }, answer() { return Promise.resolve() } }
+            window.__set(['mw1'], {
+              mw1: { id: 'mw1', title: '改历史提交', cwd: 'D:/x/mw', updatedAt: n - 2 * 3600 * 1000, blank: false, origin: 'user' },
+            }, new Map([['mw1', { running: true, pendingInteraction: pi }]]))
+          })
+        },
+      })
+      await w.page.waitForTimeout(1100)
+      const r = await w.page.evaluate(() => {
+        const rows = [...document.querySelectorAll('.dsh-pitwall-row')]
+        const t = rows.find((x) => {
+          const e = x.querySelector('.dsh-pitwall-ttl')
+          return e !== null && e.textContent === '改历史提交'
+        })
+        const sub = t ? t.querySelector('.dsh-pitwall-sub') : null
+        return sub === null ? null : {
+          sub: sub.textContent,
+          cw: Math.round(sub.clientWidth),
+          sw: Math.round(sub.scrollWidth),
+        }
+      })
+      console.log('保底位用例: ' + JSON.stringify(r))
+      check('状态词有保底位（长理由也挤不掉「待批准」）',
+        r !== null && /待批准/.test(r.sub), r === null ? '没有那一行' : r.sub)
+      check('等待时长有保底位（「等了2h」不被挤掉）',
+        r !== null && /等了/.test(r.sub), r === null ? '没有那一行' : r.sub)
+      check('徽标保底之后副标题仍不被裁',
+        r !== null && r.sw <= r.cw + 1, r === null ? 'n/a' : 'client=' + r.cw + ' scroll=' + r.sw)
+      await w.ctx.close()
+    } finally {
+      m.close()
+    }
+  }
+
   await ctx.close()
 } finally {
   await browser.close()
