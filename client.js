@@ -91,7 +91,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-11-30.70'
+    const BUILD = '2026-11-30.71'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -5447,8 +5447,16 @@ function WhaleMark(props) {
             // 实测证据：第 72/75 轮探针读 `svg.querySelector('title')` 一直是 null，
             // 也就是说这张图从第 35 轮起就没有 hover 提示，一直没人发现。
             h('title', { key: 'sk-t' }, (function () {
+              // ⚠ 只加**窗口内**的点（第 78 轮，对标八审实测）。
+              // 上一版循环加的是 spark[] 全部（留 40 点 = 400 秒），
+              // 标签却写「最近 200 秒」—— 实测 2 倍。
+              // 「上一版『最近 N 次采样』至少是真的，这句话现在是假的。」
               var sum = 0
-              for (var si = 0; si < spark.length; si += 1) sum += spark[si].delta
+              var nowSlotT = Math.floor(Date.now() / 10000)
+              for (var si = 0; si < spark.length; si += 1) {
+                var back = nowSlotT - Math.floor(spark[si].t / 10000)
+                if (back >= 0 && back < 20) sum += spark[si].delta
+              }
               return '最近 200 秒共 +' + formatTokens(sum)
             })()),
           ].concat((function () {
@@ -5469,8 +5477,11 @@ function WhaleMark(props) {
             // ── 固定标度（第 72 轮）──────────────────────────────────
             // 对标七审：「每行独立归一 —— 500 token 和 500k 一样高，跨行没法比，
             // 而看板的价值恰恰在跨会话比较。」
-            // 现在：满格 = 4000 token/格（40k 顶），跨行同标度。
-            // 超过 40k 的格子截顶 —— 看图的人只需要知道「这一格很烫」。
+            // 现在：满格 = 4000 token/格，20 格合计 80k 顶（第 78 轮更正：之前写 40k 是算错的）。
+            // 超过 4000 的单格截顶 —— 看图的人只需要知道「这一格很烫」。
+            // ⚠ 第 78 轮对标八审实测：真机 8 秒增量是 112k~423k，是满格的 28~106 倍，
+            // 所以真机上几乎每一格都顶格 —— 图上只有「空 / 满墙」两档，
+            // 「谁烧得快」仍然答不了。这条下轮要做（按 1M 窗口归一或按真实分布定标度）。
             var FULL = 4000
             var nodes = []
             var bw = 40 / SLOTS

@@ -1432,22 +1432,38 @@ console.log('✓ 状态徽章已移除，等待时长并入副标题，且状态
   console.log('✓ 轮询按活跃度自适应（活跃 ' + act[1] + 'ms / 空闲 ' + idle[1] + 'ms）')
 }
 
-// 12) docs/VERIFY-AFTER-RESTART.md 里提到的构建号/版本号必须跟源码一致
+// 12) docs/VERIFY-AFTER-RESTART.md 和 docs/RESTART-*.md 里提到的构建号/版本号必须跟源码一致
 // 这份清单是给先生重启后对照用的，写错了会让他照着一个假版本号去核对
 {
-  const docPath = path.join(here, '..', 'docs', 'VERIFY-AFTER-RESTART.md')
-  if (!fs.existsSync(docPath)) throw new Error('缺 docs/VERIFY-AFTER-RESTART.md（重启对照清单）')
-  const doc = fs.readFileSync(docPath, 'utf8')
-  // 清单里**不允许**写死构建号：一升版本就过期，靠「没有需刷新徽章」判断就够
-  const hardcoded = doc.match(/\d{4}-\d{2}-\d{2}\.\d+/g)
-  if (hardcoded !== null) {
-    throw new Error('清单写死了构建号（' + hardcoded[0] + '），升版本就会过期；改成用「需刷新」徽章判断')
+  const docsDir = path.join(here, '..', 'docs')
+  const mainPath = path.join(docsDir, 'VERIFY-AFTER-RESTART.md')
+  if (!fs.existsSync(mainPath)) throw new Error('缺 docs/VERIFY-AFTER-RESTART.md（重启对照清单）')
+  // ⚠ 覆盖范围扩到 docs/RESTART-*.md（第 78 轮，工程八审指出）。
+  // 原来只查 VERIFY-AFTER-RESTART.md 一个文件，于是第 63 轮新写的
+  // docs/RESTART-2026-11-30.md 不在覆盖内、把「源码 .64、差 17」写死了 ——
+  // 正好撞在下面这条不变量上，而且没人发现（第 68 轮之后 7 个 commit 没碰过它）。
+  const targets = [mainPath]
+  for (const f of fs.readdirSync(docsDir)) {
+    if (/^RESTART-.*\.md$/.test(f)) targets.push(path.join(docsDir, f))
   }
-  // 必须让先生能自查版本，且要提到最关键的几处改动
-  for (const needle of ['需刷新', '状态带', '窄条', '动效']) {
-    if (!doc.includes(needle)) throw new Error('清单漏了关键项：' + needle)
+  for (const docPath of targets) {
+    const doc = fs.readFileSync(docPath, 'utf8')
+    const name = path.basename(docPath)
+    // 清单里**不允许**写死构建号：一升版本就过期，靠「没有需刷新徽章」判断就够
+    const hardcoded = doc.match(/\d{4}-\d{2}-\d{2}\.\d+/g)
+    if (hardcoded !== null) {
+      throw new Error(name + ' 写死了构建号（' + hardcoded[0] + '），升版本就会过期；改成用「需刷新」徽章判断')
+    }
+    // 必须让先生能自查版本
+    if (!doc.includes('需刷新')) throw new Error(name + ' 漏了「需刷新」这条自查依据')
+    // 主清单还要提到最关键的几处改动
+    if (docPath === mainPath) {
+      for (const needle of ['状态带', '窄条', '动效']) {
+        if (!doc.includes(needle)) throw new Error(name + ' 漏了关键项：' + needle)
+      }
+    }
   }
-  console.log('✓ 重启对照清单在，且没写死构建号')
+  console.log('✓ 重启对照清单在，且没写死构建号（覆盖 ' + targets.length + ' 份）')
 }
 
 // 13) 调研落地的两个功能：搜索扩展 + 完成态点开才清

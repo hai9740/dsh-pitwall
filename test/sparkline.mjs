@@ -77,7 +77,10 @@ try {
     spk: document.querySelector('.dsh-pitwall-spk') !== null,
   }))
   check('初始 token 已渲染（stateMap 通了）', before.tok === '12k', String(before.tok))
-  check('只有一个基线时不出 sparkline（两个点才成线）', before.spk === false, String(before.spk))
+  // ⚠ 断言名原来写的是「两个点才成线」，但第 72 轮把 spark.length >= 2 改成了 >= 1，
+  // 一个点就画。它今天通过是因为「0 个点」，不是因为它名字里那个理由 ——
+  // 对标八审指出「断言名在说假话，以后谁照着名字改代码就会被带沟里」（第 78 轮改）。
+  check('还没有任何增量点时不出 sparkline', before.spk === false, String(before.spk))
 
   // ② 第一次增长 → 第一个点
   payload.sessions.sp1.total = 20000
