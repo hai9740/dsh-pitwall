@@ -91,7 +91,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-11-30.52'
+    const BUILD = '2026-11-30.53'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -3515,43 +3515,20 @@ const tok = r.state !== null && r.state !== undefined && r.state.total > 0 ? Str
     //   displayReason  —— 已本地化的人话（{ en, zh, ... }），这才是最该给用户看的
     // 官方批准卡自己就是这么写的：'工具 {toolName} 请求越权执行' + 「允许一次/拒绝/始终允许」。
     // 这里按 displayReason → reason → toolName 降级；问题类则取第一条问题正文。
-    // 完整原文（不切片）—— 只给 title / 复制文本用（第 40 轮）。
-    // 和 waitDetail 的区别只有一处：displayReason 不截断、reason 不截断、question 不截断。
-    // 副标题必须短（133~189px），但「删除 6 个包内 147 个文件，然后发布到 npm」
-    // 这句话不该在整个 UI 里都不存在 —— 这正是可预测评审点出的问题。
-    function waitDetailFull(pi) {
-      if (pi === null || pi === undefined) return ''
-      var loc2 = typeof navigator !== 'undefined' && navigator.language ? navigator.language : 'zh'
-      var short2 = loc2.slice(0, 2)
-      function pickLoc2(obj) {
-        if (obj === null || obj === undefined || typeof obj !== 'object') return ''
-        if (typeof obj[loc2] === 'string' && obj[loc2] !== '') return obj[loc2]
-        if (typeof obj[short2] === 'string' && obj[short2] !== '') return obj[short2]
-        if (typeof obj.zh === 'string' && obj.zh !== '') return obj.zh
-        if (typeof obj.en === 'string' && obj.en !== '') return obj.en
-        return ''
-      }
-      var dr2 = pickLoc2(pi.displayReason)
-      if (dr2 !== '') {
-        // 前缀还是要剥（那是宿主加的噪音，不是用户要看的内容）
-        dr2 = dr2.replace(/^允许本次操作使用 .{0,40}?权限[:：]\s*/, '')
-        dr2 = dr2.replace(/^Auto review (?:拒绝|接受)了此调用[:：]\s*/, '')
-        if (dr2 !== '') return dr2
-      }
-      var qs2 = pi.questions
-      if (qs2 !== undefined && qs2 !== null && qs2.length > 0) {
-        var q02 = qs2[0]
-        var qt2 = typeof q02 === 'string' ? q02 : (q02 && typeof q02.question === 'string' ? q02.question : pickLoc2(q02 && q02.display && q02.display.question))
-        if (typeof qt2 === 'string' && qt2 !== '') return qt2
-      }
-      var r2 = typeof pi.reason === 'string' ? pi.reason : ''
-      if (r2 !== '') return r2
-      if (typeof pi.toolName === 'string' && pi.toolName !== '') return pi.toolName
-      return ''
-    }
+    // 完整原文（不切片）—— 只给 title / 复制文本用。
+    // 第 57 轮合并：原来它是一份 30 行的完整副本（自己一份 pickLoc、两条前缀正则、
+    // 整条降级链），可预测六审指出「将来宿主字段一变，两者会悄悄分叉」。
+    // 现在它只是 waitDetail 的一个 cap=Infinity 包装，定义在下面。
 
-    function waitDetail(pi, t) {
+    function waitDetail(pi, t, cap) {
       if (pi === null || pi === undefined) return ''
+      // cap = 每段最多几个字符；不传就是默认（12 / 42 / 40）。
+      // 传 Infinity 就是「完整原文」，给 title 和复制用（见下面的 waitDetailFull）。
+      // 第 57 轮合并：原来有两个几乎一样的函数，只差截断，各带一份 pickLoc 和整条降级链，
+      // 可预测六审指出「将来宿主字段一变，两者会悄悄分叉」。
+      const capDr = typeof cap === 'number' ? cap : 12
+      const capQ = typeof cap === 'number' ? cap : 42
+      const capR = typeof cap === 'number' ? cap : 40
       var loc = typeof navigator !== 'undefined' && navigator.language ? navigator.language : 'zh'
       var short = loc.slice(0, 2)
       function pickLoc(obj) {
@@ -3590,7 +3567,7 @@ const tok = r.state !== null && r.state !== undefined && r.state.total > 0 ? Str
         // 第 24 轮我先按 28 字截 + 丢 cwd，实测仍然被裁（client=189 scroll=246）——
         // 光丢目录不够，detail 本身就得短。
         // 完整文本不丢：它在 title（悬停）和右键「复制完整信息」里。
-        if (dr.length > 12) dr = dr.slice(0, 12) + '…'
+        if (dr.length > capDr) dr = dr.slice(0, capDr) + '…'
         if (dr !== '') return dr
       }
       // 问题类：第一条问题正文最有信息量（「合并到 main 还是开分支？」）
@@ -3598,12 +3575,28 @@ const tok = r.state !== null && r.state !== undefined && r.state.total > 0 ? Str
       if (qs !== undefined && qs !== null && qs.length > 0) {
         var q0 = qs[0]
         var qt = typeof q0 === 'string' ? q0 : (q0 && typeof q0.question === 'string' ? q0.question : pickLoc(q0 && q0.display && q0.display.question))
-        if (typeof qt === 'string' && qt !== '') return qt.length > 42 ? qt.slice(0, 42) + '…' : qt
+        if (typeof qt === 'string' && qt !== '') return qt.length > capQ ? qt.slice(0, capQ) + '…' : qt
       }
       var r = typeof pi.reason === 'string' ? pi.reason : ''
-      if (r !== '') return r.length > 40 ? r.slice(0, 40) + '…' : r
+      if (r !== '') return r.length > capR ? r.slice(0, capR) + '…' : r
       if (typeof pi.toolName === 'string' && pi.toolName !== '') return pi.toolName
       return ''
+    }
+
+    /**
+     * 完整原文（不切片）—— 只给 title（悬停）和右键「复制完整信息」用。
+     *
+     * 为什么需要它：副标题必须短（133~212px 的像素预算），
+     * 但「删除 6 个包内 147 个文件，然后发布到 npm」这句话不该在整个 UI 里都不存在。
+     * 可预测评审第 39 轮的原话：「waitDetail 是先切片再 push，subFull 是把 subParts 拼起来，
+     * 所以 title 救回了预算丢掉的段，但救不回被源头切掉的那半句。」
+     *
+     * 第 57 轮合并：原来它是一份 30 行的完整副本（自己一份 pickLoc、两条前缀正则、
+     * 整条降级链）。六审指出「将来宿主字段一变，两者会悄悄分叉」——
+     * 现在它只是 waitDetail 的 cap=Infinity 包装，降级链只有一份。
+     */
+    function waitDetailFull(pi) {
+      return waitDetail(pi, undefined, Infinity)
     }
 
     /** 等了多久的简短标记：10 分钟内不显示（刚停下），否则 m/h/d。 */
