@@ -91,7 +91,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-11-30.44'
+    const BUILD = '2026-11-30.45'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -724,7 +724,12 @@ const BOOT_AT = Date.now()
 .${PREFIX}-kid[data-phase="fail"] .${PREFIX}-kiddot{background:var(--dsw-alias-state-error-primary,#e5484d)}
 .${PREFIX}-kidttl{
   font-size:11px;color:var(--dsw-alias-label-primary,#222);
-  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:0 1 auto;min-width:0;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  /* max-width 是第 49 轮加的。原来只有 flex:0 1 auto + min-width:0，
+     两个 flex 子项（标题 / 事件）会互相争空间、谁都不缩 ——
+     visibility-scan 实测：30 字任务名被裁 44%、长事件被裁 43%。
+     给标题 58%、事件 38%，剩下的给 gap，两者都能真的截断成省略号。 */
+  flex:0 1 auto;min-width:0;max-width:58%;
 }
 .${PREFIX}-kidmore{
   display:flex;align-items:center;min-height:22px;padding:1px 8px 1px 26px;
@@ -734,7 +739,10 @@ const BOOT_AT = Date.now()
 .${PREFIX}-kidmore:hover{color:var(--bio-mint,#7FD9B4)}
 .${PREFIX}-kidsub{
   font-size:10px;color:var(--dsw-alias-label-secondary,#8a8f98);
-  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1 1 auto;min-width:0;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  /* max-width:38% 是第 49 轮加的（和 kidttl 的 58% 配套，
+     剩下的给 gap）。没有它两个 flex 子项会互相争空间、谁都不缩。 */
+  flex:1 1 auto;min-width:0;max-width:38%;
 }
 .${PREFIX}-raildot[data-dot="wait"]{background:var(--dsw-alias-state-warn-primary,#f5a524)}
 .${PREFIX}-raildot[data-dot="fail"]{background:var(--dsw-alias-state-error-primary,#e5484d)}
