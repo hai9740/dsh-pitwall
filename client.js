@@ -91,7 +91,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-11-30.57'
+    const BUILD = '2026-11-30.58'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -3917,11 +3917,18 @@ const tok = r.state !== null && r.state !== undefined && r.state.total > 0 ? Str
     // 窄版只显示 3 行时，这个先后决定用户能不能看见它。
     function phaseRank(r) {
       if (r === null || r === undefined) return 4
-      if (r.phase === 'wait') return 0
-      if (r.phase === 'fail') return 1
-      if (r.phase === 'done' && r.unread === true) return 1.5
-      if (r.phase === 'run') return 2
-      if (r.phase === 'done') return 3
+      // 排序必须和分组用同一个口径（第 62 轮）。
+      // 第 61 轮我把分组改成了 groupPhase（含子会话），但排序还按 phase ——
+      // 于是「父 idle + 孩子在等」的行 groupPhase 是 wait，却排在 idle 段里，
+      // 同一组的行被别的组隔开，groupRows 会切出好几个同名组头。
+      // 这条我在第 61 轮的注释里就写下了「已知风险」，这一轮收掉。
+      // groupPhase 的 fallback 是 ownPhase，所以 done/unread 的语义不变。
+      const p = r.groupPhase !== undefined && r.groupPhase !== null ? r.groupPhase : r.phase
+      if (p === 'wait') return 0
+      if (p === 'fail') return 1
+      if (p === 'done' && r.unread === true) return 1.5
+      if (p === 'run') return 2
+      if (p === 'done') return 3
       return 4
     }
 
