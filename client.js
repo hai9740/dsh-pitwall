@@ -91,7 +91,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-11-30.55'
+    const BUILD = '2026-11-30.56'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -4020,6 +4020,33 @@ const tok = r.state !== null && r.state !== undefined && r.state.total > 0 ? Str
         if (!childrenOf.has(pid)) childrenOf.set(pid, [])
         childrenOf.get(pid).push(cs)
       }
+      // ── 统一的「这一行算哪一档」（第 60 轮）─────────────────────
+      // 可观测六审实测到两个矛盾，根因是**同一个事实两处各算一遍**：
+      //   ① chip「在跑 2」，点进去 3 行 —— tally 是独占优先级
+      //      （父在等就只记 wait），passFilter 是包含式（父在等、子 runs 也进 run 档）
+      //   ② 失败档完全没认子：父行副标题写「1 跑·1 败」，
+      //      chip「失败」不带数字，点进去 0 行 +「这个筛选下空空的」
+      // 修法：抽这一个函数，tally 和 passFilter 都调它。
+      // 优先级：等我 > 失败 > 在跑 > 自己那一档 —— 和 subCounts 的桶序一致。
+      const effectivePhaseOf = (pid, ownPhase) => {
+        const kids = childrenOf.get(pid)
+        let kw = false
+        let kf = false
+        let kr = false
+        if (kids !== undefined && kids !== null) {
+          for (let ki = 0; ki < kids.length; ki += 1) {
+            const ks = statusOf(statusMap, kids[ki].id)
+            if (ks === undefined || ks === null) continue
+            if (ks.pendingInteraction !== undefined && ks.pendingInteraction !== null) kw = true
+            else if (ks.failed === true) kf = true
+            else if (ks.running === true) kr = true
+          }
+        }
+        if (ownPhase === 'wait' || kw) return 'wait'
+        if (ownPhase === 'fail' || kf) return 'fail'
+        if (ownPhase === 'run' || kr) return 'run'
+        return ownPhase
+      }
       for (let i = 0; i < ids.length; i += 1) {
         const id = ids[i]
         const summary = byId[id]
@@ -4054,24 +4081,11 @@ const tok = r.state !== null && r.state !== undefined && r.state.total > 0 ? Str
           const isHiddenVote = hidden !== undefined && hidden !== null
             && typeof hidden.has === 'function' && hidden.has(id)
           if (isHiddenVote === false) {
-            const kidVote = childrenOf.get(id)
-            let kidWaitVote = false
-            let kidRunVote = false
-            if (kidVote !== undefined && kidVote !== null) {
-              for (let kv = 0; kv < kidVote.length; kv += 1) {
-                const ksv = statusOf(statusMap, kidVote[kv].id)
-                if (ksv === undefined || ksv === null) continue
-                if (ksv.pendingInteraction !== undefined && ksv.pendingInteraction !== null) kidWaitVote = true
-                else if (ksv.running === true) kidRunVote = true
-              }
-            }
-            // ⚠ 用 basePhase 不是 phase：`let phase = demo ? demoPhase : basePhase`
-            // 定义在下面，这里读 phase 会落进 TDZ 直接抛 ReferenceError。
-            // 而且 basePhase 本来就更对 —— tally 是「全局真实计数」，
-            // 不该被 demo 演示态污染。
-            if (basePhase === 'wait' || kidWaitVote) tally.wait += 1
-            else if (basePhase === 'fail') tally.fail += 1
-            else if (basePhase === 'run' || kidRunVote) tally.run += 1
+            // 统一判据（第 60 轮）：和 passFilter 调同一个函数，两处不可能再分叉。
+            const eff = effectivePhaseOf(id, basePhase)
+            if (eff === 'wait') tally.wait += 1
+            else if (eff === 'fail') tally.fail += 1
+            else if (eff === 'run') tally.run += 1
           }
         }
         // 搜索：标题 + 目录 + 会话ID + git分支，大小写不敏感子串。
@@ -4133,21 +4147,14 @@ const tok = r.state !== null && r.state !== undefined && r.state.total > 0 ? Str
           // 屏上写『这个筛选下空空的』，而同一块板上两个绿点正在跑。
           // 不是显示 1 实际 3，是**假否定**。」
           // 只改 tally 不够（chip 会显示「在跑 1」但点进去还是 0 行），筛选本身也得认子。
-          let kidPhase = ''
-          const kidsForFilter = childrenOf.get(id)
-          if (kidsForFilter !== undefined && kidsForFilter !== null && kidsForFilter.length > 0) {
-            let hasWait = false
-            let hasRun = false
-            for (let kf = 0; kf < kidsForFilter.length; kf += 1) {
-              const ksf = statusOf(statusMap, kidsForFilter[kf].id)
-              if (ksf === undefined || ksf === null) continue
-              if (ksf.pendingInteraction !== undefined && ksf.pendingInteraction !== null) hasWait = true
-              else if (ksf.running === true) hasRun = true
-            }
-            if (hasWait) kidPhase = 'wait'
-            else if (hasRun) kidPhase = 'run'
-          }
-          passFilter = phase === filter || (kidPhase !== '' && kidPhase === filter)
+          // 统一判据（第 60 轮）：和 tally 调同一个函数。
+          // 原来这里是包含式（phase === filter || kidPhase === filter），
+          // 而 tally 是独占优先级 → chip「在跑 2」点进去 3 行（可观测六审实测）。
+          // 现在两边都问 effectivePhaseOf，一行只会落在一档里。
+          // ⚠ 传 phase 不是 basePhase：phase 含 demo 覆盖（`demo ? demoPhase : basePhase`），
+          // 演示行要靠它才能被筛进来。第一版我传了 basePhase，
+          // smoke 立刻红「演示模式没有『演示』标记」。
+          passFilter = effectivePhaseOf(id, phase) === filter
         }
         if (passFilter) {
           rows.push({
