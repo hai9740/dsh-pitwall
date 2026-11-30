@@ -91,7 +91,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-11-30.66'
+    const BUILD = '2026-11-30.67'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -5184,11 +5184,17 @@ function WhaleMark(props) {
       const tokenEl = React.useRef(null)
       const prevTotal = React.useRef(total)
 
-      // 迷你时间序列的点（第 35 轮）。
-      // 每个点是「这一轮轮询相比上一轮新增了多少 token」。
-      // total 没变就不加点（否则是一条没信息的平线）；
-      // 最多 20 点，够看出「正在烧 / 已经烧完了」。
-      // 全部客户端自己攒，不发新请求 —— 这是它比 diff 面板便宜两个数量级的原因。
+      // 迷你时间序列的点（第 35 轮做，第 72 轮改成时间窗）。
+      //
+      // 第 72 轮对标七审的原话：
+      //   「现在 x 轴是『第几次采样』不是时间：采样由 /tokens 轮询驱动
+      //    （忙 8s / 闲 20s），且只在 total 变了才记点。
+      //    『静默 10 分钟 + 爆发一次』和『连续烧 10 分钟』画出来一模一样
+      //    —— 这张图存在的理由就是回答『正在烧 / 已经烧完了』，它现在会答错。」
+      //
+      // 改法：每个点带时间戳 { t, delta }，渲染时按 10 秒一格映射到 20 格；
+      // **没采样的格子补 0** —— 于是空窗在图上就是一段平线，疏密自己说真话。
+      // 20 格 × 10 秒 = 最近 200 秒。全部客户端自己攒，不发新请求。
       const [spark, setSpark] = React.useState([])
       // 上一次见过的 total（用 ref 而不是 state：它只用来算增量，不参与渲染）
       const sparkTotalRef = React.useRef(0)
@@ -5200,9 +5206,11 @@ function WhaleMark(props) {
         // 第一次见到这个会话的总量：只记基线，不产生点（否则第一个点是莫名其妙的巨值）
         if (prev === 0) return
         const delta = total - prev
+        const now = Date.now()
         setSpark((old) => {
-          const next = old.concat([delta < 0 ? 0 : delta])
-          return next.length > 20 ? next.slice(next.length - 20) : next
+          const next = old.concat([{ t: now, delta: delta < 0 ? 0 : delta }])
+          // 留 40 个点（= 400 秒），比 20 格宽一倍，防止跨格时丢数据
+          return next.length > 40 ? next.slice(next.length - 40) : next
         })
       }, [total])
 
@@ -5423,7 +5431,7 @@ function WhaleMark(props) {
         // 这是第二件的最小实现：**客户端自己攒，无新请求**。
         // 每个点是一次轮询的 token 增量；total 没变就不加点（否则平线没信息）。
         // 最多 20 点，够看出「正在烧 / 已经烧完了」。
-        spark.length >= 2
+        spark.length >= 1
           ? h('svg', {
             className: PREFIX + '-spk',
             key: 'sk-spk',
@@ -5433,24 +5441,45 @@ function WhaleMark(props) {
             'aria-hidden': 'true',
             title: (function () {
               var sum = 0
-              for (var si = 0; si < spark.length; si += 1) sum += spark[si]
-              return '最近 ' + spark.length + ' 次采样共 +' + formatTokens(sum)
+              for (var si = 0; si < spark.length; si += 1) sum += spark[si].delta
+              return '最近 200 秒共 +' + formatTokens(sum)
             })(),
           }, (function () {
-            var maxV = 1
-            for (var mi = 0; mi < spark.length; mi += 1) if (spark[mi] > maxV) maxV = spark[mi]
+            // ── 时间窗分格（第 72 轮）────────────────────────────────
+            // 对标七审：「x 轴是『第几次采样』不是时间，『静默 10 分钟 + 爆发一次』
+            // 和『连续烧 10 分钟』画出来一模一样。」
+            // 现在：20 格 × 10 秒 = 最近 200 秒，**没采样的格子补 0**。
+            // 于是空窗在图上就是一段平线，疏密自己说真话。
+            var SLOT_MS = 10000
+            var SLOTS = 20
+            var nowSlot = Math.floor(Date.now() / SLOT_MS)
+            var slots = []
+            for (var zi = 0; zi < SLOTS; zi += 1) slots.push(0)
+            for (var pi = 0; pi < spark.length; pi += 1) {
+              var idx = SLOTS - 1 - (nowSlot - Math.floor(spark[pi].t / SLOT_MS))
+              if (idx >= 0 && idx < SLOTS) slots[idx] += spark[pi].delta
+            }
+            // ── 固定标度（第 72 轮）──────────────────────────────────
+            // 对标七审：「每行独立归一 —— 500 token 和 500k 一样高，跨行没法比，
+            // 而看板的价值恰恰在跨会话比较。」
+            // 现在：满格 = 4000 token/格（40k 顶），跨行同标度。
+            // 超过 40k 的格子截顶 —— 看图的人只需要知道「这一格很烫」。
+            var FULL = 4000
             var nodes = []
-            var bw = 40 / 20
-            var x0 = 40 - spark.length * bw
-            for (var bi = 0; bi < spark.length; bi += 1) {
-              var hv = Math.max(1, (spark[bi] / maxV) * 12)
+            var bw = 40 / SLOTS
+            for (var bi = 0; bi < SLOTS; bi += 1) {
+              var v = slots[bi]
+              var hv = v <= 0 ? 0 : Math.max(1, Math.min(12, (v / FULL) * 12))
+              // 空格子也画一条 0.8px 的底线：让「这里什么都没发生」可见，
+              // 而不是和「没有这一格」混在一起（空窗可见是对标要求的一半）。
               nodes.push(h('rect', {
                 key: 'sb' + bi,
-                x: x0 + bi * bw,
-                y: 12 - hv,
+                x: bi * bw,
+                y: hv > 0 ? 12 - hv : 11.2,
                 width: bw - 0.4,
-                height: hv,
+                height: hv > 0 ? hv : 0.8,
                 fill: 'currentColor',
+                opacity: hv > 0 ? 1 : 0.28,
               }))
             }
             return nodes
