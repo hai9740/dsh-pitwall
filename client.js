@@ -91,7 +91,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-11-30.53'
+    const BUILD = '2026-11-30.55'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -146,6 +146,11 @@ const BOOT_AT = Date.now()
         stopping: '停止中…',
         rejectOnce: '拒绝',
         answerFailed: '没答上，去会话里处理',
+    // 停止失败用它自己的台词（第 59 轮）。可指挥评审实测：
+    // 「停止没送达的人，被告知『没答上』——那是字典里 answerFailed 的原文，
+    //   全文件只有停止失败这一处引用它。」
+    stopFailed: '停止没送达',
+    stopTimeout: '已送达，但没停下来',
         question: '待回答',
         interaction: '待处理',
         confirm: '待确认',
@@ -334,6 +339,8 @@ const BOOT_AT = Date.now()
         stopping: 'Stopping…',
         rejectOnce: 'Reject',
         answerFailed: 'Could not answer',
+    stopFailed: 'Stop did not reach the host',
+    stopTimeout: 'Delivered, but did not stop',
         question: 'Question',
         interaction: 'Needs you',
         confirm: 'Confirm',
@@ -4667,6 +4674,17 @@ function WhaleMark(props) {
         stopTimerRef.current = window.setTimeout(() => {
           stopTimerRef.current = 0
           setStopping(false)
+          // 兜底放开时也要说话（第 59 轮）。
+          // 可指挥评审实测：「我让 POST 回 {ok:true,accepted:true}、phase 保持 run，
+          // 实测 12 秒兜底放开按钮，-stoperr 数量 0 —— 一句哑口。
+          // 这条比 404 更常见：路由在、能力在，但那一轮就是停不下来。」
+          // 文案和「没送达」分开：这条是「送达了但没停」，不是「没送到」。
+          setStopError(t('stopTimeout'))
+          if (stopErrTimer.current !== 0) { try { window.clearTimeout(stopErrTimer.current) } catch (_) {} }
+          stopErrTimer.current = window.setTimeout(() => {
+            stopErrTimer.current = 0
+            setStopError('')
+          }, 4000)
         }, 12000)
         try {
           // ⚠ 不能从 stateRouteUrl(0) 派生：轮询降级时会用 routeIndex=1/2，
@@ -4696,7 +4714,7 @@ function WhaleMark(props) {
                   // 落一句提示，4 秒后自清（不是永久横幅，不占常驻空间）。
                   // 第 43 轮做了「事前」的能力位（能不能用），
                   // 这里补「事后」（为什么没用上）——两位评审要的是两半。
-                  setStopError(t('answerFailed'))
+                  setStopError(t('stopFailed'))
                   if (stopErrTimer.current !== 0) { try { window.clearTimeout(stopErrTimer.current) } catch (_) {} }
                   stopErrTimer.current = window.setTimeout(() => {
                     stopErrTimer.current = 0
@@ -4873,7 +4891,12 @@ function WhaleMark(props) {
           if (sc.running > 0) bits.push(sc.running + ' 跑')
           if (sc.failed > 0) bits.push(sc.failed + ' 败')
           if (bits.length > 0) {
-            subParts.push({ text: bits.join('·'), tone: (nWait > 0 || sc.failed > 0 || sc.running > 0) ? 'warn' : 'idle' })
+            // must: 有孩子在等时必须保住（第 59 轮）。
+            // 可指挥评审实测：「父行自己在等一个长问题时，副标题变成
+            // 『第 1 个问题：要不要… · 待回答』，1 等 整段消失，只剩 1 ▾。
+            // 你只剩总数，不知道孩子在等。」
+            // 只对「有孩子在等」这一种情况加 must —— 单纯的「3 跑」不值得抢预算。
+            subParts.push({ must: nWait > 0, text: bits.join('·'), tone: (nWait > 0 || sc.failed > 0 || sc.running > 0) ? 'warn' : 'idle' })
           }
         }
         if (lastEvent !== '') subParts.push({ text: lastEvent, tone: 'idle' })
@@ -5153,6 +5176,14 @@ function WhaleMark(props) {
       const label = [
         row.title,
         shownTag,
+        // 「N 子」必须单独加一项（第 59 轮）。
+        // 第 52 轮把它从副标题挪到折叠按钮后，subFull 里也没有了，
+        // 于是可观测六审实测：「父一 · 刚刚 · 1 跑 · x/p1 · 800 tok ——
+        // 整串里没有『子』字 → 读屏完全不知道这行有孩子。」
+        // 按钮的 aria-label 现在带数字了（第 59 轮同时修的），但那要 Tab 到才听得见；
+        // 行本身的名字里必须有。
+        row.subCounts !== null && row.subCounts !== undefined && row.subCounts.total > 0
+          ? row.subCounts.total + ' 个子会话' : '',
         subFull,
         verdict.kind === 'errored'
           ? (verdict.code !== '' ? t('vErrored') + ' ' + verdict.code : t('vErrored'))
@@ -5399,7 +5430,11 @@ function WhaleMark(props) {
             title: kidsOpen === true
               ? '收起 ' + row.subCounts.total + ' 个子会话'
               : '展开 ' + row.subCounts.total + ' 个子会话',
-            'aria-label': kidsOpen === true ? '收起子会话' : '展开子会话',
+            // 名字必须带数字（第 59 轮）。可观测六审实测：
+            // 「折叠按钮的可访问名没有数字：文本是『3 ▾』，aria-label 是『展开子会话』，
+            //   getByRole('button',{name:/3/}) 实测 0 个。」
+            // 读屏用户听到「展开子会话」不知道有几个。
+            'aria-label': (kidsOpen === true ? '收起 ' : '展开 ') + row.subCounts.total + ' 个子会话',
             'aria-expanded': kidsOpen === true ? 'true' : 'false',
             onClick: (e) => { e.stopPropagation(); onToggleKids(row.id) },
           }, String(row.subCounts.total) + (kidsOpen === true ? ' ▴' : ' ▾'))
