@@ -1366,6 +1366,18 @@ const CSS_SRC = code.split('${PREFIX}').join('pwp')
 if (!/demoVisible\s*\)\s*\{|&&\s*demoVisible|demoVisible\s*===/.test(code)) {
   throw new Error('演示没受 demoVisible 约束（demo 会把不该改的行也改判）')
 }
+// sparkline 必须是时间窗 + 空窗可见 + 固定标度（第 72 轮，对标七审的门槛 2）
+// ⚠ 这是静态断言：它证明「代码里有这个结构」，**不证明浏览器里画对了**。
+// 第 72 轮我写了两个探针想造「静默 + 爆发」，都拿不到 sparkline 数据
+// （token 不走 /state，__set 只设 sessions/status），所以真机行为仍未实测。
+// 这条断言的价值是：以后谁把时间窗改回「第几次采样」，立刻红。
+if (!/SLOT_MS\s*=\s*10000/.test(code)) throw new Error('sparkline 没有 10 秒一格的时间窗')
+if (!/SLOTS\s*=\s*20/.test(code)) throw new Error('sparkline 不是 20 格')
+if (!/slots\[idx\] \+= spark\[pi\]\.delta/.test(code)) throw new Error('sparkline 没按时间戳落格')
+if (!/spark\[si\]\.delta/.test(code)) throw new Error('sparkline 的点结构不是 { t, delta }')
+if (!/FULL\s*=\s*4000/.test(code)) throw new Error('sparkline 没有固定标度（还是每行自 maxV 归一）')
+if (!/opacity: hv > 0 \? 1 : 0\.28/.test(code)) throw new Error('空窗格子没有可见的底线')
+console.log('✓ sparkline 是时间窗 + 空窗可见 + 固定标度（静态；真机行为仍未实测）')
 console.log('✓ 演示受 demoVisible 约束（回退审计那条不再是假测试）')
 console.log('✓ 状态徽章已移除，等待时长并入副标题，且状态词/等时都有保底位')
 }
