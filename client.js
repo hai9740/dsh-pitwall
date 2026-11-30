@@ -91,7 +91,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-11-30.56'
+    const BUILD = '2026-11-30.57'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -4160,6 +4160,14 @@ const tok = r.state !== null && r.state !== undefined && r.state.total > 0 ? Str
           rows.push({
             id,
             phase,
+            // groupPhase：只给「分组」用的档位（第 61 轮）。
+            // 可指挥六审实测的残留②：「父 idle + 孩子在等 → 筛选片写『等我 1』，
+            // 分组头写『更早 2』，『等我』那一组一行都没有。chip 说等我、分组说更早
+            // —— 同一件事两张脸。」
+            // 为什么不直接把 phase 换掉：phase 还驱动状态带、圆点、排序、特效，
+            // 换掉会连带动一批视觉。这里只给分组一个「含子会话」的口径，
+            // 其余一切照旧。
+            groupPhase: effectivePhaseOf(id, phase),
             isCurrent,
             demo: demo ? true : undefined,
             status,
@@ -4293,14 +4301,21 @@ const tok = r.state !== null && r.state !== undefined && r.state.total > 0 ? Str
     function groupRows(rows) {
       const out = []
       let last = null
+      // 分组用 groupPhase（含子会话），不是 phase（第 61 轮）。
+      // 可指挥六审实测：「父 idle + 孩子在等 → 筛选片写『等我 1』，
+      // 分组头写『更早 2』，『等我』那一组一行都没有。」
+      // ⚠ 前提：rows 必须已经按 groupPhase 排过序（见 sortRows），
+      // 否则同一组的行会被别的组隔开、切出好几个同名组头。
+      const gpOf = (r) => (r.groupPhase !== undefined && r.groupPhase !== null ? r.groupPhase : r.phase)
       for (let i = 0; i < rows.length; i += 1) {
         const row = rows[i]
-        if (row.phase !== last) {
+        const gp = gpOf(row)
+        if (gp !== last) {
           // 先数这一组有几条，标题上要显示
           let count = 0
-          for (let k = i; k < rows.length && rows[k].phase === row.phase; k += 1) count += 1
-          out.push({ kind: 'group', phase: row.phase, count })
-          last = row.phase
+          for (let k = i; k < rows.length && gpOf(rows[k]) === gp; k += 1) count += 1
+          out.push({ kind: 'group', phase: gp, count })
+          last = gp
         }
         out.push({ kind: 'row', row })
       }
