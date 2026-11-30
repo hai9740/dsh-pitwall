@@ -1,4 +1,4 @@
-﻿/**
+/**
  * 离线冒烟测试：不开 DSH、不开浏览器，用桩把 client.js 跑起来。
  *
  * 覆盖：模块工厂 → apply 注册 → 收起态窄条 → 展开态板子 → 行点击回调 → 缺 hook 的兜底。
@@ -1445,11 +1445,25 @@ const CSS_SRC = code.split('${PREFIX}').join('pwp')
 
 // 14) 先生选的两个动画图标：R5 渐变环（取数中）+ Y2 DNA（在跑）
 {
-  // R5：pxload 必须是 conic 渐变环 + 旋转，不再是旧的三格像素条
-  const px = (CSS_SRC.match(/\.(?:pwp|dsh-pitwall)-pxload\{[^}]*\}/) || [''])[0]
+  // R5：主环必须是 conic 渐变环 + 旋转，不再是旧的三格像素条。
+  // ⚠ 第 53 轮把主环从 .pxload 自身移到了子元素 .pxring ——
+  // 因为 .pxload 上的 mask 会把中心核和彗尾一起裁掉（它们是子元素）。
+  // 所以这里查 .pxring，同时确认 .pxload 容器**不再带 mask**（那是坑的来源）。
+  const px = (CSS_SRC.match(/\.(?:pwp|dsh-pitwall)-pxring\{[^}]*\}/) || [''])[0]
   if (!px.includes('conic-gradient')) throw new Error('取数环应该是 conic 拖尾渐变')
   if (!px.includes('rgba(143,227,192,.16) 0deg')) throw new Error('取数环缺拖尾起点（尾 .16，不是纯透明）')
-  if (!/\.(?:pwp|dsh-pitwall)-pxload\{[^}]*cubic-bezier/.test(CSS_SRC)) throw new Error('取数环转速缺缓动（匀速会显机械）')
+  if (!px.includes('cubic-bezier')) throw new Error('取数环转速缺缓动（匀速会显机械）')
+  const pxBox = (CSS_SRC.match(/\.(?:pwp|dsh-pitwall)-pxload\{[^}]*\}/) || [''])[0]
+  if (/-webkit-mask|mask:/.test(pxBox)) {
+    throw new Error('pxload 容器带 mask 会把中心核/彗尾裁掉（主环要单独一层）')
+  }
+  // 第 53 轮升级：五层结构 —— 主环 / 彗尾 / 中心核 / 外弧 / 雷达弧
+  if (!/@keyframes pwp-pxbreathe/.test(CSS_SRC)) throw new Error('缺中心核呼吸关键帧')
+  if (!/\.pwp-pxcomet\{/.test(CSS_SRC)) throw new Error('缺彗尾层（环上跑动的光点）')
+  if (!/\.pwp-pxcore\{/.test(CSS_SRC)) throw new Error('缺中心核（空心圈看着像在空转）')
+  if (!/className: PREFIX \+ '-pxring'/.test(code)) throw new Error('没渲染主环子元素')
+  if (!/className: PREFIX \+ '-pxcomet'/.test(code)) throw new Error('没渲染彗尾子元素')
+  if (!/className: PREFIX \+ '-pxcore'/.test(code)) throw new Error('没渲染中心核子元素')
   if (!/className: PREFIX \+ '-dna'/.test(code)) throw new Error('窄条在跑数没渲染 DNA 双螺旋')
   if (!/@keyframes pwp-dnaL/.test(CSS_SRC) || !/@keyframes pwp-dnaR/.test(CSS_SRC)) {
     throw new Error('DNA 双螺旋缺摆动关键帧')

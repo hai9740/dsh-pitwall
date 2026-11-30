@@ -199,6 +199,12 @@ check('无限动画只给 wait / fail，不在跑的行不许常驻动', () => {
     if (selector.includes('railstat') || selector.includes('data-busy')) continue
     // 取数加载条：只在「还没拿到数据」那几秒存在，取完就卸载，不是常驻
     if (selector.includes('pwp-pxload')) continue
+    // 加载器的三层子元素（第 53 轮）：pxring / pxcomet / pxcore。
+    // 它们**只作为 .pxload 的子节点渲染**，而 .pxload 只在 !tokenReady 时挂载，
+    // 取完数据整个子树就卸载了 —— 和 pxload 本身同一个生命周期，不是常驻动画。
+    // （为什么必须放行：主环从 .pxload 自身挪到了子元素，因为 .pxload 上的 mask
+    //   会把中心核和彗尾一起裁掉。位置换了，生命周期没换。）
+    if (selector.includes('pwp-pxring') || selector.includes('pwp-pxcomet') || selector.includes('pwp-pxcore')) continue
     // 小窗方点：未读完成的脉冲（第 191 轮先生明确要「完成未读要一直有动效」）。
   // 上限 6 个点、且只动 transform/opacity，成本固定，不随会话数增长。
   if (selector.includes('raildot')) continue

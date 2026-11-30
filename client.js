@@ -91,7 +91,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-11-30.48'
+    const BUILD = '2026-11-30.49'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -1074,32 +1074,68 @@ const BOOT_AT = Date.now()
    conic 三色从主题 brand 派生（单一色相改明度），mask 挖空成环，
    只动 transform，深浅主题自动适配。 */
   .${PREFIX}-pxload{
-  flex:none;position:relative;width:14px;height:14px;border-radius:50%;
+  flex:none;position:relative;width:16px;height:16px;isolation:isolate;
+  /* ⚠ 这里**不能有 mask / background**：mask 会作用到所有子元素上，
+     中心核和彗尾会被一起裁成环形（第一版就这么错了）。
+     主环现在是独立的一层子元素 .pxring。 */
+}
+/* 第一层：主环（conic 拖尾 + mask 挖空中心） */
+  .${PREFIX}-pxring{
+    position:absolute;inset:0;border-radius:50%;pointer-events:none;
   /* 圆环（先生认的那个形态）：conic 拖尾渐变——尾 .16 → 中 .66 → 头推到近白。
      头部那点亮白就是“在发光”的感觉，不用 filter（filter 在动画元素上每帧重算模糊，太贵）。
      原来 4 段交替看着像四块拼接，拖尾是连续过渡，还带方向感。 */
-  background:conic-gradient(from 0deg,
-    rgba(143,227,192,.16) 0deg,
-    rgba(143,227,192,.20) 55deg,
-    rgba(143,227,192,.36) 150deg,
-    rgba(143,227,192,.66) 250deg,
-    #8FE3C0 320deg,
-    #DFF8EC 352deg,
-    #FFFFFF 360deg);
-  -webkit-mask:radial-gradient(farthest-side,transparent 56%,#000 58%);
-  mask:radial-gradient(farthest-side,transparent 56%,#000 58%);
-  /* 转速带缓动：一圈里两头慢、中间快，去掉机械感 */
-  animation:${PREFIX}-spin 1.15s cubic-bezier(.45,.05,.55,.95) infinite;
-}
+    background:conic-gradient(from 0deg,
+      rgba(143,227,192,.16) 0deg,
+      rgba(143,227,192,.20) 55deg,
+      rgba(143,227,192,.36) 150deg,
+      rgba(143,227,192,.66) 250deg,
+      #8FE3C0 320deg,
+      #DFF8EC 352deg,
+      #FFFFFF 360deg);
+    -webkit-mask:radial-gradient(farthest-side,transparent 62%,#000 64%);
+    mask:radial-gradient(farthest-side,transparent 62%,#000 64%);
+    /* 转速带缓动：一圈里两头慢、中间快，去掉机械感 */
+    animation:${PREFIX}-spin 1.15s cubic-bezier(.45,.05,.55,.95) infinite;
+  }
 
 /* 外圈：反向旋转的细光弧。内圈顺时针 1.15s，外圈逆时针 1.9s，
    两个速度不成整数比，所以一直在错位、不会「卡在同一个节奏上」。 */
   .${PREFIX}-pxload::before{
-    content:"";position:absolute;inset:-3px;border-radius:50%;pointer-events:none;
+    content:"";position:absolute;inset:-2px;border-radius:50%;pointer-events:none;
     background:conic-gradient(from 180deg, transparent 0 250deg, rgba(143,227,192,.55) 320deg, rgba(223,248,236,.8) 352deg, transparent 360deg);
     -webkit-mask:radial-gradient(farthest-side, transparent 76%, #000 80%);
     mask:radial-gradient(farthest-side, transparent 76%, #000 80%);
     animation:${PREFIX}-spin 1.9s linear infinite reverse;
+  }
+/* 第三层：更外层一点、极淡的慢弧（3.4s），当「背景雷达」用。
+   三个速度 1.15 / 1.9 / 3.4 互不成整数比 → 永不锁相，永远在变。 */
+  .${PREFIX}-pxload::after{
+    content:"";position:absolute;inset:-3px;border-radius:50%;pointer-events:none;
+    background:conic-gradient(from 90deg, transparent 0 300deg, rgba(143,227,192,.28) 344deg, rgba(223,248,236,.42) 358deg, transparent 360deg);
+    -webkit-mask:radial-gradient(farthest-side, transparent 88%, #000 92%);
+    mask:radial-gradient(farthest-side, transparent 88%, #000 92%);
+    animation:${PREFIX}-spin 3.4s linear infinite;
+    opacity:.85;
+  }
+/* 中心核：会呼吸的一颗亮点。只动 opacity + transform，GPU 合成层，几乎零成本。
+   有它整个环才像「有东西在里面转」，而不是一个空心圈。 */
+  .${PREFIX}-pxcore{
+    position:absolute;left:50%;top:50%;width:4px;height:4px;margin:-2px 0 0 -2px;
+    border-radius:50%;pointer-events:none;
+    background:radial-gradient(circle, #FFFFFF 0 26%, #8FE3C0 55%, rgba(143,227,192,0) 72%);
+    animation:${PREFIX}-pxbreathe 1.7s ease-in-out infinite;
+  }
+/* 彗尾：主环头上的一个跑动光点。做成「一个很小的点 + 一条渐隐尾巴」，
+   靠 rotate 转整圈，和主环同频（1.15s）所以看起来是「游标在环上跑」。 */
+  .${PREFIX}-pxcomet{
+    position:absolute;inset:0;border-radius:50%;pointer-events:none;
+    animation:${PREFIX}-spin 1.15s cubic-bezier(.45,.05,.55,.95) infinite;
+  }
+  .${PREFIX}-pxcomet::before{
+    content:"";position:absolute;left:50%;top:-1.25px;width:2.8px;height:2.8px;margin-left:-1.4px;
+    border-radius:50%;background:#FFFFFF;
+    box-shadow:0 0 3px 1px rgba(223,248,236,.85), 0 0 6px 1.5px rgba(143,227,192,.45);
   }
 /* Y2 DNA 双螺旋：窄条「在跑数」位置。只在 run>0 时渲染，无需再按 data-busy 门控。
    44px 窄条里空间紧——做成 8px 宽的两条链 + 两根横档，比单纯两条线更像螺旋。 */
@@ -1202,6 +1238,13 @@ const BOOT_AT = Date.now()
 /* R5 渐变环（先生选的「取数中」图标）：conic 渐变 + mask 挖空，只动 transform。
    颜色全部从主题 brand 派生，跟随深浅主题。 */
 @keyframes ${PREFIX}-spin{to{transform:rotate(360deg)}}
+/* 中心核的呼吸：只动 opacity 和 transform（缩放），两者都走合成层。
+   缩放范围很窄（.82 ↔ 1.18），所以不会看着像「心跳」那么夸张，
+   更像一颗在缓慢充电的核。 */
+@keyframes ${PREFIX}-pxbreathe{
+  0%,100%{opacity:.55;transform:scale(.82)}
+  50%{opacity:1;transform:scale(1.18)}
+}
 /* Y2 DNA 双螺旋（先生选的「在跑」图标）：两条链左右摆动 + 横档。
    只动 transform（scaleX/translateX），主题 brand 与次色各一条链。 */
 @keyframes ${PREFIX}-dnaL{0%,100%{transform:translateX(-2px) scaleX(.65)}50%{transform:translateX(2px) scaleX(.65)}}
@@ -5208,7 +5251,16 @@ function WhaleMark(props) {
         ),
         total > 0
           ? h('span', { className: PREFIX + '-tok', ref: tokenEl, title: tokenTip(state, t) }, h(FlipTok, { text: formatTokens(total), on: flip === true }))
-          : (loading ? h('span', { className: PREFIX + '-pxload', 'aria-hidden': 'true', title: t('loading') }) : null),
+          : (loading
+            ? h('span', { className: PREFIX + '-pxload', 'aria-hidden': 'true', title: t('loading') },
+              // 五层结构（第 53 轮）：主环 / 彗尾 / 中心核 / 外弧(::before) / 雷达弧(::after)
+              // 三个转速 1.15 / 1.9 / 3.4 互不成整数比 → 永不锁相。
+              // 只动 transform 和 opacity，不用 filter，弱机上开销可忽略。
+              h('i', { className: PREFIX + '-pxring', key: 'r' }),
+              h('i', { className: PREFIX + '-pxcomet', key: 'c' }),
+              h('i', { className: PREFIX + '-pxcore', key: 'k' }),
+            )
+            : null),
         // 迷你时间序列（第 35 轮）。
         // 对标评审说的「再谈超标准还是那两件」，第一件（影响面计数）已确认做不了，
         // 这是第二件的最小实现：**客户端自己攒，无新请求**。
