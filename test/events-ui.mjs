@@ -330,6 +330,58 @@ try {
       f3.kids === 0 && f3.expanded === 'false', 'kids=' + f3.kids + ' expanded=' + f3.expanded)
   }
 
+  // ── 隐藏的会话不计票（第 56 轮）──────────────────────────
+  // 下面 buildRows 里那行注释明写「被隐藏的会话直接跳过——放在最前面，
+  // 这样它也不进 chip 计数，否则底栏会显示一个你根本点不进去的数字」。
+  // 第 51 轮我把计票挪到搜索之前时顺手挪到了 hidden 之前，违反了这条
+  // （可预测六审抓到的）。第 56 轮在计票块外面补了一道同样的判断。
+  // 判据：两个待批会话，隐藏一个，徽章要从 2 变 1。
+  {
+    await page.evaluate(() => {
+      const n = Date.now()
+      const pi = (k) => ({ kind: 'approval', key: k, toolName: 'Bash',
+        get answerable() { return true }, answer() { return Promise.resolve() } })
+      window.__set(['hv1', 'hv2'], {
+        hv1: { id: 'hv1', title: '隐藏甲', cwd: 'D:/x/hv', updatedAt: n, blank: false, origin: 'user' },
+        hv2: { id: 'hv2', title: '隐藏乙', cwd: 'D:/x/hv', updatedAt: n - 1000, blank: false, origin: 'user' },
+      }, new Map([['hv1', { running: true, pendingInteraction: pi('k1') }], ['hv2', { running: true, pendingInteraction: pi('k2') }]]))
+    })
+    await page.waitForTimeout(800)
+    const countWait = () => page.evaluate(() => {
+      const btns = [...document.querySelectorAll('button')].filter((b) => b.textContent !== null && /等我|待处理/.test(b.textContent))
+      const m = btns.length > 0 ? /(\d+)/.exec(btns[0].textContent) : null
+      return { label: btns.length > 0 ? btns[0].textContent.trim() : null, num: m === null ? -1 : Number(m[1]) }
+    })
+    const before = await countWait()
+    console.log('隐藏前徽章: ' + JSON.stringify(before))
+    // 右键第一行 → 「隐藏这条」
+    await page.evaluate(() => {
+      const row = document.querySelector('.dsh-pitwall-row')
+      if (row !== null) row.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 200, clientY: 120 }))
+    })
+    await page.waitForTimeout(400)
+    const clicked = await page.evaluate(() => {
+      const all = [...document.querySelectorAll('button, [role="menuitem"]')]
+      const hide = all.find((b) => b.textContent !== null && b.textContent.trim() === '隐藏这条')
+      if (hide === undefined) return false
+      hide.click()
+      return true
+    })
+    await page.waitForTimeout(700)
+    const after = await countWait()
+    console.log('隐藏后徽章: ' + JSON.stringify(after))
+    check('隐藏的会话不计票（徽章数字要减 1）',
+      clicked === true && before.num > 0 && after.num === before.num - 1,
+      before.num + ' → ' + after.num)
+    // 恢复：取消隐藏，别影响后面的用例
+    await page.evaluate(() => {
+      const all = [...document.querySelectorAll('button')]
+      const restore = all.find((b) => b.textContent !== null && /恢复/.test(b.textContent))
+      if (restore !== undefined) restore.click()
+    })
+    await page.waitForTimeout(500)
+  }
+
   await ctx.close()
 } finally {
   await browser.close()

@@ -91,7 +91,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-11-30.51'
+    const BUILD = '2026-11-30.52'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -4044,24 +4044,35 @@ const tok = r.state !== null && r.state !== undefined && r.state.total > 0 ? Str
         // 不能用受当前筛选影响的 counts」，可 railCounts = chipCounts —— 代码没遵守自己的注释。
         // 修法：把计票提到这里，用 childrenOf 直接算子会话的票（不依赖 rows.push）。
         {
-          const kidVote = childrenOf.get(id)
-          let kidWaitVote = false
-          let kidRunVote = false
-          if (kidVote !== undefined && kidVote !== null) {
-            for (let kv = 0; kv < kidVote.length; kv += 1) {
-              const ksv = statusOf(statusMap, kidVote[kv].id)
-              if (ksv === undefined || ksv === null) continue
-              if (ksv.pendingInteraction !== undefined && ksv.pendingInteraction !== null) kidWaitVote = true
-              else if (ksv.running === true) kidRunVote = true
+          // ⚠ 隐藏的会话不计票（第 56 轮补）。
+          // 下面 L4079 那行注释明写「被隐藏的会话直接跳过 —— 放在最前面，
+          // 这样它也不进 chip 计数，否则底栏会显示一个你根本点不进去的数字」。
+          // 第 51 轮我把计票挪到搜索之前时，顺手把它挪到了 hidden 之前，
+          // 违反了这条（可预测六审抓到的）。
+          // 现在不挪位置，只在这里加一道同样的判断：顺序变成
+          //   hidden 判定 → 计票 → 搜索过滤，和那条注释的意图一致。
+          const isHiddenVote = hidden !== undefined && hidden !== null
+            && typeof hidden.has === 'function' && hidden.has(id)
+          if (isHiddenVote === false) {
+            const kidVote = childrenOf.get(id)
+            let kidWaitVote = false
+            let kidRunVote = false
+            if (kidVote !== undefined && kidVote !== null) {
+              for (let kv = 0; kv < kidVote.length; kv += 1) {
+                const ksv = statusOf(statusMap, kidVote[kv].id)
+                if (ksv === undefined || ksv === null) continue
+                if (ksv.pendingInteraction !== undefined && ksv.pendingInteraction !== null) kidWaitVote = true
+                else if (ksv.running === true) kidRunVote = true
+              }
             }
+            // ⚠ 用 basePhase 不是 phase：`let phase = demo ? demoPhase : basePhase`
+            // 定义在下面，这里读 phase 会落进 TDZ 直接抛 ReferenceError。
+            // 而且 basePhase 本来就更对 —— tally 是「全局真实计数」，
+            // 不该被 demo 演示态污染。
+            if (basePhase === 'wait' || kidWaitVote) tally.wait += 1
+            else if (basePhase === 'fail') tally.fail += 1
+            else if (basePhase === 'run' || kidRunVote) tally.run += 1
           }
-          // ⚠ 用 basePhase 不是 phase：`let phase = demo ? demoPhase : basePhase`
-          // 定义在下面（L4042 附近），这里读 phase 会落进 TDZ 直接抛 ReferenceError。
-          // 而且 basePhase 本来就更对 —— tally 是「全局真实计数」，
-          // 不该被 demo 演示态污染。
-          if (basePhase === 'wait' || kidWaitVote) tally.wait += 1
-          else if (basePhase === 'fail') tally.fail += 1
-          else if (basePhase === 'run' || kidRunVote) tally.run += 1
         }
         // 搜索：标题 + 目录 + 会话ID + git分支，大小写不敏感子串。
         // 后两项来自调研（Gemini 长ID反查 / Copilot 分支过滤）：多 worktree 并发时，
