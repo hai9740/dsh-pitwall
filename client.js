@@ -91,7 +91,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-11-30.43'
+    const BUILD = '2026-11-30.44'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -726,6 +726,12 @@ const BOOT_AT = Date.now()
   font-size:11px;color:var(--dsw-alias-label-primary,#222);
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:0 1 auto;min-width:0;
 }
+.${PREFIX}-kidmore{
+  display:flex;align-items:center;min-height:22px;padding:1px 8px 1px 26px;
+  cursor:pointer;font-size:10px;
+  color:var(--dsw-alias-label-secondary,#8a8f98);
+}
+.${PREFIX}-kidmore:hover{color:var(--bio-mint,#7FD9B4)}
 .${PREFIX}-kidsub{
   font-size:10px;color:var(--dsw-alias-label-secondary,#8a8f98);
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1 1 auto;min-width:0;
@@ -6157,8 +6163,17 @@ const rowLimit = mode === 'compact' ? Math.min(compactRowLimit(allRows), rowsByH
           // 只在 full 档展开（第 39 轮修）。窄档根本不插子行 ——
           // 那里行高预算只按行数算，多插 8 条会直接溢出成滚动。
           if (mode !== 'full') continue
-          for (let kj = 0; kj < kids.length && kj < 8; kj += 1) {
+          // 最多展开 8 条，超出的明说「还有 N 个」（第 48 轮）。
+          // 可观测评审第 39 轮的实测：
+          //   「实测（10 个子）：父行写『10 子·2 跑·1 败』，下面只有 8 行
+          //    （kj < 8 静默截断，全文件没有一处『还有 2 个』）。」
+          // 静默截断比截断本身更糟：用户以为看全了。
+          const shownKids = kids.length > 8 ? 8 : kids.length
+          for (let kj = 0; kj < shownKids; kj += 1) {
             expanded.push({ kind: 'kid', parent: item.row, kid: kids[kj] })
+          }
+          if (kids.length > shownKids) {
+            expanded.push({ kind: 'kidmore', parent: item.row, rest: kids.length - shownKids })
           }
         }
         grouped = expanded
@@ -7233,6 +7248,21 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
                           openSession(item.kid.id)
                         }
                       },
+                      // aria-label：第 48 轮补。工程评审第 39 轮实测：
+                      //   「子行在 AX 树里的名字实测 8 个全是空串 ——
+                      //    读屏按列表项走过去，只有『list item』，没有名字。」
+                      // 第 39 轮我加了 role/tabIndex 让它键盘可达，
+                      // 但没给名字，等于「能走到、但读屏念不出这是谁」。
+                      // 内容对齐视觉：标题 · 状态词 · 最近事件。
+                      'aria-label': (function () {
+                        const k = item.kid
+                        const nm = k.title !== '' ? k.title : String(k.id).slice(0, 10)
+                        const ph = k.phase === 'run' ? '在跑'
+                          : k.phase === 'wait' ? '等我'
+                            : k.phase === 'fail' ? '失败'
+                              : k.phase === 'done' ? '完成' : '空闲'
+                        return nm + ' · ' + ph + (k.last !== '' ? ' · ' + k.last : '')
+                      })(),
                       title: item.kid.title + (item.kid.last !== '' ? '\n' + item.kid.last : ''),
                       onClick: () => openSession(item.kid.id),
                       style: { '--row-i': String(index) },
@@ -7241,7 +7271,16 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
                     h('span', { className: PREFIX + '-kidttl' }, item.kid.title !== '' ? item.kid.title : String(item.kid.id).slice(0, 10)),
                     item.kid.last !== '' ? h('span', { className: PREFIX + '-kidsub' }, item.kid.last) : null,
                     )
-                    : h(Row, {
+                    : item.kind === 'kidmore'
+                      ? h('div', {
+                        key: 'kidmore-' + item.parent.id + '-' + index,
+                        className: PREFIX + '-kidmore',
+                        role: 'note',
+                        title: '还有 ' + item.rest + ' 个子会话没展开（点父行进会话看全部）',
+                        onClick: () => openSession(item.parent.id),
+                        style: { '--row-i': String(index) },
+                      }, '还有 ' + item.rest + ' 个 ▸')
+                      : h(Row, {
                     key: item.row.id,                    // 入场次序：让每行比上一行晚 26ms 滑入，像水波一层层推过来
                     bootIndex: index,
                     // 搜索词传给行：标题里命中处高亮（不改行高，只包一层 mark）
