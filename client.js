@@ -91,7 +91,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-11-30.73'
+    const BUILD = '2026-11-30.74'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -4374,12 +4374,21 @@ const tok = r.state !== null && r.state !== undefined && r.state.total > 0 ? Str
       let fail = 0
       let realFail = 0
       for (let i = 0; i < rows.length; i += 1) {
-        if (rows[i].phase === 'wait') wait += 1
-        else if (rows[i].phase === 'fail') {
+        // ⚠ 用 groupPhase 而不是 phase（第 81 轮，可观测八审）。
+        // 他实测：「同一个 counts.realFail 还驱动『自动弹开面板 + 失败红闪』。
+        // 子代理挂了 → 面板不弹、不闪，窄条上只有一个红数字，看不见是谁。」
+        // 这里改一处，同时治三个面：读屏播报 / 自动弹开 / 红闪 ——
+        // 因为它们都读这一个 counts。
+        // 第 79 轮拆掉了 effectivePhaseOf 里那道 continue，所以 groupPhase 现在
+        // 对「孩子挂了但 status 无条目」也是对的。
+        const p = rows[i].groupPhase !== undefined && rows[i].groupPhase !== null
+          ? rows[i].groupPhase : rows[i].phase
+        if (p === 'wait') wait += 1
+        else if (p === 'fail') {
           fail += 1
           // 演示行不算真失败：不触发自动展开 / aria-live 播报，免得骗过读屏软件
           if (rows[i].demo !== true) realFail += 1
-        } else if (rows[i].phase === 'run') run += 1
+        } else if (p === 'run') run += 1
       }
       return { run, wait, fail, realFail }
     }
