@@ -2,7 +2,7 @@
 // 纯 node 的几组顺序跑（本来就快）；需要 playwright/chromium 的三组**并行**跑
 // （它们各自起自己的浏览器与端口，互不干扰，串行纯属浪费）。
 import { spawn } from 'node:child_process'
-import { writeFileSync, readFileSync, unlinkSync } from 'node:fs'
+import { writeFileSync, readFileSync, unlinkSync, statSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -32,6 +32,19 @@ function acquireLock() {
       try { process.kill(pid, 0); stale = false } catch { stale = true }
     } else {
       stale = true
+    }
+    // mtime 判定（第 70 轮）。L20 的注释写了「或者锁文件超过 30 分钟」，
+    // 但代码里只有 process.kill —— 注释在替代码说话（工程七审指出的）。
+    // 为什么必须有它：Windows 上 PID 会被复用，process.kill(pid,0) 成功
+    // 但那个 PID 其实不是 test-all，锁就永远解不开了。
+    if (!stale) {
+      try {
+        const st = statSync(LOCK)
+        if (Date.now() - st.mtimeMs > 30 * 60 * 1000) {
+          stale = true
+          console.error('⚠ 锁文件超过 30 分钟，按陈旧处理。')
+        }
+      } catch {}
     }
     if (!stale) {
       console.error('✗ 另一个 test-all 正在跑（PID ' + holder + '），不要并发跑测试套件。')

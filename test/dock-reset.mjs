@@ -9,11 +9,14 @@ import { startServer, launch, openBoard, chromium } from './harness.mjs'
 // 为什么不用 try/finally 包整段：那要把 6 个 const 改成 let、整体缩进 60 行，
 // 改坏了反而更糟。钩子能达到同一个目的（让偶发显示成「失败」而不是「0 断言」）。
 process.on('uncaughtException', (e) => {
-  console.error('✗ dock-reset 崩溃（不是断言失败）：' + (e !== null && e !== undefined && e.message ? e.message : String(e)))
+  // 打 stack 不打 message（第 70 轮，工程七审）：
+  // 「偶发红查不出原因」最需要的恰恰是行号栈；只打 message 会把一次能定位的崩溃
+  // 变成一句不能定位的话。
+  console.error('✗ dock-reset 崩溃（不是断言失败）：\n' + (e !== null && e !== undefined && e.stack ? e.stack : String(e)))
   process.exit(1)
 })
 process.on('unhandledRejection', (e) => {
-  console.error('✗ dock-reset 未捕获的 Promise 拒绝：' + (e !== null && e !== undefined && e.message ? e.message : String(e)))
+  console.error('✗ dock-reset 未捕获的 Promise 拒绝：\n' + (e !== null && e !== undefined && e.stack ? e.stack : String(e)))
   process.exit(1)
 })
 

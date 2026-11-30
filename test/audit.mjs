@@ -342,7 +342,7 @@ function preCheckTest(testPath) {
   if (preChecked.has(testPath)) return preChecked.get(testPath)
   let err = ''
   try {
-    execFileSync(process.execPath, [testPath], { stdio: 'pipe' })
+    execFileSync(process.execPath, [testPath], { stdio: 'pipe', cwd: WORK })
   } catch (e) {
     const code = e !== null && e !== undefined && typeof e.code === 'string' ? e.code : ''
     const st = e !== null && e !== undefined ? e.status : undefined
@@ -393,7 +393,7 @@ try {
     let errText = ''
     let crashed = ''
     try {
-      execFileSync(process.execPath, [c.test || SMOKE], { stdio: 'pipe' })
+      execFileSync(process.execPath, [c.test || SMOKE], { stdio: 'pipe', cwd: WORK })
     } catch (e) {
       // ⚠ 这里必须区分「断言失败」和「测试根本没跑起来」（第 46 轮修）。
       // 工程审查员两次点名：
