@@ -81,7 +81,14 @@ const ctxWrap = await openBoard({
           displayReason: { zh: '删除 6 个包内 147 个文件，然后发布到 npm' },
           get answerable() { return true }, answer() { return Promise.resolve() },
         } }],
-        ['s2', { running: false, failed: true }],
+        // ⚠ 这里**不写 failed**（第 83 轮，可观测八审）。
+        // 宿主 SessionStatus 只有 { running, pendingInteraction, completionUnread } ——
+        // 没有 failed。而 s2 的失败已经在 payload.sessions.s2.failed = true 里（L27），
+        // 那才是真路径（→ stateMap → phaseOf 读 state.failed）。
+        // 他上轮的原话：「fixture 第 84 行还往 statusMap 塞了 failed:true——
+        // 宿主不发这个字段。第 68 轮那个 bug 就是从这种夹具长出来的。」
+        // 也就是说：这条假字段曾经让「孩子失败」的测试以为自己是绿的。
+        ['s2', { running: false }],
         ['sk1', { running: true }],
         ['s3', { running: true }],
         // question 类：第一条问题正文 42 个汉字（waitDetail 对 questions 放到 42 字）
