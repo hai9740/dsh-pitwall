@@ -91,7 +91,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-11-30.68'
+    const BUILD = '2026-11-30.69'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -5439,12 +5439,19 @@ function WhaleMark(props) {
             width: 40,
             height: 12,
             'aria-hidden': 'true',
-            title: (function () {
+          }, [
+            // ⚠ title 必须是**子元素**，不能写成 svg 的 title 属性（第 75 轮）。
+            // 第 35 轮我写的是 `title: (function(){...})()` 挂在 svg 的 attrs 上，
+            // React 会把它渲染成 `title="..."` 属性 —— 但 SVG **不显示属性形式的 title**，
+            // 真正的 tooltip 要 `<title>` 子元素。
+            // 实测证据：第 72/75 轮探针读 `svg.querySelector('title')` 一直是 null，
+            // 也就是说这张图从第 35 轮起就没有 hover 提示，一直没人发现。
+            h('title', { key: 'sk-t' }, (function () {
               var sum = 0
               for (var si = 0; si < spark.length; si += 1) sum += spark[si].delta
               return '最近 200 秒共 +' + formatTokens(sum)
-            })(),
-          }, (function () {
+            })()),
+          ].concat((function () {
             // ── 时间窗分格（第 72 轮）────────────────────────────────
             // 对标七审：「x 轴是『第几次采样』不是时间，『静默 10 分钟 + 爆发一次』
             // 和『连续烧 10 分钟』画出来一模一样。」
@@ -5483,7 +5490,7 @@ function WhaleMark(props) {
               }))
             }
             return nodes
-          })())
+          })()))
           : null,
         // 鲸鱼娘只在「等我」的行出现：她在等你回话。贴在行尾，做成一枚小圆章。
         avatar === true && row.phase === 'wait'
