@@ -32,14 +32,13 @@ for (const name of ['client.js', 'index.js']) {
   fs.copyFileSync(path.join(REPO, name), path.join(WORK, name))
 }
 fs.cpSync(path.join(REPO, 'test'), path.join(WORK, 'test'), { recursive: true })
-// ⚠ docs/ 也必须拷（第 58 轮）。
-// 工程六审第 39 轮就说过「副本没拷 locale/，将来谁加一条依赖它的用例，
-// ENOENT 会被记成 ✓ 有效」——当时没暴露。这一轮加预检后立刻暴露了：
-// smoke.mjs 里有一条用例读 docs/VERIFY-AFTER-RESTART.md，
-// 副本里没有 → 预检红 → 38 条用例全被误判成「跑不起来」。
-// 教训：**副本要拷的东西 = 被测用例会读到的所有路径**，
-// 不是「我以为它需要的那几个」。
-for (const name of ['docs', 'locale']) {
+// ⚠ 副本要拷的东西 = **被测用例会读到的所有路径**，不是「我以为它需要的那几个」。
+// 这个坑踩了三次：
+//   ① 工程六审第 39 轮预警「没拷 locale/，将来谁加一条依赖它的用例，ENOENT 会被记成 ✓ 有效」
+//   ② 第 58 轮加预检后立刻暴露：smoke.mjs 读 docs/VERIFY-AFTER-RESTART.md → 38 条全被误判
+//   ③ 第 67 轮：preview.mjs 内部调 tools/preview.mjs → 「Cannot find module」
+// 所以现在把 docs / locale / tools 三个目录都拷上。
+for (const name of ['docs', 'locale', 'tools']) {
   const p = path.join(REPO, name)
   if (fs.existsSync(p)) fs.cpSync(p, path.join(WORK, name), { recursive: true })
 }
@@ -89,11 +88,9 @@ const CASES = [
     name: '演示只在 all/fail 筛选下生效',
     from: '&& demoVisible',
     to: '&& true',
-    // ⚠ 第 58 轮：这条被回退审计判为「假测试」——把 `&& demoVisible` 改成 `&& true`
-    // 之后测试仍然全绿，说明现有断言抓不住这个回退。
-    // 不删（删了就少一条覆盖），但标成已知欠账：**它现在证明不了任何事**，
-    // 需要补一条「demoVisible=false 时演示不该生效」的断言才能恢复。
-    skipAlways: true,
+    // 第 58 轮这条被判「假测试」：把 `&& demoVisible` 改成 `&& true` 之后测试仍然全绿。
+    // 第 67 轮补了静态断言（test/smoke.mjs 检查 `demoVisible` 必须出现在条件里），
+    // 现在回退会立刻让 smoke 红，这条恢复。
   },
   {
     name: '演示失败不混进 aria-live 播报',
@@ -287,13 +284,8 @@ const CASES = [
     from: 'const CSS = `',
     to: 'const CSSX = `',
     test: PREVIEW,
-    // ⚠ 第 58 轮：预检发现 test/preview.mjs **在副本目录里跑是红的**
-    // （exit 1，报错来自它自己的 `const err = new Error(message)`），
-    // 而同一个文件在仓库目录里跑是绿的（exit 0）。
-    // 差异只可能来自「副本少了它要读的某个路径」——但没查清是哪个，
-    // 所以不猜、也不硬留一条必然红的用例（留着会让 audit 永远 exit 1，
-    // 掩盖后面真正的新问题）。待查清后去掉这一行。
-    skipAlways: true,
+    // 第 67 轮查清了：preview.mjs 内部调 tools/preview.mjs，而副本没拷 tools/。
+    // 副本现在拷 docs / locale / tools 三个目录，这条恢复。
   },
   {
     // 演示要是挑了个「本来就这个态」的行，点了等于没反应（真机踩过：演示达成特效没动静）

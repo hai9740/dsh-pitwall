@@ -1358,7 +1358,16 @@ const CSS_SRC = code.split('${PREFIX}').join('pwp')
   if (!/subParts\.push\(\{\s*must:\s*true,\s*text:\s*baseTag/.test(code)) {
     throw new Error('状态词没标 must:true（预算吃紧时会被明细挤掉）')
   }
-  console.log('✓ 状态徽章已移除，等待时长并入副标题，且状态词/等时都有保底位')
+  // 演示必须受 demoVisible 约束（第 67 轮）。
+// 回退审计里有一条「演示只在 all/fail 筛选下生效」，把 `&& demoVisible` 改成 `&& true`
+// 之后测试仍然全绿 —— 判定为假测试。原因：原来只有运行时断言，
+// 而那个运行时断言恰好没覆盖「demoVisible=false 时演示不该生效」这一路。
+// 这里加静态断言：源码里必须出现这个约束，否则改回退立刻红。
+if (!/demoVisible\s*\)\s*\{|&&\s*demoVisible|demoVisible\s*===/.test(code)) {
+  throw new Error('演示没受 demoVisible 约束（demo 会把不该改的行也改判）')
+}
+console.log('✓ 演示受 demoVisible 约束（回退审计那条不再是假测试）')
+console.log('✓ 状态徽章已移除，等待时长并入副标题，且状态词/等时都有保底位')
 }
 
 // 10) 状态区分要有静态形状，不能只靠动画
