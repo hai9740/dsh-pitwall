@@ -151,9 +151,13 @@ try {
     })
     console.log('①d 可见: ' + ti.visible)
     console.log('①d title: ' + (ti.title === null ? 'null' : ti.title.split('\n')[0]))
+    // ⚠ 证据串不能写死成「没有」：布尔为真时它也会被印出来，
+    // 于是日志里出现「✓ … — title 里没有「个文件」」这种绿行配红话。
+    // 可预测评审第 50 轮点名两轮了。改成跟着布尔走。
+    const hasFull = typeof ti.title === 'string' && ti.title.indexOf('个文件') >= 0
     check('①d 悬停 title 里有完整原句（含「个文件，然后发布到 npm」）',
-      typeof ti.title === 'string' && ti.title.indexOf('个文件') >= 0,
-      ti.title === null ? 'null' : 'title 里没有「个文件」')
+      hasFull,
+      ti.title === null ? 'title 是 null' : (hasFull ? '命中' : '未命中'))
   }
 
   // ── ② 批准/拒绝按钮 ────────────────────────────────────────
@@ -509,6 +513,65 @@ try {
         r !== null && /等了/.test(r.sub), r === null ? '没有那一行' : r.sub)
       check('徽标保底之后副标题仍不被裁',
         r !== null && r.sw <= r.cw + 1, r === null ? 'n/a' : 'client=' + r.cw + ' scroll=' + r.sw)
+      await w.ctx.close()
+    } finally {
+      m.close()
+    }
+  }
+
+  // ── G 例：兜底状态词也不能挤掉等时（第 55 轮）──────────────
+  // 可预测评审第 50 轮挖的：waitLabel 的兜底分支会给新 kind 拼出
+  // 「待处理 mcp-approval」这种 19 权重的长词，于是
+  //   mustW = 19 + 3 + 6 + 3 = 31 > SUB_BUDGET(30)
+  //   → detailBudget = max(6,-1) = 6，明细先吃 6
+  //   → 轮到「等了2h」时 room 是负的，整段消失（不是截断，是丢）
+  // 修法：状态词截到 8 权重，让 must 预算有确定上界 20 < 30。
+  {
+    const m = await startServer(PORT + 4, {
+      sessions: {
+        gg1: { total: 800, failed: false, turnOpen: true, lastStepKind: '', step: null, tools: null,
+          verify: null, events: null, git: null, cwd: 'D:/x/gg', plan: false, goal: null, todos: null, model: null, ctx: null },
+      },
+    })
+    try {
+      const w = await openBoard({
+        browser, port: PORT + 4, settle: 1500, hour: 14,
+        context: { viewport: { width: 1100, height: 700 }, deviceScaleFactor: 1 },
+        beforeMount: async (p) => {
+          await p.evaluate(() => {
+            localStorage.clear()
+            localStorage.setItem('dsh-pitwall:expanded', '1')
+            localStorage.setItem('dsh-pitwall:hinted', '1')
+            localStorage.setItem('dsh-pitwall:width', 'full')
+            localStorage.setItem('dsh-pitwall:skin', 'biotech')
+            localStorage.setItem('dsh-pitwall:filter', 'all')
+            localStorage.setItem('dsh-pitwall:showall', '1')
+            localStorage.setItem('dsh-pitwall:dock', JSON.stringify({ side: 'left', center: false, top: 8 }))
+            const n = Date.now()
+            const pi = { kind: 'mcp-approval', key: 'kg', toolName: 'Bash',
+              displayReason: { zh: '删除远程仓库的历史提交记录并强制推送覆盖所有分支' },
+              get answerable() { return true }, answer() { return Promise.resolve() } }
+            window.__set(['gg1'], {
+              gg1: { id: 'gg1', title: 'G 例', cwd: 'D:/x/gg', updatedAt: n - 2 * 3600 * 1000, blank: false, origin: 'user' },
+            }, new Map([['gg1', { running: true, pendingInteraction: pi }]]))
+          })
+        },
+      })
+      await w.page.waitForTimeout(1100)
+      const r = await w.page.evaluate(() => {
+        const rows = [...document.querySelectorAll('.dsh-pitwall-row')]
+        const t = rows.find((x) => {
+          const el = x.querySelector('.dsh-pitwall-ttl')
+          return el !== null && el.textContent === 'G 例'
+        })
+        const sub = t ? t.querySelector('.dsh-pitwall-sub') : null
+        return sub === null ? null : { sub: sub.textContent, cw: Math.round(sub.clientWidth), sw: Math.round(sub.scrollWidth) }
+      })
+      console.log('G 例: ' + JSON.stringify(r))
+      check('G 例：兜底长状态词也不挤掉「等了2h」',
+        r !== null && /等了/.test(r.sub), r === null ? '没有那一行' : r.sub)
+      check('G 例：状态词仍可见（截断但没消失）',
+        r !== null && !/^\s*·/.test(r.sub), r === null ? 'n/a' : r.sub)
       await w.ctx.close()
     } finally {
       m.close()

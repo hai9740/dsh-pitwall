@@ -91,7 +91,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-11-30.50'
+    const BUILD = '2026-11-30.51'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -4740,13 +4740,32 @@ function WhaleMark(props) {
       // 未读完成 = 跑完了但还没点开确认（phase==='done' 本身就是这个含义）。
       // 这种行要「一直有动画」，直到用户点开为止——不受上面 90 秒窗口限制。
       const doneUnread = row.phase === 'done' && row.unread === true
-      const baseTag = row.phase === 'wait'
+      // 状态词的权重上限（第 55 轮）。
+      // 可预测评审第 50 轮挖到的 G 例：waitLabel 的兜底分支会给新 kind 拼出
+      // 「待处理 mcp-approval」这种 19 权重的长词，于是
+      //   mustW = 19 + 3 + 6 + 3 = 31 > SUB_BUDGET(30)
+      //   → detailBudget = max(6, -1) = 6，明细先吃 6
+      //   → 轮到「等了2h」时 room 是负的，整段消失（不是截断，是丢）
+      // 修法：状态词本身截到 8 权重（4 个 CJK 字）以内，
+      // 让 must 预算有确定的上下界：8 + 3 + 6 + 3 = 20 < 30。
+      const baseTagRaw = row.phase === 'wait'
         ? waitLabel(row.status !== undefined && row.status.pendingInteraction !== undefined
           ? row.status.pendingInteraction.kind
           : undefined, t)
         : row.phase === 'fail' ? t('fail')
           : row.phase === 'run' ? t('running')
             : row.phase === 'done' ? t('done') : row.time
+      const baseTag = (function () {
+        let bw = 0
+        let out = ''
+        for (let ci = 0; ci < baseTagRaw.length; ci += 1) {
+          const w1 = baseTagRaw.charCodeAt(ci) > 0x2e80 ? 2 : 1
+          if (bw + w1 > 8) return out + '…'
+          bw += w1
+          out += baseTagRaw[ci]
+        }
+        return out
+      })()
       const tag = waitAge === '' ? baseTag : baseTag + ' · ' + waitAge
       // 演示行加个「演示」前缀，免得先生误以为真有会话挂了
       const shownTag = row.demo === true ? t('demoTag') + ' ' + tag : tag
@@ -4954,7 +4973,7 @@ function WhaleMark(props) {
       }
       // 明细能用的额度：总预算减去 must 预留，但至少留 6（否则明细全被挤光，
       // 「等你批什么」这件事又看不见了）。
-      const detailBudget = Math.max(6, SUB_BUDGET - mustW)
+      const detailBudget = Math.max(0, SUB_BUDGET - mustW)
       const subPartsKept = []
       let subUsed = 0
       // 明细用完之后不再放明细，但**继续循环**让 must 段还有机会 ——
@@ -7960,7 +7979,13 @@ compactW: mode === 'compact',
         h('div', { key: 'sl', className: PREFIX + '-snap', ref: hintLeft, style: { left: (sidebarEdge > 0 ? sidebarEdge : EDGE) + 'px' } }),
         h('div', { key: 'sr', className: PREFIX + '-snap', ref: hintRight, style: { right: '0px' } }),
         h('div', { className: PREFIX + '-sr', 'aria-live': 'polite' },
-          String(counts.wait) + t('srWaiting') + (counts.realFail > 0 ? '，' + counts.realFail + t('srFailed') : '')),
+          // ⚠ 必须用 chipCounts 不是 counts（第 55 轮修）。
+          // 可预测评审第 50 轮实测抓到：搜索态下 badges 报「2 待处理」，
+          // 而这一行读屏播报「0个会话待处理」——**同一块板两个数，方向相反**。
+          // 根因：第 51 轮把计票挪到搜索过滤之前，但两个消费方只改了一个
+          // （可视化徽章用了 chipCounts，读屏这条还在用 countsOf(allRows)）。
+          // ③ 的本质是「不许说不存在」，那读屏面也必须守同一条。
+          String(chipCounts.wait || 0) + t('srWaiting') + (counts.realFail > 0 ? '，' + counts.realFail + t('srFailed') : '')),
         menuNode,
         rowMenuNode,
         keysNode,

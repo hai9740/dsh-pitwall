@@ -224,9 +224,29 @@ try {
       console.log('搜索后: ' + JSON.stringify(searchAfter))
       check('搜索后行数归零（搜索真的过滤了）',
         searchAfter.rows === 0, '搜索后 ' + searchAfter.rows + ' 行')
+      // ⚠ 不能留逃生门（可预测评审第 50 轮点的）：
+      // 原来写 hasIdle===false || hasWait===false —— 换个没有待批的夹具，
+      // 第二个条件自己就绿了，等于这条断言只在特定夹具下有效。
+      // 前提必须是「搜索前确实有待批」，否则这条用例本身没有意义。
+      check('搜索前确实有待批（用例前提）',
+        searchBefore.hasWait === true, 'hasWait=' + searchBefore.hasWait)
       check('搜索不让底栏说「空闲」（不假否定）',
-        searchAfter.hasIdle === false || searchBefore.hasWait === false,
+        searchAfter.hasIdle === false,
         'hasIdle=' + searchAfter.hasIdle + ' hasWait=' + searchAfter.hasWait)
+      // ⚠ 读屏播报必须和徽章同源（第 55 轮）。
+      // 可预测评审第 50 轮实测：「搜索态：badges ["2 待处理"] ／ sr "0个会话待处理"」
+      // ——同一块板两个数，方向相反。根因是第 51 轮把计票挪到搜索前，
+      // 但两个消费方只改了一个（徽章用 chipCounts，读屏还在用 countsOf(allRows)）。
+      {
+        const srNow = await page.evaluate(() => {
+          const sr = document.querySelector('.dsh-pitwall-sr')
+          return sr === null ? null : sr.textContent
+        })
+        console.log('搜索态读屏: ' + JSON.stringify(srNow))
+        check('搜索时读屏播报和徽章同源（不许说 0 个待处理）',
+          srNow !== null && !/^0\s*个会话待处理/.test(srNow.trim()),
+          String(srNow))
+      }
       // 清空搜索框，别影响后面的断言
       await page.evaluate(() => {
         const inp = document.querySelector('input[type="text"]')
