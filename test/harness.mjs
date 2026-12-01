@@ -16,7 +16,10 @@ const pw = PW.default || PW
 export const chromium = pw.chromium || pw.chromium
 
 export const FIXTURES = fileURLToPath(new URL('./fixtures/', import.meta.url))
-export const CLIENT = fileURLToPath(new URL('../client.js', import.meta.url))
+// ⚠ 可被 PITWALL_CLIENT 覆盖（第 113 轮）：做「改动前 vs 改动后」并排对照时，
+// 要从 git 历史里取旧版 client.js 渲染，而不动工作区那份。
+// 用法：PITWALL_CLIENT=/path/to/old-client.js node test/xxx.mjs
+export const CLIENT = process.env.PITWALL_CLIENT || fileURLToPath(new URL('../client.js', import.meta.url))
 export const CHROME = process.env.PITWALL_CHROME ||
   'C:/Users/Administrator/AppData/Local/ms-playwright/chromium-1248/chrome-win64/chrome.exe'
 
