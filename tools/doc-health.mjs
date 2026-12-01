@@ -10,6 +10,21 @@ const SRC = fileURLToPath(new URL('../', import.meta.url))
 const DOC = SRC + 'docs/SKIN-BIOTECH.md'
 const TEST = SRC + 'test/'
 
+// ⚠ 先重生测试清单和目录，再自查（第 121 轮）。
+// 为什么：doc-health 是 test-all 的 FAST 第一组，而「谁写谁负责」那两行在 test-all 的**最后**。
+// 于是「新增一个测试组」这个动作必然先让 doc-health 红一次：
+//   清单还是 N 行，而 counts 已经是 N+1 组 → 「测试清单 32 行 / 33 组」。
+// 第 119 / 120 轮我连续踩了两次，每次都要手动跑 gen-test-table + build-toc 再发版。
+// 治本不是「调 test-all 的顺序」（那依赖谁先跑），而是「doc-health 自己先保证被查对象是最新的」。
+try {
+  const { execFileSync } = await import('node:child_process')
+  execFileSync(process.execPath, [SRC + 'tools/gen-test-table.mjs'], { stdio: 'ignore' })
+  execFileSync(process.execPath, [SRC + 'tools/build-toc.mjs'], { stdio: 'ignore' })
+} catch (e) {
+  // 重生失败不在这里崩：下面那几条断言会把「清单过期」如实报出来。
+  console.log('（重生测试清单/目录失败，将按现状检查：' + String(e).slice(0, 80) + '）')
+}
+
 const CN = { 一: 1, 二: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9, 零: 0 }
 
 // 中文数字 → 整数，覆盖 一 ~ 九百九十九，以及「一百〇一」这种带 〇 的写法

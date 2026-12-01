@@ -16,6 +16,7 @@ const PURPOSE = {
   meta: '元数据、CSS 规范、皮肤特异性、阈值钉死',
   sparkline: '时间窗 20 格、空窗可见、固定标度、hover 提示（第 76 轮）',
   'sparkline-window': '按 ctx.window 分档的**行为**断言：112k=9px / 423k=12px（第 93 轮）',
+  'kid-wait-age': '孩子在等的等待时长发得出去、且不报错源（45m vs 父行 5m / 15m vs 父行 45m，第 120 轮）',
   'collapsed-fail': '收起态冷启动的失败维（无缓存 + 孩子挂了，窄条必须报 1 不是 0，第 119 轮）',
   'visibility-compact': '窄档 264px 下的可见性扫描（同一套断言，另一个世界，第 99 轮）',
   'gray-dot': '孩子挂了（status 无条目）时父行圆点必须玫红、落在失败组、能被筛出来（第 94 轮）',

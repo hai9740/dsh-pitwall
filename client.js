@@ -91,7 +91,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-12-01.54'
+    const BUILD = '2026-12-01.55'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -4295,6 +4295,14 @@ const tok = r.state !== null && r.state !== undefined && r.state.total > 0 ? Str
               let waiting = 0
               let done = 0
               let failed = 0
+              // ⚠ groupWaitMs：在等的孩子里「最久那个」等了多久（第 120 轮，可观测十二审）。
+              // 他的实测：「孩子在等 45 分钟的父行：状态词『待处理』、副标题只有『1 等』、
+              // 没有『等了45m』、没有 data-waited；同夹具『自己在等 45 分钟』的行有。」
+              // 为什么不能直接把 waitAge 的判据换成 eff：
+              //   row.waitMs 是**父行自己**的闲置时长（now - 父行 updatedAt）。
+              //   我造过「孩子只等 5 分钟、父行闲 45 分钟」的行 —— 直接换会报出 45m 的假时长。
+              // 所以先在这里算一个「孩子的等待时长」，下游用它，而不是借用父行的。
+              let groupWaitMs = 0
               for (let k = 0; k < kids.length; k += 1) {
                 const ks = statusOf(statusMap, kids[k].id)
                 // ⚠ 顺序要紧：等我 > 失败 > 在跑 > 完成。
@@ -4309,8 +4317,14 @@ const tok = r.state !== null && r.state !== undefined && r.state.total > 0 ? Str
                 else if (kidFailedOf(kids[k].id)) failed += 1
                 else if (ks !== undefined && ks !== null && ks.running === true) running += 1
                 else done += 1
+                // 在等 / 已挂的孩子，记它的等待时长（取最久的那个）
+                if (pending || kidFailedOf(kids[k].id)) {
+                  const kAt = typeof kids[k].updatedAt === 'number' ? kids[k].updatedAt : 0
+                  const kWait = kAt > 0 ? Math.max(0, now - kAt) : 0
+                  if (kWait > groupWaitMs) groupWaitMs = kWait
+                }
               }
-              return { total: kids.length, running, waiting, done, failed }
+              return { total: kids.length, running, waiting, done, failed, groupWaitMs }
             })(),
             events: state !== null && state !== undefined && Array.isArray(state.events) && state.events.length > 0
               ? state.events : null,
@@ -4830,10 +4844,23 @@ function WhaleMark(props) {
         }
       }
       // 等我：把等了多久直接写进标签，看一眼就知道谁被晾着
-      const waitAge = (row.phase === 'wait' || row.phase === 'fail')
-        ? waitAgeLabel(row.waitMs)
+      // ⚠ 第 120 轮（可观测十二审）：判据从 row.phase 换成 groupPhase，
+      // 且时长取「孩子的等待时长」而不是「父行的闲置时长」。
+      // 他的实测：「孩子在等 45 分钟的父行：状态词『待处理』、副标题只有『1 等』、
+      // 没有『等了45m』、没有 data-waited；同夹具『自己在等 45 分钟』的行有。」
+      // ⚠ 不能只换判据：row.waitMs = now - 父行 updatedAt，是父行自己的闲置时长。
+      // 「孩子只等 5 分钟、父行闲 45 分钟」那种行，直接换会报出 45m 的假时长。
+      const _groupWaitMs = row.subCounts !== null && row.subCounts !== undefined
+        && typeof row.subCounts.groupWaitMs === 'number' ? row.subCounts.groupWaitMs : 0
+      // 自己等 / 自己挂 → 用父行自己的；孩子在等/挂而父行没在等 → 用孩子的
+      const _waitMsForAge = (row.phase === 'wait' || row.phase === 'fail')
+        ? row.waitMs
+        : (_groupWaitMs > 0 ? _groupWaitMs : row.waitMs)
+      const _effWaitPhase = row.groupPhase !== undefined && row.groupPhase !== null ? row.groupPhase : row.phase
+      const waitAge = (_effWaitPhase === 'wait' || _effWaitPhase === 'fail')
+        ? waitAgeLabel(_waitMsForAge)
         : ''
-      const waitedLong = (row.phase === 'wait' || row.phase === 'fail') && row.waitMs >= 30 * 60000
+      const waitedLong = (_effWaitPhase === 'wait' || _effWaitPhase === 'fail') && _waitMsForAge >= 30 * 60000
       // 这一行「算哪一档」的唯一真源（第 94 轮定，第 106 轮再提前）。
       // groupPhase 由 effectivePhaseOf 算（含子会话），fallback 到 row.phase。
       // ⚠ 第 106 轮：它原来在 doneFresh/settleFresh/doneUnread **之后**，

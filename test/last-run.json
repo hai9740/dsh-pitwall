@@ -1,7 +1,7 @@
 {
-  "at": "2026-12-01T10:49:14.828Z",
-  "groups": 32,
-  "pass": 493,
+  "at": "2026-12-01T11:02:06.523Z",
+  "groups": 33,
+  "pass": 497,
   "perGroup": [
     {
       "name": "doc-health",
@@ -81,6 +81,11 @@
     {
       "name": "collapsed-fail",
       "pass": 3,
+      "ok": true
+    },
+    {
+      "name": "kid-wait-age",
+      "pass": 4,
       "ok": true
     },
     {
