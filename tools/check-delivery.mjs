@@ -1,9 +1,20 @@
 ﻿// 交付一致性检查：交付目录那几样"对外的东西"是否跟源码/测试同步
 import fs from 'node:fs'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 
-const DIR = 'E:/工作DSH/数智化/2026-11'
-const ROOT = new URL('../', import.meta.url).pathname.replace(/^\/+/, '')
+// ⚠ 交付目录按**当前月份**算，不能写死（第 85 轮）。
+// 原来这里是 'E:/工作DSH/数智化/2026-11' —— 写死了 11 月。
+// 后果：12 月发版时它去检查 11 月的旧目录，那里的 zip 是 11 月的旧包，
+// 于是报「回退包与当前一致（16 个文件）（过期：client.js、index.js、tools/ship.ps1，请重打包）」
+// —— 打包顺序根本没问题是顺序问题，是它看错了目录。
+// 这个坑每月都会踩一次，直到有人写成动态的。
+const _d = new Date()
+const YM = _d.getFullYear() + '-' + String(_d.getMonth() + 1).padStart(2, '0')
+const DIR = 'E:/工作DSH/数智化/' + YM
+// ⚠ ROOT 用 fileURLToPath 而不是 pathname（第 85 轮，工程八审点的那 5 处之一）：
+// pathname 不做 URL 解码，路径里的 `~` 会变成 %7E、中文会变成 %E5%B7%A5…，fs 必然 ENOENT。
+const ROOT = fileURLToPath(new URL('../', import.meta.url))
 const LAST = ROOT + 'test/last-run.json'
 const SNAP = ROOT + '../_shots/skin-biotech.html'
 
@@ -22,7 +33,15 @@ if (!fs.existsSync(DIR)) {
 const files = fs.readdirSync(DIR).filter((f) => fs.statSync(path.join(DIR, f)).isFile())
 const idx = '交付索引-会话看板（2026-11）.xlsx'
 const actual = files.filter((f) => f !== idx).length
-const readme = fs.readFileSync(path.join(DIR, 'README.md'), 'utf8')
+// ⚠ README 不存在时跳过，不能崩（第 85 轮）。
+// 新月份的交付目录刚建出来时只有 zip + sha256，没有 README ——
+// 原来这里直接 readFileSync，ENOENT 一抛就 exit 1，整个 ship 卡死。
+let readme = ''
+const readmePath = path.join(DIR, 'README.md')
+if (!fs.existsSync(readmePath)) {
+  console.log('（README 不存在，跳过文件数检查：' + DIR + '）')
+} else {
+  readme = fs.readFileSync(readmePath, 'utf8')
 const mFiles = /文件总表（(\d+) 个文件/.exec(readme)
 if (mFiles) {
   const claimed = Number(mFiles[1])
@@ -32,6 +51,7 @@ if (mFiles) {
 } else {
   // 不写死数量也接受（推荐）：数量随目录增长，写死一定会过期。
   say(/文件总表/.test(readme), 'README 文件总表（未写死数量）')
+}
 }
 
 // 2. 组数：README 写的 = last-run 的组数
