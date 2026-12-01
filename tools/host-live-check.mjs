@@ -21,18 +21,23 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import crypto from 'node:crypto'
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url))
 const PORT = process.env.PITWALL_PORT || '50316'
 const URL_STATE = 'http://127.0.0.1:' + PORT + '/plugin/dsh-pitwall/state'
 const AS_JSON = process.argv.indexOf('--json') >= 0
 
-// 盘上源码的 HOST_BUILD（不写死，读文件）
+// 盘上源码的 HOST_BUILD + sha256（不写死，读文件）
 let disk = null
+let diskHash = null
 try {
   const src = fs.readFileSync(path.join(ROOT, 'index.js'), 'utf8')
   const m = /HOST_BUILD = '([^']+)'/.exec(src)
   disk = m === null ? null : m[1]
+  // 盘上 index.js 的 sha256（第 126 轮）：宿主会在 /state 里报一个
+  // 「加载时算出的 codeHash」，两个比才是真的「同一份代码」。
+  diskHash = crypto.createHash('sha256').update(fs.readFileSync(path.join(ROOT, 'index.js'))).digest('hex').toUpperCase()
 } catch (e) {
   disk = null
 }
@@ -41,9 +46,11 @@ try {
 let live = null
 let err = ''
 try {
-  const res = await fetch(URL_STATE, { // 25 秒不是随手取的：ship 里 test-all（30 组、约 3 分钟）刚跑完，
+  const res = await fetch(URL_STATE, {
+    // 25 秒不是随手取的：ship 里 test-all（30 组、约 3 分钟）刚跑完，
     // 整机还在收尾，宿主响应会慢。8 秒实测会 timeout。
-    signal: AbortSignal.timeout(25000) })
+    signal: AbortSignal.timeout(25000),
+  })
   if (!res.ok) {
     err = 'HTTP ' + res.status
   } else {
@@ -53,13 +60,28 @@ try {
   err = String(e && e.message ? e.message : e).slice(0, 120)
 }
 
-const same = live !== null && disk !== null && live.build === disk
+// 判据从「版本串相同」改成「源码哈希相同」（第 126 轮，产品对标十二审）。
+// 他的实测：
+//   「版本串相同、代码不同 → 照样 ✅ exit 0。
+//    根因：比的是自报版本串，而版本串只在 bump-build 时变。
+//    『改了代码没 bump』是开发中最常见的状态，那时它就是假绿。」
+// 现在宿主多报一个 codeHash（加载时算一次，之后不变），拿它和盘上 sha256 比。
+// 老宿主不报 codeHash 时退回版本串比对，但文案要说清楚它只证明了版本串一致。
+const liveHash = live !== null && typeof live.codeHash === 'string' ? live.codeHash : null
+const buildSame = live !== null && disk !== null && live.build === disk
+const hashSame = liveHash !== null && diskHash !== null && liveHash === diskHash
+const same = liveHash !== null ? hashSame : buildSame
 const out = {
   at: new Date().toISOString(),
   port: PORT,
   live: live === null ? null : live.build,
   disk,
+  liveHash,
+  diskHash,
+  hashSame,
+  buildSame,
   same,
+  exact: liveHash !== null,
   error: err,
 }
 
@@ -73,12 +95,22 @@ if (AS_JSON) {
   } else {
     const ageMs = typeof live.at === 'number' ? Date.now() - live.at : null
     console.log('  宿主：' + live.build + (ageMs !== null ? '（数据 ' + Math.round(ageMs / 1000) + ' 秒前）' : ''))
+    console.log('  codeHash：' + (liveHash === null ? '（这个宿主版本不报，只能比版本串）' : String(liveHash).slice(0, 16) + '…'))
   }
   console.log('  源码：' + (disk === null ? '读不到 index.js 的 HOST_BUILD' : disk))
+  console.log('  盘上 sha：' + (diskHash === null ? '读不到' : String(diskHash).slice(0, 16) + '…'))
   console.log('')
-  if (same) console.log('  ✅ 内存里跑的就是盘上这份代码')
-  else if (live === null) console.log('  ⚠ 探不到宿主（DSH 没跑，或者端口不是 ' + PORT + '）')
-  else console.log('  ❌ 宿主 ' + live.build + ' ≠ 源码 ' + disk + ' —— 内存比盘旧，需要重启 DSH')
+  if (live === null) console.log('  ⚠ 探不到宿主（DSH 没跑，或者端口不是 ' + PORT + '）')
+  else if (same) {
+    console.log(liveHash !== null
+      ? '  ✅ 内存里跑的源码哈希和盘上一致（比版本串硬：改了代码没 bump 也能抓）'
+      : '  ✅ 版本串一致（这个宿主版本不报 codeHash，所以只证明了版本串，没证明是同一份代码）')
+  } else if (liveHash !== null && !hashSame && buildSame) {
+    console.log('  ❌ 版本串一样但源码不同 —— 改了代码没 bump，或者内存里是旧版')
+    console.log('     内存 ' + String(liveHash).slice(0, 16) + '…  ≠  盘上 ' + String(diskHash).slice(0, 16) + '…')
+  } else {
+    console.log('  ❌ 宿主 ' + live.build + ' ≠ 源码 ' + disk + ' —— 内存比盘旧，需要重启 DSH')
+  }
 }
 
 process.exit(same ? 0 : (live === null ? 2 : 1))

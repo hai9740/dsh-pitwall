@@ -28,6 +28,8 @@ import { readFileSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { zstdDecompressSync } from 'node:zlib'
+import { createHash } from 'node:crypto'
+import { fileURLToPath } from 'node:url'
 
 export const name = 'dsh-pitwall'
 // 2026-11-30：加了 sessionController —— 这是「行内停止」唯一的能力来源。
@@ -37,7 +39,24 @@ export const name = 'dsh-pitwall'
 export const inject = ['webServer']
 // 宿主构建标记：和 client.js 的 BUILD 一起更新。
 // 两边不一致 = 服务端是新的、浏览器还在用旧模块（缓存），排查时一眼可判。
-const HOST_BUILD = '2026-12-01.60'
+const HOST_BUILD = '2026-12-01.61'
+
+// ⚠ 模块加载时算一次 index.js 自己的 sha256（第 126 轮，产品对标十二审）。
+// 为什么需要它：HOST_BUILD 是**手写**的版本串，只在 bump-build 时变。
+// 而「改了代码没 bump」是开发中最常见的状态 —— 那时 host-live-check 会报假绿：
+//   盘上 HOST_BUILD='.47' + 一行内存里没有的代码
+//   → ✅ 内存里跑的就是盘上这份代码   exit=0
+// 这个值在 import 那一刻算，之后不变，所以它代表「进程内存里那份代码」；
+// 工具拿它和盘上文件的 sha256 比，才是真的「同一份代码」。
+// 算不出来就报 null（不冒充成功）。
+const SELF_HASH = (() => {
+  try {
+    const selfPath = fileURLToPath(import.meta.url)
+    return createHash('sha256').update(readFileSync(selfPath)).digest('hex').toUpperCase()
+  } catch (_) {
+    return null
+  }
+})()
 
 const ROUTES = ['/plugin/dsh-pitwall/state', '/plugin/dsh-pitwall/tokens']
 // cancel 单独注册：它依赖 sessionController，不能进上面的常驻 ROUTES
@@ -767,6 +786,13 @@ export function apply(ctx) {
 				// 宿主构建标记：客户端拿它和自己的 BUILD 比对，
 				// 不一致就说明「服务端已更新、浏览器还在用旧模块」——缓存问题一眼可判。
 				build: HOST_BUILD,
+				// ⚠ 加载时算出的源码哈希（第 126 轮，产品对标十二审）。
+				// 他的实测：「版本串相同、代码不同 → 照样 ✅ exit 0。
+				//   根因：比的是**自报版本串**，而版本串只在 bump-build 时变。
+				//   『改了代码没 bump』是开发中最常见的状态，那时它就是假绿。」
+				// 这个值在**模块加载那一刻**算一次，之后不变 ——
+				// 所以它代表的是「进程内存里那份代码」，不是「盘上现在那份」。
+				codeHash: SELF_HASH,
 				// 能力位：目前只有 cancel 一个。以后加动作就往这里加。
 				features: { cancel: canCancel },
 				sessions: payload.sessions,

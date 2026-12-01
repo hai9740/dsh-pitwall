@@ -1,11 +1,16 @@
 {
-  "at": "2026-12-01T11:56:27.491Z",
-  "groups": 36,
-  "pass": 508,
+  "at": "2026-12-01T12:09:33.965Z",
+  "groups": 37,
+  "pass": 512,
   "perGroup": [
     {
       "name": "toc-halfbroken",
       "pass": 5,
+      "ok": true
+    },
+    {
+      "name": "host-hash-mismatch",
+      "pass": 4,
       "ok": true
     },
     {

@@ -681,6 +681,7 @@ node  -tools\test-all.mjs          全量测试（21 组）
 | 组 | 断言 | 结果 | 管什么 |
 |---|---|---|---|
 | `toc-halfbroken` | 5 | ✅ | TOC 标记半损必须报错（只剩 BEGIN / 只剩 END / END 在 BEGIN 前），正常态仍幂等（第 125 轮） |
+| `host-hash-mismatch` | 4 | ✅ | host-live-check 能抓「版本串一样但代码不同」（改代码没 bump 的假绿），第 126 轮 |
 | `doc-health` | 10 | ✅ | 文档/编号/目录/断言数自查 |
 | `meta` | 23 | ✅ | 元数据、CSS 规范、皮肤特异性、阈值钉死 |
 | `dock` | 72 | ✅ | 贴边计算、卡住两级判定（边界两侧） |
@@ -717,7 +718,7 @@ node  -tools\test-all.mjs          全量测试（21 组）
 | `actions` | 32 | ✅ | 三个动作（要批什么 / 批准拒绝 / 停止 POST） |
 | `visibility-scan` | 9 | ✅ | 副标题可见性（scrollWidth > clientWidth 即被裁） |
 
-合计 **36 组 / 508 条断言**，跑于 2026-12-01T11:56:27.491Z。
+合计 **37 组 / 512 条断言**，跑于 2026-12-01T12:09:33.965Z。
 <!-- TESTTABLE:END -->
 
 ## 十、任务达成有几层（第 230 轮，先生问的）

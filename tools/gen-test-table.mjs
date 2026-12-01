@@ -17,6 +17,7 @@ const PURPOSE = {
   sparkline: '时间窗 20 格、空窗可见、固定标度、hover 提示（第 76 轮）',
   'sparkline-window': '按 ctx.window 分档的**行为**断言：112k=9px / 423k=12px（第 93 轮）',
   'pv-fail-slot': '预览面板标题说几个就要能点到失败那一类，且 fail 仍排在 wait 之后（第 122 轮）',
+  'host-hash-mismatch': 'host-live-check 能抓「版本串一样但代码不同」（改代码没 bump 的假绿），第 126 轮',
   'toc-halfbroken': 'TOC 标记半损必须报错（只剩 BEGIN / 只剩 END / END 在 BEGIN 前），正常态仍幂等（第 125 轮）',
   'kid-done-visible': '孩子干完了要发得出去、且不抢「等我」的预算（3 成 vs 1 等，第 121 轮）',
   'kid-wait-age': '孩子在等的等待时长发得出去、且不报错源（45m vs 父行 5m / 15m vs 父行 45m，第 120 轮）',
