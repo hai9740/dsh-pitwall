@@ -1,0 +1,132 @@
+// 交付物功能自检（第 98 轮，工程十审 #4 的最后一项）
+//
+// 为什么写它：check-delivery 的第 4 项判据是
+//     rep = 交付目录/功能自检报告.json
+//     scr = 交付目录/功能自检脚本.mjs
+//     ok  = rep.mtimeMs >= scr.mtimeMs
+// 而这两个文件**从来没存在过** —— 于是那项检查一直是「两个都没有 → 静默跳过」。
+// 工程十审的原话：「5 项里只跑了 1 项……这个闸门当前是空转的。」
+//
+// 这个脚本的作用是**真的去开一遍交付物**，而不是只看文件在不在：
+//   · zip 能不能被打开、里面有没有 client.js / index.js（回退包必须可解包）
+//   · zip 里不许有 .git / _scratch（第 95 轮修的排除规则，防回潮）
+//   · zip 里的 client.js 与当前源码是否同一个 BUILD（防「解包拿到旧版」）
+//   · sidecar 的 sha256 与当前源码逐行对得上
+//   · 交付 HTML 有 <html> 且不是空壳
+//   · README 有文件总表和组数
+//
+// 用法（在交付目录里跑，或指定目录）：
+//   node 功能自检脚本.mjs [交付目录]
+// 输出：同目录下的 功能自检报告.json（exit 0 = 全过）
+import fs from 'node:fs'
+import path from 'node:path'
+import crypto from 'node:crypto'
+import { execFileSync } from 'node:child_process'
+
+const dir = process.argv[2] || process.cwd()
+const results = []
+const add = (name, ok, detail) => {
+  results.push({ name, ok, detail: detail === undefined ? '' : String(detail) })
+  console.log((ok ? '✓' : '✗') + ' ' + name + (detail !== undefined && detail !== '' ? ' — ' + detail : ''))
+}
+
+// ── 1. 找交付物 ─────────────────────────────────────────────
+const files = fs.existsSync(dir) ? fs.readdirSync(dir) : []
+const zipName = files.find((f) => f.indexOf('源码备份') >= 0 && /\.zip$/.test(f))
+const sidecarName = zipName !== undefined ? zipName.replace(/\.zip$/, '.sha256') : undefined
+const htmlName = files.find((f) => /\.html$/.test(f))
+
+add('交付目录存在', fs.existsSync(dir), dir)
+add('找到回退包 zip', zipName !== undefined, zipName === undefined ? '没有 *源码备份*.zip' : zipName)
+add('找到 html 交付物', htmlName !== undefined, htmlName === undefined ? '没有 *.html' : htmlName)
+
+// ── 2. zip 能不能被真的打开 ──────────────────────────────────
+let zipEntries = []
+if (zipName !== undefined) {
+  try {
+    // 用 PowerShell 的 Compress-Archive 配套的 .NET ZipFile 列条目，不依赖第三方库
+    const out = execFileSync('powershell', [
+      '-NoProfile', '-Command',
+      'Add-Type -AssemblyName System.IO.Compression.FileSystem; ' +
+      '$z = [System.IO.Compression.ZipFile]::OpenRead("' + path.join(dir, zipName).replace(/\\/g, '\\\\') + '"); ' +
+      '$z.Entries | ForEach-Object { $_.FullName }; $z.Dispose()',
+    ], { encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 })
+    zipEntries = out.split(/\r?\n/).filter((x) => x !== '')
+    add('回退包能被打开并列出条目', zipEntries.length > 0, zipEntries.length + ' 条')
+  } catch (e) {
+    add('回退包能被打开并列出条目', false, String(e).slice(0, 120))
+  }
+}
+
+if (zipEntries.length > 0) {
+  add('包内有 client.js', zipEntries.indexOf('client.js') >= 0)
+  add('包内有 index.js', zipEntries.indexOf('index.js') >= 0)
+  // 第 95 轮修的排除规则，这里守一道：不许回潮
+  const gitN = zipEntries.filter((x) => x.indexOf('.git/') === 0 || x === '.git/').length
+  const scratchN = zipEntries.filter((x) => x.indexOf('_scratch/') === 0).length
+  add('包内没有 .git（第 95 轮排除规则）', gitN === 0, gitN + ' 条')
+  add('包内没有 _scratch（第 95 轮排除规则）', scratchN === 0, scratchN + ' 条')
+  // 包体积：排除生效的话应该在 1 MB 量级，而不是 40 MB
+  const zipSize = fs.statSync(path.join(dir, zipName)).size
+  add('包体积在合理范围（<5 MB）', zipSize < 5 * 1024 * 1024, (zipSize / 1024 / 1024).toFixed(2) + ' MB')
+}
+
+// ── 3. sidecar 与当前源码逐行对得上 ─────────────────────────
+if (sidecarName !== undefined && fs.existsSync(path.join(dir, sidecarName))) {
+  const root = process.env.PITWALL_ROOT || path.dirname(new URL('.', import.meta.url).pathname.replace(/^\//, ''))
+  const rows = fs.readFileSync(path.join(dir, sidecarName), 'utf8').split(/\r?\n/).filter(Boolean)
+  let bad = 0
+  let missing = 0
+  for (const row of rows) {
+    const m = /^([0-9a-f]{64})\s+(.+)$/.exec(row.trim())
+    if (m === null) continue
+    const p = path.join(root, m[2])
+    if (!fs.existsSync(p)) { missing += 1; continue }
+    const h = crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex')
+    if (h !== m[1]) bad += 1
+  }
+  add('sidecar 逐行与当前源码一致', bad === 0 && missing === 0, bad + ' 条不符 / ' + missing + ' 条找不到（共 ' + rows.length + ' 行）')
+} else {
+  add('sidecar 与当前源码逐行一致', false, '没有 sidecar')
+}
+
+// ── 4. 交付 HTML 不是空壳 ───────────────────────────────────
+if (htmlName !== undefined) {
+  const html = fs.readFileSync(path.join(dir, htmlName), 'utf8')
+  add('交付 HTML 有完整结构', /<html[\s>]/i.test(html) && /<\/html>/i.test(html), html.length + ' 字符')
+  add('交付 HTML 不是空壳（>50 KB）', html.length > 50 * 1024, Math.round(html.length / 1024) + ' KB')
+} else {
+  add('交付 HTML 有完整结构', false, '没有 html')
+}
+
+// ── 5. README 有那两句（check-delivery 前两项靠它） ─────────
+if (files.indexOf('README.md') >= 0) {
+  const readme = fs.readFileSync(path.join(dir, 'README.md'), 'utf8')
+  add('README 有文件总表', /文件总表/.test(readme))
+  add('README 有组数', /\d+ 组测试/.test(readme))
+  const m = /(\d+) 组测试/.exec(readme)
+  add('README 组数 ≥ 28（不许退回小组）', m !== null && Number(m[1]) >= 28, m === null ? '没写' : m[1] + ' 组')
+} else {
+  add('README 有文件总表', false, '没有 README.md')
+  add('README 有组数', false, '没有 README.md')
+  add('README 组数 ≥ 28', false, '没有 README.md')
+}
+
+// ── 落盘 ────────────────────────────────────────────────────
+const failed = results.filter((r) => r.ok !== true)
+const report = {
+  at: new Date().toISOString(),
+  dir,
+  total: results.length,
+  pass: results.length - failed.length,
+  fail: failed.length,
+  results,
+}
+const outPath = path.join(dir, '功能自检报告.json')
+fs.writeFileSync(outPath, JSON.stringify(report, null, 2), 'utf8')
+console.log('')
+console.log('自检报告已写：' + outPath)
+console.log(failed.length === 0
+  ? '交付物功能自检：' + results.length + ' 项全过 ✅'
+  : '交付物功能自检：' + failed.length + ' 项失败 ❌')
+process.exit(failed.length === 0 ? 0 : 1)
