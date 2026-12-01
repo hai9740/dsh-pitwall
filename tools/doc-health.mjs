@@ -105,7 +105,11 @@ const counts = declared.map((name) => {
     check: (c.match(/\bcheck\(/g) || []).length,
     actCase: (c.match(/\bactCase\(/g) || []).length,
     pseudo: (c.match(/\bpseudoCase\(/g) || []).length,
-    pw: c.indexOf('playwright-core') >= 0 || c.indexOf("from './harness.mjs'") >= 0,
+    // 第 99 轮：加一个显式标记 @browser-group。
+    // 原来只认 playwright-core / from './harness.mjs'，
+    // 而 visibility-compact.mjs 是包装脚本（spawn 另一个浏览器测试），两个都不含 ——
+    // 于是它进了慢组却被算成「非浏览器」，doc-health 报「实测浏览器组 19 个」。
+    pw: c.indexOf('playwright-core') >= 0 || c.indexOf("from './harness.mjs'") >= 0 || c.indexOf('@browser-group') >= 0,
   }
 })
 // 手写的数字一定会过时（这次就发现正文写着 293 条，实际已经 294）。

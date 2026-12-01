@@ -55,11 +55,14 @@ const ctxWrap = await openBoard({
   browser, port: PORT, settle: 1600, hour: 14,
   context: { viewport: { width: 1100, height: 800 }, deviceScaleFactor: 1 },
   beforeMount: async (p) => {
-    await p.evaluate(() => {
+    await p.evaluate((wht) => {
       localStorage.clear()
       localStorage.setItem('dsh-pitwall:expanded', '1')
       localStorage.setItem('dsh-pitwall:hinted', '1')
-      localStorage.setItem('dsh-pitwall:width', 'full')
+      // ⚠ 宽度可由 PITWALL_WIDTH 控制（第 99 轮，可观测十审）：
+      // 原来这里写死 'full'，viewport 也写死 1100 —— 两颗牙**只在一个世界里咬**。
+      // 窄档 264px 是用户点右上角就能进的正常状态，不是边角。
+      localStorage.setItem('dsh-pitwall:width', wht)
       localStorage.setItem('dsh-pitwall:skin', 'biotech')
       localStorage.setItem('dsh-pitwall:filter', 'all')
       localStorage.setItem('dsh-pitwall:showall', '1')
@@ -116,7 +119,7 @@ const ctxWrap = await openBoard({
         ['c3', { running: true }],
         ['c4', { running: true }],
       ]))
-    })
+    }, process.env.PITWALL_WIDTH || 'full')
   },
 })
 
@@ -142,11 +145,24 @@ const rows = await page.evaluate(() => {
     if (!el) return
     const clientW = Math.round(el.clientWidth)
     const scrollW = Math.round(el.scrollWidth)
+    const visClipped = scrollW > clientW + 1
+    // ⚠ 父行也要查出口（第 99 轮实测的洞）。
+    // 原来这里写死 clipped: scrollW > clientW + 1 —— **根本不查有没有出口**。
+    // full 宽度下父行副标题不裁，所以从没暴露；窄档 264px 一裁，
+    // 两行明明有 title（.sub 的 title = subTitle = 完整文本）却被判「无出口」。
+    // 出口判据：元素自己的 title 里有这段文本的前 8 字（去掉 … 后比）。
+    const raw = String(el.textContent || '')
+    const plain = raw.split('…').join('')
+    const head = plain.slice(0, 8)
+    const elTitle = el.getAttribute('title')
+    const hasExit = typeof elTitle === 'string' && elTitle !== '' && head !== ''
+      && elTitle.split('…').join('').indexOf(head) >= 0
     out.push({
       title: label + ' ' + String(ttlText || '').slice(0, 18),
-      text: el.textContent,
+      text: raw,
       clientW, scrollW,
-      clipped: scrollW > clientW + 1,
+      clipped: visClipped && hasExit === false,
+      visClipped, hasExit,
       lostPx: Math.max(0, scrollW - clientW),
       lostRatio: scrollW > 0 ? Math.max(0, (scrollW - clientW) / scrollW) : 0,
     })
@@ -193,8 +209,12 @@ const rows = await page.evaluate(() => {
     //    它不是『样本少』，是**度量被写成永远不可能失败**。」
     // 后果：那条 172 vs 242 的子行明明被裁，尺子判「完整」；
     // 它越绿，「0 行被裁」越不可信。
-    const cw = kttl !== null ? kttl.clientWidth : 0
-    const sw = kttl !== null ? kttl.scrollWidth : 0
+    // ⚠ 第 99 轮：kidttl 从「单段 ellipsis」变成「头段可缩 + 尾段固定」的 flex 容器。
+    // 容器的 scrollWidth 现在恒大于 clientWidth（尾巴不缩，头部溢出），
+    // 直接量容器会把「有尾巴、没被裁」的行误判成被裁。改量头段。
+    const khead = kid.querySelector('.dsh-pitwall-kidhead')
+    const cw = khead !== null ? khead.clientWidth : (kttl !== null ? kttl.clientWidth : 0)
+    const sw = khead !== null ? khead.scrollWidth : (kttl !== null ? kttl.scrollWidth : 0)
     const evCw = ksub !== null ? ksub.clientWidth : 0
     const evSw = ksub !== null ? ksub.scrollWidth : 0
     // 两个口径分开（他上轮说的「字段要拆成两栏」）：
@@ -242,13 +262,26 @@ console.log(clippedCount === 0 ? '  ✓ 没有「被裁且读不到全文」的�
 // textContent 是全名，同前缀子行永远「不同」——牙咬不到（我变异了两次都是绿）。
 // 这里按 clientWidth/scrollWidth 推可见字数：可见字数 ≈ 总字数 × 可视宽 / 内容宽。
 // CSS 的 ellipsis 不在 textContent 里，所以只能这么估；估出来的前缀相同 = 屏上分不出。
+// ⚠ 量的是「屏上真的看得见的那串」（第 91 轮起）。
+// 第 99 轮改口径：kidttl 现在是 flex 容器（头段可缩 + 尾段固定），
+// 直接量 kidttl 的 scrollWidth 永远等于 clientWidth（子项会缩），量不出裁切。
+// 所以量**头段**的裁切 + **尾段**的全文 —— 那才是屏上读到的串。
 const kidTexts = await page.evaluate(() => [...document.querySelectorAll('.dsh-pitwall-kidttl')].map((x) => {
+  const head = x.querySelector('.dsh-pitwall-kidhead')
+  const tail = x.querySelector('.dsh-pitwall-kidtail')
+  if (head !== null && tail !== null) {
+    const ht = head.textContent
+    const hw = head.clientWidth
+    const hs = head.scrollWidth
+    const visH = (hs <= hw + 1 || hs <= 0) ? ht
+      : ht.slice(0, Math.max(1, Math.floor(ht.length * hw / hs)))
+    return visH + tail.textContent
+  }
   const full = x.textContent
   const cw = x.clientWidth
   const sw = x.scrollWidth
   if (sw <= cw + 1 || sw <= 0) return full
-  const visible = Math.max(1, Math.floor(full.length * cw / sw))
-  return full.slice(0, visible)
+  return full.slice(0, Math.max(1, Math.floor(full.length * cw / sw)))
 }))
 let dupKid = 0
 if (kidTexts.length > 1) {

@@ -1,7 +1,7 @@
 {
-  "at": "2026-12-01T05:17:26.921Z",
-  "groups": 30,
-  "pass": 479,
+  "at": "2026-12-01T05:32:17.932Z",
+  "groups": 31,
+  "pass": 484,
   "perGroup": [
     {
       "name": "doc-health",
@@ -71,6 +71,11 @@
     {
       "name": "gray-dot",
       "pass": 13,
+      "ok": true
+    },
+    {
+      "name": "visibility-compact",
+      "pass": 7,
       "ok": true
     },
     {
@@ -150,7 +155,7 @@
     },
     {
       "name": "visibility-scan",
-      "pass": 11,
+      "pass": 9,
       "ok": true
     }
   ]

@@ -91,7 +91,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-12-01.28'
+    const BUILD = '2026-12-01.29'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -744,12 +744,21 @@ const BOOT_AT = Date.now()
 .${PREFIX}-kid[data-phase="fail"] .${PREFIX}-kiddot{background:var(--dsw-alias-state-error-primary,#e5484d)}
 .${PREFIX}-kidttl{
   font-size:11px;color:var(--dsw-alias-label-primary,#222);
-  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  /* 第 99 轮：从「单段 ellipsis」改成「头段可缩 + 尾段固定」的 flex 容器。 */
+  display:flex;align-items:baseline;
+  white-space:nowrap;overflow:hidden;
   /* max-width 是第 49 轮加的。原来只有 flex:0 1 auto + min-width:0，
      两个 flex 子项（标题 / 事件）会互相争空间、谁都不缩 ——
      visibility-scan 实测：30 字任务名被裁 44%、长事件被裁 43%。
      给标题 58%、事件 38%，剩下的给 gap，两者都能真的截断成省略号。 */
   flex:0 1 auto;min-width:0;max-width:58%;
+}
+.${PREFIX}-kidhead{
+  flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+.${PREFIX}-kidtail{
+  /* flex:0 0 auto = 无论多窄都不缩，尾巴一定在屏上（第 99 轮的核心） */
+  flex:0 0 auto;white-space:nowrap;
 }
 .${PREFIX}-kidmore{
   display:flex;align-items:center;min-height:22px;padding:1px 8px 1px 26px;
@@ -7713,7 +7722,17 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
                       // 实测那 17 字在 167px 的格子里仍被 CSS 裁到只剩前 15 字可见，
                       // 而尾巴（第 11 字之后）正好落在裁切区外 —— 屏上还是分不出来。
                       // 改成 8+4：可见区（约 13 字）刚好能装下尾巴。
-                      return kt.length <= 13 ? kt : (kt.slice(0, 8) + '…' + kt.slice(kt.length - 4))
+                      // 第 99 轮改成「头省略 + 尾固定」（可观测十审的第二个方案）。
+                      // 第 90/91 轮用 JS 按字数截断（8+4），但窄档 264px 下格子只剩 125px，
+                      // 可见区只剩约 10 字 —— 尾巴又落回裁切区外，屏上还是分不出来。
+                      // 我复现了他的实测：窄档去重 4 条 / 5 条 + 2 行无出口。
+                      // 改成结构解决：头段 flex:1 可缩（CSS ellipsis 管），尾段 flex:0 不缩，
+                      // 无论多窄，尾巴一定在屏上。
+                      if (kt.length <= 8) return kt
+                      return [
+                        h('span', { className: PREFIX + '-kidhead', key: 'kh' }, kt.slice(0, kt.length - 4)),
+                        h('span', { className: PREFIX + '-kidtail', key: 'kt' }, '…' + kt.slice(kt.length - 4)),
+                      ]
                     })()),
                     item.kid.last !== '' ? h('span', { className: PREFIX + '-kidsub' }, item.kid.last) : null,
                     )
