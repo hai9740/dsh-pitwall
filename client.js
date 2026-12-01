@@ -1,4 +1,4 @@
-﻿window.__ModuleLoader__.load({
+window.__ModuleLoader__.load({
   id: 'dsh-pitwall',
 
   factory(require) {
@@ -91,7 +91,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-12-01.35'
+    const BUILD = '2026-12-01.36'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -5167,6 +5167,14 @@ function WhaleMark(props) {
       // 不能像之前那样 sub = 全部 subParts 拼起来 —— 那个字符串和屏幕不一致，
       // 谁拿它做断言就等于在测 DOM 而不是测屏幕（第 25 轮的教训）。
       const subFull = subParts.map((p) => p.text).filter((x) => x !== '').join(' · ')
+      // ⚠ baseTag 是**追加在末尾**的（L5007 那段 push 在 lastEvent 之后），不在开头 ——
+      // 我第一版判 indexOf(baseTag) === 0，永远不成立，所以那个词没去掉。
+      // 改成：去掉任意位置出现的**第一个** baseTag，再把多出来的分隔符收掉。
+      const _idxTag = baseTag !== '' ? subFull.indexOf(baseTag) : -1
+      const subFullForLabel = _idxTag < 0 ? subFull
+        : (subFull.slice(0, _idxTag) + subFull.slice(_idxTag + baseTag.length))
+          .split(' · · ').join(' · ')
+          .replace(/^\s*·\s*/, '').replace(/\s*·\s*$/, '').trim()
       const sub = subPartsKept.map((p) => p.text).filter((x) => x !== '').join(' · ')
       // title 比副标题多一条：**问题类的选项**。
       // 为什么只放 title 不放副标题：副标题预算只有 30 权重（约 15 字），
@@ -5292,7 +5300,7 @@ function WhaleMark(props) {
         // 行本身的名字里必须有。
         row.subCounts !== null && row.subCounts !== undefined && row.subCounts.total > 0
           ? row.subCounts.total + ' 个子会话' : '',
-        subFull,
+        subFullForLabel,
         verdict.kind === 'errored'
           ? (verdict.code !== '' ? t('vErrored') + ' ' + verdict.code : t('vErrored'))
           : verdict.kind === 'aborted' ? t('vAborted')
