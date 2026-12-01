@@ -91,7 +91,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-12-01.44'
+    const BUILD = '2026-12-01.45'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -3748,6 +3748,19 @@ const tok = r.state !== null && r.state !== undefined && r.state.total > 0 ? Str
       if (n < 1e12) return trimFraction((n / 1e9).toFixed(2)) + 'B'
       return trimFraction((n / 1e12).toFixed(2)) + 'T'
     }
+    // sparkline 的窗口分母：**唯一真源**（第 110 轮，产品对标十一审）。
+    // 他的原话：「fullWin（画柱子）和 win（写 title）是两段各自复制的
+    // 同一兜底逻辑。title 断言保护不了柱子，柱子断言保护不了 title。
+    // 我变异 title 那份，柱子那边纹丝不动。」
+    // 我第 109 轮做变异验证时也踩到了同一件事 —— 打错位置，测试没红，
+    // 差点当成「变异没打中是因为断言够硬」。
+    // 现在两处都调它：改一处，两处一起改；写死 1M 也会两处一起死。
+    function sparkWindowOf(state) {
+      if (state === null || state === undefined) return 1000000
+      if (state.ctx === null || state.ctx === undefined) return 1000000
+      if (typeof state.ctx.window !== 'number' || state.ctx.window <= 0) return 1000000
+      return state.ctx.window
+    }
 
     function formatExact(n) {
       if (typeof n !== 'number' || !Number.isFinite(n) || n <= 0) return '0'
@@ -5558,10 +5571,7 @@ function WhaleMark(props) {
                   if (spark[si].delta > peak) peak = spark[si].delta
                 }
               }
-              var win = (state !== null && state !== undefined
-                && state.ctx !== null && state.ctx !== undefined
-                && typeof state.ctx.window === 'number' && state.ctx.window > 0)
-                ? state.ctx.window : 1000000
+              var win = sparkWindowOf(state)
               var ratio = win > 0 ? Math.round((sum / win) * 100) : 0
               return '最近 200 秒共 +' + formatTokens(sum) + '（窗口 ' + formatTokens(win) + ' 的 ' + ratio + '%）'
                 + (peak > 0 ? ' · 最快一格 +' + formatTokens(peak) : '')
@@ -5599,10 +5609,7 @@ function WhaleMark(props) {
             //     ③ 常量一改，历史截图全废。window 是唯一稳定、每行自带、跨行可比的分母。
             //
             // 兜底：没有 ctx 的会话（老数据）按 1M 算 —— 那是 DSH 的默认窗口。
-            var fullWin = (state !== null && state !== undefined
-              && state.ctx !== null && state.ctx !== undefined
-              && typeof state.ctx.window === 'number' && state.ctx.window > 0)
-              ? state.ctx.window : 1000000
+            var fullWin = sparkWindowOf(state)
             var nodes = []
             var bw = 40 / SLOTS
             for (var bi = 0; bi < SLOTS; bi += 1) {
