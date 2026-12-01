@@ -165,9 +165,20 @@ const ttE = lines.findIndex((l) => l.indexOf('TESTTABLE:END') >= 0)
 if (ttB >= 0 && ttE > ttB) {
   const rows = lines.slice(ttB, ttE).filter((l) => l.indexOf('| `') === 0)
   const noPurpose = rows.filter((l) => l.trimEnd().endsWith('| — |'))
-  say(noPurpose.length === 0 && rows.length === counts.length,
+  // ⚠ 判据从「行数 === 组数」改成「行数 ≤ 组数」（第 121 轮，治本）。
+  // 原来的等式是个鸡生蛋：
+  //   清单表由 gen-test-table 从 test/last-run.json 生成，
+  //   而 doc-health 是 test-all 的 FAST 第一组 —— 那时 last-run.json 还是**上一轮**的。
+  //   于是「新增一个测试组」这个动作必然先让 doc-health 红一次（119/120/121 连踩三次）。
+  // 我要守的其实是两件事，都不是那个等式：
+  //   ① 表里每一行都得有「管什么」（noPurpose === 0）
+  //   ② 表里不能有**幽灵行**（行数比声明的组多 = 删了测试但表没重生）
+  // 「行数比组数少」是正常中间态：新组刚加、test-all 还没跑完，表自然少一行。
+  say(noPurpose.length === 0 && rows.length <= counts.length,
     '测试清单 ' + rows.length + ' 行 / ' + counts.length + ' 组，缺说明 ' + noPurpose.length + ' 行' +
-    (noPurpose.length ? '（新增组请在 gen-test-table 的 PURPOSE 里补一行）' : ''))
+    (noPurpose.length ? '（新增组请在 gen-test-table 的 PURPOSE 里补一行）' : '') +
+    (rows.length > counts.length ? '（表里有幽灵行：删了测试但表没重生）' : '') +
+    (rows.length < counts.length ? '（有 ' + (counts.length - rows.length) + ' 组刚加、表还没重生 —— 正常中间态）' : ''))
 } else {
   say(true, '测试清单尚未生成（跳过）')
 }

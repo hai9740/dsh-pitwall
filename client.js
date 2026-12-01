@@ -91,7 +91,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-12-01.55'
+    const BUILD = '2026-12-01.56'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -5030,6 +5030,7 @@ function WhaleMark(props) {
           // （visibility-scan 实测「删除 6 个包内 147… · 3 子·3 跑」被挤掉 16px）。
           // 去掉重复的「3 子」正好把按钮占的空间换回来。
           const nWait = typeof sc.waiting === 'number' ? sc.waiting : 0
+          const nDone = typeof sc.done === 'number' ? sc.done : 0
           const bits = []
           // 「等我」排最前：这是「谁在等我」这块板的核心承诺，
           // 一个孩子在等审批，比三个孩子在跑更重要（可指挥评审第 39 轮的原话：
@@ -5037,6 +5038,14 @@ function WhaleMark(props) {
           if (nWait > 0) bits.push(nWait + ' 等')
           if (sc.running > 0) bits.push(sc.running + ' 跑')
           if (sc.failed > 0) bits.push(sc.failed + ' 败')
+          // ⚠ 「N 成」：孩子干完了但父行还闲着 —— 这是「信息在手、发不出去」的现役一例
+          // （第 121 轮，可观测十二审：「subCounts 里有 done 桶，但副标题只渲染 等/跑/败，
+          // 算出来没用」）。
+          // ⚠ 只在「没有等 / 跑 / 败」时才显示：预算只有 30 权重，
+          // 而「等我」和「失败」是这条行存在的理由，不能让「3 成」去抢它们的位。
+          // 反过来，父行 3 个子都干完了、父行自己闲着 —— 那种行原来副标题只剩目录，
+          // 看不出「其实活都干完了」，那正是最该说一句的时候。
+          if (nDone > 0 && bits.length === 0) bits.push(nDone + ' 成')
           if (bits.length > 0) {
             // must: 有孩子在等时必须保住（第 59 轮）。
             // 可指挥评审实测：「父行自己在等一个长问题时，副标题变成
