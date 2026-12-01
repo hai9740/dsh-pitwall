@@ -91,7 +91,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-12-01.09'
+    const BUILD = '2026-12-01.12'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -5258,6 +5258,11 @@ function WhaleMark(props) {
       // subFull 是完整副标题（detail / 子数 / 最近事件 / 分支 / 待办全在里面），
       // 而且不经过预算裁剪 —— 正是读屏需要的「完整而不是屏幕简写」。
       // 放在 shownTag 之后：先报状态，再报明细。
+      // 这一行「算哪一档」的唯一真源（第 88 轮）。
+      // groupPhase 由 effectivePhaseOf 算（含子会话），fallback 到 row.phase。
+      // 九处 data-*、圆点内联色、状态词全用它 —— 以前它们各读 row.phase，
+      // 于是「孩子在失败组、圆点却是灰的」。
+      const eff = row.groupPhase !== undefined && row.groupPhase !== null ? row.groupPhase : row.phase
       const label = [
         row.title,
         shownTag,
@@ -5309,11 +5314,17 @@ function WhaleMark(props) {
         // 同一事实两个面，这正是第 60/61/62 轮一直在修的那类。
         // groupPhase 的 fallback 是 ownPhase（effectivePhaseOf 的最后的 return），
         // 所以「没有孩子」的行和以前完全一样。
-        'data-phase': row.groupPhase !== undefined && row.groupPhase !== null ? row.groupPhase : row.phase,
-          'data-fail': row.phase === 'fail' ? '1' : undefined,
+        // ⚠ 第 88 轮：同一行还有九处在按 row.phase 写（可观测九审实测）。
+        // 第 80 轮只换了 data-phase 一处，结果「甲-孩子挂了」的圆点还是灰的：
+        //   乙-自己挂了  data-phase=fail  data-fail=1    圆点玫红
+        //   甲-孩子挂了  data-phase=fail  data-fail=null 圆点灰
+        // 定义一次 eff，九处全用它 —— 这才是「同一事实一个面」。
+        // eff 的 fallback 是 row.phase（groupPhase 恒有值，双重保险）。
+        'data-phase': eff,
+          'data-fail': eff === 'fail' ? '1' : undefined,
           // 完成态：刚跑完的会话要「炸」一下，让人一眼看到战果
-          'data-done': row.phase === 'done' ? '1' : undefined,
-          'data-fresh': row.phase === 'done' && doneFresh ? '1' : undefined,
+          'data-done': eff === 'done' ? '1' : undefined,
+          'data-fresh': eff === 'done' && doneFresh ? '1' : undefined,
           'data-waited': waitedLong ? '1' : undefined,
           // 卡住（≥4 分钟没吐字也没工具在跑）：行上单独打标，用来停掉所有循环动效。
           // 之前只把「卡住了」写进 10px 副标题，而点还在转、还在荡水纹、还在走光——
@@ -5428,12 +5439,12 @@ function WhaleMark(props) {
           // 撤回：Row 组件的作用域里没有 skin（它是 Board 层的变量），
         // 想「皮肤下走 CSS」得先把 skin 透传下来，或者改用别的判据。
         // 先保持原样：run 不内联（给 CSS 渐变环让路），其余四档仍用宿主色。
-        style: row.phase === 'run' ? undefined : { background: DOT[row.phase] },
-          'data-run': row.phase === 'run' ? '1' : undefined,
-          'data-ping': row.phase === 'wait' ? '1' : undefined,
-          'data-fail': row.phase === 'fail' ? '1' : undefined,
-          'data-done': row.phase === 'done' ? '1' : undefined,
-          'data-fresh': row.phase === 'done' && doneFresh ? '1' : undefined,
+        style: eff === 'run' ? undefined : { background: DOT[eff] },
+          'data-run': eff === 'run' ? '1' : undefined,
+          'data-ping': eff === 'wait' ? '1' : undefined,
+          'data-fail': eff === 'fail' ? '1' : undefined,
+          'data-done': eff === 'done' ? '1' : undefined,
+          'data-fresh': eff === 'done' && doneFresh ? '1' : undefined,
         }),
         h(
           'span',

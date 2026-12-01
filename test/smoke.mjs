@@ -460,9 +460,9 @@ console.log('✓ 读屏标签包含报错/活动/待办（与视觉信息对齐�
 // ── 完成态「达成」演出：标记、动画、降级都要在位 ──────────────────
 const fxSrc = code
 // ① 行与圆点都要带 data-done / data-fresh 标记
-if (!/data-done': row\.phase === 'done'/.test(fxSrc)) throw new Error('行缺少 data-done 标记')
-if (!/data-fresh': row\.phase === 'done' && doneFresh/.test(fxSrc)) throw new Error('行缺少 data-fresh 标记')
-if (!/'data-done': row\.phase === 'done'/.test(fxSrc)) throw new Error('圆点缺少 data-done 标记')
+if (!/data-done': eff === 'done'/.test(fxSrc)) throw new Error('行缺少 data-done 标记')
+if (!/data-fresh': eff === 'done' && doneFresh/.test(fxSrc)) throw new Error('行缺少 data-fresh 标记')
+if (!/'data-done': eff === 'done'/.test(fxSrc)) throw new Error('圆点缺少 data-done 标记')
 // ② 三段动画都要定义
 for (const kf of ['achieve', 'sweep', 'pixel-star', 'pixel-spark', 'burst']) {
   if (!fxSrc.includes(`@keyframes \${PREFIX}-${kf}`)) throw new Error('缺少完成态动画: ' + kf)
@@ -1450,7 +1450,11 @@ console.log('✓ 状态徽章已移除，等待时长并入副标题，且状态
     const doc = fs.readFileSync(docPath, 'utf8')
     const name = path.basename(docPath)
     // 清单里**不允许**写死构建号：一升版本就过期，靠「没有需刷新徽章」判断就够
-    const hardcoded = doc.match(/\d{4}-\d{2}-\d{2}\.\d+/g)
+    // ⚠ 两种写法都要抓（第 87 轮，工程九审实测漏的）：
+    //   全日期 2026-11-30.64
+    //   缩写   .64 / 「差 17 个构建」/「源码是 .64」
+    // 原来只认全日期，我把「源码是 .64」原样放回去它照样绿。
+    const hardcoded = doc.match(/\d{4}-\d{2}-\d{2}\.\d+|差\s*\d+\s*个构建|源码\s*是\s*[.`]\d{2}/g)
     if (hardcoded !== null) {
       throw new Error(name + ' 写死了构建号（' + hardcoded[0] + '），升版本就会过期；改成用「需刷新」徽章判断')
     }
