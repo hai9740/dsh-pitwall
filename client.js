@@ -91,7 +91,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-11-30.76'
+    const BUILD = '2026-12-01.01'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -6606,9 +6606,18 @@ const rowLimit = mode === 'compact' ? Math.min(compactRowLimit(allRows), rowsByH
         const s = list.byId !== undefined ? list.byId[id] : undefined
         if (s === null || s === undefined) continue
         const at = typeof s.updatedAt === 'number' ? s.updatedAt : 0
-        if (at < monthStart) continue
+        // ⚠ 月份过滤不能挡在三档前面（第 84 轮，跨月真 bug）。
+        // 上一版是：
+        //   if (at < monthStart) continue          ← 月份过滤在前面
+        //   ... doneMonth += 1
+        //   if (at >= weekStart) doneWeek += 1     ← 周在月之后
+        // 于是「本周一在 1 号之前」的那一周（每月第一周，一年 12 次），
+        // 周一的完成被「本月」过滤掉，「本周完成」少算。
+        // 今天是 2026-12-01（周二），weekStart = 11-30（周一）——正好撞上，
+        // smoke 里那条「本周完成 2」实得 1，暴露了它。
+        // 现在改成：三档各自判自己的边界，互不挡。
         if (phaseOf(s, statusOf(statusMap, id), stateMap.get(id)) !== 'done') continue
-        doneMonth += 1
+        if (at >= monthStart) doneMonth += 1
         if (at >= weekStart) doneWeek += 1
         if (at >= todayStart) doneToday += 1
       }
