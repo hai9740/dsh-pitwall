@@ -91,7 +91,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-12-01.56'
+    const BUILD = '2026-12-01.57'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -7304,9 +7304,34 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
       const previewRows = []
       // 预览标题要跟着「实际列出来的行」走：没有待办也没有在跑时，
       // 列的多半是刚完成的——原来固定写「在跑」，会让人以为它们还在跑。
+      //
+      // ⚠ 给「失败」留一个名额（第 122 轮，可观测十二审实测）。
+      // 他的实测：needCount = 4，而预览列表只有 3 条，
+      //   3 个孩子在等的行先把 3 格占满 → **孩子挂了的行永远进不去**，标题却说「要你管的 4」。
+      // ⚠ 修法不是「把 fail 排到 wait 前面」—— PHASE_ORDER 是全局排序
+      // （wait:0 fail:1 run:2 done:3 idle:4），smoke 有一条断言守着它
+      // （「失败应排在等我之后、在跑之前」），而它读的正是这块预览面板。
+      // 我前两版都栽在这里：
+      //   版一 fail 全部优先 → 失败排到了等我前面，smoke 红
+      //   版二 先取 1 条 fail 再补 wait → fail 仍然排在首位，smoke 还是红
+      // 正确做法：**先按全局顺序取满 3 条，再检查「有没有 fail 被挤掉」；
+      // 有的话，把最后一条替换成那条 fail**。这样顺序永远合规，
+      // 而「失败永远有位置」也成立。
       for (let i = 0; i < rows.length && previewRows.length < 3; i += 1) {
         if (pvPhaseOf(rows[i]) === 'wait' || pvPhaseOf(rows[i]) === 'fail') previewRows.push(rows[i])
       }
+      // 有没有 fail 行没进这 3 格？
+      (function () {
+        let missingFail = null
+        for (let i = 0; i < rows.length; i += 1) {
+          if (pvPhaseOf(rows[i]) === 'fail' && previewRows.indexOf(rows[i]) < 0) { missingFail = rows[i]; break }
+        }
+        if (missingFail === null) return
+        // 替换掉「最后一条不是 fail 的」——保住顺序（fail 仍然在 wait 之后）
+        for (let i = previewRows.length - 1; i >= 0; i -= 1) {
+          if (pvPhaseOf(previewRows[i]) !== 'fail') { previewRows[i] = missingFail; return }
+        }
+      })()
       for (let i = 0; i < rows.length && previewRows.length < 3; i += 1) {
         // 未读完成：排在「等我」之后、「在跑」之前——完成了没看，是小窗最该点到的一类。
         if (pvPhaseOf(rows[i]) === 'run' && previewRows.indexOf(rows[i]) < 0) previewRows.push(rows[i])
