@@ -20,6 +20,7 @@
 // 输出：同目录下的 功能自检报告.json（exit 0 = 全过）
 import fs from 'node:fs'
 import path from 'node:path'
+import os from 'node:os'
 import crypto from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 
@@ -61,6 +62,55 @@ if (zipName !== undefined) {
 if (zipEntries.length > 0) {
   add('包内有 client.js', zipEntries.indexOf('client.js') >= 0)
   add('包内有 index.js', zipEntries.indexOf('index.js') >= 0)
+  // ⚠ 真读包里的字节比 BUILD（第 117 轮，工程十二审的毒包 E）。
+  // 他的实测：「把包内 client.js 换成 BUILD = '2026-11-30.46' 的旧版，sidecar 不动 →
+  //   ✓ 包内有 client.js / 交付物功能自检：15 项全过 ✅ exit=0
+  //   回退包是坏掉时**唯一**能用的东西，而它可以整份是旧版、15 项全绿。」
+  // 根因：sidecar 是「从树生成、跟树比」，全仓没有一行代码读过 zip 里的字节。
+  // 这一条补上那个洞：把包里的 client.js / index.js 读出来，取 BUILD，跟树上的比。
+  const rootForBuild = process.env.PITWALL_ROOT || path.dirname(new URL('.', import.meta.url).pathname.replace(/^\//, ''))
+  const readInZip = (entryName) => {
+    try {
+      const tmp = path.join(os.tmpdir(), 'pitwall-selfcheck-' + Date.now() + '-' + entryName.replace(/[\\/]/g, '_'))
+      execFileSync('powershell', [
+        '-NoProfile', '-Command',
+        'Add-Type -AssemblyName System.IO.Compression.FileSystem; ' +
+        '$z = [System.IO.Compression.ZipFile]::OpenRead("' + path.join(dir, zipName).replace(/\\/g, '\\\\') + '"); ' +
+        '$e = $z.Entries | Where-Object { $_.FullName -eq "' + entryName + '" } | Select-Object -First 1; ' +
+        'if ($e) { $r = New-Object System.IO.StreamReader($e.Open()); ' +
+        '$r.ReadToEnd() | Out-File -Encoding utf8 "' + tmp.replace(/\\/g, '\\\\') + '"; $r.Close() }; $z.Dispose()',
+      ], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
+      const txt = fs.readFileSync(tmp, 'utf8')
+      fs.unlinkSync(tmp)
+      return txt
+    } catch (e) {
+      return null
+    }
+  }
+  const buildOf = (txt) => {
+    if (txt === null) return null
+    const m1 = /const BUILD = '([^']+)'/.exec(txt)
+    if (m1 !== null) return m1[1]
+    const m2 = /HOST_BUILD = '([^']+)'/.exec(txt)
+    return m2 === null ? null : m2[1]
+  }
+  const diskBuild = (f) => {
+    try {
+      return buildOf(fs.readFileSync(path.join(rootForBuild, f), 'utf8'))
+    } catch (e) {
+      return null
+    }
+  }
+  const zipClient = buildOf(readInZip('client.js'))
+  const zipIndex = buildOf(readInZip('index.js'))
+  const diskClient = diskBuild('client.js')
+  const diskIndex = diskBuild('index.js')
+  add('**包里的 client.js 与树上是同一个 BUILD**（毒包 E 就靠这条抓）',
+    zipClient !== null && diskClient !== null && zipClient === diskClient,
+    '包=' + zipClient + ' 树=' + diskClient)
+  add('**包里的 index.js 与树上是同一个 HOST_BUILD**',
+    zipIndex !== null && diskIndex !== null && zipIndex === diskIndex,
+    '包=' + zipIndex + ' 树=' + diskIndex)
   // 第 95 轮修的排除规则，这里守一道：不许回潮
   // ⚠ 先归一化分隔符再判（第 101 轮，工程十一审的毒包实测）。
   // Compress-Archive 写出的条目是**反斜杠**（docs\DESIGN-SPEC.md），

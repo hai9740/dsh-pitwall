@@ -71,6 +71,14 @@ const plugin = { deployedPath: linkPath }
 try {
   plugin.isSymlink = fs.lstatSync(linkPath).isSymbolicLink()
   plugin.target = plugin.isSymlink ? fs.readlinkSync(linkPath) : null
+  // ⚠ 断言 junction 真指向 ROOT（第 117 轮，产品对标十二审）。
+  // 原来只打印不判定：junction 指到别处时，记录下来的 sha256 是 ROOT 的，
+  // 不是被加载那份的 —— 留档就骗人了。
+  try {
+    plugin.targetResolved = plugin.isSymlink ? fs.realpathSync(linkPath) : null
+    plugin.pointsToRoot = plugin.targetResolved !== null
+      && path.resolve(plugin.targetResolved) === path.resolve(ROOT)
+  } catch (e) { plugin.pointsToRoot = false }
 } catch (e) {
   plugin.target = null
 }
@@ -85,7 +93,9 @@ for (const f of ['client.js', 'index.js']) {
 }
 try {
   plugin.gitHead = execFileSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: ROOT, encoding: 'utf8' }).trim()
-  plugin.gitDirty = execFileSync('git', ['status', '--porcelain'], { cwd: ROOT, encoding: 'utf8' }).trim() !== ''
+  // ⚠ 用 -uno（第 117 轮，产品对标十二审）：
+// 原来用 git status --porcelain，_scratch 里几十个未跟踪文件会让「干净」长期为假。
+plugin.gitDirty = execFileSync('git', ['status', '--porcelain', '-uno'], { cwd: ROOT, encoding: 'utf8' }).trim() !== ''
 } catch (e) {
   plugin.gitHead = null
 }
@@ -129,7 +139,11 @@ console.log('')
 console.log('plugin（部署件是软链接指向源码目录）')
 console.log('  deployed ' + pad(plugin.deployedPath))
 console.log('  symlink  ' + pad(plugin.isSymlink) + (plugin.target ? '  →  ' + plugin.target : ''))
-console.log('  git      ' + pad(plugin.gitHead) + (plugin.gitDirty ? '（有未提交改动）' : '（干净）'))
+// ⚠ git 读不到时不能打印「干净」（第 117 轮，产品对标十二审实测）：
+// 把 git 从 PATH 拿掉，原来输出 `git null（干净）` —— 读不到说成干净，是显示层假绿。
+console.log('  git      ' + (plugin.gitHead === null
+  ? '读不到（git 不在 PATH，或这不是 git 仓库）'
+  : pad(plugin.gitHead) + (plugin.gitDirty ? '（有未提交改动）' : '（干净）')))
 console.log('  client   BUILD=' + pad(plugin['client.js'].build) + '  sha=' + pad(String(plugin['client.js'].sha256).slice(0, 16)) + '…')
 console.log('  index    HOST_BUILD=' + pad(plugin['index.js'].hostBuild) + '  sha=' + pad(String(plugin['index.js'].sha256).slice(0, 16)) + '…')
 console.log('')
