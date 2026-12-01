@@ -16,6 +16,7 @@ const PURPOSE = {
   meta: '元数据、CSS 规范、皮肤特异性、阈值钉死',
   sparkline: '时间窗 20 格、空窗可见、固定标度、hover 提示（第 76 轮）',
   'sparkline-window': '按 ctx.window 分档的**行为**断言：112k=9px / 423k=12px（第 93 轮）',
+  'gray-dot': '孩子挂了（status 无条目）时父行圆点必须玫红、落在失败组、能被筛出来（第 94 轮）',
   dock: '贴边计算、卡住两级判定（边界两侧）',
   smoke: 'DOM 渲染、分组、结算行、等待标签、搜索高亮',
   host: '宿主半边：路由、权限、缺 hook 兜底',

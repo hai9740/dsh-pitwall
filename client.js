@@ -1,4 +1,4 @@
-window.__ModuleLoader__.load({
+﻿window.__ModuleLoader__.load({
   id: 'dsh-pitwall',
 
   factory(require) {
@@ -91,7 +91,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-12-01.20'
+    const BUILD = '2026-12-01.22'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -4847,13 +4847,27 @@ function WhaleMark(props) {
       //   → 轮到「等了2h」时 room 是负的，整段消失（不是截断，是丢）
       // 修法：状态词本身截到 8 权重（4 个 CJK 字）以内，
       // 让 must 预算有确定的上下界：8 + 3 + 6 + 3 = 20 < 30。
-      const baseTagRaw = row.phase === 'wait'
+      // 这一行「算哪一档」的唯一真源（第 94 轮从 L5275 提前到这里）。
+      // 原来它定义在 baseTagRaw 之后 415 行，baseTagRaw 读它会 TDZ 崩
+      // （ReferenceError: Cannot access 'eff' before initialization）。
+      const eff = row.groupPhase !== undefined && row.groupPhase !== null ? row.groupPhase : row.phase
+      // ⚠ 判据用 eff 而不是 row.phase（第 94 轮，可观测十审）。
+      // 他的实测：甲（孩子挂了，status 无条目）的读屏串是
+      //   「甲-孩子挂了 · 1 分钟前 · 1 个子会话 · 1 败 · D:/x」
+      // 而乙（自己挂了）是「乙-自己挂了 · 失败 · D:/x」——
+      // 同一屏里同一个「失败」，一个说「1 分钟前」、一个说「失败」。
+      // 根因：甲的 row.phase 是 idle，走了最后的 row.time 分支。
+      //
+      // ⚠ 但 wait 分支的 kind 仍取**父行自己**的 status.pendingInteraction ——
+      // 可观测的原话：「没有就退 t('interaction')，别把孩子的 kind 借上来
+      // ——那会造出一个新的假口径。」
+      const baseTagRaw = eff === 'wait'
         ? waitLabel(row.status !== undefined && row.status.pendingInteraction !== undefined
           ? row.status.pendingInteraction.kind
           : undefined, t)
-        : row.phase === 'fail' ? t('fail')
-          : row.phase === 'run' ? t('running')
-            : row.phase === 'done' ? t('done') : row.time
+        : eff === 'fail' ? t('fail')
+          : eff === 'run' ? t('running')
+            : eff === 'done' ? t('done') : row.time
       const baseTag = (function () {
         let bw = 0
         let out = ''
@@ -5258,11 +5272,6 @@ function WhaleMark(props) {
       // subFull 是完整副标题（detail / 子数 / 最近事件 / 分支 / 待办全在里面），
       // 而且不经过预算裁剪 —— 正是读屏需要的「完整而不是屏幕简写」。
       // 放在 shownTag 之后：先报状态，再报明细。
-      // 这一行「算哪一档」的唯一真源（第 88 轮）。
-      // groupPhase 由 effectivePhaseOf 算（含子会话），fallback 到 row.phase。
-      // 九处 data-*、圆点内联色、状态词全用它 —— 以前它们各读 row.phase，
-      // 于是「孩子在失败组、圆点却是灰的」。
-      const eff = row.groupPhase !== undefined && row.groupPhase !== null ? row.groupPhase : row.phase
       const label = [
         row.title,
         shownTag,
