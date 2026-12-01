@@ -1,7 +1,7 @@
 // 一把跑完所有测试：node tools/test-all.mjs
 // 纯 node 的几组顺序跑（本来就快）；需要 playwright/chromium 的三组**并行**跑
 // （它们各自起自己的浏览器与端口，互不干扰，串行纯属浪费）。
-import { spawn } from 'node:child_process'
+import { spawn, execFileSync } from 'node:child_process'
 import { writeFileSync, readFileSync, unlinkSync, statSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -129,6 +129,20 @@ try {
     perGroup: rows.map((r) => ({ name: r.name, pass: r.pass, ok: r.ok })),
   }, null, 2))
 } catch (e) { console.log('（落盘失败，不影响测试结果）', String(e).slice(0, 80)) }
+// ⚠ 谁写谁负责（第 92 轮，工程十审坚持的方案）。
+// 这一步原来在 ship.ps1 的 ②b，裸在 Step 外面 —— 他实测：
+//   「gen-test-table 失败 → 退出码 1 → build-toc 把 LASTEXITCODE 覆盖成 0
+//    → Step 拦不住 → 包带着旧表打出来 → finalize 在打包之后又修好树
+//    → ship exit=0 +『发版完成 ✅』→ 绿着发出一个文档过期的包，连红都没有。」
+// 根因是「last-run.json 由 test-all 写，派生的表却由别人重生」。
+// 现在 test-all 自己落完盘就把表重生 —— 逻辑上闭合，函数上不留洞。
+try {
+  execFileSync(process.execPath, [path.join(ROOT, 'tools', 'gen-test-table.mjs')], { stdio: 'pipe', cwd: ROOT })
+  execFileSync(process.execPath, [path.join(ROOT, 'tools', 'build-toc.mjs')], { stdio: 'pipe', cwd: ROOT })
+} catch (e) {
+  // 不吞：说清楚它会以什么形式暴露（doc-health 会红），但不改测试的退出码
+  console.log('（重生测试清单失败，doc-health 会报这一条）', String(e).slice(0, 80))
+}
 console.log('断言合计 ' + totalPass + ' 条')
 console.log('快组 ' + tFast + 'ms（顺序） / 慢组 ' + tSlow + 'ms（并行） / 合计 ' + total + 'ms')
 console.log(failed === 0 ? `全部 ${rows.length} 组通过 ✅` : `有 ${failed} 组失败 ❌`)

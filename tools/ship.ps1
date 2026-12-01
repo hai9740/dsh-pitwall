@@ -35,10 +35,6 @@ Step '全量测试' {
   & $node (Join-Path $root 'tools/test-all.mjs') | Select-String -Pattern '❌|全部 21 组|断言合计' | ForEach-Object { $_.Line }
 }
 
-# ②b 重生测试清单（第 84 轮补）：test-all 会重写 last-run.json，
-# 而 docs 里的清单是从它生成的 —— 不重新生成，doc-health 必红。
-& $node (Join-Path $root 'tools/gen-test-table.mjs')
-& $node (Join-Path $root 'tools/build-toc.mjs')
 
 if (-not $SkipPack) {
   # ③ 重打交付包 + 更新指纹
