@@ -42,11 +42,28 @@ function sess(total, ctx) {
 }
 const ctx1m = () => ({ window: 1000000, pressure: 200000, surface: 5000 })
 
-// 三行：A 与 C 都是 1M 窗口，B 也是 1M —— 差别只在**每 10 秒增量**。
-// A 每格 +112k（11.2% → 9px）、B 每格 +423k（42.3% → 12px）、C 的 ctx 缺失（兜底 1M，同 A → 9px）。
+// 五行。第 108 轮之前只有前三行，而它们**全是 1M 窗口** ——
+// 产品对标十一审实测：「我变异第二行，把 fullWin 直接写死成 1000000
+//（等于删掉『按 ctx.window 分档』整条特性），sparkline-window.mjs ✓ 9/9 全绿。」
+// 因为「分档」这个自变量从头到尾没被变过。
+//
+//   A：1M 窗口，每格 +112k → 11.2% → 9px
+//   B：1M 窗口，每格 +423k → 42.3% → 12px
+//   C：ctx 缺失 → 兜底 1M → 与 A 同档（9px）
+//   D：**128k 窗口**，每格同样 +112k → 87.5% → 12px
+//       ← 这一行才是真正的自变量：同增量、不同窗口。
+//         写死 1M 时 D 会掉到 9px，立刻红。
+//   E：**零增长**（total 不动）→ 20 格全是 0.8px 底线
+//       ← 负控。唯一能守住「空窗可见」的东西。
 const payload = {
   build: '2026-12-01.18',
-  sessions: { a: sess(20000, ctx1m()), b: sess(20000, ctx1m()), c: sess(20000, null) },
+  sessions: {
+    a: sess(20000, ctx1m()),
+    b: sess(20000, ctx1m()),
+    c: sess(20000, null),
+    d: sess(20000, { window: 128000, pressure: 1000, surface: 100 }),
+    e: sess(20000, ctx1m()),
+  },
 }
 
 let failed = 0
@@ -101,7 +118,7 @@ try {
     const now = Date.now()
     const rows = {}
     const st = new Map()
-    const ids = ['a', 'b', 'c']
+    const ids = ['a', 'b', 'c', 'd', 'e']
     for (const id of ids) {
       rows[id] = { id, title: '会话 ' + id.toUpperCase(), cwd: 'D:/x/probe', updatedAt: now, blank: false, origin: 'user' }
       st.set(id, { running: true })
@@ -119,6 +136,12 @@ try {
     payload.sessions.a.total += 112000
     payload.sessions.b.total += 423000
     payload.sessions.c.total += 112000
+    payload.sessions.d.total += 112000   // 与 A 同增量，但窗口小 8 倍
+    // e 只在第一个 tick 加 1000（让 sparkline 有一根柱子、整块画得出来），
+    // 之后完全不动 —— 负控。注意：**一直零增长的行根本不画 sparkline**
+    // （client.js 的 spark.length >= 1 才渲染），所以「全空窗」只能这样造：
+    // 先有一个点 → 读 A-D → 把时钟拨快 220 秒让那个点老出 20 格窗口 → 再读 E。
+    if (i === 1) payload.sessions.e.total += 1000
     await page.waitForTimeout(9000)
   }
 
@@ -145,10 +168,19 @@ try {
   const A = await readRow('会话 A')
   const B = await readRow('会话 B')
   const C = await readRow('会话 C')
+  const D = await readRow('会话 D')
+  // e 的那个点要老出 20 格窗口（20 × 10s = 200s，多给 20s 余量），
+  // 才能造出「整块画得出来、但 20 格全空」的负控场景。
+  await page.evaluate(() => window.__adv(220000))
+  await page.waitForTimeout(9000)
+  const E = await readRow('会话 E')
 
-  check('三行都渲染出了 sparkline', A.svg === true && B.svg === true && C.svg === true,
-    'A=' + A.svg + ' B=' + B.svg + ' C=' + C.svg)
-  check('20 格（时间窗）', A.n === 20 && B.n === 20 && C.n === 20, 'A=' + A.n + ' B=' + B.n + ' C=' + C.n)
+  check('五行都渲染出了 sparkline',
+    A.svg === true && B.svg === true && C.svg === true && D.svg === true && E.svg === true,
+    'A=' + A.svg + ' B=' + B.svg + ' C=' + C.svg + ' D=' + D.svg + ' E=' + E.svg)
+  check('20 格（时间窗）',
+    A.n === 20 && B.n === 20 && C.n === 20 && D.n === 20 && E.n === 20,
+    'A=' + A.n + ' B=' + B.n + ' C=' + C.n + ' D=' + D.n + ' E=' + E.n)
 
   // ① 硬断言：同一窗口下，增量差 3.8 倍，柱高必须不同
   //   A: 112k/1M = 11.2% → 9px
@@ -158,8 +190,31 @@ try {
   check('+112k 落在第 3 档（9px）', A.max === 9, 'A.max=' + A.max)
   check('+423k 落在第 5 档（12px）', B.max === 12, 'B.max=' + B.max)
 
-  // ② ctx 缺失走兜底 1M —— 和 A 同档
+  // ①b ⚠ 真正的自变量：**同增量、不同窗口**（第 109 轮补，产品对标十一审要求的）。
+  // 他那句：「三行 fixture 全是 1M 窗口 ——『分档』这个自变量从头到尾没被变过。
+  // 我把 fullWin 直接写死成 1000000，sparkline-window.mjs ✓ 9/9 全绿。」
+  //   D：128k 窗口，每格同样 +112k → 87.5% → 12px
+  //   写死 1M 时 D 会掉到 9px，这条立刻红。
+  check('**同增量 +112k，128k 窗口必须比 1M 窗口高**（写死 1M 就靠这条抓）',
+    D.max === 12 && A.max === 9, 'D.max=' + D.max + '（128k）A.max=' + A.max + '（1M）')
+
+  // ①c 负控：零增长的行必须是「20 个空窗」—— 唯一能守住「空窗可见」的东西。
+  // ⚠ 产品对标十一审给的是「E.max === 0.8 && E.nonEmpty === 20」，
+  // 但 readRow 里 nonEmpty 的定义是 heights.filter((h) => h > 0.81).length ——
+  // 它数的是「有数据」的格子，**不含 0.8 的底线**。所以零增长行的正确口径是
+  // E.nonEmpty === 0（一格数据都没有）+ E.max === 0.8（底线还在）。
+  // 照他写的 20 会是假红 —— 而假红和假绿一样坏。
+  check('**零增长的行：一格数据都没有，但 20 格的 0.8px 底线都在**（空窗可见的负控）',
+    E.max === 0.8 && E.nonEmpty === 0 && E.n === 20,
+    'E.max=' + E.max + '（底线）E.nonEmpty=' + E.nonEmpty + '（有数据的格）E.n=' + E.n)
+
+  // ①d 「20 格 / 3 个采样点」的语义固定下来（A 只有 3 格有柱）
+  check('A 只有 3 格有柱（20 格 / 3 个采样点）', A.nonEmpty === 3, 'A.nonEmpty=' + A.nonEmpty)
+
+  // ② ctx 缺失走兜底 1M —— 和 A 同档，而且 title 要写出来是 1M
   check('ctx 缺失的行兜底 1M，与 A 同档（9px）', C.max === A.max, 'C.max=' + C.max + ' A.max=' + A.max)
+  check('C（ctx 缺失）的 title 里写的是「窗口 1M」',
+    typeof C.title === 'string' && C.title.indexOf('1M') >= 0, String(C.title))
 
   // ③ title 写的是窗口百分比
   check('A 的 title 含「窗口 1M」与百分比',
