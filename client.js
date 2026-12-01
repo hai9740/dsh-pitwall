@@ -91,7 +91,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-12-01.40'
+    const BUILD = '2026-12-01.41'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -7219,10 +7219,15 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
       // 不能用受当前筛选影响的 counts——否则筛「失败」时窄条会显示「0 个在跑」，误判全局。
       const railCounts = chipCounts
       const needCount = railCounts.wait + railCounts.fail
+      // ⚠ 预览列表的选取要用和 needCount 同一个判据（第 107 轮，可观测十一审）。
+      // 他的实测：标题说「要你管的 5」，列表里 1 个等我 + 2 个在跑，
+      // 孩子挂了的（groupPhase=fail）根本没进 —— 因为 needCount 来自 chipCounts（groupPhase），
+      // 而下面三段选取用的是 rows[i].phase（own phase）。面板自己前后矛盾。
+      const pvPhaseOf = (r) => (r.groupPhase !== undefined && r.groupPhase !== null ? r.groupPhase : r.phase)
       const previewSide = dock.side === 'right' ? 'right' : 'left'
       const previewDoneCount = (() => {
         let n = 0
-        for (let i = 0; i < rows.length; i += 1) if (rows[i].phase === 'done') n += 1
+        for (let i = 0; i < rows.length; i += 1) if (pvPhaseOf(rows[i]) === 'done') n += 1
         return n
       })()
       const previewTitleText = needCount > 0
@@ -7235,17 +7240,17 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
       // 预览标题要跟着「实际列出来的行」走：没有待办也没有在跑时，
       // 列的多半是刚完成的——原来固定写「在跑」，会让人以为它们还在跑。
       for (let i = 0; i < rows.length && previewRows.length < 3; i += 1) {
-        if (rows[i].phase === 'wait' || rows[i].phase === 'fail') previewRows.push(rows[i])
+        if (pvPhaseOf(rows[i]) === 'wait' || pvPhaseOf(rows[i]) === 'fail') previewRows.push(rows[i])
       }
       for (let i = 0; i < rows.length && previewRows.length < 3; i += 1) {
         // 未读完成：排在「等我」之后、「在跑」之前——完成了没看，是小窗最该点到的一类。
-        if (rows[i].phase === 'run' && previewRows.indexOf(rows[i]) < 0) previewRows.push(rows[i])
+        if (pvPhaseOf(rows[i]) === 'run' && previewRows.indexOf(rows[i]) < 0) previewRows.push(rows[i])
       }
       for (let i = 0; i < rows.length && previewRows.length < 3; i += 1) {
         if (previewRows.indexOf(rows[i]) < 0) previewRows.push(rows[i])
       }
       const firstWaiting = (function () {
-        for (let i = 0; i < rows.length; i += 1) if (rows[i].phase === 'wait' || rows[i].phase === 'fail') return rows[i].id
+        for (let i = 0; i < rows.length; i += 1) if (pvPhaseOf(rows[i]) === 'wait' || pvPhaseOf(rows[i]) === 'fail') return rows[i].id
         return null
       })()
 
