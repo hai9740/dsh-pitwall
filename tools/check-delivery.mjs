@@ -31,8 +31,11 @@ if (!fs.existsSync(DIR)) {
 
 // 1. 文件数：README 里写的 = 实际（不含索引自身）
 const files = fs.readdirSync(DIR).filter((f) => fs.statSync(path.join(DIR, f)).isFile())
-const idx = '交付索引-会话看板（2026-11）.xlsx'
-const actual = files.filter((f) => f !== idx).length
+// ⚠ 索引文件名里的月份也是写死的（第 95 轮，工程十审 #1）：
+// 原来只排除「2026-11」的索引，12 月一旦放进「2026-12」索引，它会被当普通文件多数一个。
+// 改成按前缀排除 —— 月份怎么变都认得。
+const idxPrefix = '交付索引-会话看板（'
+const actual = files.filter((f) => f.indexOf(idxPrefix) !== 0).length
 // ⚠ README 不存在时跳过，不能崩（第 85 轮）。
 // 新月份的交付目录刚建出来时只有 zip + sha256，没有 README ——
 // 原来这里直接 readFileSync，ENOENT 一抛就 exit 1，整个 ship 卡死。

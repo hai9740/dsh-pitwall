@@ -36,6 +36,10 @@ Step '全量测试' {
 }
 
 
+# ⚠ $stamp 必须在 Step 外面定义（第 95 轮）。
+# Step 的 scriptblock 有作用域隔离 —— 定义在里面的话，
+# 「更新 sha256 指纹」那一步拿到的是空串，文件名变成「源码备份-.sha256」。
+$stamp = Get-Date -Format "yyyy-MM-dd"
 if (-not $SkipPack) {
   # ③ 重打交付包 + 更新指纹
   $dst = $Delivery
@@ -47,8 +51,15 @@ if (-not $SkipPack) {
 
   Step "重打交付包（$dst）" {
     $tmp = Join-Path $env:TEMP ("pitwall-pack-" + [guid]::NewGuid().ToString('N').Substring(0, 8))
-    Copy-Item $root $tmp -Recurse -Force
-    $zip = Join-Path $dst '会话看板-源码备份-2026-11-22.zip'
+    # ⚠ 排除 .git / _scratch / node_modules（第 95 轮，工程十审 #5）。
+    # 原来的包是 1584 条目 / 37.93 MB：.git 1444 条、_scratch 60 条、真源码只有 80 条。
+    # 更要命的是 _scratch\pre51\client.js 的 BUILD = 2026-11-30.46 与包根同名 ——
+    # 解包后按文件名回退，会拿到 11-30 的旧版。
+    # robocopy 的退出码 0~7 都算成功，必须显式归零，否则 Step 会误判失败。
+    & robocopy $root $tmp /E /XD ".git" "_scratch" "node_modules" /NFL /NDL /NJH /NJS | Out-Null
+    $global:LASTEXITCODE = 0
+    # ⚠ 包名不能再写死日期（第 95 轮）：它一直叫「2026-11-22」，内容是 12-01 —— 名字在说谎。
+    $zip = Join-Path $dst ("会话看板-源码备份-" + $stamp + ".zip")
     Remove-Item $zip -Force -ErrorAction SilentlyContinue
     Compress-Archive -Path "$tmp\*" -DestinationPath $zip -CompressionLevel Optimal
     Remove-Item $tmp -Recurse -Force
@@ -68,7 +79,9 @@ if (-not $SkipPack) {
       $h = (Get-FileHash $p -Algorithm SHA256).Hash
       "$f $h"
     }
-    $out = Join-Path $dst '会话看板-源码备份-2026-11-22.sha256'
+    # ⚠ sha256 的文件名也要跟 zip 名一致（第 95 轮）：
+    # 原来它也写死 2026-11-22，新 zip 叫 2026-12-01 → check-delivery 报「回退包缺 .sha256」。
+    $out = Join-Path $dst ('会话看板-源码备份-' + $stamp + '.sha256')
     Set-Content -Path $out -Value ($lines -join "`n") -Encoding ascii -NoNewline
     Add-Content -Path $out -Value "`n" -Encoding ascii -NoNewline
     Write-Host "  指纹 $($files.Count) 个文件"
