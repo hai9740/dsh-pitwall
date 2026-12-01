@@ -1375,9 +1375,23 @@ if (!/SLOT_MS\s*=\s*10000/.test(code)) throw new Error('sparkline 没有 10 秒�
 if (!/SLOTS\s*=\s*20/.test(code)) throw new Error('sparkline 不是 20 格')
 if (!/slots\[idx\] \+= spark\[pi\]\.delta/.test(code)) throw new Error('sparkline 没按时间戳落格')
 if (!/spark\[si\]\.delta/.test(code)) throw new Error('sparkline 的点结构不是 { t, delta }')
-if (!/FULL\s*=\s*4000/.test(code)) throw new Error('sparkline 没有固定标度（还是每行自 maxV 归一）')
+// 第 89 轮：标度从「固定 4000/格」改成「按 ctx.window 归一 + 分档」。
+// 对标九审实测的硬证据：「112k / 250k / 423k 三种量级画出来逐像素相同」——
+// 固定标度在真机上只有「空 / 满」两档，答不了「谁烧得快」。
+// 他的方案照做：柱高 = 该格增量 ÷ ctx.window，按 0/<1%/1-5%/5-15%/15-40%/≥40%
+// 分到 0/3/6/9/11/12 px（分档不线性，线性 1% 的格看不见）。
+if (!/state\.ctx\.window/.test(code)) throw new Error('sparkline 没按 ctx.window 归一（还是固定标度）')
+if (!/pct < 0\.01\) hv = 3/.test(code)) throw new Error('sparkline 分档缺 <1% 那一档')
+if (!/pct < 0\.05\) hv = 6/.test(code)) throw new Error('sparkline 分档缺 1-5% 那一档')
+if (!/pct < 0\.15\) hv = 9/.test(code)) throw new Error('sparkline 分档缺 5-15% 那一档')
+if (!/pct < 0\.40\) hv = 11/.test(code)) throw new Error('sparkline 分档缺 15-40% 那一档')
+// 第 11 条断言（对标九审要求）：title 必须只加窗口内的点。
+// 上一版的 bug 是「循环加 spark[] 全部（留 40 点 = 400 秒），标签却写 200 秒」，
+// 他实测「40 个点、跨 400 秒、每笔 +5k → 标题是 +200k，而图里那 200 秒只有 +100k」。
+if (!/back >= 0 && back < 20/.test(code)) throw new Error('title 没按窗口过滤（会把 400 秒前的点也算进去）')
+if (!/窗口 ' \+ formatTokens\(win\)/.test(code)) throw new Error('title 没写窗口百分比')
 if (!/opacity: hv > 0 \? 1 : 0\.28/.test(code)) throw new Error('空窗格子没有可见的底线')
-console.log('✓ sparkline 是时间窗 + 空窗可见 + 固定标度（静态；真机行为仍未实测）')
+console.log('✓ sparkline 是时间窗 + 空窗可见 + 按 ctx.window 分档 + title 只算窗口内')
 console.log('✓ 演示受 demoVisible 约束（回退审计那条不再是假测试）')
 console.log('✓ 状态徽章已移除，等待时长并入副标题，且状态词/等时都有保底位')
 }

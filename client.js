@@ -91,7 +91,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-12-01.12'
+    const BUILD = '2026-12-01.13'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -5490,14 +5490,24 @@ function WhaleMark(props) {
               // ⚠ 只加**窗口内**的点（第 78 轮，对标八审实测）。
               // 上一版循环加的是 spark[] 全部（留 40 点 = 400 秒），
               // 标签却写「最近 200 秒」—— 实测 2 倍。
-              // 「上一版『最近 N 次采样』至少是真的，这句话现在是假的。」
+              // 第 89 轮按对标九审的要求补两样：百分比 + 最快一格。
               var sum = 0
+              var peak = 0
               var nowSlotT = Math.floor(Date.now() / 10000)
               for (var si = 0; si < spark.length; si += 1) {
                 var back = nowSlotT - Math.floor(spark[si].t / 10000)
-                if (back >= 0 && back < 20) sum += spark[si].delta
+                if (back >= 0 && back < 20) {
+                  sum += spark[si].delta
+                  if (spark[si].delta > peak) peak = spark[si].delta
+                }
               }
-              return '最近 200 秒共 +' + formatTokens(sum)
+              var win = (state !== null && state !== undefined
+                && state.ctx !== null && state.ctx !== undefined
+                && typeof state.ctx.window === 'number' && state.ctx.window > 0)
+                ? state.ctx.window : 1000000
+              var ratio = win > 0 ? Math.round((sum / win) * 100) : 0
+              return '最近 200 秒共 +' + formatTokens(sum) + '（窗口 ' + formatTokens(win) + ' 的 ' + ratio + '%）'
+                + (peak > 0 ? ' · 最快一格 +' + formatTokens(peak) : '')
             })()),
           ].concat((function () {
             // ── 时间窗分格（第 72 轮）────────────────────────────────
@@ -5514,20 +5524,41 @@ function WhaleMark(props) {
               var idx = SLOTS - 1 - (nowSlot - Math.floor(spark[pi].t / SLOT_MS))
               if (idx >= 0 && idx < SLOTS) slots[idx] += spark[pi].delta
             }
-            // ── 固定标度（第 72 轮）──────────────────────────────────
-            // 对标七审：「每行独立归一 —— 500 token 和 500k 一样高，跨行没法比，
-            // 而看板的价值恰恰在跨会话比较。」
-            // 现在：满格 = 4000 token/格，20 格合计 80k 顶（第 78 轮更正：之前写 40k 是算错的）。
-            // 超过 4000 的单格截顶 —— 看图的人只需要知道「这一格很烫」。
-            // ⚠ 第 78 轮对标八审实测：真机 8 秒增量是 112k~423k，是满格的 28~106 倍，
-            // 所以真机上几乎每一格都顶格 —— 图上只有「空 / 满墙」两档，
-            // 「谁烧得快」仍然答不了。这条下轮要做（按 1M 窗口归一或按真实分布定标度）。
-            var FULL = 4000
+            // ── 按 ctx.window 归一 + 分档（第 89 轮，对标九审的方案）────────────
+            // 他上轮实测（真机逐像素量）：
+            //   「每 8 秒 +112k → 20 格里顶格 17 格，最高柱 12
+            //     每 8 秒 +250k → 顶格 17 格，最高柱 12
+            //     每 8 秒 +423k → 顶格 17 格，最高柱 12
+            //     三种量级画出来逐像素相同。」
+            // 也就是说固定 4000/格 的标度在真机上只有「空 / 满」两档，
+            // 而且会把「每格都在烧、只是窗口里只有 2 个采样点」误读成「只有那两格在烧」。
+            //
+            // 他的方案（照做）：
+            //   柱高画「该格增量 ÷ ctx.window」的百分比
+            //   **分档不线性**（线性 1% 的格看不见）：
+            //     0 / <1% / 1–5% / 5–15% / 15–40% / ≥40% → 0 / 3 / 6 / 9 / 11 / 12 px
+            //   分母用 ctx.window 而不是 p95 或常量：
+            //     ① 冷启动没样本；② 同一块板上 441M 和 3.12B 并存，p95 会被大行拽走；
+            //     ③ 常量一改，历史截图全废。window 是唯一稳定、每行自带、跨行可比的分母。
+            //
+            // 兜底：没有 ctx 的会话（老数据）按 1M 算 —— 那是 DSH 的默认窗口。
+            var fullWin = (state !== null && state !== undefined
+              && state.ctx !== null && state.ctx !== undefined
+              && typeof state.ctx.window === 'number' && state.ctx.window > 0)
+              ? state.ctx.window : 1000000
             var nodes = []
             var bw = 40 / SLOTS
             for (var bi = 0; bi < SLOTS; bi += 1) {
               var v = slots[bi]
-              var hv = v <= 0 ? 0 : Math.max(1, Math.min(12, (v / FULL) * 12))
+              var pct = v <= 0 ? 0 : v / fullWin
+              var hv = 0
+              if (pct > 0) {
+                if (pct < 0.01) hv = 3
+                else if (pct < 0.05) hv = 6
+                else if (pct < 0.15) hv = 9
+                else if (pct < 0.40) hv = 11
+                else hv = 12
+              }
               // 空格子也画一条 0.8px 的底线：让「这里什么都没发生」可见，
               // 而不是和「没有这一格」混在一起（空窗可见是对标要求的一半）。
               nodes.push(h('rect', {
