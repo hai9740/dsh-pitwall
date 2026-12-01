@@ -86,6 +86,13 @@ if (-not $SkipPack) {
     Add-Content -Path $out -Value "`n" -Encoding ascii -NoNewline
     Write-Host "  指纹 $($files.Count) 个文件"
   }
+
+  # ④ 生成交付目录的 README（第 96 轮，工程十审 #4）
+  # check-delivery 的前两项（文件数 / 组数）都靠它 —— 没有 README 就静默跳过，
+  # 5 项里只剩 1 项在跑，却仍打印「交付一致性检查通过 ✅」。缺的是文件，不是检查。
+  Step '生成交付 README' {
+    & $node (Join-Path $root 'tools/gen-delivery-readme.mjs') $dst
+  }
 }
 
 # ④ 收尾：目录 / 清单 / 一致性 / 体检
