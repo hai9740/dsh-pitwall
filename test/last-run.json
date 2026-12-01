@@ -1,7 +1,7 @@
 {
-  "at": "2026-12-01T10:29:32.453Z",
-  "groups": 31,
-  "pass": 490,
+  "at": "2026-12-01T10:49:14.828Z",
+  "groups": 32,
+  "pass": 493,
   "perGroup": [
     {
       "name": "doc-health",
@@ -76,6 +76,11 @@
     {
       "name": "visibility-compact",
       "pass": 7,
+      "ok": true
+    },
+    {
+      "name": "collapsed-fail",
+      "pass": 3,
       "ok": true
     },
     {

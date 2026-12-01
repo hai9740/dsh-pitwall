@@ -91,7 +91,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-12-01.52'
+    const BUILD = '2026-12-01.54'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -6227,9 +6227,14 @@ const rowLimit = mode === 'compact' ? Math.min(compactRowLimit(allRows), rowsByH
         // 形成反馈环。切会话时内容高度一变，卡片就上下弹。只建一次，靠 observer 自己监听。
       }, [])
 
-      // token 用量：只在小窗展开且页面可见时轮询，收起/后台一律停
+      // token 用量：展开且页面可见时轮询；收起态**只拉一次**。
+      // ⚠ 第 119 轮（可观测十二审挖出的竞态）：原来是 `if (!expanded) return undefined` ——
+      // 收起态一次都不拉，stateMap 只能靠 localStorage 缓存。
+      // 冷启动 + 无缓存时，「失败」这一维整段消失：
+      //   行 data-phase=idle / sub 里没有「1 败」/ chips 不带数字 / 窄条主数字 = 0
+      // 而窄条是**唯一常驻表面**，它报「0 个要你管」是漏报方向，最难被注意。
+      // 修法不是「收起态也轮询」（那违背省电的初衷），而是「收起态拉一次」。
       React.useEffect(() => {
-        if (!expanded) return undefined
         let alive = true
         let busy = false
         let routeIndex = 0
@@ -6304,7 +6309,13 @@ const rowLimit = mode === 'compact' ? Math.min(compactRowLimit(allRows), rowsByH
             })
         }
         load()
-        // 页面藏起来就彻底停掉定时器（不是每次空转 return）；切回来立刻补一次，
+        // ⚠ 收起态：只拉这一次，不挂定时器（第 119 轮）。
+        // 这样窄条/方点/「失败」维首次就有真数据，而省电的初衷不变 ——
+        // 收起态仍然不轮询，展开后才 start()。
+        if (!expanded) {
+          loadRef.current = load
+          return () => { alive = false }
+        }
         // 否则用户切回 DSH 时还要盯着旧数据等一个周期。
         // 用「自调度 setTimeout」而不是 setInterval：每轮都重新算 nextPollMs()，
         // 活跃度/焦点一变下一轮就换节奏，不用重建定时器、也不会让旧间隔卡住。
