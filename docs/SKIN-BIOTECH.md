@@ -692,7 +692,7 @@ node  -tools\test-all.mjs          全量测试（21 组）
 | `events` | 12 | ✅ | 最近事件提取（三类事件/取尾部/脏输入/无时间戳） |
 | `host-cancel` | 19 | ✅ | 写路由 /cancel（405/空id/非字符串/服务未挂/error.code/4096上限） |
 | `sparkline` | 10 | ✅ | 时间窗 20 格、空窗可见、固定标度、hover 提示（第 76 轮） |
-| `sparkline-window` | 13 | ✅ | 按 ctx.window 分档的**行为**断言：112k=9px / 423k=12px（第 93 轮） |
+| `sparkline-window` | 15 | ✅ | 按 ctx.window 分档的**行为**断言：112k=9px / 423k=12px（第 93 轮） |
 | `gray-dot` | 13 | ✅ | 孩子挂了（status 无条目）时父行圆点必须玫红、落在失败组、能被筛出来（第 94 轮） |
 | `visibility-compact` | 7 | ✅ | 窄档 264px 下的可见性扫描（同一套断言，另一个世界，第 99 轮） |
 | `cyber` | 11 | ✅ | 赛博皮肤逐项生效 |
@@ -712,7 +712,7 @@ node  -tools\test-all.mjs          全量测试（21 组）
 | `actions` | 32 | ✅ | 三个动作（要批什么 / 批准拒绝 / 停止 POST） |
 | `visibility-scan` | 9 | ✅ | 副标题可见性（scrollWidth > clientWidth 即被裁） |
 
-合计 **31 组 / 488 条断言**，跑于 2026-12-01T09:30:54.464Z。
+合计 **31 组 / 490 条断言**，跑于 2026-12-01T09:51:15.305Z。
 <!-- TESTTABLE:END -->
 
 ## 十、任务达成有几层（第 230 轮，先生问的）

@@ -161,6 +161,10 @@ try {
       found: true, svg: true, n: rects.length,
       nonEmpty: heights.filter((h) => h > 0.81).length,
       max: Math.max.apply(null, heights),
+      // ⚠ 补 min（第 116 轮，产品对标十二审 M4）：
+      // 原来只回 max，于是「20 格底线只画了一半」实测全绿 ——
+      // E.max===0.8 只证明「最高的那根是 0.8」，不证明「20 格都在」。
+      min: Math.min.apply(null, heights),
       title: titleEl !== null ? titleEl.textContent : null,
     }
   }, ttl)
@@ -207,6 +211,16 @@ try {
   check('**零增长的行：一格数据都没有，但 20 格的 0.8px 底线都在**（空窗可见的负控）',
     E.max === 0.8 && E.nonEmpty === 0 && E.n === 20,
     'E.max=' + E.max + '（底线）E.nonEmpty=' + E.nonEmpty + '（有数据的格）E.n=' + E.n)
+
+  // ①c2 ⚠ 标题侧也要钉住非 1M 窗口（第 116 轮，产品对标十二审 M3）。
+  // 原来 title 那条只验 A（1M）含「窗口」和「%」、B 的百分比大于 A ——
+  // 把 var win 写成常量 1000000，13 条照样全绿。
+  check('D（128k 窗口）的 title 里写的是「128k」',
+    typeof D.title === 'string' && D.title.indexOf('128k') >= 0, String(D.title))
+
+  // ①c3 ⚠ 20 格底线全都要在（M4）：min 才能证明这一点，max 不行。
+  check('**零增长行的 20 格底线「全都在」**（min=0.8，M4 就靠这条抓）',
+    E.min === 0.8, 'E.min=' + E.min + ' E.max=' + E.max)
 
   // ①d 「20 格 / 3 个采样点」的语义固定下来（A 只有 3 格有柱）
   check('A 只有 3 格有柱（20 格 / 3 个采样点）', A.nonEmpty === 3, 'A.nonEmpty=' + A.nonEmpty)
