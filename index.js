@@ -39,7 +39,7 @@ export const name = 'dsh-pitwall'
 export const inject = ['webServer']
 // 宿主构建标记：和 client.js 的 BUILD 一起更新。
 // 两边不一致 = 服务端是新的、浏览器还在用旧模块（缓存），排查时一眼可判。
-const HOST_BUILD = '2026-12-01.69'
+const HOST_BUILD = '2026-12-01.70'
 
 // ⚠ 模块加载时算一次 index.js 自己的 sha256（第 126 轮，产品对标十二审）。
 // 为什么需要它：HOST_BUILD 是**手写**的版本串，只在 bump-build 时变。
@@ -56,6 +56,15 @@ const SELF_HASH = (() => {
   } catch (_) {
     return null
   }
+})()
+
+// ⚠ client.js 的 sha256，也在加载时算一次（第 134 轮）。
+// 客户端那一半的「改了代码没 bump」原来抓不到 —— 现在两边都有哈希。
+const CLIENT_HASH = (() => {
+  try {
+    const p = fileURLToPath(new URL('./client.js', import.meta.url))
+    return createHash('sha256').update(readFileSync(p)).digest('hex').toUpperCase()
+  } catch (_) { return null }
 })()
 
 const ROUTES = ['/plugin/dsh-pitwall/state', '/plugin/dsh-pitwall/tokens']
@@ -792,7 +801,19 @@ export function apply(ctx) {
 				//   『改了代码没 bump』是开发中最常见的状态，那时它就是假绿。」
 				// 这个值在**模块加载那一刻**算一次，之后不变 ——
 				// 所以它代表的是「进程内存里那份代码」，不是「盘上现在那份」。
+				// ⚠ 哈希要**两边都算**（第 134 轮，工程十三审实测）：
+				// 「只覆盖 index.js，不覆盖 client.js。我把 client.js 加一行注释、
+				//   不动 BUILD、不动 index.js：改之前 exit=0；改之后 exit=0。
+				//   『改了代码没 bump』这个最常见的状态，**在客户端那一半仍然是假绿**。」
+				// 所以宿主把 client.js 的 sha256 也算一份报上来（它读的是部署目录里的那份，
+				// 也就是被真正加载的那份）。
 				codeHash: SELF_HASH,
+				clientHash: CLIENT_HASH,
+				// ⚠ 算不出源码哈希时要**说出来**，不能无声降级（第 134 轮，工程十三审）：
+				// 「SELF_HASH === null 应该报『本宿主算不出源码哈希』，而不是无声降级。」
+				// 静默 null 会让 host-live-check 退回版本串比对，
+				// 而那正是第 126 轮修掉的那个假绿。
+				codeHashError: SELF_HASH === null ? 'self-hash-unavailable' : null,
 				// 能力位：目前只有 cancel 一个。以后加动作就往这里加。
 				features: { cancel: canCancel },
 				sessions: payload.sessions,

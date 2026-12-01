@@ -30,6 +30,24 @@ const oldEnd = lines.findIndex((l) => l.trim() === '<!-- TOC:END -->')
 // 「连续两次跑结果一致」的幂等检查都会放它过。
 const hasBegin = oldStart >= 0
 const hasEnd = oldEnd >= 0
+// ⚠ 只许有一对（第 134 轮，工程十三审实测）。
+// 他的实测：「成对重复（2 个 BEGIN + 2 个 END，配对着，不是半损）全放行。
+//   build-toc exit=0 → BEGIN=2 END=2「## 目录」=2 size=179801
+//   doc-health exit=0 文档健康检查通过 ✅
+//   build-toc 再跑 exit=0 → 还是 179801（尺寸稳定）
+//   这跟你第 125 轮描述的那条一模一样：『尺寸稳定，所以任何连跑两次一致的幂等检查都会放它过』。
+//   判据只查了配对，没查**只许有一对**。」
+// 所以配对之外还要数个数 —— 成对重复也是坏，只是坏得稳定。
+const _cntMarker = (needle) => lines.filter((l) => l.trim() === needle).length
+const _nBegin = _cntMarker('<!-- TOC:BEGIN -->')
+const _nEnd = _cntMarker('<!-- TOC:END -->')
+if (_nBegin > 1 || _nEnd > 1) {
+  console.error('✗ TOC 标记重复，拒绝继续：')
+  console.error('  BEGIN 有 ' + _nBegin + ' 个，END 有 ' + _nEnd + ' 个（只许各一个）')
+  console.error('  成对重复也是坏 —— 而且它的尺寸是稳定的，所以幂等检查看不出来。')
+  console.error('  请手工修：只留第一对 BEGIN/END，删掉后面重复的。')
+  process.exit(1)
+}
 if (hasBegin !== hasEnd || (hasBegin && hasEnd && oldEnd < oldStart)) {
   console.error('✗ TOC 标记半损，拒绝继续：')
   console.error('  BEGIN 在 ' + (hasBegin ? '第 ' + (oldStart + 1) + ' 行' : '（缺失）'))

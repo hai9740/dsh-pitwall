@@ -121,8 +121,25 @@ const diskHost = plugin['index.js'].hostBuild
 const verify = {
   diskHostBuild: diskHost,
   runningBuild: running.build || null,
-  same: running.build !== undefined && running.build !== null && diskHost !== null && running.build === diskHost,
+  // ⚠ junction 必须真指向 ROOT（第 134 轮，工程十三审实测）。
+  // 他的实测：「造一个指向别处的 junction，它照样 exit 0，控制台一个字都不提。
+  //   junction → C:\...\Temp\other（不是 ROOT）
+  //   输出：symlink true → ...\other / ✅ 内存里跑的（2026-12-01.50）就是盘上这份
+  //   exit = 0
+  //   pointsToRoot 只写进了 JSON，**控制台不打印，也不参与 exit code**。
+  //   所以它是『记录』不是『断言』—— 留档里 sha256 是 ROOT 的、被加载的却是另一份，
+  //   正是你第 117 轮想防的那件事。」
+  // 现在：pointsToRoot === false 直接让 same = false（exit 1），并在控制台说明。
+  pointsToRoot: plugin.pointsToRoot === true,
+  same: running.build !== undefined && running.build !== null && diskHost !== null
+    && running.build === diskHost
+    && plugin.pointsToRoot === true,
 }
+// 这个插件不是软链接部署（比如直接拷进 node_modules）时，pointsToRoot 是 undefined，
+// 不该因此判红 —— 只有「是软链接但指错了」才红。
+if (plugin.isSymlink !== true) verify.pointsToRoot = true
+verify.same = running.build !== undefined && running.build !== null && diskHost !== null
+  && running.build === diskHost && verify.pointsToRoot === true
 
 const manifest = { at: new Date().toISOString(), host, plugin, running, verify }
 
@@ -146,12 +163,22 @@ console.log('  git      ' + (plugin.gitHead === null
   : pad(plugin.gitHead) + (plugin.gitDirty ? '（有未提交改动）' : '（干净）')))
 console.log('  client   BUILD=' + pad(plugin['client.js'].build) + '  sha=' + pad(String(plugin['client.js'].sha256).slice(0, 16)) + '…')
 console.log('  index    HOST_BUILD=' + pad(plugin['index.js'].hostBuild) + '  sha=' + pad(String(plugin['index.js'].sha256).slice(0, 16)) + '…')
+// ⚠ junction 指向要在控制台说出来（第 134 轮，工程十三审）——
+// 原来它只写进 JSON，指错了照样打 ✅ exit 0。
+if (plugin.isSymlink === true) {
+  console.log('  junction ' + (verify.pointsToRoot === true
+    ? '指向 ROOT ✅'
+    : '**指向别处** ❌  实际 → ' + pad(plugin.targetResolved) + '，留档里的 sha256 是 ROOT 的，不是被加载那份'))
+} else {
+  console.log('  junction 不是软链接部署（直接拷贝），跳过这条断言')
+}
 console.log('')
 console.log('running（GET /plugin/dsh-pitwall/state，这条路由不需要鉴权）')
 console.log('  build    ' + pad(running.build) + (running.error ? '  （探不到：' + running.error + '）' : ''))
 console.log('')
 console.log('verify')
 if (verify.same) console.log('  ✅ 内存里跑的（' + verify.runningBuild + '）就是盘上这份（' + verify.diskHostBuild + '）')
+else if (verify.pointsToRoot === false) console.log('  ❌ **junction 指向的不是 ROOT** —— 留档里的 sha256 不能代表被加载的那份代码')
 else if (verify.runningBuild === null) console.log('  · 探不到运行中的宿主，没法判断（DSH 没跑或端口不是 ' + PORT + '）')
 else console.log('  ❌ 内存里跑的 ' + verify.runningBuild + ' ≠ 盘上 ' + verify.diskHostBuild + ' —— 需要重启 DSH')
 

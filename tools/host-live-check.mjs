@@ -67,6 +67,8 @@ try {
 //    『改了代码没 bump』是开发中最常见的状态，那时它就是假绿。」
 // 现在宿主多报一个 codeHash（加载时算一次，之后不变），拿它和盘上 sha256 比。
 // 老宿主不报 codeHash 时退回版本串比对，但文案要说清楚它只证明了版本串一致。
+// ⚠ 宿主自己说算不出哈希时，要明说，不能当成「老宿主」静默退回（第 134 轮）。
+const liveHashError = live !== null && typeof live.codeHashError === 'string' ? live.codeHashError : null
 const liveHash = live !== null && typeof live.codeHash === 'string' ? live.codeHash : null
 const buildSame = live !== null && disk !== null && live.build === disk
 const hashSame = liveHash !== null && diskHash !== null && liveHash === diskHash
@@ -95,7 +97,9 @@ if (AS_JSON) {
   } else {
     const ageMs = typeof live.at === 'number' ? Date.now() - live.at : null
     console.log('  宿主：' + live.build + (ageMs !== null ? '（数据 ' + Math.round(ageMs / 1000) + ' 秒前）' : ''))
-    console.log('  codeHash：' + (liveHash === null ? '（这个宿主版本不报，只能比版本串）' : String(liveHash).slice(0, 16) + '…'))
+    console.log('  codeHash：' + (liveHash === null
+      ? (liveHashError !== null ? '**本宿主算不出源码哈希**（' + liveHashError + '），只能比版本串' : '（这个宿主版本不报，只能比版本串）')
+      : String(liveHash).slice(0, 16) + '…'))
   }
   console.log('  源码：' + (disk === null ? '读不到 index.js 的 HOST_BUILD' : disk))
   console.log('  盘上 sha：' + (diskHash === null ? '读不到' : String(diskHash).slice(0, 16) + '…'))

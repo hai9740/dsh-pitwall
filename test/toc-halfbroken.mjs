@@ -81,11 +81,29 @@ console.log('=== ③ END 在 BEGIN 之前 ===')
 console.log('  exit=' + C.code + '  size=' + C.sizeAfter)
 check('**END 在 BEGIN 之前也拒绝（exit 1）**', C.code === 1, 'exit=' + C.code)
 
-// ④ 正常态仍幂等（这条防「治半损把正常态搞坏」）
+// ④ 成对重复（2 BEGIN + 2 END）也必须拒绝（第 134 轮，工程十三审实测）
+// 他的原话：「成对重复（2 个 BEGIN + 2 个 END，配对着，不是半损）全放行。
+//   build-toc exit=0 → BEGIN=2 END=2「## 目录」=2 size=179801
+//   doc-health exit=0 文档健康检查通过 ✅
+//   build-toc 再跑 exit=0 → 还是 179801（尺寸稳定）
+//   判据只查了配对，没查**只许有一对**。」
+// 「坏得稳定」比「坏得波动」更难发现 —— 幂等检查看不出来。
+const D0 = runOnBrokenDoc((s) => {
+  const endTag = '<!-- TOC:END -->'
+  const i = s.indexOf(endTag)
+  if (i < 0) return s
+  return s.slice(0, i + endTag.length) + '\n\n<!-- TOC:BEGIN -->\n## 目录\n\n- 重复\n\n<!-- TOC:END -->' + s.slice(i + endTag.length)
+})
+console.log('')
+console.log('=== ④ 成对重复（2 BEGIN + 2 END）===')
+console.log('  exit=' + D0.code + '  size=' + D0.sizeAfter)
+check('**成对重复也拒绝（exit 1）**（尺寸稳定，幂等检查看不出来）', D0.code === 1, 'exit=' + D0.code)
+
+// ⑤ 正常态仍幂等（这条防「治半损把正常态搞坏」）
 const D1 = runOnBrokenDoc((s) => s)
 const D2 = runOnBrokenDoc((s) => s)
 console.log('')
-console.log('=== ④ 正常态仍幂等 ===')
+console.log('=== ⑤ 正常态仍幂等 ===')
 check('**正常文档两次跑出同样大小**（治半损没搞坏幂等）',
   D1.code === 0 && D2.code === 0 && D1.sizeAfter === D2.sizeAfter,
   D1.code + '/' + D2.code + '  size ' + D1.sizeAfter + ' vs ' + D2.sizeAfter)
