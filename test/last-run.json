@@ -1,7 +1,7 @@
 {
-  "at": "2026-12-01T13:24:06.787Z",
-  "groups": 38,
-  "pass": 513,
+  "at": "2026-12-01T13:47:33.317Z",
+  "groups": 39,
+  "pass": 516,
   "perGroup": [
     {
       "name": "toc-halfbroken",
@@ -111,6 +111,11 @@
     {
       "name": "visual-readability",
       "pass": 2,
+      "ok": true
+    },
+    {
+      "name": "raildot-phase",
+      "pass": 3,
       "ok": true
     },
     {

@@ -91,7 +91,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-12-01.65'
+    const BUILD = '2026-12-01.66'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -7517,11 +7517,20 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
                     const dayStart = day.getTime()
                     const picked = []
                     const has = function (r) { return picked.indexOf(r) >= 0 }
-                    rows.forEach(function (r) { if (r.phase === 'wait' || r.phase === 'fail') picked.push(r) })
-                    // ⚠ 方点也要认 groupPhase（第 118 轮，可观测十二审实测）：
-                    // 「窄条主数字 = 4，预览标题「要你管的 4」，方点 data-dot=wait 只有 1 个
-                    //  （另 3 个画成 today 灰点）」—— 数字和方点是同一屏的两张脸。
+                    // ⚠ 方点也要认 groupPhase（第 118 轮做，第 130 轮补上漏掉的第五处）。
+                    // 可观测十二审实测：「窄条主数字 = 4，预览标题「要你管的 4」，
+                    // 方点 data-dot=wait 只有 1 个（另 3 个画成 today 灰点）」
+                    // ⚠ 第 118 轮我改了四处，**漏了这一段（第一段选取）**——
+                    // 可观测十三审实测：
+                    //   「你之所以看到「4 个都红」，是因为第三段（today 选取）也换了 rdPhase：
+                    //    父行今天动过的行，会从 today 那段进来，再按 rdPhase 标成 wait。
+                    //    所以你的夹具过了，类没关。」
+                    //   全今天（4 行孩子在等）   → need=4  dots=[wait,wait,wait,wait]  ← 我的夹具
+                    //   混合（1 今天 + 3 昨天）  → need=4  dots=[wait]                ← 原症状
+                    //   全昨天（4 行孩子在等）   → need=4  dots=[]                    ← 比原来更糟
+                    // 声明必须在这段之前（TDZ）。
                     const rdPhase = function (r) { return r.groupPhase !== undefined && r.groupPhase !== null ? r.groupPhase : r.phase }
+                    rows.forEach(function (r) { if (rdPhase(r) === 'wait' || rdPhase(r) === 'fail') picked.push(r) })
                     rows.forEach(function (r) { if (rdPhase(r) === 'done' && r.unread === true && !has(r)) picked.push(r) })
                     rows.forEach(function (r) {
                       const at = typeof r.at === "number" ? r.at : 0
