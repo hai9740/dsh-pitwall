@@ -91,7 +91,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-12-01.36'
+    const BUILD = '2026-12-01.37'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -5171,10 +5171,15 @@ function WhaleMark(props) {
       // 我第一版判 indexOf(baseTag) === 0，永远不成立，所以那个词没去掉。
       // 改成：去掉任意位置出现的**第一个** baseTag，再把多出来的分隔符收掉。
       const _idxTag = baseTag !== '' ? subFull.indexOf(baseTag) : -1
-      const subFullForLabel = _idxTag < 0 ? subFull
+      const _subBase = _idxTag < 0 ? subFull
         : (subFull.slice(0, _idxTag) + subFull.slice(_idxTag + baseTag.length))
           .split(' · · ').join(' · ')
           .replace(/^\s*·\s*/, '').replace(/\s*·\s*$/, '').trim()
+      // ⚠ 把被源头切掉的那半句补回来（第 104 轮，可观测十一审的 ⑤）——
+      // 但必须等 fullDetail 算出来（它在下面 L5214 之后），否则 TDZ 崩。
+      // 这是他实测的那句：「displayReason 34 字：屏上 12/34、悬停 34/34、**读屏 12/34**。」
+      // 注意准确措辞：『读屏拿不到完整』只在 displayReason 和 >42 字的问题上成立；
+      // 对 reason（≤40 字）读屏是全的。别把它写成『读屏一概丢』。
       const sub = subPartsKept.map((p) => p.text).filter((x) => x !== '').join(' · ')
       // title 比副标题多一条：**问题类的选项**。
       // 为什么只放 title 不放副标题：副标题预算只有 30 权重（约 15 字），
@@ -5190,12 +5195,31 @@ function WhaleMark(props) {
       // 「删除 6 个包内 147 个文件，然后发布到 npm」的「个文件，然后发布到 npm」
       // 在整个 UI 里都不存在。原句在切片之前就在手里，所以单独取一份完整的。
       const piFull = (row.status !== undefined && row.status !== null) ? row.status.pendingInteraction : undefined
+      // ⚠ 提到 if 外面（第 104 轮，可观测十一审的 ⑤）：
+      // 他实测「屏上 12/34、悬停 34/34、**读屏 12/34**」——
+      // displayReason 超过 42 字会被 waitDetail 的切片切成「删除 6 个包内 147…」，
+      // 那半句在 title 里有、在读屏串里没有。而完整原句在切片之前就在手里。
+      // 原来它只喂 subTitle（悬停），现在也要进 label（读屏）。
+      let fullDetail = ''
       if (piFull !== undefined && piFull !== null) {
-        const fullDetail = waitDetailFull(piFull)
+        fullDetail = waitDetailFull(piFull)
         if (fullDetail !== '' && subFull.indexOf(fullDetail) < 0) {
           subTitle = fullDetail + (subFull !== '' ? '\n' + subFull : '')
         }
       }
+      // 现在 fullDetail 有了，才能算 label 用的那版副标题（第 104 轮）。
+      // subFull 里那段是「删除 6 个包内 147…」，用 fullDetail 整段替掉它 —— 读屏才拿得到全文。
+      const subFullForLabel = (function () {
+        if (fullDetail === '') return _subBase
+        if (_subBase.indexOf(fullDetail) >= 0) return _subBase
+        const head = fullDetail.slice(0, 8)
+        const at = _subBase.indexOf(head)
+        if (at < 0) return _subBase === '' ? fullDetail : _subBase + ' · ' + fullDetail
+        const rest = _subBase.slice(at)
+        const cut = rest.indexOf('\u2026')
+        if (cut < 0) return _subBase
+        return _subBase.slice(0, at) + fullDetail + rest.slice(cut + 1)
+      })()
       const pi0 = (row.status !== undefined && row.status !== null) ? row.status.pendingInteraction : undefined
       if (pi0 !== undefined && pi0 !== null && Array.isArray(pi0.questions) && pi0.questions.length > 0) {
         const q0x = pi0.questions[0]
