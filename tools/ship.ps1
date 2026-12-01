@@ -100,19 +100,23 @@ if (-not $SkipPack) {
     if (-not (Test-Path $snap)) { throw "皮肤 HTML 没生成：$snap" }
     Copy-Item $snap (Join-Path $dst '会话看板-生物仪表皮肤.html') -Force
   }
+  # ④b 生成交付 README（第 100 轮回调顺序）
+  # 第 98 轮我把它放在自检之后，于是自检读到的是**上一版** README ——
+  # 这轮实测它读到「30 组」，而实际已是 31 组。自检必须看到最终文件。
+  Step '生成交付 README' {
+    & $node (Join-Path $root 'tools/gen-delivery-readme.mjs') $dst
+  }
   # ④c 交付物功能自检（第 98 轮，工程十审 #4 的最后一项）
   # check-delivery 第 4 项的判据是「报告 mtime >= 脚本 mtime」，
   # 而这两个文件从来没存在过 —— 那项检查一直是「两个都没有 → 静默跳过」。
-  # 顺序：先拷脚本、再跑它（报告是它最后写的，所以一定比脚本新）。
+  # ⚠ 必须在生成 README 之后跑（第 100 轮改）：自检会读 README 里的组数，
+  # 顺序错了它就验的是上一版。
   Step '交付物功能自检' {
     $selfCheck = Join-Path $root 'tools/功能自检脚本.mjs'
     if (-not (Test-Path $selfCheck)) { throw "自检脚本不存在：$selfCheck" }
     Copy-Item $selfCheck (Join-Path $dst '功能自检脚本.mjs') -Force
     $env:PITWALL_ROOT = $root
     & $node (Join-Path $dst '功能自检脚本.mjs') $dst
-  }
-  Step '生成交付 README' {
-    & $node (Join-Path $root 'tools/gen-delivery-readme.mjs') $dst
   }
 }
 

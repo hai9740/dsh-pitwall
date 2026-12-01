@@ -91,7 +91,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-12-01.29'
+    const BUILD = '2026-12-01.30'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -5394,7 +5394,7 @@ function WhaleMark(props) {
           : []),
           // 未读的完成行：90 秒窗口过了也要「一直在动」，直到点开为止。
           // 循环演出只放鲸鱼 + 三层涟漪 + 水光（比完整演出轻），每 3.6s 跃一次。
-          ...(row.phase === 'done' && doneUnread && !doneFresh && loopFx === true
+          ...(eff === 'done' && doneUnread && !doneFresh && loopFx === true
             ? [h('span', { className: 'bio-burst bio-burst-loop', 'aria-hidden': 'true', key: 'sk-burst-loop' },
                 h('i', { className: 'b-splash' }),
                 h('i', { className: 'b-wave' }),
@@ -5402,10 +5402,10 @@ function WhaleMark(props) {
                 h('i', { className: 'b-wave b-wave-3' }),
                 h('i', { className: 'b-whale' }, h('svg', { viewBox: '0 0 26 17', width: '26', height: '17', 'aria-hidden': 'true' }, h('path', { className: 'w-body', d: 'M4.6 14.2C4.6 8.4 8.9 4.1 14.6 4.1c4.9 0 8.1 2.6 9.4 6.2.5 1.5-.3 2.6-1.8 2.6-5.1 0-12.4.5-16.2 1.5-.9.2-1.4-.1-1.4-1.2z' }), h('path', { className: 'w-tail', d: 'M5.1 13.2 1.1 9.4l.9 5.5 3.1-1.7z' }), h('path', { className: 'w-fin', d: 'M13.2 13.1c1.2 1.6 3 2.4 4.9 2.3-1.2 1.2-3.2 1.4-4.6.4-.6-.4-.9-1-.9-1.7 0-.4.2-.7.6-1z' }), h('circle', { className: 'w-eye', cx: '19.2', cy: '8.2', r: '1.05' }))))]
             : []),
-        ...(row.phase === 'run' && beam === true
+        ...(eff === 'run' && beam === true
           ? [h('span', { className: 'bio-rowbeam', 'aria-hidden': 'true', key: 'sk-beam' }, h('i'))]
           : []),
-        ...(row.phase === 'done' && doneFresh
+        ...(eff === 'done' && doneFresh
           ? [
               h('span', { className: 'bio-clear', 'aria-hidden': 'true', key: 'sk-clear' }, h('i')),
               // v6 演出：闪光 + 射线 + 双冲击波 + 白热横杆 + 霓虹点亮 + 印章
@@ -6614,23 +6614,23 @@ const rowLimit = mode === 'compact' ? Math.min(compactRowLimit(allRows), rowsByH
         if (item.kind === 'group') continue
         // 子行没有 item.row（只有 item.kid），统计循环要跳过它
         if (item.kind !== 'row') continue
-        if (item.row.phase === 'run' && beamCount < 4) {
+        if ((item.row.groupPhase !== undefined ? item.row.groupPhase : item.row.phase) === 'run' && beamCount < 4) {
           beamIds.add(item.row.id)
           beamCount += 1
         }
-        if (item.row.phase === 'wait' && avatarCount < 3) {
+        if ((item.row.groupPhase !== undefined ? item.row.groupPhase : item.row.phase) === 'wait' && avatarCount < 3) {
           avatarIds.add(item.row.id)
           avatarCount += 1
         }
         // 未读完成的呼吸描边：上限降到 3，与鲸鱼循环一致——6 条各带 2 个动画也够合成器喝一壶
-        if (item.row.phase === 'done' && unreadCount < 3) {
+        if ((item.row.groupPhase !== undefined ? item.row.groupPhase : item.row.phase) === 'done' && unreadCount < 3) {
           unreadIds.add(item.row.id)
           unreadCount += 1
         }
           // 关掉动效档（off）不派鲸鱼循环：它是重演出（每条 5 个动画），
           // 而 off 档的承诺是「屏幕上不动」。原来这里只判 phase/unread，没看档位，
           // 结果设置了「动效：关闭」的用户，未读完成行里还在循环放鲸鱼。
-          if (item.row.phase === 'done' && item.row.unread === true && loopCount < 3 && fx !== 'off' ) {
+          if ((item.row.groupPhase !== undefined ? item.row.groupPhase : item.row.phase) === 'done' && item.row.unread === true && loopCount < 3 && fx !== 'off' ) {
             loopIds.add(item.row.id)
             loopCount += 1
           }
@@ -7392,11 +7392,11 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
                         openRow(row.id)
                       },
                     },
-                    h('span', { className: PREFIX + '-pv-dot', style: { background: DOT[row.phase] } }),
+                    h('span', { className: PREFIX + '-pv-dot', style: { background: DOT[row.groupPhase !== undefined && row.groupPhase !== null ? row.groupPhase : row.phase] } }),
                     h('span', { className: PREFIX + '-pv-txt' }, row.title),
                     h('span', { className: PREFIX + '-pv-age' },
-                      row.phase === 'run' ? t('running')
-                        : (row.phase === 'wait' || row.phase === 'fail')
+                      (row.groupPhase !== undefined && row.groupPhase !== null ? row.groupPhase : row.phase) === 'run' ? t('running')
+                        : ((row.groupPhase !== undefined && row.groupPhase !== null ? row.groupPhase : row.phase) === 'wait' || (row.groupPhase !== undefined && row.groupPhase !== null ? row.groupPhase : row.phase) === 'fail')
                           ? (waitAgeLabel(row.waitMs) || row.time)
                           : row.time),
                   )),
