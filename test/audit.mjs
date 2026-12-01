@@ -311,8 +311,11 @@ const CASES = [
     // 这个串在源码里出现两次（doneFresh / settleFresh），带变量名才唯一。
     // 工程六审第 39 轮说过「锚点不唯一 = 只证明了其中一条路径」，
     // 第 58 轮加的预检把它抓出来了。
-    from: "const doneFresh = row.phase === 'done' && row.waitMs <= 90000",
-    to: "const doneFresh = row.phase === 'done'",
+    // ⚠ 第 106 轮：doneFresh 的判据从 row.phase 换成 eff（可观测十一审指出
+    // 它挡住了下游 4 处空转）。from / to 都要跟着改，否则这条用例会「原文没找到 → 跳过」，
+    // 而跳过 = 这条断言废了 —— 正是 audit 这组自己要守的那件事。
+    from: "const doneFresh = eff === 'done' && row.waitMs <= 90000",
+    to: "const doneFresh = eff === 'done'",
     test: SMOKE,
   },
   {

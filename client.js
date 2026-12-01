@@ -1,4 +1,4 @@
-window.__ModuleLoader__.load({
+﻿window.__ModuleLoader__.load({
   id: 'dsh-pitwall',
 
   factory(require) {
@@ -91,7 +91,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-12-01.38'
+    const BUILD = '2026-12-01.40'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -4821,12 +4821,19 @@ function WhaleMark(props) {
         ? waitAgeLabel(row.waitMs)
         : ''
       const waitedLong = (row.phase === 'wait' || row.phase === 'fail') && row.waitMs >= 30 * 60000
+      // 这一行「算哪一档」的唯一真源（第 94 轮定，第 106 轮再提前）。
+      // groupPhase 由 effectivePhaseOf 算（含子会话），fallback 到 row.phase。
+      // ⚠ 第 106 轮：它原来在 doneFresh/settleFresh/doneUnread **之后**，
+      // 于是那三个 flag 只能读 row.phase —— 我第 100 轮把下游 9 处改成 eff，
+      // 结果其中 4 处被这三个 flag 挡住，全是空转（可观测十一审实测）。
+      // 放在这里，三处 flag 和下游才能用同一个判据。
+      const eff = row.groupPhase !== undefined && row.groupPhase !== null ? row.groupPhase : row.phase
       // 「刚完成」= 完成时间在 90 秒内。只有它才放爆发特效，
       // 否则每次重渲染都在炸，看板会变成烟花场。
       // 完成演出是「装饰性」的一次性动效：只有完整档才演，轻量档不演（走光/未读呼吸属于状态信号，轻量档保留）
       /* 「完成态特效只在 90 秒内放」的唯一出处。改这里要同步
          test/smoke.mjs 的 9b6 断言与 test/audit.mjs 的 90 秒 mutation——见文档 §三十九。 */
-      const doneFresh = row.phase === 'done' && row.waitMs <= 90000 && fx === 'full'
+      const doneFresh = eff === 'done' && row.waitMs <= 90000 && fx === 'full'
       // 结算用：本轮（最后一个 turn）新增的 token。没有 last 就不显示，别拿总量冒充。
       const settleTokens = (() => {
         if (state === null || state.last === undefined || state.last === null) return 0
@@ -4837,7 +4844,7 @@ function WhaleMark(props) {
       })()
       // 结算行是「数据」不是「装饰」：完整档跟着演出出现，轻量档也照显（静态、不浮动）。
       // 判断依据只用「刚完成 + 这一轮确实有 token」，与动效档位无关。
-      const settleFresh = row.phase === 'done' && row.waitMs <= 90000 && settleTokens > 0
+      const settleFresh = eff === 'done' && row.waitMs <= 90000 && settleTokens > 0
       // 本轮占会话总量的比例：两个数都来自宿主同一份 state，不是估的。
       const settleTotal = state !== null && state !== undefined && typeof state.total === 'number' ? state.total : 0
       const settleShare = settleTotal > settleTokens && settleTokens > 0
@@ -4847,7 +4854,7 @@ function WhaleMark(props) {
       const settleInUltra = settleFresh && doneFresh
       // 未读完成 = 跑完了但还没点开确认（phase==='done' 本身就是这个含义）。
       // 这种行要「一直有动画」，直到用户点开为止——不受上面 90 秒窗口限制。
-      const doneUnread = row.phase === 'done' && row.unread === true
+      const doneUnread = eff === 'done' && row.unread === true
       // 状态词的权重上限（第 55 轮）。
       // 可预测评审第 50 轮挖到的 G 例：waitLabel 的兜底分支会给新 kind 拼出
       // 「待处理 mcp-approval」这种 19 权重的长词，于是
@@ -4859,7 +4866,7 @@ function WhaleMark(props) {
       // 这一行「算哪一档」的唯一真源（第 94 轮从 L5275 提前到这里）。
       // 原来它定义在 baseTagRaw 之后 415 行，baseTagRaw 读它会 TDZ 崩
       // （ReferenceError: Cannot access 'eff' before initialization）。
-      const eff = row.groupPhase !== undefined && row.groupPhase !== null ? row.groupPhase : row.phase
+      // eff 已在 L4830 定义（第 106 轮再提前了一次）。
       // ⚠ 判据用 eff 而不是 row.phase（第 94 轮，可观测十审）。
       // 他的实测：甲（孩子挂了，status 无条目）的读屏串是
       //   「甲-孩子挂了 · 1 分钟前 · 1 个子会话 · 1 败 · D:/x」
