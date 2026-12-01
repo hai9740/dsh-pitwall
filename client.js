@@ -91,7 +91,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-12-01.37'
+    const BUILD = '2026-12-01.38'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -7778,9 +7778,22 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
                       ? h('div', {
                         key: 'kidmore-' + item.parent.id + '-' + index,
                         className: PREFIX + '-kidmore',
-                        role: 'note',
+                        // ⚠ 键盘可达（第 105 轮，可观测十一审的 ③）。
+                        // 他的实测：「role=note、tabindex=null、只有 onClick；
+                        // 24 次 Tab 落点里没有 kidmore，键盘用户进不去。」
+                        // 虽然它有等价路径（父行本身可 Tab、可 Enter 进同一个会话），
+                        // 但那要求用户先知道「点什么能得到一样的结果」—— 这不该是门槛。
+                        role: 'button',
+                        tabIndex: 0,
+                        'aria-label': '还有 ' + item.rest + ' 个子会话没展开，按回车在父会话里看全部',
                         title: '还有 ' + item.rest + ' 个子会话没展开（点父行进会话看全部）',
                         onClick: () => openSession(item.parent.id),
+                        onKeyDown: (event) => {
+                          if (event.key === 'Enter' || event.key === ' ') {
+                            event.preventDefault()
+                            openSession(item.parent.id)
+                          }
+                        },
                         style: { '--row-i': String(index) },
                       }, '还有 ' + item.rest + ' 个 ▸')
                       : h(Row, {
