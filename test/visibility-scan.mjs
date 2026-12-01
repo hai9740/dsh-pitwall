@@ -163,8 +163,12 @@ const rows = await page.evaluate(() => {
     const kAria = kid.getAttribute('aria-label')
     const nm = kttl ? kttl.textContent : ''
     const ev = ksub ? ksub.textContent : ''
-    const hasExit = (typeof kTitle === 'string' && kTitle.indexOf(nm) >= 0)
-      || (typeof kAria === 'string' && kAria.indexOf(nm) >= 0)
+    // ⚠ 第 90 轮：子行标题改成「保头 10 字 + 保尾 6 字 + …」之后，
+    // nm 是截断版（带 …），拿它去 title 里找全名永远找不到 —— 这条会假红。
+    // 改成拿「前 10 字」去找：截断保证了头 10 字一定在 title 里。
+    const nmHead = nm.indexOf('\u2026') >= 0 && nm.length > 10 ? nm.slice(0, 10) : nm
+    const hasExit = (typeof kTitle === 'string' && kTitle.indexOf(nmHead) >= 0)
+      || (typeof kAria === 'string' && kAria.indexOf(nmHead) >= 0)
     // ⚠ 真的量（第 82 轮，可观测八审）。
     // 上一版这里是 `clientW: 0, scrollW: 0` 硬写的 —— 他实测：
     //   「子行节点出来 3 个，输出却是 ✓ 完整 client=0 scroll=0。

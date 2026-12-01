@@ -91,7 +91,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-12-01.13'
+    const BUILD = '2026-12-01.15'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -7690,7 +7690,18 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
                       style: { '--row-i': String(index) },
                     },
                     h('span', { className: PREFIX + '-kiddot', 'aria-hidden': 'true' }),
-                    h('span', { className: PREFIX + '-kidttl' }, item.kid.title !== '' ? item.kid.title : String(item.kid.id).slice(0, 10)),
+                    h('span', { className: PREFIX + '-kidttl' }, (function () {
+                      // ⚠ 保头 + 保尾（第 90 轮，可观测九审的 ②）。
+                      // 原来靠 CSS ellipsis 截尾，遇共同前缀就全毁：
+                      // 他实测「10 个孩子前 24 字完全相同、只有末字不同」，
+                      // 展开后 8 行可见串**全是同一句**（1/8 唯一）——
+                      // 「看一眼分不出谁是谁」，而这块板的存在理由就是扫一眼分流。
+                      // 修法照他给的：保头 10 字 + 保尾 6 字 + …。
+                      // 为什么不做序号前缀（他备选方案）：改了截断规则，
+                      // 8 行里至少 8 种不同尾巴；序号会和「子任务名字」抢地方。
+                      var kt = item.kid.title !== '' ? item.kid.title : String(item.kid.id).slice(0, 10)
+                      return kt.length <= 17 ? kt : (kt.slice(0, 10) + '…' + kt.slice(kt.length - 6))
+                    })()),
                     item.kid.last !== '' ? h('span', { className: PREFIX + '-kidsub' }, item.kid.last) : null,
                     )
                     : item.kind === 'kidmore'
