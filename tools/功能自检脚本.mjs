@@ -62,8 +62,13 @@ if (zipEntries.length > 0) {
   add('包内有 client.js', zipEntries.indexOf('client.js') >= 0)
   add('包内有 index.js', zipEntries.indexOf('index.js') >= 0)
   // 第 95 轮修的排除规则，这里守一道：不许回潮
-  const gitN = zipEntries.filter((x) => x.indexOf('.git/') === 0 || x === '.git/').length
-  const scratchN = zipEntries.filter((x) => x.indexOf('_scratch/') === 0).length
+  // ⚠ 先归一化分隔符再判（第 101 轮，工程十一审的毒包实测）。
+  // Compress-Archive 写出的条目是**反斜杠**（docs\DESIGN-SPEC.md），
+  // 而原判据写的是 '.git/' / '_scratch/' —— 永不匹配，两项恒真。
+  // 他的毒包：塞进 .git\HEAD 与 _scratch\pre51\client.js，两项都报「0 条」、照样全过。
+  const norm = zipEntries.map((x) => x.split('\\').join('/'))
+  const gitN = norm.filter((x) => x === '.git' || x.indexOf('.git/') === 0).length
+  const scratchN = norm.filter((x) => x === '_scratch' || x.indexOf('_scratch/') === 0).length
   add('包内没有 .git（第 95 轮排除规则）', gitN === 0, gitN + ' 条')
   add('包内没有 _scratch（第 95 轮排除规则）', scratchN === 0, scratchN + ' 条')
   // 包体积：排除生效的话应该在 1 MB 量级，而不是 40 MB
@@ -78,12 +83,17 @@ if (sidecarName !== undefined && fs.existsSync(path.join(dir, sidecarName))) {
   let bad = 0
   let missing = 0
   for (const row of rows) {
-    const m = /^([0-9a-f]{64})\s+(.+)$/.exec(row.trim())
+    // ⚠ 顺序是「路径 哈希」，不是「哈希 路径」（第 101 轮，工程十一审）。
+    // 原正则 ^([0-9a-f]{64})\s+(.+)$ 要哈希在前，而 sidecar 实际是 client.js 378034C3…
+    // → 每行 m === null → continue → 恒真。
+    const m = /^(\S+)\s+([0-9a-f]{64})$/i.exec(row.trim())
     if (m === null) continue
-    const p = path.join(root, m[2])
+    const p = path.join(root, m[1])
     if (!fs.existsSync(p)) { missing += 1; continue }
     const h = crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex')
-    if (h !== m[1]) bad += 1
+    // ⚠ 哈希大小写不统一（第 101 轮）：crypto 算出来是小写，
+    // 而 sidecar 里是大写（client.js 393BBA60…）。直接 !== 会 16 条全「不符」。
+    if (h.toLowerCase() !== m[2].toLowerCase()) bad += 1
   }
   add('sidecar 逐行与当前源码一致', bad === 0 && missing === 0, bad + ' 条不符 / ' + missing + ' 条找不到（共 ' + rows.length + ' 行）')
 } else {

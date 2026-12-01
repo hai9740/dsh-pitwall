@@ -32,7 +32,7 @@ Step '推进构建号' {
 
 # ② 全量测试
 Step '全量测试' {
-  & $node (Join-Path $root 'tools/test-all.mjs') | Select-String -Pattern '❌|全部 21 组|断言合计' | ForEach-Object { $_.Line }
+  & $node (Join-Path $root 'tools/test-all.mjs') | Select-String -Pattern '❌|全部 \d+ 组|断言合计' | ForEach-Object { $_.Line }
 }
 
 

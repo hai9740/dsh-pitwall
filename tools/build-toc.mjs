@@ -1,4 +1,4 @@
-﻿// 给技能文档加一份目录：扫描所有 ## 标题，插在开头块之后
+// 给技能文档加一份目录：扫描所有 ## 标题，插在开头块之后
 import fs from 'node:fs'
 import { fileURLToPath } from 'node:url'
 // ⚠ fileURLToPath，不是 pathname（第 86 轮，工程八审）：
@@ -17,7 +17,17 @@ for (let i = 0; i < lines.length; i += 1) {
 // 已有目录就先删掉，避免重复
 const oldStart = lines.findIndex((l) => l.trim() === '<!-- TOC:BEGIN -->')
 const oldEnd = lines.findIndex((l) => l.trim() === '<!-- TOC:END -->')
-if (oldStart >= 0 && oldEnd > oldStart) lines.splice(oldStart, oldEnd - oldStart + 1)
+if (oldStart >= 0 && oldEnd > oldStart) {
+  // ⚠ 把 END 后面那一行空行也一起删（第 101 轮，工程十一审实测）。
+  // 不删的话：下面 toc 末尾那个空串会在每次重写时留下一行空行，
+  // 而这里只删到 END —— 于是每跑一次文档 +2 字节（CRLF），build-toc 不幂等。
+  // 实测 run0→run3 是 177884 → 177890。
+  // 每次 ship 会跑两遍（test-all 一遍、finalize 一遍），每发一版胖 4 字节，
+  // 而且包里的 docs 永远比树上的少一遍。
+  let end = oldEnd
+  if (lines[end + 1] !== undefined && lines[end + 1].trim() === '') end += 1
+  lines.splice(oldStart, end - oldStart + 1)
+}
 
 const toc = ['<!-- TOC:BEGIN -->', '## 目录', '']
 for (const h of heads) {
