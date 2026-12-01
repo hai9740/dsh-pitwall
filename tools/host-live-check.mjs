@@ -31,6 +31,7 @@ const AS_JSON = process.argv.indexOf('--json') >= 0
 // 盘上源码的 HOST_BUILD + sha256（不写死，读文件）
 let disk = null
 let diskHash = null
+let diskClientHash = null
 try {
   const src = fs.readFileSync(path.join(ROOT, 'index.js'), 'utf8')
   const m = /HOST_BUILD = '([^']+)'/.exec(src)
@@ -38,6 +39,9 @@ try {
   // 盘上 index.js 的 sha256（第 126 轮）：宿主会在 /state 里报一个
   // 「加载时算出的 codeHash」，两个比才是真的「同一份代码」。
   diskHash = crypto.createHash('sha256').update(fs.readFileSync(path.join(ROOT, 'index.js'))).digest('hex').toUpperCase()
+  // ⚠ client.js 也要算（第 135 轮）：第 134 轮宿主已经报 clientHash 了，但工具还没用 ——
+  // 工程十三审的原话：「『改了代码没 bump』这个最常见的状态，**在客户端那一半仍然是假绿**。」
+  diskClientHash = crypto.createHash('sha256').update(fs.readFileSync(path.join(ROOT, 'client.js'))).digest('hex').toUpperCase()
 } catch (e) {
   disk = null
 }
@@ -70,9 +74,15 @@ try {
 // ⚠ 宿主自己说算不出哈希时，要明说，不能当成「老宿主」静默退回（第 134 轮）。
 const liveHashError = live !== null && typeof live.codeHashError === 'string' ? live.codeHashError : null
 const liveHash = live !== null && typeof live.codeHash === 'string' ? live.codeHash : null
+// 客户端那一半的哈希（第 135 轮）
+const liveClientHash = live !== null && typeof live.clientHash === 'string' ? live.clientHash : null
 const buildSame = live !== null && disk !== null && live.build === disk
 const hashSame = liveHash !== null && diskHash !== null && liveHash === diskHash
-const same = liveHash !== null ? hashSame : buildSame
+// ⚠ 两边都要对上（第 135 轮）：只比 index.js 时，client.js 改了不 bump 仍然假绿。
+const clientHashSame = liveClientHash !== null && diskClientHash !== null && liveClientHash === diskClientHash
+// 宿主不报 clientHash（老版本）时，这一条不参与判定，但文案要说清楚。
+const clientChecked = liveClientHash !== null
+const same = liveHash !== null ? (hashSame && (clientChecked ? clientHashSame : true)) : buildSame
 const out = {
   at: new Date().toISOString(),
   port: PORT,
@@ -103,12 +113,24 @@ if (AS_JSON) {
   }
   console.log('  源码：' + (disk === null ? '读不到 index.js 的 HOST_BUILD' : disk))
   console.log('  盘上 sha：' + (diskHash === null ? '读不到' : String(diskHash).slice(0, 16) + '…'))
+  // 客户端那一半（第 135 轮）：只比 index.js 时，client.js 改了不 bump 仍然假绿。
+  console.log('  clientHash：' + (liveClientHash === null
+    ? '（这个宿主版本不报，客户端那一半没验）'
+    : String(liveClientHash).slice(0, 16) + '…'))
+  console.log('  盘上 client sha：' + (diskClientHash === null ? '读不到' : String(diskClientHash).slice(0, 16) + '…'))
   console.log('')
   if (live === null) console.log('  ⚠ 探不到宿主（DSH 没跑，或者端口不是 ' + PORT + '）')
   else if (same) {
     console.log(liveHash !== null
-      ? '  ✅ 内存里跑的源码哈希和盘上一致（比版本串硬：改了代码没 bump 也能抓）'
+      ? ('  ✅ 内存里跑的源码哈希和盘上一致' + (clientChecked ? '（index.js + client.js 两边都验了）' : '（只有 index.js，客户端那一半这个宿主不报）'))
       : '  ✅ 版本串一致（这个宿主版本不报 codeHash，所以只证明了版本串，没证明是同一份代码）')
+  } else if (buildSame && hashSame && clientChecked && !clientHashSame) {
+    // 版本串一样、index.js 一样，只有 client.js 不同（第 135 轮）。
+    // 这就是工程十三审实测的那个洞：「client.js 加一行注释、不动 BUILD、不动 index.js
+    //   → 改之前 exit=0；改之后 exit=0」。现在它红了，但文案要说对原因。
+    console.log('  ❌ **客户端代码不同** —— index.js 一样、BUILD 一样，但 client.js 变了')
+    console.log('     内存 ' + String(liveClientHash).slice(0, 16) + '…  ≠  盘上 ' + String(diskClientHash).slice(0, 16) + '…')
+    console.log('     这就是「改了代码没 bump」在客户端那一半的表现。')
   } else if (liveHash !== null && !hashSame && buildSame) {
     console.log('  ❌ 版本串一样但源码不同 —— 改了代码没 bump，或者内存里是旧版')
     console.log('     内存 ' + String(liveHash).slice(0, 16) + '…  ≠  盘上 ' + String(diskHash).slice(0, 16) + '…')

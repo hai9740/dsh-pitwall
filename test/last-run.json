@@ -1,7 +1,7 @@
 {
-  "at": "2026-12-01T14:41:31.435Z",
+  "at": "2026-12-01T14:53:17.785Z",
   "groups": 41,
-  "pass": 525,
+  "pass": 527,
   "perGroup": [
     {
       "name": "toc-halfbroken",
@@ -10,7 +10,7 @@
     },
     {
       "name": "host-hash-mismatch",
-      "pass": 4,
+      "pass": 6,
       "ok": true
     },
     {

@@ -31,6 +31,8 @@ const check = (name, ok, detail) => {
 
 const diskBuild = (/HOST_BUILD = '([^']+)'/.exec(fs.readFileSync(path.join(ROOT, 'index.js'), 'utf8')) || [])[1]
 const diskHash = crypto.createHash('sha256').update(fs.readFileSync(path.join(ROOT, 'index.js'))).digest('hex').toUpperCase()
+// ⚠ client.js 的 sha256（第 135 轮）：客户端那一半也要验
+const diskClientHash = crypto.createHash('sha256').update(fs.readFileSync(path.join(ROOT, 'client.js'))).digest('hex').toUpperCase()
 
 // 他实测里那个前缀，拿来当「内存里那份」的哈希
 const FAKE_HASH = 'E0843FE4' + '0'.repeat(56)
@@ -87,7 +89,7 @@ check('文案要点明「版本串一样但源码不同」',
 
 // ② build 和 codeHash 都对上 → 必须绿
 const B = await runAgainst(8962, {
-  at: Date.now(), build: diskBuild, codeHash: diskHash, sessions: {}, totals: {},
+  at: Date.now(), build: diskBuild, codeHash: diskHash, clientHash: diskClientHash, sessions: {}, totals: {},
 })
 console.log('')
 console.log('=== ② build 和 codeHash 都对上 ===')
@@ -103,6 +105,21 @@ console.log('=== ③ 老宿主不报 codeHash ===')
 console.log('  ' + tail(C.out, 2))
 check('老宿主不报 codeHash 时明说「只证明了版本串」',
   C.out.indexOf('只证明了版本串') >= 0, '')
+
+// ④ 只 client.js 不同（index.js 和 BUILD 都对）→ 必须红（第 135 轮）
+// 工程十三审的实测：「只覆盖 index.js，不覆盖 client.js。
+//   我把 client.js 加一行注释、不动 BUILD、不动 index.js：
+//   改之前 exit=0；改之后 exit=0。『改了代码没 bump』这个最常见的状态，
+//   **在客户端那一半仍然是假绿**。」
+const E = await runAgainst(8960, {
+  at: Date.now(), build: diskBuild, codeHash: diskHash,
+  clientHash: 'E0843FE4' + '0'.repeat(56), sessions: {}, totals: {},
+})
+console.log('')
+console.log('=== ④ 只 client.js 不同（index.js 和 BUILD 都对）===')
+console.log('  ' + tail(E.out, 3))
+check('**必须 exit 1**（修之前 exit 0）', E.code === 1, 'exit=' + E.code)
+check('文案要点明「客户端代码不同」', E.out.indexOf('客户端代码不同') >= 0, '')
 
 console.log('')
 console.log(failed === 0
