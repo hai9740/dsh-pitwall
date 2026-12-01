@@ -90,6 +90,16 @@ if (-not $SkipPack) {
   # ④ 生成交付目录的 README（第 96 轮，工程十审 #4）
   # check-delivery 的前两项（文件数 / 组数）都靠它 —— 没有 README 就静默跳过，
   # 5 项里只剩 1 项在跑，却仍打印「交付一致性检查通过 ✅」。缺的是文件，不是检查。
+  # ④b 拷交付 HTML（第 97 轮，工程十审 #4 剩下两项之一）
+  # check-delivery 第 3 项要求「交付 HTML 与 _shots 快照完全一致」，
+  # 而 _shots/skin-biotech.html 由 tools/skin-biotech.mjs 生成 —— 之前谁都没跑过它，
+  # 于是那项检查一直是「两个都不存在 → 静默跳过」。
+  Step '生成并拷交付 HTML' {
+    & $node (Join-Path $root 'tools/skin-biotech.mjs') | Out-Null
+    $snap = Join-Path $root '../_shots/skin-biotech.html'
+    if (-not (Test-Path $snap)) { throw "皮肤 HTML 没生成：$snap" }
+    Copy-Item $snap (Join-Path $dst '会话看板-生物仪表皮肤.html') -Force
+  }
   Step '生成交付 README' {
     & $node (Join-Path $root 'tools/gen-delivery-readme.mjs') $dst
   }
