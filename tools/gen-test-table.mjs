@@ -16,6 +16,7 @@ const PURPOSE = {
   meta: '元数据、CSS 规范、皮肤特异性、阈值钉死',
   sparkline: '时间窗 20 格、空窗可见、固定标度、hover 提示（第 76 轮）',
   'sparkline-window': '按 ctx.window 分档的**行为**断言：112k=9px / 423k=12px（第 93 轮）',
+  'kid-unknown-honest': '未知孩子不说成完成（1 ?）/ 败孩子不冒充等待（12m 不是 3h）/ 无时间戳不借父行时长（第 131 轮）',
   'raildot-phase': '窄条方点与主数字同一判据，三组夹具（全今天/混合/全昨天）方点数都必须等于主数字（第 130 轮）',
   'visual-readability': '面板底色不透底（alpha≥0.90）+ N ▾ 走 SVG 且墨迹≥5px + 数字仍在文本里（第 127 轮）',
   'pv-fail-slot': '预览面板标题说几个就要能点到失败那一类，且 fail 仍排在 wait 之后（第 122 轮）',

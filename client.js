@@ -91,7 +91,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-12-01.66'
+    const BUILD = '2026-12-01.67'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -4339,6 +4339,7 @@ const tok = r.state !== null && r.state !== undefined && r.state.total > 0 ? Str
               let waiting = 0
               let done = 0
               let failed = 0
+              let unknown = 0
               // ⚠ groupWaitMs：在等的孩子里「最久那个」等了多久（第 120 轮，可观测十二审）。
               // 他的实测：「孩子在等 45 分钟的父行：状态词『待处理』、副标题只有『1 等』、
               // 没有『等了45m』、没有 data-waited；同夹具『自己在等 45 分钟』的行有。」
@@ -4360,15 +4361,32 @@ const tok = r.state !== null && r.state !== undefined && r.state.total > 0 ? Str
                 if (pending) waiting += 1
                 else if (kidFailedOf(kids[k].id)) failed += 1
                 else if (ks !== undefined && ks !== null && ks.running === true) running += 1
-                else done += 1
+                // ⚠ 「未知」不能算「完成」（第 131 轮，可观测十三审实测）。
+                // 他的原话：
+                //   「孩子 summary.running=true、status 无条目时，父行 data-phase=idle + 1 成，
+                //    而同字段的顶层会话是 run（同一字段两种读法）。」
+                // 这正是第 39 轮我自己点名的「乐观方向的谎」—— 现在它上了屏：
+                // `ks === undefined` 时原来无条件落进 done，等于把「不知道」说成「干完了」。
+                // 修：未知单独一档，不进 done。
+                else if (ks !== undefined && ks !== null) done += 1
+                else unknown += 1
                 // 在等 / 已挂的孩子，记它的等待时长（取最久的那个）
-                if (pending || kidFailedOf(kids[k].id)) {
+                // ⚠ 只用「在等」的（第 131 轮）：原来 `pending || kidFailedOf` 把失败孩子也算进来，
+                // 于是「孩子A 3h 前挂了、孩子B 在等 12m」会显示「1 等·1 败 · 等了3h」——
+                // 字是「等了」，数来自「败了」，读者会以为有人在等 3 小时。
+                if (pending) {
                   const kAt = typeof kids[k].updatedAt === 'number' ? kids[k].updatedAt : 0
-                  const kWait = kAt > 0 ? Math.max(0, now - kAt) : 0
-                  if (kWait > groupWaitMs) groupWaitMs = kWait
+                  // ⚠ updatedAt 缺失时不能回落到父行时长（同一条实测）：
+                  // 「父闲 45m、孩子无时间戳且在等 → 等了45m + data-waited=1」
+                  // 那个 45m 是父行的，正是我警告过的假时长，只是换了个触发条件（未知 → 借父行）。
+                  // 拿不到就不记，让 waitAge 回落到父行自己的判据（那时它至少是父行的真实时长）。
+                  if (kAt > 0) {
+                    const kWait = Math.max(0, now - kAt)
+                    if (kWait > groupWaitMs) groupWaitMs = kWait
+                  }
                 }
               }
-              return { total: kids.length, running, waiting, done, failed, groupWaitMs }
+              return { total: kids.length, running, waiting, done, failed, unknown, groupWaitMs }
             })(),
             events: state !== null && state !== undefined && Array.isArray(state.events) && state.events.length > 0
               ? state.events : null,
@@ -4908,11 +4926,18 @@ function WhaleMark(props) {
       const _groupWaitMs = row.subCounts !== null && row.subCounts !== undefined
         && typeof row.subCounts.groupWaitMs === 'number' ? row.subCounts.groupWaitMs : 0
       // 自己等 / 自己挂 → 用父行自己的；孩子在等/挂而父行没在等 → 用孩子的
-      const _waitMsForAge = (row.phase === 'wait' || row.phase === 'fail')
+      // ⚠ 第 131 轮（可观测十三审的第三条边缘错数）：
+      //   「孩子 updatedAt 缺失 → 回落到父行的时长。
+      //    夹具：父闲 45m、孩子无时间戳且在等 → `1 等 · 等了45m` + data-waited=1。
+      //    那个 45m 是父行的，正是你警告过的假时长，只是换了个触发条件（未知 → 借父行）。」
+      // 所以：**父行自己不在等、孩子在等、但拿不到孩子时长 → 宁可不显示，也不借父行的。**
+      // 显示一个错的时长，比不显示更坏：不显示时用户知道「不知道」，显示 45m 时他以为知道。
+      const _selfWait = row.phase === 'wait' || row.phase === 'fail'
+      const _waitMsForAge = _selfWait
         ? row.waitMs
-        : (_groupWaitMs > 0 ? _groupWaitMs : row.waitMs)
+        : (_groupWaitMs > 0 ? _groupWaitMs : -1)
       const _effWaitPhase = row.groupPhase !== undefined && row.groupPhase !== null ? row.groupPhase : row.phase
-      const waitAge = (_effWaitPhase === 'wait' || _effWaitPhase === 'fail')
+      const waitAge = (_effWaitPhase === 'wait' || _effWaitPhase === 'fail') && _waitMsForAge >= 0
         ? waitAgeLabel(_waitMsForAge)
         : ''
       const waitedLong = (_effWaitPhase === 'wait' || _effWaitPhase === 'fail') && _waitMsForAge >= 30 * 60000
@@ -5101,6 +5126,11 @@ function WhaleMark(props) {
           // 反过来，父行 3 个子都干完了、父行自己闲着 —— 那种行原来副标题只剩目录，
           // 看不出「其实活都干完了」，那正是最该说一句的时候。
           if (nDone > 0 && bits.length === 0) bits.push(nDone + ' 成')
+          // ⚠ 「未知」要说出来，不能不说（第 131 轮）。
+          // 它排在「成」之后：不确定的信息优先级最低，但**不能沉默** ——
+          // 沉默会让「3 个孩子状态不明」看起来和「3 个孩子干完了」一样。
+          const nUnknown = typeof sc.unknown === 'number' ? sc.unknown : 0
+          if (nUnknown > 0 && bits.length === 0) bits.push(nUnknown + ' ?')
           if (bits.length > 0) {
             // must: 有孩子在等时必须保住（第 59 轮）。
             // 可指挥评审实测：「父行自己在等一个长问题时，副标题变成
