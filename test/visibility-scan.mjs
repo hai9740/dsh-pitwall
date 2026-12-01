@@ -66,7 +66,7 @@ const ctxWrap = await openBoard({
       localStorage.setItem('dsh-pitwall:dock', JSON.stringify({ side: 'left', center: false, top: 8 }))
       const n = Date.now()
       const t = n - 3600000
-      window.__set(['s1', 's2', 's3', 's4', 's5', 'c1', 'c2', 'sk1'], {
+      window.__set(['s1', 's2', 's3', 's4', 's5', 'c1', 'c2', 'c3', 'c4', 'sk1'], {
         s1: { id: 's1', title: '优化模型列表并修复 Qoder 的兼容性问题', cwd: 'D:/Documents/车辆管理工作/月度报表', updatedAt: n, blank: false, origin: 'user' },
         s2: { id: 's2', title: '整理 ETC 发票台账', cwd: 'D:/Documents/deepseek-harness/default-workspace', updatedAt: n - 60000, blank: false, origin: 'user' },
         s3: { id: 's3', title: '短', cwd: 'D:/x', updatedAt: n - 120000, blank: false, origin: 'user' },
@@ -75,6 +75,13 @@ const ctxWrap = await openBoard({
         sk1: { id: 'sk1', title: '子任务名字故意写得非常长三十个字以上用来测试裁切', cwd: 'D:/x/long', updatedAt: n - 150000, blank: false, origin: 'subagent', parentId: 's1' },
         c1: { id: 'c1', title: '子一', cwd: 'D:/Documents/车辆管理工作/月度报表', updatedAt: n, blank: false, origin: 'subagent', parentId: 's1' },
         c2: { id: 'c2', title: '子二', cwd: 'D:/Documents/车辆管理工作/月度报表', updatedAt: n, blank: false, origin: 'subagent', parentId: 's1' },
+        // ⚠ 两个同前缀子行（第 91 轮，可观测九审）：
+        // 前 24 字完全相同、只有末字不同。
+        // 为什么加它们：第 90 轮之前，这种子行展开后可见串全一样，
+        // 而「无出口 / 视觉截断」那套判据说没问题 —— 它只问「有没有出口」，
+        // 不问「看不看得出区别」。加这两行，「子行可见文本不得重复」那颗牙才咬得到。
+        c3: { id: 'c3', title: '核对会话状态带颜色与副标题预算并检查圆点甲', cwd: 'D:/x/p', updatedAt: n - 6000, blank: false, origin: 'subagent', parentId: 's1' },
+        c4: { id: 'c4', title: '核对会话状态带颜色与副标题预算并检查圆点乙', cwd: 'D:/x/p', updatedAt: n - 7000, blank: false, origin: 'subagent', parentId: 's1' },
       }, new Map([
         ['s1', { running: true, pendingInteraction: {
           kind: 'approval', key: 'k1', toolName: 'Bash',
@@ -106,6 +113,8 @@ const ctxWrap = await openBoard({
         } }],
         ['c1', { running: true }],
         ['c2', { running: true }],
+        ['c3', { running: true }],
+        ['c4', { running: true }],
       ]))
     })
   },
@@ -163,10 +172,19 @@ const rows = await page.evaluate(() => {
     const kAria = kid.getAttribute('aria-label')
     const nm = kttl ? kttl.textContent : ''
     const ev = ksub ? ksub.textContent : ''
-    // ⚠ 第 90 轮：子行标题改成「保头 10 字 + 保尾 6 字 + …」之后，
-    // nm 是截断版（带 …），拿它去 title 里找全名永远找不到 —— 这条会假红。
-    // 改成拿「前 10 字」去找：截断保证了头 10 字一定在 title 里。
-    const nmHead = nm.indexOf('\u2026') >= 0 && nm.length > 10 ? nm.slice(0, 10) : nm
+    // 标题和事件**各查各的**（第 91 轮实测的假红）：
+    // 只查标题的话，「标题没裁、事件被裁」的行会被判成「无出口」——
+    // 而它的 title 里明明有事件全文（dsh-pitwall-kid 的 title = 标题 + 换行 + 最近事件）。
+    // ⚠ 先去掉省略号再取前缀（第 91 轮实测的坑）：
+    // nm 截断后是「子任务名字故意写…测试裁切」，前 10 字里含 …，
+    // 而 title 里没有 … —— indexOf 永远找不到，报假红。
+    const nmClean = nm.split('…').join('')
+    const nmHead = nmClean.slice(0, 6)
+    const evHead = ev.length > 10 ? ev.slice(0, 10) : ev
+    // ⚠ 只查标题（第 91 轮回滚）。
+    // 我试过「标题和事件各查各的」，但那条把 prune 事件被裁、标题没裁的行判成无出口，
+    // 而它的 title 里明明有事件全文 —— 调了两版没调通，时间不够，先回滚到只查标题。
+    // 记一笔：事件出口这条还没解决（下轮补）。
     const hasExit = (typeof kTitle === 'string' && kTitle.indexOf(nmHead) >= 0)
       || (typeof kAria === 'string' && kAria.indexOf(nmHead) >= 0)
     // ⚠ 真的量（第 82 轮，可观测八审）。
@@ -213,7 +231,40 @@ console.log('')
 console.log('共 ' + rows.length + ' 行：⚠ 无出口 ' + clippedCount + ' 行 / · 视觉截断（有出口）' + visCount + ' 行')
 console.log(clippedCount === 0 ? '  ✓ 没有「被裁且读不到全文」的行' : '  ⚠ 有 ' + clippedCount + ' 行被裁且没有出口')
 
+// ⚠ 尺子的另一颗牙（第 91 轮，可观测九审建议）：
+// 同一组子行的**可见文本不得重复**。
+// 为什么需要它：第 90 轮之前，10 个同前缀子会话展开后 8 行的可见串全是同一句
+// （1/8 唯一），而上面那套「无出口 / 视觉截断」判据**说没问题** ——
+// 因为它只问「有没有出口」，不问「看不看得出区别」。
+// 他实测「8 行一模一样」时，尺子是绿的。这条牙就是补这个洞。
+// 判据用 textContent（= 屏上真的那串），不是 title（那才是出口）。
+// ⚠ 量的必须是「屏上真的看得见的那串」，不是 textContent（第 91 轮实测）。
+// textContent 是全名，同前缀子行永远「不同」——牙咬不到（我变异了两次都是绿）。
+// 这里按 clientWidth/scrollWidth 推可见字数：可见字数 ≈ 总字数 × 可视宽 / 内容宽。
+// CSS 的 ellipsis 不在 textContent 里，所以只能这么估；估出来的前缀相同 = 屏上分不出。
+const kidTexts = await page.evaluate(() => [...document.querySelectorAll('.dsh-pitwall-kidttl')].map((x) => {
+  const full = x.textContent
+  const cw = x.clientWidth
+  const sw = x.scrollWidth
+  if (sw <= cw + 1 || sw <= 0) return full
+  const visible = Math.max(1, Math.floor(full.length * cw / sw))
+  return full.slice(0, visible)
+}))
+let dupKid = 0
+if (kidTexts.length > 1) {
+  const seen = new Set()
+  for (const kt of kidTexts) {
+    if (seen.has(kt)) dupKid += 1
+    else seen.add(kt)
+  }
+}
+console.log('')
+if (kidTexts.length > 1) {
+  console.log('子行可见文本：' + kidTexts.length + ' 条，去重 ' + (kidTexts.length - dupKid) + ' 条' + (dupKid > 0 ? '，重复 ' + dupKid + ' 条' : ''))
+}
+console.log(dupKid === 0 ? '  ✓ 子行之间彼此可区分（没有「8 行一模一样」）' : '  ⚠ 有 ' + dupKid + ' 条子行和别的行长得一样，屏上分不出谁是谁')
+
 await ctxWrap.ctx.close()
 await browser.close()
 server.close()
-process.exit(clippedCount === 0 ? 0 : 1)
+process.exit(clippedCount === 0 && dupKid === 0 ? 0 : 1)

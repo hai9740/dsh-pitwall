@@ -91,7 +91,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-12-01.15'
+    const BUILD = '2026-12-01.16'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -7700,7 +7700,11 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
                       // 为什么不做序号前缀（他备选方案）：改了截断规则，
                       // 8 行里至少 8 种不同尾巴；序号会和「子任务名字」抢地方。
                       var kt = item.kid.title !== '' ? item.kid.title : String(item.kid.id).slice(0, 10)
-                      return kt.length <= 17 ? kt : (kt.slice(0, 10) + '…' + kt.slice(kt.length - 6))
+                      // 第 91 轮二次调整：10+6 不够。
+                      // 实测那 17 字在 167px 的格子里仍被 CSS 裁到只剩前 15 字可见，
+                      // 而尾巴（第 11 字之后）正好落在裁切区外 —— 屏上还是分不出来。
+                      // 改成 8+4：可见区（约 13 字）刚好能装下尾巴。
+                      return kt.length <= 13 ? kt : (kt.slice(0, 8) + '…' + kt.slice(kt.length - 4))
                     })()),
                     item.kid.last !== '' ? h('span', { className: PREFIX + '-kidsub' }, item.kid.last) : null,
                     )
