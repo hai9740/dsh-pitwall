@@ -26,7 +26,11 @@ const chromium = pw.chromium
 const CHROME = process.env.PITWALL_CHROME ||
   'C:/Users/Administrator/AppData/Local/ms-playwright/chromium-1248/chrome-win64/chrome.exe'
 const FIX = fileURLToPath(new URL('./fixtures/', import.meta.url))
-const CLIENT = fileURLToPath(new URL('../client.js', import.meta.url))
+// ⚠ 可被 PITWALL_CLIENT 覆盖（第 123 轮）。
+// 上一轮我用二分定位「是谁改坏的」，连试三个 rev 全红，结论是「早就坏了」——
+// 结果是因为 smoke.mjs 硬读 ../client.js，无视 PITWALL_CLIENT，三次测的是同一份文件。
+// 这个文件原来也是硬读的，一并改掉：以后真二分不用再建临时目录。
+const CLIENT = process.env.PITWALL_CLIENT || fileURLToPath(new URL('../client.js', import.meta.url))
 
 if (chromium === undefined || chromium === null) { console.log('无 playwright'); process.exit(1) }
 
@@ -231,8 +235,19 @@ try {
     typeof C.title === 'string' && C.title.indexOf('1M') >= 0, String(C.title))
 
   // ③ title 写的是窗口百分比
-  check('A 的 title 含「窗口 1M」与百分比',
-    typeof A.title === 'string' && A.title.indexOf('窗口') >= 0 && A.title.indexOf('%') >= 0, String(A.title))
+  // ⚠ 这条原来只查「含『窗口』」和「含 %」—— 产品对标十二审实测：
+  //   「A 的 title 含「窗口 1M」只查了「窗口」和「%」，变异后照样通过。」
+  // 也就是说把 `var win` 写成常量 1000000，这条仍然绿（而它恰好就叫「含窗口 1M」）。
+  // 现在要求真的出现「窗口 1M」这个完整串，并把百分比也钉住。
+  check('A 的 title 含「窗口 1M」与百分比（原来只查了「窗口」和 %）',
+    typeof A.title === 'string' && A.title.indexOf('窗口 1M') >= 0 && /\d+%/.test(A.title), String(A.title))
+  // 百分比的具体值也要对：336k / 1M = 33.6% → 34%（四舍五入）
+  // 这条能抓住「分母写错但窗口标签没错」那种变异。
+  check('A 的百分比是 34%（336k / 1M）',
+    (function () {
+      const m = String(A.title).match(/的\s*(\d+)%/)
+      return m !== null && Number(m[1]) === 34
+    })(), String(A.title))
   check('B 的百分比大于 A（42% vs 11%）', (function () {
     const pa = Number((String(A.title).match(/的\s*(\d+)%/) || [])[1] || -1)
     const pb = Number((String(B.title).match(/的\s*(\d+)%/) || [])[1] || -1)
