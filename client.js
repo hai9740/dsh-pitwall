@@ -91,7 +91,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-12-01.34'
+    const BUILD = '2026-12-01.35'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -6618,7 +6618,13 @@ const rowLimit = mode === 'compact' ? Math.min(compactRowLimit(allRows), rowsByH
           beamIds.add(item.row.id)
           beamCount += 1
         }
-        if ((item.row.groupPhase !== undefined ? item.row.groupPhase : item.row.phase) === 'wait' && avatarCount < 3) {
+        // ⚠ 退回 own phase（第 102 轮）：可观测十一审 A/B 实测的净回归。
+// 第 100 轮我把它改成 groupPhase，于是：Board 按 groupPhase 发名额、
+// Row 那头（L5596）按 row.phase 画 —— 名额被「孩子在等」的父行占掉，
+// 而它们根本画不出鲸鱼，结果「自己等批」的父行鲸鱼消失。
+// 他的实测：.29 鲸鱼=1 → .30 鲸鱼=0；撤掉三个「孩子在等」后回到 1。
+// 鲸鱼的语义 =「你在这里能答话」，和 canAnswer 同源，必须 own phase。
+if (item.row.phase === 'wait' && avatarCount < 3) {
           avatarIds.add(item.row.id)
           avatarCount += 1
         }
