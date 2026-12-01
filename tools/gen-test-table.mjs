@@ -15,6 +15,7 @@ const PURPOSE = {
   'doc-health': '文档/编号/目录/断言数自查',
   meta: '元数据、CSS 规范、皮肤特异性、阈值钉死',
   sparkline: '时间窗 20 格、空窗可见、固定标度、hover 提示（第 76 轮）',
+  'sparkline-window': '按 ctx.window 分档的**行为**断言：112k=9px / 423k=12px（第 93 轮）',
   dock: '贴边计算、卡住两级判定（边界两侧）',
   smoke: 'DOM 渲染、分组、结算行、等待标签、搜索高亮',
   host: '宿主半边：路由、权限、缺 hook 兜底',

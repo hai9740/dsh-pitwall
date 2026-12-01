@@ -66,7 +66,7 @@ process.on('SIGTERM', () => { releaseLock(); process.exit(143) })
 process.on('uncaughtException', (e) => { releaseLock(); console.error(e); process.exit(1) })
 
 const FAST = ['doc-health', 'meta', 'dock', 'smoke', 'host', 'robust', 'preview', 'jitter', 'audit', 'events', 'host-cancel']
-const SLOW = ['sparkline', 'cyber', 'regression', 'visual-skins', 'acceptance', 'collapsed-rail', 'export-periods', 'search-prefix', 'skin-cycle', 'dock-reset', 'key-nav', 'esc-priority', 'copy-title', 'review-fixes', 'events-ui', 'actions', 'visibility-scan']
+const SLOW = ['sparkline', 'sparkline-window', 'cyber', 'regression', 'visual-skins', 'acceptance', 'collapsed-rail', 'export-periods', 'search-prefix', 'skin-cycle', 'dock-reset', 'key-nav', 'esc-priority', 'copy-title', 'review-fixes', 'events-ui', 'actions', 'visibility-scan']
 
 const rows = []
 let failed = 0

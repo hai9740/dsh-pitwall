@@ -1,7 +1,7 @@
 {
-  "at": "2026-12-01T04:08:04.977Z",
-  "groups": 28,
-  "pass": 457,
+  "at": "2026-12-01T04:31:03.144Z",
+  "groups": 29,
+  "pass": 466,
   "perGroup": [
     {
       "name": "doc-health",
@@ -61,6 +61,11 @@
     {
       "name": "sparkline",
       "pass": 10,
+      "ok": true
+    },
+    {
+      "name": "sparkline-window",
+      "pass": 9,
       "ok": true
     },
     {
