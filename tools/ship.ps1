@@ -41,6 +41,15 @@ Step '全量测试' {
 # 「更新 sha256 指纹」那一步拿到的是空串，文件名变成「源码备份-.sha256」。
 $stamp = Get-Date -Format "yyyy-MM-dd"
 if (-not $SkipPack) {
+# ④e 可审计留档（第 111 轮做，第 115 轮挪到打包**之前**）
+# 工程十二审实测的假绿：留档原来跑在打包之后，于是包里的 host-manifest.json
+# 是**上一版**的（写着 same=true，而真值是 false）——
+# 那件东西的全部价值就在于它不能是假绿，所以必须先进包。
+Write-Host ''
+Write-Host '  ▶ 可审计留档（打包前）' -ForegroundColor Cyan
+& $node (Join-Path $root 'tools/asar-manifest.mjs') --write
+$global:LASTEXITCODE = 0
+
   # ③ 重打交付包 + 更新指纹
   $dst = $Delivery
   if (-not $dst) {
@@ -134,16 +143,6 @@ if ($LASTEXITCODE -eq 0) { Write-Host '    ✓ 内存与盘一致' -ForegroundCo
 elseif ($LASTEXITCODE -eq 2) { Write-Host '    · 探不到宿主（DSH 没跑或端口不同）—— 这不等于不一致，是没法判断' -ForegroundColor DarkGray }
 else { Write-Host '    ⚠ 宿主与盘不一致（需重启 DSH）；不阻塞发版，但记在交付 README' -ForegroundColor Yellow }
 $global:LASTEXITCODE = 0
-
-# ④e 可审计留档（第 111 轮，产品对标十一审的第 3 件）
-# 打 host.asar 的 path/size/mtime/version/sha256 + 部署件软链接 + git HEAD
-# + 活宿主的 build，写进 tools/host-manifest.json。
-# 不阻塞：宿主比盘旧只有重启能解决（和第 52 轮的教训一样，别让可修的和不可修的混成一个 exit code）。
-Write-Host ''
-Write-Host '  ▶ 可审计留档' -ForegroundColor Cyan
-& $node (Join-Path $root 'tools/asar-manifest.mjs') --write
-$global:LASTEXITCODE = 0
-
 Step '收尾检查' {
   & $node (Join-Path $root 'tools/finalize.mjs') --quick
 }

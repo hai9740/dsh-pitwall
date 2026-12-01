@@ -82,12 +82,18 @@ if (sidecarName !== undefined && fs.existsSync(path.join(dir, sidecarName))) {
   const rows = fs.readFileSync(path.join(dir, sidecarName), 'utf8').split(/\r?\n/).filter(Boolean)
   let bad = 0
   let missing = 0
+  let unparsable = 0
   for (const row of rows) {
     // ⚠ 顺序是「路径 哈希」，不是「哈希 路径」（第 101 轮，工程十一审）。
     // 原正则 ^([0-9a-f]{64})\s+(.+)$ 要哈希在前，而 sidecar 实际是 client.js 378034C3…
     // → 每行 m === null → continue → 恒真。
     const m = /^(\S+)\s+([0-9a-f]{64})$/i.exec(row.trim())
-    if (m === null) continue
+    // ⚠ 认不出的行**不能 continue**（第 115 轮，工程十二审实测）。
+    // 原来 m === null 就 continue，于是：
+    //   · sidecar 改成 0 字节 → rows=[] → bad=0 && missing=0 → 天然通过
+    //   · sidecar 5 行全是垃圾（this is garbage / 12345 / client.js）→ 全 continue → 通过
+    // 这是「静默跳过」那一类，只是从 .git/ 搬到了 sidecar 行。
+    if (m === null) { unparsable += 1; continue }
     const p = path.join(root, m[1])
     if (!fs.existsSync(p)) { missing += 1; continue }
     const h = crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex')
@@ -95,7 +101,12 @@ if (sidecarName !== undefined && fs.existsSync(path.join(dir, sidecarName))) {
     // 而 sidecar 里是大写（client.js 393BBA60…）。直接 !== 会 16 条全「不符」。
     if (h.toLowerCase() !== m[2].toLowerCase()) bad += 1
   }
-  add('sidecar 逐行与当前源码一致', bad === 0 && missing === 0, bad + ' 条不符 / ' + missing + ' 条找不到（共 ' + rows.length + ' 行）')
+  // 三个条件都要满足（第 115 轮）：
+  //   ① 一条都不符 ② 一条都不缺 ③ **至少要 16 行且没有认不出的行**
+  // 第三条是工程十二审实测出来的：0 字节 sidecar 和全垃圾 sidecar 在前两条下天然通过。
+  add('sidecar 逐行与当前源码一致',
+    bad === 0 && missing === 0 && rows.length >= 16 && unparsable === 0,
+    bad + ' 条不符 / ' + missing + ' 条找不到 / ' + unparsable + ' 条认不出（共 ' + rows.length + ' 行，至少 16 行）')
 } else {
   add('sidecar 与当前源码逐行一致', false, '没有 sidecar')
 }
