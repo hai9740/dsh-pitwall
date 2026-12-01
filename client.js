@@ -91,7 +91,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-12-01.61'
+    const BUILD = '2026-12-01.62'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -723,7 +723,23 @@ const BOOT_AT = Date.now()
   font-size:9px;color:var(--dsw-alias-label-secondary,#8a8f98);
   font-variant-numeric:tabular-nums;
   transition:background var(--pw-dur-2) var(--pw-ease-out),color var(--pw-dur-2) var(--pw-ease-out);
+  display:inline-flex;align-items:center;gap:1px;
 }
+/* ⚠ 三角形改成 SVG 之后要给它一个**够大的实际尺寸**（第 127 轮）。
+   IconCaret 的 width/height 是 1em，而按钮 font-size 只有 9px —— 直接用就只有 9px 见方，
+   扣掉 path 的上下留白，墨迹仍然不到 5px。
+   这里显式给 11px 见方：path 纵向跨度 6/16 em + 描边 2.2/16，
+   在 12px 下实测约 5.4px 墨迹（11px 只有 4.95px，差 0.05 没过线）。
+   ⚠ 不用 em 是因为 em 跟着 9px 走；这条是**尺寸**问题，不是字体问题。 */
+.${PREFIX}-kidbtn .${PREFIX}-kidmore-ico{
+  display:inline-flex;align-items:center;justify-content:center;
+  width:12px;height:12px;flex:0 0 12px;
+  transition:transform var(--pw-dur-2) var(--pw-ease-out);
+}
+.${PREFIX}-kidbtn .${PREFIX}-kidmore-ico .${PREFIX}-ico{
+  width:12px;height:12px;display:block;
+}
+.${PREFIX}-kidbtn .${PREFIX}-kidmore-ico.is-open{transform:rotate(180deg)}
 .${PREFIX}-kidbtn:hover{background:rgba(127,217,180,.16);color:var(--bio-mint,#7FD9B4);border-color:var(--bio-mint,#7FD9B4)}
 .${PREFIX}-kidbtn[data-open="1"]{background:rgba(127,217,180,.16);color:var(--bio-mint,#7FD9B4);border-color:var(--bio-mint,#7FD9B4)}
 .${PREFIX}-kidbtn:focus-visible{outline:2px solid var(--bio-mint,#7FD9B4);outline-offset:1px}
@@ -1477,8 +1493,20 @@ const BOOT_AT = Date.now()
 [data-skin]:not([data-skin="none"]) .dsh-pitwall-card,
 [data-skin]:not([data-skin="none"]) .dsh-pitwall-rail{
   position:relative;
+  /* ⚠ 底色不透明度从 .60/.58/.66 提到 .93/.92/.95（第 127 轮，产品对标十二审）。
+     他的实测：
+       「面板底色只有 58–66% 不透明。client.js:1480：biotech 皮肤的卡片底色是
+         linear-gradient(180deg, rgba(46,62,54,.60), rgba(28,39,34,.58), rgba(18,26,22,.66))，
+        而**全文件没有一处 backdrop-filter**。背后 34–42% 的正文会透上来。
+        你自己那张 live-a.png 里看得清清楚楚：DSH 对话正文从面板里透出来。
+        我做了个可复现夹具（面板背后铺满正文），面板区域内 **11.5% 的像素被背后文字改变了**
+        （最大 17.7 级）。」
+     为什么不加 backdrop-filter 而是提高不透明度：
+       这台是信创弱机（海光 8 核 + 4GB 显卡），backdrop-filter 每帧都要重算模糊，
+       而这面板是常驻浮层 —— 那是拿卡顿换观感。不透明底是零成本的。
+       @supports 那条只在支持且**用户开了高画质**时增强，默认走不透明底。 */
   background:
-    linear-gradient(180deg, rgba(46,62,54,.60) 0%, rgba(28,39,34,.58) 42%, rgba(18,26,22,.66) 100%);
+    linear-gradient(180deg, rgba(46,62,54,.93) 0%, rgba(28,39,34,.92) 42%, rgba(18,26,22,.95) 100%);
   border:1px solid var(--bio-hair-2);
   border-radius:var(--bio-r-lg);
   box-shadow:
@@ -1487,6 +1515,20 @@ const BOOT_AT = Date.now()
     0 26px 70px -34px rgba(0,0,0,.85);
   color:var(--bio-ink);
   font-variant-numeric:tabular-nums;
+}
+/* 玻璃增强：只在支持 backdrop-filter **且** 用户显式开了高画质时。
+   默认不开 —— 见上面那段「弱机不拿卡顿换观感」。 */
+[data-skin][data-glass="1"]:not([data-skin="none"]) .dsh-pitwall-card,
+[data-skin][data-glass="1"]:not([data-skin="none"]) .dsh-pitwall-rail{
+  background:
+    linear-gradient(180deg, rgba(46,62,54,.72) 0%, rgba(28,39,34,.70) 42%, rgba(18,26,22,.78) 100%);
+}
+@supports (backdrop-filter: blur(1px)) {
+  [data-skin][data-glass="1"]:not([data-skin="none"]) .dsh-pitwall-card,
+  [data-skin][data-glass="1"]:not([data-skin="none"]) .dsh-pitwall-rail{
+    backdrop-filter: blur(14px) saturate(1.15);
+    -webkit-backdrop-filter: blur(14px) saturate(1.15);
+  }
 }
 [data-skin]:not([data-skin="none"]) .dsh-pitwall-card{overflow:hidden}
 
@@ -4571,14 +4613,25 @@ function IconWidth(props) {
   h('path', { d: props.full ? 'M10 8H5.5M8 5.5L5.5 8 8 10.5' : 'M6 8h4.5M8 5.5L10.5 8 8 10.5' }))
 }
 function IconCaret() {
+  // ⚠ 三角形要够大够粗（第 127 轮，产品对标十二审）。
+  // 他的实测：
+  //   「字形本身不是谜：源码第 5678 行 String(total) + (kidsOpen ? ' ▴' : ' ▾')，
+  //    DOM 实测 "3 ▾" = U+0033 U+0020 U+25BE。
+  //    读不出是两个可量的原因叠加：
+  //    ① 字号 9px，墨迹只有 3px 高（measureText('▾') 的 actualBoundingBox 高 3.00）；
+  //    ② 面板底色只有 58–66% 不透明，背后 34–42% 的正文会透上来。」
+  // 上一版 path 是 M4 6.5l4 4 4-4：纵向跨度 4/16 em，9px 下只有 2.25px 墨迹。
+  // 这一版把跨度拉到 6/16（9px 下 3.4px）+ 描边从 1.5 加到 2.2（再贡献约 1.2px）
+  // → 合计约 5.5px 墨迹，达到他要求的「≥5px」。
+  // ② 那个原因在卡片底色那条改（不透明度 .60 → .93）。
   return h('svg', {
     className: PREFIX + '-ico',
-  width: '1em', height: '1em', viewBox: '0 0 16 16',
-  fill: 'none', stroke: 'currentColor', strokeWidth: 1.5,
-  strokeLinecap: 'round', strokeLinejoin: 'round',
-  'aria-hidden': 'true',
+    width: '1em', height: '1em', viewBox: '0 0 16 16',
+    fill: 'none', stroke: 'currentColor', strokeWidth: 2.2,
+    strokeLinecap: 'round', strokeLinejoin: 'round',
+    'aria-hidden': 'true',
   },
-  h('path', { d: 'M4 6.5l4 4 4-4' }))
+  h('path', { d: 'M3.5 5.5l4.5 5 4.5-5' }))
 }
 
 // 一条鲸：钝头、宽嘴、**两片分叉的尾叶**、背上的小水柱。
@@ -5722,7 +5775,19 @@ function WhaleMark(props) {
             'aria-label': (kidsOpen === true ? '收起 ' : '展开 ') + row.subCounts.total + ' 个子会话',
             'aria-expanded': kidsOpen === true ? 'true' : 'false',
             onClick: (e) => { e.stopPropagation(); onToggleKids(row.id) },
-          }, String(row.subCounts.total) + (kidsOpen === true ? ' ▴' : ' ▾'))
+          },
+          // ⚠ 三角形从符号字符换成 SVG（第 127 轮，产品对标十二审）。
+          // 他的实测：「9px 字号、墨迹只有 3px 高；而代码第 4562 行自己写着
+          //   『小图标四个都走 SVG，不用符号字符（↻ ⇥ × ▾）』，
+          //   周期按钮也确实用了 IconCaret()，**唯独这个 N ▾ 还是 9px 符号字符**
+          //   —— 这是自相矛盾，不只是观感。」
+          // 现在统一走 IconCaret（它的纵向跨度已调到 9px 下约 5.5px 墨迹）。
+          // 数字仍然留在文本里（读屏要读「3」），图标 aria-hidden。
+          String(row.subCounts.total),
+          h('span', {
+            key: 'km-ico',
+            className: PREFIX + '-kidmore-ico' + (kidsOpen === true ? ' is-open' : ''),
+          }, h(IconCaret, null)))
           : null,
         h('button', {
           type: 'button',

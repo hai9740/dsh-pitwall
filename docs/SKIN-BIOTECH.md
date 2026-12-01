@@ -701,6 +701,7 @@ node  -tools\test-all.mjs          全量测试（21 组）
 | `kid-wait-age` | 4 | ✅ | 孩子在等的等待时长发得出去、且不报错源（45m vs 父行 5m / 15m vs 父行 45m，第 120 轮） |
 | `kid-done-visible` | 2 | ✅ | 孩子干完了要发得出去、且不抢「等我」的预算（3 成 vs 1 等，第 121 轮） |
 | `pv-fail-slot` | 3 | ✅ | 预览面板标题说几个就要能点到失败那一类，且 fail 仍排在 wait 之后（第 122 轮） |
+| `visual-readability` | 4 | ✅ | 面板底色不透底（alpha≥0.90）+ N ▾ 走 SVG 且墨迹≥5px + 数字仍在文本里（第 127 轮） |
 | `cyber` | 11 | ✅ | 赛博皮肤逐项生效 |
 | `regression` | 10 | ✅ | 10 项功能（筛选/周期/置顶/撤销/确认/定位/滚动/导出/收起） |
 | `visual-skins` | 7 | ✅ | 三套皮肤独有标识互不串 |
@@ -716,9 +717,9 @@ node  -tools\test-all.mjs          全量测试（21 组）
 | `review-fixes` | 39 | ✅ | 评审修复回归：keepAlive / 重命名失败提示 / 调宽档位 |
 | `events-ui` | 23 | ✅ | 最近事件上屏（run 行也显示 / 空行不受影响 / 无异常） |
 | `actions` | 32 | ✅ | 三个动作（要批什么 / 批准拒绝 / 停止 POST） |
-| `visibility-scan` | 9 | ✅ | 副标题可见性（scrollWidth > clientWidth 即被裁） |
+| `visibility-scan` | 8 | ✅ | 副标题可见性（scrollWidth > clientWidth 即被裁） |
 
-合计 **37 组 / 512 条断言**，跑于 2026-12-01T12:09:33.965Z。
+合计 **38 组 / 515 条断言**，跑于 2026-12-01T12:23:18.033Z。
 <!-- TESTTABLE:END -->
 
 ## 十、任务达成有几层（第 230 轮，先生问的）

@@ -16,6 +16,7 @@ const PURPOSE = {
   meta: '元数据、CSS 规范、皮肤特异性、阈值钉死',
   sparkline: '时间窗 20 格、空窗可见、固定标度、hover 提示（第 76 轮）',
   'sparkline-window': '按 ctx.window 分档的**行为**断言：112k=9px / 423k=12px（第 93 轮）',
+  'visual-readability': '面板底色不透底（alpha≥0.90）+ N ▾ 走 SVG 且墨迹≥5px + 数字仍在文本里（第 127 轮）',
   'pv-fail-slot': '预览面板标题说几个就要能点到失败那一类，且 fail 仍排在 wait 之后（第 122 轮）',
   'host-hash-mismatch': 'host-live-check 能抓「版本串一样但代码不同」（改代码没 bump 的假绿），第 126 轮',
   'toc-halfbroken': 'TOC 标记半损必须报错（只剩 BEGIN / 只剩 END / END 在 BEGIN 前），正常态仍幂等（第 125 轮）',

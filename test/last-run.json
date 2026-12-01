@@ -1,7 +1,7 @@
 {
-  "at": "2026-12-01T12:09:33.965Z",
-  "groups": 37,
-  "pass": 512,
+  "at": "2026-12-01T12:23:18.033Z",
+  "groups": 38,
+  "pass": 515,
   "perGroup": [
     {
       "name": "toc-halfbroken",
@@ -109,6 +109,11 @@
       "ok": true
     },
     {
+      "name": "visual-readability",
+      "pass": 4,
+      "ok": true
+    },
+    {
       "name": "cyber",
       "pass": 11,
       "ok": true
@@ -185,7 +190,7 @@
     },
     {
       "name": "visibility-scan",
-      "pass": 9,
+      "pass": 8,
       "ok": true
     }
   ]
