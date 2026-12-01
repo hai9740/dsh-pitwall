@@ -124,6 +124,91 @@ if (zipEntries.length > 0) {
   // 包体积：排除生效的话应该在 1 MB 量级，而不是 40 MB
   const zipSize = fs.statSync(path.join(dir, zipName)).size
   add('包体积在合理范围（<5 MB）', zipSize < 5 * 1024 * 1024, (zipSize / 1024 / 1024).toFixed(2) + ' MB')
+
+  // ⚠ 「包 == 树」全量比对（第 124 轮，工程十二审说的「真正的洞」）。
+  // 他的原话：
+  //   「真正的洞：打包在 finalize 之前。若 test-all 那次重生失败、finalize 又修好了树，
+  //    包已经打出去了，且没人会再看它 —— 因为 sidecar 只覆盖 16 个代码文件，不覆盖 docs/。」
+  //   「建议：打包后加一次『包 == 树』全量比对：复用已有的列条目代码，
+  //    逐条读 zip 字节算 sha256 跟树比，不一致就 exit 1 或自动重打。
+  //    这样**不依赖顺序也能自愈**，比挪顺序更稳。」
+  // 他实测过覆盖面：sidecar 16/90 = 17.8%，docs/ 7 个、test/ 41 个、tools/ 25 个全不在里面。
+  // 这一条把覆盖面提到 100%，而且**不依赖任何顺序** —— 它直接比产物和源。
+  const rootForAll = process.env.PITWALL_ROOT || path.dirname(new URL('.', import.meta.url).pathname.replace(/^\//, ''))
+  const zipHashes = (function () {
+    try {
+      const out = execFileSync('powershell', [
+        '-NoProfile', '-Command',
+        'Add-Type -AssemblyName System.IO.Compression.FileSystem; ' +
+        '$z = [System.IO.Compression.ZipFile]::OpenRead("' + path.join(dir, zipName).replace(/\\/g, '\\\\') + '"); ' +
+        'foreach ($e in $z.Entries) { ' +
+        'if ($e.Length -eq 0 -and $e.Name -eq "") { continue }; ' +
+        '$s = $e.Open(); $sha = [System.Security.Cryptography.SHA256]::Create(); ' +
+        '$h = $sha.ComputeHash($s); $s.Close(); ' +
+        '$e.FullName + "`t" + [System.BitConverter]::ToString($h).Replace("-","").ToUpper() }; $z.Dispose()',
+      ], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
+      const map = new Map()
+      for (const line of out.split(/\r?\n/)) {
+        if (line === '') continue
+        const tab = line.indexOf('\t')
+        if (tab < 0) continue
+        map.set(line.slice(0, tab).split('\\').join('/'), line.slice(tab + 1).trim())
+      }
+      return map
+    } catch (e) {
+      return null
+    }
+  })()
+  if (zipHashes === null) {
+    add('包内每个文件都能读出哈希（「包 == 树」比对的前提）', false, '读取失败')
+  } else {
+    // 逐条比：包里的每个文件，树上有同路径、同内容
+    let mismatch = 0
+    const bads = []
+    for (const [rel, hash] of zipHashes) {
+      const diskPath = path.join(rootForAll, rel)
+      let diskHash = null
+      try {
+        diskHash = crypto.createHash('sha256').update(fs.readFileSync(diskPath)).digest('hex').toUpperCase()
+      } catch (e) {
+        diskHash = null
+      }
+      if (diskHash !== hash) {
+        mismatch += 1
+        if (bads.length < 5) bads.push(rel)
+      }
+    }
+    // 反方向：树上被跟踪的文件，包里也得有（漏打也是错）
+    // 只看「会进包」的那几类，别把 _scratch / .git 算进去
+    const shouldPack = []
+    const walk = (rel) => {
+      let entries = []
+      try { entries = fs.readdirSync(path.join(rootForAll, rel), { withFileTypes: true }) } catch (e) { return }
+      for (const ent of entries) {
+        const r = rel === '' ? ent.name : rel + '/' + ent.name
+        if (ent.isDirectory()) {
+          if (ent.name === '_scratch' || ent.name === '.git' || ent.name === 'node_modules') continue
+          walk(r)
+        } else {
+          shouldPack.push(r)
+        }
+      }
+    }
+    for (const top of ['client.js', 'index.js', 'docs', 'test', 'tools', 'README.md']) {
+      try {
+        const st = fs.statSync(path.join(rootForAll, top))
+        if (st.isDirectory()) walk(top)
+        else shouldPack.push(top)
+      } catch (e) {}
+    }
+    const missingInZip = shouldPack.filter((r) => !zipHashes.has(r))
+    add('**包 == 树：每个文件内容都对得上**（工程十二审的「真正的洞」）',
+      mismatch === 0 && missingInZip.length === 0,
+      mismatch + ' 个内容不符' + (bads.length ? '（' + bads.join(', ') + '）' : '') +
+      ' / ' + missingInZip.length + ' 个树上文件没进包' +
+      (missingInZip.length ? '（' + missingInZip.slice(0, 5).join(', ') + '）' : '') +
+      ' / 共比 ' + zipHashes.size + ' 条')
+  }
 }
 
 // ── 3. sidecar 与当前源码逐行对得上 ─────────────────────────
