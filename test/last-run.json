@@ -1,7 +1,7 @@
 {
-  "at": "2026-12-01T14:12:24.967Z",
-  "groups": 40,
-  "pass": 521,
+  "at": "2026-12-01T14:27:26.256Z",
+  "groups": 41,
+  "pass": 524,
   "perGroup": [
     {
       "name": "toc-halfbroken",
@@ -120,6 +120,11 @@
     },
     {
       "name": "kid-unknown-honest",
+      "pass": 3,
+      "ok": true
+    },
+    {
+      "name": "dedup-by-id",
       "pass": 3,
       "ok": true
     },

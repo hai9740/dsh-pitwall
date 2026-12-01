@@ -91,7 +91,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-12-01.68'
+    const BUILD = '2026-12-01.69'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -5145,7 +5145,7 @@ function WhaleMark(props) {
         // must:true —— 这两段是「这条行为什么要你看」的全部答案，预算必须给它们留位。
         // 可预测评审第 50 轮实测量到：纯 CJK 理由被 slice(0,12) 到权重 25，
         // 25+3+6=34 > SUB_BUDGET=30，于是「待批准」整段被 break 掉。
-        subParts.push({ must: true, text: baseTag, tone: row.status !== undefined && row.status.pendingInteraction !== undefined
+        subParts.push({ id: 'basetag', must: true, text: baseTag, tone: row.status !== undefined && row.status.pendingInteraction !== undefined
           && row.status.pendingInteraction !== null && row.status.pendingInteraction.kind === 'approval' ? 'bad' : 'warn' })
       }
       // 0. 等了多久：徽章去掉后挪到这里。等我/失败最要紧，排在最前面，
@@ -5316,14 +5316,28 @@ function WhaleMark(props) {
       //   原来用 indexOf 删的是**事件里那个** → label 里仍有 2 次，
       //   而且事件被删成「↻ 14:45 前先备份了 3 个文件」。
       // 改成按 ' · ' 切段，只丢掉「整段恰好等于 baseTag」的第一段。
+      // ⚠ 去重按 part 的**身份**而不是按段文本（第 133 轮，可观测十三审的第二刀）。
+      // 他的原话：
+      //   「结构问题是：去重跑在 join(' · ') 出来的**字符串**上，
+      //    而事件正文自己就含 ' · ' —— 段边界天生有歧义。
+      //    我造的更刁夹具（父行自己在等、baseTag="待批准"，事件正文把「待批准」夹在中间）：
+      //      事件原文: 已排队 · 待批准 · 三份文件
+      //      label   : … x · ↻ 14:18 已排队 · 三份文件 · 待批准 · 等了30m
+      //                              ↑ 事件中间那段被删了，事件读成了另一句话
+      //    根治只有一条路：别做字符串手术 —— push baseTag 那段时打个 id: 'basetag'，
+      //    去重按 part 身份过滤。现在是拿内容当身份。」
+      // 所以：baseTag 那段打 id:'basetag'，这里按 id 过滤第一个，其余全留。
+      // 不再切 ' · '，因为**任何**基于文本边界的做法都会被「正文里也有分隔符」破掉。
       const _subBase = (function () {
         if (baseTag === '' || subFull === '') return subFull
-        const segs = subFull.split(' · ')
         let dropped = false
         const kept = []
-        for (let i = 0; i < segs.length; i += 1) {
-          if (!dropped && segs[i] === baseTag) { dropped = true; continue }
-          kept.push(segs[i])
+        for (let i = 0; i < subParts.length; i += 1) {
+          const p = subParts[i]
+          if (p.text === '') continue
+          // 只丢**第一个**带 id:'basetag' 的段；正文里的同名词段没有 id，不会被误删
+          if (!dropped && p.id === 'basetag') { dropped = true; continue }
+          kept.push(p.text)
         }
         return dropped ? kept.join(' · ') : subFull
       })()

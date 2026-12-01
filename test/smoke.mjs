@@ -1360,8 +1360,10 @@ const CSS_SRC = code.split('${PREFIX}').join('pwp')
     throw new Error('等待时长没并入副标题（徽章去掉后信息丢了）')
   }
   // 状态词同样要有保底位（第 54 轮）
-  if (!/subParts\.push\(\{\s*must:\s*true,\s*text:\s*baseTag/.test(code)) {
-    throw new Error('状态词没标 must:true（预算吃紧时会被明细挤掉）')
+  // ⚠ 第 133 轮给它加了 id:'basetag'（去重按身份而不是按段文本），
+  // 所以正则要允许这个前缀 —— 但**必须同时验证 id 在**，否则「去重按身份」那条会静默退化。
+  if (!/subParts\.push\(\{\s*id:\s*'basetag',\s*must:\s*true,\s*text:\s*baseTag/.test(code)) {
+    throw new Error('状态词没标 must:true + id:\'basetag\'（前者防被明细挤掉，后者是去重按身份的依据）')
   }
   // 演示必须受 demoVisible 约束（第 67 轮）。
 // 回退审计里有一条「演示只在 all/fail 筛选下生效」，把 `&& demoVisible` 改成 `&& true`
