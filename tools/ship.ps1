@@ -121,6 +121,20 @@ if (-not $SkipPack) {
 }
 
 # ④ 收尾：目录 / 清单 / 一致性 / 体检
+
+# ④d 活宿主探测（第 108 轮，产品对标十一审）
+# 它回答「现在内存里跑的是哪份代码」—— 这条插件 exact 路由不需要鉴权，
+# 401 的只是页面 /。我从第 20 轮起一直说「拿不到页面所以屏上验不了」，那是错的。
+# 注意：这里**不阻塞发版**。宿主比盘旧只有重启 DSH 能解决，
+# 那是人做的动作，不是这次发版能修的。但不静默：打印 + 写进交付 README。
+Write-Host ''
+Write-Host '  ▶ 活宿主探测' -ForegroundColor Cyan
+& $node (Join-Path $root 'tools/host-live-check.mjs')
+if ($LASTEXITCODE -eq 0) { Write-Host '    ✓ 内存与盘一致' -ForegroundColor Green }
+elseif ($LASTEXITCODE -eq 2) { Write-Host '    · 探不到宿主（DSH 没跑或端口不同）—— 这不等于不一致，是没法判断' -ForegroundColor DarkGray }
+else { Write-Host '    ⚠ 宿主与盘不一致（需重启 DSH）；不阻塞发版，但记在交付 README' -ForegroundColor Yellow }
+$global:LASTEXITCODE = 0
+
 Step '收尾检查' {
   & $node (Join-Path $root 'tools/finalize.mjs') --quick
 }
