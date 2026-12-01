@@ -1,4 +1,4 @@
-﻿window.__ModuleLoader__.load({
+window.__ModuleLoader__.load({
   id: 'dsh-pitwall',
 
   factory(require) {
@@ -91,7 +91,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-12-01.51'
+    const BUILD = '2026-12-01.52'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -5190,11 +5190,22 @@ function WhaleMark(props) {
       // ⚠ baseTag 是**追加在末尾**的（L5007 那段 push 在 lastEvent 之后），不在开头 ——
       // 我第一版判 indexOf(baseTag) === 0，永远不成立，所以那个词没去掉。
       // 改成：去掉任意位置出现的**第一个** baseTag，再把多出来的分隔符收掉。
-      const _idxTag = baseTag !== '' ? subFull.indexOf(baseTag) : -1
-      const _subBase = _idxTag < 0 ? subFull
-        : (subFull.slice(0, _idxTag) + subFull.slice(_idxTag + baseTag.length))
-          .split(' · · ').join(' · ')
-          .replace(/^\s*·\s*/, '').replace(/\s*·\s*$/, '').trim()
+      // ⚠ 只删「独立成段」的那个 baseTag，不删嵌在正文里的（第 118 轮，可观测十二审）。
+      // 他的对抗夹具：事件正文里也含「待批准」时，
+      //   原来用 indexOf 删的是**事件里那个** → label 里仍有 2 次，
+      //   而且事件被删成「↻ 14:45 前先备份了 3 个文件」。
+      // 改成按 ' · ' 切段，只丢掉「整段恰好等于 baseTag」的第一段。
+      const _subBase = (function () {
+        if (baseTag === '' || subFull === '') return subFull
+        const segs = subFull.split(' · ')
+        let dropped = false
+        const kept = []
+        for (let i = 0; i < segs.length; i += 1) {
+          if (!dropped && segs[i] === baseTag) { dropped = true; continue }
+          kept.push(segs[i])
+        }
+        return dropped ? kept.join(' · ') : subFull
+      })()
       // ⚠ 把被源头切掉的那半句补回来（第 104 轮，可观测十一审的 ⑤）——
       // 但必须等 fullDetail 算出来（它在下面 L5214 之后），否则 TDZ 崩。
       // 这是他实测的那句：「displayReason 34 字：屏上 12/34、悬停 34/34、**读屏 12/34**。」
@@ -7368,16 +7379,20 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
                     const picked = []
                     const has = function (r) { return picked.indexOf(r) >= 0 }
                     rows.forEach(function (r) { if (r.phase === 'wait' || r.phase === 'fail') picked.push(r) })
-                    rows.forEach(function (r) { if (r.phase === 'done' && r.unread === true && !has(r)) picked.push(r) })
+                    // ⚠ 方点也要认 groupPhase（第 118 轮，可观测十二审实测）：
+                    // 「窄条主数字 = 4，预览标题「要你管的 4」，方点 data-dot=wait 只有 1 个
+                    //  （另 3 个画成 today 灰点）」—— 数字和方点是同一屏的两张脸。
+                    const rdPhase = function (r) { return r.groupPhase !== undefined && r.groupPhase !== null ? r.groupPhase : r.phase }
+                    rows.forEach(function (r) { if (rdPhase(r) === 'done' && r.unread === true && !has(r)) picked.push(r) })
                     rows.forEach(function (r) {
                       const at = typeof r.at === "number" ? r.at : 0
-                      if (at >= dayStart && !has(r) && r.phase !== "run") picked.push(r)
+                      if (at >= dayStart && !has(r) && rdPhase(r) !== "run") picked.push(r)
                     })
                     return picked.slice(0, 10).map(function (r) {
-                      const isUnread = r.phase === 'done' && r.unread === true
+                      const isUnread = rdPhase(r) === 'done' && r.unread === true
                       const at = typeof r.at === "number" ? r.at : 0
                       const isToday = at >= dayStart
-                      const kind = r.phase === 'wait' || r.phase === 'fail' ? r.phase : (isUnread ? 'unread' : (isToday ? 'today' : 'other'))
+                      const kind = rdPhase(r) === 'wait' || rdPhase(r) === 'fail' ? rdPhase(r) : (isUnread ? 'unread' : (isToday ? 'today' : 'other'))
                       return h('button', {
                         key: 'rd-' + r.id,
                         type: 'button',
