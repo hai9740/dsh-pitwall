@@ -129,24 +129,31 @@ $global:LASTEXITCODE = 0
   Step '生成交付 README' {
     & $node (Join-Path $root 'tools/gen-delivery-readme.mjs') $dst
   }
-  # ④c 交付物功能自检（第 98 轮，工程十审 #4 的最后一项）
-  # check-delivery 第 4 项的判据是「报告 mtime >= 脚本 mtime」，
-  # 而这两个文件从来没存在过 —— 那项检查一直是「两个都没有 → 静默跳过」。
-  # ⚠ 必须在生成 README 之后跑（第 100 轮改）：自检会读 README 里的组数，
-  # 顺序错了它就验的是上一版。
-  Step '交付物功能自检' {
-    $selfCheck = Join-Path $root 'tools/功能自检脚本.mjs'
-    if (-not (Test-Path $selfCheck)) { throw "自检脚本不存在：$selfCheck" }
-    Copy-Item $selfCheck (Join-Path $dst '功能自检脚本.mjs') -Force
-    $env:PITWALL_ROOT = $root
-    & $node (Join-Path $dst '功能自检脚本.mjs') $dst
-  }
 }
 
 # ④ 收尾：目录 / 清单 / 一致性 / 体检
 
 Step '收尾检查' {
   & $node (Join-Path $root 'tools/finalize.mjs') --quick
+}
+
+# ④c 交付物功能自检（第 98 轮做，第 129 轮挪到 finalize 之后）
+# 工程十三审实测的那个洞：
+#   「④c 自检跑在 ④ finalize 之前，而 finalize 里三个步骤都会写 docs/SKIN-BIOTECH.md
+#    （build-toc / gen-test-table / doc-health）。我完整复现了：
+#      ① 模拟 test-all 重生失败：docs 里留旧表
+#      ③ ship 的 ④c 自检 → exit=0「0 个内容不符 / 0 个没进包」← 绿
+#      ④ ship 的 ④ finalize → exit=0「已生成测试清单：38 组 / 515 条」
+#      ⑤ finalize 之后 → 树被改回新表，包没变
+#      ⑥ 发版完成后再跑一次自检 → exit=1「1 个内容不符（docs/SKIN-BIOTECH.md）」
+#    自检绿过、finalize 改了树、ship 照样 exit 0、包是旧的。」
+# 修：自检挪到 finalize 之后 —— 它必须看到**最终形态的树**。
+Step '交付物功能自检（在 finalize 之后）' {
+  $selfCheck = Join-Path $root 'tools/功能自检脚本.mjs'
+  if (-not (Test-Path $selfCheck)) { throw "自检脚本不存在：$selfCheck" }
+  Copy-Item $selfCheck (Join-Path $dst '功能自检脚本.mjs') -Force
+  $env:PITWALL_ROOT = $root
+  & $node (Join-Path $dst '功能自检脚本.mjs') $dst
 }
 
 Write-Host ''

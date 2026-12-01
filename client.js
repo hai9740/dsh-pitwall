@@ -91,7 +91,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-12-01.64'
+    const BUILD = '2026-12-01.65'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -1506,7 +1506,7 @@ const BOOT_AT = Date.now()
        而这面板是常驻浮层 —— 那是拿卡顿换观感。不透明底是零成本的。
        @supports 那条只在支持且**用户开了高画质**时增强，默认走不透明底。 */
   background:
-    linear-gradient(180deg, rgba(46,62,54,.93) 0%, rgba(28,39,34,.92) 42%, rgba(18,26,22,.95) 100%);
+    linear-gradient(180deg, rgb(46,62,54) 0%, rgb(28,39,34) 42%, rgb(18,26,22) 100%);
   border:1px solid var(--bio-hair-2);
   border-radius:var(--bio-r-lg);
   box-shadow:
@@ -1522,6 +1522,8 @@ const BOOT_AT = Date.now()
 [data-skin][data-glass="1"]:not([data-skin="none"]) .dsh-pitwall-rail{
   background:
     linear-gradient(180deg, rgba(46,62,54,.72) 0%, rgba(28,39,34,.70) 42%, rgba(18,26,22,.78) 100%);
+  /* 只有用户显式开 data-glass="1" 才会走到这里 —— 那时它主动选择玻璃感，
+     并接受 backdrop-filter 的性能代价。默认路径是纯不透明，零透底、零成本。 */
 }
 @supports (backdrop-filter: blur(1px)) {
   [data-skin][data-glass="1"]:not([data-skin="none"]) .dsh-pitwall-card,

@@ -134,7 +134,23 @@ if (zipEntries.length > 0) {
   //    这样**不依赖顺序也能自愈**，比挪顺序更稳。」
   // 他实测过覆盖面：sidecar 16/90 = 17.8%，docs/ 7 个、test/ 41 个、tools/ 25 个全不在里面。
   // 这一条把覆盖面提到 100%，而且**不依赖任何顺序** —— 它直接比产物和源。
-  const rootForAll = process.env.PITWALL_ROOT || path.dirname(new URL('.', import.meta.url).pathname.replace(/^\//, ''))
+  // ⚠ 没设 PITWALL_ROOT 时**不能**回落到交付目录自己（第 129 轮，工程十三审实测）：
+// 他的实测：「自检脚本按它自己注释里的用法跑（在交付目录里跑），会红 4 项：
+//   ✗ 包里的 client.js 与树上是同一个 BUILD — 包=2026-12-01.64 树=null
+//   ✗ 包 == 树 — 97 个内容不符 / ✗ sidecar — 16 条找不到
+//   真相是它没找到 ROOT，不是『97 个内容不符』。
+//   这正是你在 README 里亲手写过的那句话——『这不是一致，是没测』——
+//   自检脚本自己犯了反过来的错：把『没测』报成『不符』。」
+// 修：没设 ROOT 就直接 exit 2 并说清楚，别拿交付目录冒充源码树。
+const _rootEnv = process.env.PITWALL_ROOT
+if (!_rootEnv) {
+  console.error('✗ 没有 PITWALL_ROOT —— 无法和源码树比对。')
+  console.error('  这不是「不一致」，是「没测」。')
+  console.error('  请在源码树里跑：PITWALL_ROOT=<源码目录> node 功能自检脚本.mjs <交付目录>')
+  console.error('  （ship.ps1 会自动设它，手动跑才需要）')
+  process.exit(2)
+}
+const rootForAll = _rootEnv
   const zipHashes = (function () {
     try {
       const out = execFileSync('powershell', [
@@ -179,8 +195,34 @@ if (zipEntries.length > 0) {
       }
     }
     // 反方向：树上被跟踪的文件，包里也得有（漏打也是错）
-    // 只看「会进包」的那几类，别把 _scratch / .git 算进去
+    // ⚠ 白名单不能再写死（第 129 轮，工程十三审实测）。
+    // 他的实测：「反方向白名单漏了 6 个文件。我拿一份与树逐字节一致的包做基线（18 项全过），
+    //   然后只删包里的顶层文件：
+    //     ① 删 package.json              → 18 项全过 ← 漏报
+    //     ② 再删 icon.svg + cordis.patch.yml → 18 项全过 ← 漏报
+    //     ③ 再删整个 locale/             → 18 项全过 ← 漏报
+    //     ④ 再删 .gitignore              → 18 项全过 ← 漏报
+    //   覆盖面实测：正向 97/97，反向 91/97 = 93.8%，不是 100%。
+    //   package.json 少了的回退包**根本装不上**（main / exports / dsh.bundle.patch 全在里面），
+    //   而自检给 18 项全过。」
+    // 修：白名单改成「package.json + 它的 files 字段 + 全树遍历」。
+    // package.json 单独断言，因为它不在自己的 files 里，但少了它包装不上。
     const shouldPack = []
+    // 一次性产物：每次跑都会变，不该算「树上文件没进包」
+    const SKIP_FILES = new Set([
+      'test/.suite.lock',
+      'test/last-run.json',
+      'tools/host-manifest.json',
+      'tools/host-live-result.json',
+      '.gitignore',   // 第 95 轮起就不进包（_scratch 也不进），这是有意的
+    ])
+    let pkgFiles = []
+    try {
+      const pkg = JSON.parse(fs.readFileSync(path.join(rootForAll, 'package.json'), 'utf8'))
+      pkgFiles = Array.isArray(pkg.files) ? pkg.files : []
+    } catch (e) {
+      pkgFiles = []
+    }
     const walk = (rel) => {
       let entries = []
       try { entries = fs.readdirSync(path.join(rootForAll, rel), { withFileTypes: true }) } catch (e) { return }
@@ -190,24 +232,50 @@ if (zipEntries.length > 0) {
           if (ent.name === '_scratch' || ent.name === '.git' || ent.name === 'node_modules') continue
           walk(r)
         } else {
+          if (SKIP_FILES.has(r)) continue
           shouldPack.push(r)
         }
       }
     }
-    for (const top of ['client.js', 'index.js', 'docs', 'test', 'tools', 'README.md']) {
+    // ① package.json 必须进包（它不在自己的 files 里）
+    shouldPack.push('package.json')
+    // ② files 字段里每一项
+    for (const f of pkgFiles) {
+      if (f.indexOf('*') >= 0) {
+        // 通配（locale/*.json）→ 展开成实际文件
+        const dir = f.slice(0, f.lastIndexOf('/'))
+        const ext = f.slice(f.lastIndexOf('.') + 1)
+        let names = []
+        try { names = fs.readdirSync(path.join(rootForAll, dir)) } catch (e) { names = [] }
+        for (const nm of names) if (nm.endsWith('.' + ext)) shouldPack.push(dir + '/' + nm)
+        continue
+      }
+      try {
+        const st = fs.statSync(path.join(rootForAll, f))
+        if (st.isDirectory()) walk(f)
+        else shouldPack.push(f)
+      } catch (e) {}
+    }
+    // ③ 全树遍历兜底（files 字段可能漏项，比如 docs 下的新文件）
+    for (const top of fs.readdirSync(rootForAll)) {
+      if (top === '_scratch' || top === '.git' || top === 'node_modules') continue
       try {
         const st = fs.statSync(path.join(rootForAll, top))
         if (st.isDirectory()) walk(top)
-        else shouldPack.push(top)
+        else if (!SKIP_FILES.has(top)) shouldPack.push(top)
       } catch (e) {}
     }
-    const missingInZip = shouldPack.filter((r) => !zipHashes.has(r))
+    const uniqShouldPack = Array.from(new Set(shouldPack))
+    const missingInZip = uniqShouldPack.filter((r) => !zipHashes.has(r))
     add('**包 == 树：每个文件内容都对得上**（工程十二审的「真正的洞」）',
       mismatch === 0 && missingInZip.length === 0,
       mismatch + ' 个内容不符' + (bads.length ? '（' + bads.join(', ') + '）' : '') +
       ' / ' + missingInZip.length + ' 个树上文件没进包' +
       (missingInZip.length ? '（' + missingInZip.slice(0, 5).join(', ') + '）' : '') +
-      ' / 共比 ' + zipHashes.size + ' 条')
+      ' / 共比 ' + zipHashes.size + ' 条，反向查 ' + uniqShouldPack.length + ' 条')
+    // 单独钉一条：package.json 少了包装不上
+    add('**package.json 在包里**（少了它回退包根本装不上：main / exports / dsh.bundle.patch 全在里面）',
+      zipHashes.has('package.json'), zipHashes.has('package.json') ? '在' : '**不在**')
   }
 }
 
