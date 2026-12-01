@@ -84,6 +84,60 @@ lines.push('它打 `http://127.0.0.1:50316/plugin/dsh-pitwall/state`（插件 ex
 lines.push('401 的只是页面 `/`），把宿主报的 `build` 和盘上 `index.js` 的 `HOST_BUILD` 比：')
 lines.push('一致 exit 0，不一致 exit 1，探不到 exit 2。')
 lines.push('')
+
+// ⚠ 写**本次发版的实际结果**，不只是命令（第 128 轮，产品对标十二审）。
+// 他的原话：
+//   「ship.ps1 第 129 行注释写『不阻塞，但记在交付 README』——
+//    而 gen-delivery-readme 第 80 行只是把**命令**写进 README，不写结果；
+//    而且 ④b 生成 README 在 ④d 探测**之前**，就算写结果也是上一版。
+//    这和你第 100 轮修的『自检读到上一版 README』是同一类错，隔了一层。」
+// 现在探测跑在 README 之前，结果落在 tools/host-live-result.json，这里读它。
+;(function () {
+  // ⚠ 结果放 %TEMP%（第 128 轮）：它是**一次性的产物**，
+  // 放在 tools/ 会被「包 == 树」判成「树上文件没进包」—— 那条检查刚上线就抓到了这个。
+  const RESULT = path.join(process.env.TEMP || '/tmp', 'pitwall-host-live-result.json')
+  let r = null
+  try {
+    r = JSON.parse(fs.readFileSync(RESULT, 'utf8').replace(/^\uFEFF/, ''))
+  } catch (e) {
+    r = null
+  }
+  lines.push('### 本次发版时的实际探测结果')
+  lines.push('')
+  if (r === null) {
+    lines.push('**没读到 `tools/host-live-result.json`** —— 说明这次发版没跑探测，或者探测崩了。')
+    lines.push('这不是「一致」，是「没测」。')
+  } else {
+    lines.push('| 项 | 值 |')
+    lines.push('|---|---|')
+    lines.push('| 探测时间 | `' + r.at + '` |')
+    lines.push('| 宿主 `build` | `' + (r.live === null ? '（探不到）' : r.live) + '` |')
+    lines.push('| 盘上 `HOST_BUILD` | `' + (r.disk === null ? '（读不到）' : r.disk) + '` |')
+    if (r.liveHash !== null && r.liveHash !== undefined) {
+      lines.push('| 宿主 `codeHash` | `' + String(r.liveHash).slice(0, 16) + '…` |')
+      lines.push('| 盘上 `sha256` | `' + String(r.diskHash || '').slice(0, 16) + '…` |')
+    }
+    lines.push('')
+    if (r.same === true) {
+      lines.push(r.exact === true
+        ? '✅ **内存里跑的源码哈希和盘上一致。**'
+        : '✅ 版本串一致（这个宿主版本不报 `codeHash`，所以只证明了版本串，没证明是同一份代码）。')
+    } else if (r.live === null) {
+      lines.push('⚠ **探不到宿主**（DSH 没跑，或端口不是 ' + r.port + '）—— 这不等于不一致，是没法判断。')
+    } else if (r.buildSame === true && r.hashSame === false) {
+      lines.push('❌ **版本串一样但源码不同** —— 改了代码没 bump，或者内存里是旧版。')
+      lines.push('')
+      lines.push('    内存 `' + String(r.liveHash || '').slice(0, 16) + '…`  ≠  盘上 `' + String(r.diskHash || '').slice(0, 16) + '…`')
+    } else {
+      lines.push('❌ **宿主 `' + r.live + '` ≠ 盘上 `' + r.disk + '`** —— 内存比盘旧，需要重启 DSH。')
+    }
+  }
+  lines.push('')
+  lines.push('> ⚠ 这一节是**这次发版那一刻**的快照，不是「永远如此」。')
+  lines.push('> 交付之后宿主可能被重启、盘上可能又被改，所以任何时候都要重新跑一次那条命令。')
+  lines.push('')
+})()
+
 lines.push('> 这条工具是 2026-12-01 才知道该做的：在此之前，判断「真机上跑的是哪版」')
 lines.push('> 一直靠底栏那枚橙色「需刷新」徽章，而那要人去看。')
 lines.push('')

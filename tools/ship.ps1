@@ -109,6 +109,20 @@ $global:LASTEXITCODE = 0
     if (-not (Test-Path $snap)) { throw "皮肤 HTML 没生成：$snap" }
     Copy-Item $snap (Join-Path $dst '会话看板-生物仪表皮肤.html') -Force
   }
+# ④a 活宿主探测（第 108 轮做，第 128 轮挪到 README 之前）
+# 产品对标十二审实测的假绿：「ship.ps1 第 129 行注释写『不阻塞，但记在交付 README』
+# —— 而 gen-delivery-readme 第 80 行只是把**命令**写进 README，不写结果；
+# 而且 ④b 生成 README 在 ④d 探测**之前**，就算写结果也是上一版。
+# 这和你第 100 轮修的『自检读到上一版 README』是同一类错，隔了一层。」
+# 修：探测挪到最前面，结果写进 tools/host-live-result.json，README 读它。
+Write-Host ''
+Write-Host '  ▶ 活宿主探测（README 之前）' -ForegroundColor Cyan
+& $node (Join-Path $root 'tools/host-live-check.mjs') --json | Out-File -Encoding utf8 (Join-Path $env:TEMP 'pitwall-host-live-result.json')
+if ($LASTEXITCODE -eq 0) { Write-Host '    ✓ 内存与盘一致' -ForegroundColor Green }
+elseif ($LASTEXITCODE -eq 2) { Write-Host '    · 探不到宿主（DSH 没跑或端口不同）—— 这不等于不一致，是没法判断' -ForegroundColor DarkGray }
+else { Write-Host '    ⚠ 宿主与盘不一致（需重启 DSH）；结果已写进交付 README' -ForegroundColor Yellow }
+$global:LASTEXITCODE = 0
+
   # ④b 生成交付 README（第 100 轮回调顺序）
   # 第 98 轮我把它放在自检之后，于是自检读到的是**上一版** README ——
   # 这轮实测它读到「30 组」，而实际已是 31 组。自检必须看到最终文件。
@@ -131,18 +145,6 @@ $global:LASTEXITCODE = 0
 
 # ④ 收尾：目录 / 清单 / 一致性 / 体检
 
-# ④d 活宿主探测（第 108 轮，产品对标十一审）
-# 它回答「现在内存里跑的是哪份代码」—— 这条插件 exact 路由不需要鉴权，
-# 401 的只是页面 /。我从第 20 轮起一直说「拿不到页面所以屏上验不了」，那是错的。
-# 注意：这里**不阻塞发版**。宿主比盘旧只有重启 DSH 能解决，
-# 那是人做的动作，不是这次发版能修的。但不静默：打印 + 写进交付 README。
-Write-Host ''
-Write-Host '  ▶ 活宿主探测' -ForegroundColor Cyan
-& $node (Join-Path $root 'tools/host-live-check.mjs')
-if ($LASTEXITCODE -eq 0) { Write-Host '    ✓ 内存与盘一致' -ForegroundColor Green }
-elseif ($LASTEXITCODE -eq 2) { Write-Host '    · 探不到宿主（DSH 没跑或端口不同）—— 这不等于不一致，是没法判断' -ForegroundColor DarkGray }
-else { Write-Host '    ⚠ 宿主与盘不一致（需重启 DSH）；不阻塞发版，但记在交付 README' -ForegroundColor Yellow }
-$global:LASTEXITCODE = 0
 Step '收尾检查' {
   & $node (Join-Path $root 'tools/finalize.mjs') --quick
 }
