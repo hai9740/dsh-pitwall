@@ -1,0 +1,151 @@
+// 可审计留档：真机上跑的是哪份代码（第 111 轮，产品对标十一审的第 3 件）
+//
+// 他的原话：
+//   「最小可用形态 = 一个 manifest + 三个数 + 一个判定，别做成工程：
+//    host.asar   path / size / mtime / sha256 / version
+//    plugin      deployed 路径（junction）+ client.js/index.js 的 sha256 + BUILD/HOST_BUILD + git HEAD
+//    running     GET /plugin/dsh-pitwall/state → build      ← 唯一的「内存里到底是什么」
+//    verify      running.build === disk.HOST_BUILD ? exit 0 : exit 1」
+//
+// 为什么需要它：这个插件的部署件是**软链接**——
+//   C:\Users\Administrator\.dsh\profiles\desktop\node_modules\dsh-pitwall
+//     → D:\...\dsh-pitwall-src（junction）
+// 所以盘上根本不存在「另一份代码」可归档，**唯一不确定的就是内存里那份**。
+// 三样凑齐，「真机上跑的是哪份代码」就变成可计算的，不靠任何截图。
+//
+// 还有一条更强的、离线可算的：
+//   git log -1 --before=<进程 CreationDate>  → 进程启动那一刻盘上是哪个 commit。
+// 产品对标十一审就是用它把 .76 定位到 ff84488 的。
+//
+// 用法：
+//   node tools/asar-manifest.mjs              # 打到 stdout
+//   node tools/asar-manifest.mjs --write      # 同时写 tools/host-manifest.json
+// 退出码：0 = running 与盘一致；1 = 不一致；2 = 探不到运行中的宿主
+import fs from 'node:fs'
+import path from 'node:path'
+import crypto from 'node:crypto'
+import { execFileSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
+
+const ROOT = fileURLToPath(new URL('../', import.meta.url))
+const ASAR = process.env.DSH_ASAR ||
+  'C:\\Users\\Administrator\\AppData\\Local\\Programs\\DeepSeek Harness\\resources\\app.asar'
+const PORT = process.env.PITWALL_PORT || '50316'
+const WRITE = process.argv.indexOf('--write') >= 0
+
+const sha256 = (p) => {
+  try {
+    return crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex').toUpperCase()
+  } catch (e) {
+    return null
+  }
+}
+
+// ── 1. host.asar ──────────────────────────────────────────
+const host = { path: ASAR }
+try {
+  const st = fs.statSync(ASAR)
+  host.size = st.size
+  host.mtime = st.mtime.toISOString()
+  host.sha256 = sha256(ASAR)
+  // 版本从 asar 里读，不猜
+  try {
+    const pkg = execFileSync(process.execPath, [
+      path.join(ROOT, 'tools/asar-read.mjs'), 'cat', ASAR, 'dsh/package.json',
+    ], { encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 })
+    host.version = JSON.parse(pkg).version || null
+  } catch (e) {
+    host.version = null
+    host.versionError = String(e).slice(0, 100)
+  }
+} catch (e) {
+  host.error = String(e).slice(0, 100)
+}
+
+// ── 2. plugin（软链接指向的源码）──────────────────────────
+const linkPath = path.join(
+  process.env.USERPROFILE || 'C:\\Users\\Administrator',
+  '.dsh/profiles/desktop/node_modules/dsh-pitwall',
+)
+const plugin = { deployedPath: linkPath }
+try {
+  plugin.isSymlink = fs.lstatSync(linkPath).isSymbolicLink()
+  plugin.target = plugin.isSymlink ? fs.readlinkSync(linkPath) : null
+} catch (e) {
+  plugin.target = null
+}
+for (const f of ['client.js', 'index.js']) {
+  const p = path.join(ROOT, f)
+  const src = (() => { try { return fs.readFileSync(p, 'utf8') } catch (e) { return '' } })()
+  plugin[f] = {
+    sha256: sha256(p),
+    build: (/const BUILD = '([^']+)'/.exec(src) || [])[1] || null,
+    hostBuild: (/HOST_BUILD = '([^']+)'/.exec(src) || [])[1] || null,
+  }
+}
+try {
+  plugin.gitHead = execFileSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: ROOT, encoding: 'utf8' }).trim()
+  plugin.gitDirty = execFileSync('git', ['status', '--porcelain'], { cwd: ROOT, encoding: 'utf8' }).trim() !== ''
+} catch (e) {
+  plugin.gitHead = null
+}
+
+// ── 3. running（唯一的「内存里到底是什么」）───────────────
+const running = {}
+try {
+  const res = await fetch('http://127.0.0.1:' + PORT + '/plugin/dsh-pitwall/state', {
+    signal: AbortSignal.timeout(25000),
+  })
+  if (!res.ok) running.error = 'HTTP ' + res.status
+  else {
+    const j = await res.json()
+    running.build = j.build || null
+    running.at = j.at || null
+  }
+} catch (e) {
+  running.error = String(e && e.message ? e.message : e).slice(0, 120)
+}
+
+// ── 4. verify ─────────────────────────────────────────────
+const diskHost = plugin['index.js'].hostBuild
+const verify = {
+  diskHostBuild: diskHost,
+  runningBuild: running.build || null,
+  same: running.build !== undefined && running.build !== null && diskHost !== null && running.build === diskHost,
+}
+
+const manifest = { at: new Date().toISOString(), host, plugin, running, verify }
+
+const pad = (s) => String(s === null || s === undefined ? 'null' : s)
+console.log('可审计留档（真机上跑的是哪份代码）')
+console.log('')
+console.log('host.asar')
+console.log('  path     ' + pad(host.path))
+console.log('  size     ' + pad(host.size))
+console.log('  mtime    ' + pad(host.mtime))
+console.log('  version  ' + pad(host.version))
+console.log('  sha256   ' + pad(host.sha256))
+console.log('')
+console.log('plugin（部署件是软链接指向源码目录）')
+console.log('  deployed ' + pad(plugin.deployedPath))
+console.log('  symlink  ' + pad(plugin.isSymlink) + (plugin.target ? '  →  ' + plugin.target : ''))
+console.log('  git      ' + pad(plugin.gitHead) + (plugin.gitDirty ? '（有未提交改动）' : '（干净）'))
+console.log('  client   BUILD=' + pad(plugin['client.js'].build) + '  sha=' + pad(String(plugin['client.js'].sha256).slice(0, 16)) + '…')
+console.log('  index    HOST_BUILD=' + pad(plugin['index.js'].hostBuild) + '  sha=' + pad(String(plugin['index.js'].sha256).slice(0, 16)) + '…')
+console.log('')
+console.log('running（GET /plugin/dsh-pitwall/state，这条路由不需要鉴权）')
+console.log('  build    ' + pad(running.build) + (running.error ? '  （探不到：' + running.error + '）' : ''))
+console.log('')
+console.log('verify')
+if (verify.same) console.log('  ✅ 内存里跑的（' + verify.runningBuild + '）就是盘上这份（' + verify.diskHostBuild + '）')
+else if (verify.runningBuild === null) console.log('  · 探不到运行中的宿主，没法判断（DSH 没跑或端口不是 ' + PORT + '）')
+else console.log('  ❌ 内存里跑的 ' + verify.runningBuild + ' ≠ 盘上 ' + verify.diskHostBuild + ' —— 需要重启 DSH')
+
+if (WRITE) {
+  const out = path.join(ROOT, 'tools', 'host-manifest.json')
+  fs.writeFileSync(out, JSON.stringify(manifest, null, 2), 'utf8')
+  console.log('')
+  console.log('已写 ' + out)
+}
+
+process.exit(verify.same ? 0 : (verify.runningBuild === null ? 2 : 1))

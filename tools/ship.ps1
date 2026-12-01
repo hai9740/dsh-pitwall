@@ -135,6 +135,15 @@ elseif ($LASTEXITCODE -eq 2) { Write-Host '    · 探不到宿主（DSH 没跑�
 else { Write-Host '    ⚠ 宿主与盘不一致（需重启 DSH）；不阻塞发版，但记在交付 README' -ForegroundColor Yellow }
 $global:LASTEXITCODE = 0
 
+# ④e 可审计留档（第 111 轮，产品对标十一审的第 3 件）
+# 打 host.asar 的 path/size/mtime/version/sha256 + 部署件软链接 + git HEAD
+# + 活宿主的 build，写进 tools/host-manifest.json。
+# 不阻塞：宿主比盘旧只有重启能解决（和第 52 轮的教训一样，别让可修的和不可修的混成一个 exit code）。
+Write-Host ''
+Write-Host '  ▶ 可审计留档' -ForegroundColor Cyan
+& $node (Join-Path $root 'tools/asar-manifest.mjs') --write
+$global:LASTEXITCODE = 0
+
 Step '收尾检查' {
   & $node (Join-Path $root 'tools/finalize.mjs') --quick
 }

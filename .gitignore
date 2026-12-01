@@ -14,3 +14,6 @@ __pycache__/
 _shots/
 *.png.tmp
 test/.suite.lock
+
+# 第 111 轮：asar-manifest 的产物（每次发版重生，含本机绝对路径）
+tools/host-manifest.json
