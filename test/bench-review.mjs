@@ -1,4 +1,4 @@
-﻿/**
+/**
  * 对标评审实测探针（不属于 22 组回归，tools/test-all.mjs 不会跑它）。
  *
  * 做三件事，全部用 test/harness.mjs 的真浏览器夹具：
@@ -12,11 +12,13 @@
  * → test/bench-review.out.json
  */
 import { writeFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { startServer, launch, openBoard } from './harness.mjs'
 
 const PORT = Number(process.env.PITWALL_PROBE_PORT || 8831)
 const FX = process.env.PITWALL_FX || 'full'
-const HERE = new URL('.', import.meta.url).pathname.replace(/^\/+/, '')
+const HERE = // ⚠ fileURLToPath，不是 pathname（第 86 轮，工程八审）
+fileURLToPath(new URL('.', import.meta.url))
 const P = 'dsh-pitwall'
 const NOW = Date.now()
 const out = { at: new Date().toISOString(), fx: FX, rows: [], rowMenu: [], headMenu: [], keys: [], filters: [], foot: '', net: [], opened: [], csvHead: '', perf: {}, unit: {}, controlHits: {}, errors: [] }

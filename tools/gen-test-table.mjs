@@ -1,6 +1,10 @@
 // 按 last-run.json 自动生成测试清单表，写进文档（替换 <!-- TESTTABLE --> 标记之间的内容）
 import fs from 'node:fs'
-const ROOT = new URL('../', import.meta.url).pathname.replace(/^\/+/, '')
+import { fileURLToPath } from 'node:url'
+// ⚠ fileURLToPath，不是 pathname（第 86 轮，工程八审）：
+// pathname 不做 URL 解码 —— 中文变成 %E5%B7%A5…、~ 变成 %7E，fs 必然 ENOENT。
+// 交付包正好解到 E:\工作DSH\数智化\（中文路径），一撞就崩。
+const ROOT = fileURLToPath(new URL('../', import.meta.url))
 const DOC = ROOT + 'docs/SKIN-BIOTECH.md'
 const LAST = ROOT + 'test/last-run.json'
 

@@ -1,8 +1,12 @@
 // 文档健康自查：章节编号是否连续、断言计数是否可复现、目录是否最新
 import fs from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 
-const SRC = new URL('..', import.meta.url).pathname.replace(/^\/+/, '')
+// ⚠ fileURLToPath，不是 pathname（第 86 轮，工程八审）：
+// pathname 不做 URL 解码 —— 中文变成 %E5%B7%A5…、~ 变成 %7E，fs 必然 ENOENT。
+// 交付包正好解到 E:\工作DSH\数智化\（中文路径），一撞就崩。
+const SRC = fileURLToPath(new URL('../', import.meta.url))
 const DOC = SRC + 'docs/SKIN-BIOTECH.md'
 const TEST = SRC + 'test/'
 

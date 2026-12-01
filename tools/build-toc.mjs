@@ -1,6 +1,10 @@
 ﻿// 给技能文档加一份目录：扫描所有 ## 标题，插在开头块之后
 import fs from 'node:fs'
-const F = new URL('../docs/SKIN-BIOTECH.md', import.meta.url).pathname.replace(/^\/+/, '')
+import { fileURLToPath } from 'node:url'
+// ⚠ fileURLToPath，不是 pathname（第 86 轮，工程八审）：
+// pathname 不做 URL 解码 —— 中文变成 %E5%B7%A5…、~ 变成 %7E，fs 必然 ENOENT。
+// 交付包正好解到 E:\工作DSH\数智化\（中文路径），一撞就崩。
+const F = fileURLToPath(new URL('../docs/SKIN-BIOTECH.md', import.meta.url))
 const src = fs.readFileSync(F, 'utf8')
 const lines = src.split(/\r?\n/)
 
