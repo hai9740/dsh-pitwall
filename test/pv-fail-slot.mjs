@@ -93,6 +93,72 @@ const failIdx = r.rows.findIndex((x) => x && x.indexOf('BF') >= 0)
 check('**fail 仍然排在 wait 之后**（PHASE_ORDER 不许破，smoke 守着这条）',
   failIdx === r.rows.length - 1, 'failIdx=' + failIdx + ' 共 ' + r.rows.length + ' 条')
 
+// ⚠ 对称情形：1 个在等 + 3 个失败（第 132 轮，可观测十三审实测）
+// 他的原话：「fail 进得去了，但**反向把唯一的「等我」挤掉**：
+//   1等+3败 → 列表 [F3,F1,F2]，零个 wait，标题仍写「要你管的 4」（靠「还有 1」兜底披露）。」
+// 这和第 122 轮修的「fail 被 wait 挤掉」是同一个坑的另一半。
+await ctx.close()
+await browser.close()
+server.close()
+
+const payload2 = {
+  sessions: {
+    W1: mk(), F1: mk({ failed: true }), F2: mk({ failed: true }), F3: mk({ failed: true }),
+  },
+}
+const server2 = await startServer(PORT + 1, payload2)
+const browser2 = await launch()
+const r2 = await (async () => {
+  const o = await openBoard({
+    browser: browser2, port: PORT + 1, settle: 2400, hour: 14,
+    context: { viewport: { width: 1100, height: 800 }, deviceScaleFactor: 1 },
+    beforeMount: async (p) => {
+      await p.evaluate((n) => {
+        localStorage.clear()
+        for (const [k, v] of Object.entries({
+          expanded: '0', hinted: '1', width: 'rail', skin: 'biotech', filter: 'all', showall: '1',
+        })) localStorage.setItem('dsh-pitwall:' + k, v)
+        localStorage.setItem('dsh-pitwall:dock', JSON.stringify({ side: 'left', center: false, top: 8 }))
+        const byId = {
+          W1: { id: 'W1', title: 'W1-自己在等', cwd: 'D:/x', updatedAt: n - 10000, blank: false, origin: 'user' },
+          F1: { id: 'F1', title: 'F1-失败', cwd: 'D:/x', updatedAt: n - 20000, blank: false, origin: 'user' },
+          F2: { id: 'F2', title: 'F2-失败', cwd: 'D:/x', updatedAt: n - 30000, blank: false, origin: 'user' },
+          F3: { id: 'F3', title: 'F3-失败', cwd: 'D:/x', updatedAt: n - 40000, blank: false, origin: 'user' },
+        }
+        const ap = () => ({
+          pendingInteraction: {
+            kind: 'approval', key: 'k', toolName: 'Bash', displayReason: { zh: 'x' },
+            get answerable() { return true }, answer() { return Promise.resolve() },
+          },
+        })
+        // W1 自己在等（pendingInteraction），三个 F 是 failed
+        const st = new Map([['W1', ap()]])
+        window.__set(Object.keys(byId), byId, st)
+      }, Date.now())
+    },
+  })
+  await o.page.waitForTimeout(3000)
+  const res = await o.page.evaluate(() => {
+    const card = document.querySelector('.dsh-pitwall-pv-card')
+    return {
+      cardText: card ? card.textContent.slice(0, 90) : null,
+      rows: [...document.querySelectorAll('.dsh-pitwall-pv-txt')].map((x) => x.textContent),
+    }
+  })
+  await o.ctx.close()
+  return res
+})()
+await browser2.close()
+server2.close()
+
+console.log('')
+console.log('=== 对称情形：1 个在等 + 3 个失败 ===')
+console.log('  ' + JSON.stringify(r2))
+check('**「等我」那一档必须还在列表里**（原来零个 wait）',
+  r2.rows.some((x) => x && x.indexOf('W1') >= 0), JSON.stringify(r2.rows))
+check('「失败」那一档也在（各保一个）',
+  r2.rows.some((x) => x && x.indexOf('F') >= 0), JSON.stringify(r2.rows))
+
 await ctx.close()
 await browser.close()
 server.close()

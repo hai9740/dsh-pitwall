@@ -91,7 +91,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-12-01.67'
+    const BUILD = '2026-12-01.68'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -7414,21 +7414,33 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
       // 正确做法：**先按全局顺序取满 3 条，再检查「有没有 fail 被挤掉」；
       // 有的话，把最后一条替换成那条 fail**。这样顺序永远合规，
       // 而「失败永远有位置」也成立。
+      // ⚠ 第 132 轮：wait 和 fail **各保一个名额**，第 3 格按原顺序填。
+      // 可观测十三审实测：「1 等 + 3 败 → 列表 [F3,F1,F2]，零个 wait，
+      //   标题仍写「要你管的 4」（靠「还有 1」兜底披露）。」
+      // 这和我第 122 轮修的「fail 被 wait 挤掉」是**同一个坑的另一半** ——
+      // 那次我只保了 fail 的名额，没保 wait 的，于是对称情形反过来坏。
+      // 正确做法不是「谁优先」，而是**每一档各保一个**：
+      //   先按全局顺序取满 3 条 → 再检查 wait / fail 各有几个没进 → 缺哪个补哪个。
+      // 补的时候仍然替换「最后一条不是那一档的」，保证 PHASE_ORDER 不被破坏
+      // （smoke 有一条断言守着「失败应排在等我之后、在跑之前」）。
       for (let i = 0; i < rows.length && previewRows.length < 3; i += 1) {
         if (pvPhaseOf(rows[i]) === 'wait' || pvPhaseOf(rows[i]) === 'fail') previewRows.push(rows[i])
       }
-      // 有没有 fail 行没进这 3 格？
-      (function () {
-        let missingFail = null
+      // 每一档各保一个：wait 先补（它优先级最高），再补 fail
+      ;['wait', 'fail'].forEach(function (wantPhase) {
+        const hasOne = previewRows.some(function (r) { return pvPhaseOf(r) === wantPhase })
+        if (hasOne) return
+        // 这一档有一条没进这 3 格？
+        let missing = null
         for (let i = 0; i < rows.length; i += 1) {
-          if (pvPhaseOf(rows[i]) === 'fail' && previewRows.indexOf(rows[i]) < 0) { missingFail = rows[i]; break }
+          if (pvPhaseOf(rows[i]) === wantPhase && previewRows.indexOf(rows[i]) < 0) { missing = rows[i]; break }
         }
-        if (missingFail === null) return
-        // 替换掉「最后一条不是 fail 的」——保住顺序（fail 仍然在 wait 之后）
+        if (missing === null) return
+        // 替换掉「最后一条不是这一档的」—— 保住 PHASE_ORDER
         for (let i = previewRows.length - 1; i >= 0; i -= 1) {
-          if (pvPhaseOf(previewRows[i]) !== 'fail') { previewRows[i] = missingFail; return }
+          if (pvPhaseOf(previewRows[i]) !== wantPhase) { previewRows[i] = missing; return }
         }
-      })()
+      })
       for (let i = 0; i < rows.length && previewRows.length < 3; i += 1) {
         // 未读完成：排在「等我」之后、「在跑」之前——完成了没看，是小窗最该点到的一类。
         if (pvPhaseOf(rows[i]) === 'run' && previewRows.indexOf(rows[i]) < 0) previewRows.push(rows[i])

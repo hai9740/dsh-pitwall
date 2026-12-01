@@ -1,7 +1,7 @@
 {
-  "at": "2026-12-01T14:00:19.456Z",
+  "at": "2026-12-01T14:12:24.967Z",
   "groups": 40,
-  "pass": 519,
+  "pass": 521,
   "perGroup": [
     {
       "name": "toc-halfbroken",
@@ -105,7 +105,7 @@
     },
     {
       "name": "pv-fail-slot",
-      "pass": 3,
+      "pass": 5,
       "ok": true
     },
     {
