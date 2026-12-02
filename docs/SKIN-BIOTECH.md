@@ -683,7 +683,7 @@ node  -tools\test-all.mjs          全量测试（21 组）
 | `toc-halfbroken` | 6 | ✅ | TOC 标记半损必须报错（只剩 BEGIN / 只剩 END / END 在 BEGIN 前），正常态仍幂等（第 125 轮） |
 | `host-hash-mismatch` | 6 | ✅ | host-live-check 能抓「版本串一样但代码不同」：index.js 那一半 + client.js 那一半都要验（第 126 / 135 轮） |
 | `after-restart-selfcheck` | 10 | ✅ | 重启后验收工具本身不假绿：五种宿主状态（全对/版本串不同/index不同/client不同/老宿主不报）都判对（第 136 轮） |
-| `press-feedback` | 10 | ✅ | 按压/回弹/焦点环三件套（参考 ui-moments）：45ms 按压 + 1.16 过冲回弹 + 3px 焦点环兜底，且位置过渡仍不过冲（第 138 轮） |
+| `press-feedback` | 11 | ✅ | 按压/回弹/焦点环三件套（参考 ui-moments）：45ms 按压 + 1.16 过冲回弹 + 3px 焦点环兜底，且位置过渡仍不过冲（第 138 轮） |
 | `doc-health` | 10 | ✅ | 文档/编号/目录/断言数自查 |
 | `meta` | 23 | ✅ | 元数据、CSS 规范、皮肤特异性、阈值钉死 |
 | `dock` | 72 | ✅ | 贴边计算、卡住两级判定（边界两侧） |
@@ -708,6 +708,7 @@ node  -tools\test-all.mjs          全量测试（21 组）
 | `kid-unknown-honest` | 3 | ✅ | 未知孩子不说成完成（1 ?）/ 败孩子不冒充等待（12m 不是 3h）/ 无时间戳不借父行时长（第 131 轮） |
 | `dedup-by-id` | 3 | ✅ | 去重按 part 身份不按段文本：事件正文含「待批准」且被 · 夹住时不许被删（第 133 轮） |
 | `title-fallback` | 7 | ✅ | 会话标题兜底：DSH useSessions 给 null 时必须吃宿主 title 投影（否则整板「新会话」）+ summary 优先 + 零 token 会话不许被丢掉 + 搜索同一判据（第 139 轮） |
+| `focus-offset` | 8 | ✅ | 焦点环偏移只有两档且都来自变量：Tab 走查读 computed style，证明兜底规则真的生效（第 138 轮写死 3px 时实测全是 2px，而静态正则照样全绿）（第 139 轮） |
 | `cyber` | 11 | ✅ | 赛博皮肤逐项生效 |
 | `regression` | 10 | ✅ | 10 项功能（筛选/周期/置顶/撤销/确认/定位/滚动/导出/收起） |
 | `visual-skins` | 7 | ✅ | 三套皮肤独有标识互不串 |
@@ -725,7 +726,7 @@ node  -tools\test-all.mjs          全量测试（21 组）
 | `actions` | 32 | ✅ | 三个动作（要批什么 / 批准拒绝 / 停止 POST） |
 | `visibility-scan` | 8 | ✅ | 副标题可见性（scrollWidth > clientWidth 即被裁） |
 
-合计 **44 组 / 556 条断言**，跑于 2026-12-02T03:19:22.679Z。
+合计 **45 组 / 565 条断言**，跑于 2026-12-02T04:04:13.175Z。
 <!-- TESTTABLE:END -->
 
 ## 十、任务达成有几层（第 230 轮，先生问的）

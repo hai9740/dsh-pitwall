@@ -1,4 +1,4 @@
-﻿# 备份 / 临时产物不入库
+# 备份 / 临时产物不入库
 *.bak
 *.bak-*
 client.js.bak-skin
@@ -14,6 +14,10 @@ __pycache__/
 _shots/
 *.png.tmp
 test/.suite.lock
+
+# 第 139 轮：_scratch 是调试脚本与临时截图，不该进库也不该进备份包
+# （ship.ps1 的 robocopy 已经排除它，但 git 一直在跟 —— 17 个文件混在提交里）
+_scratch/
 
 # 第 111 轮：asar-manifest 的产物（每次发版重生，含本机绝对路径）
 tools/host-manifest.json

@@ -91,7 +91,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-12-02.08'
+    const BUILD = '2026-12-02.09'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -545,6 +545,22 @@ const BOOT_AT = Date.now()
   --pw-ease-press:cubic-bezier(.2,.8,.2,1);
   --pw-ease-return:cubic-bezier(.2,.9,.34,1.16);
   --pw-dur-press:45ms;
+  /* ⚠ 焦点环偏移的**唯一来源**（第 139 轮修）。
+     改之前面板里三套偏移同时生效：1px（raildot/ans/stopb/go/kidbtn 五条具体规则）、
+     2px（L869 的 .rail/.card/.row/.seg/.x/.menu 一条）、3px（第 138 轮加的兜底规则）。
+     而实测下来兜底那 3px **一次都没生效过** ——
+       L869 与兜底规则特异度都是 (0,2,0)，但 L869 在源码里更靠后，同特异度后者胜；
+       L2873 那条 [data-skin] 规则特异度 (0,4,0) 更高，却只写 outline-color 不写 offset，
+       于是颜色取薄荷、偏移取 L869 的 2px，凑出一个「2px 薄荷环」。
+     两套规则各改一半，结果谁也没写完整 —— 这就是三套偏移并存的原因。
+     修法：偏移收进这个变量，下面所有焦点规则只许引用它，不许再写字面量。 */
+  --pw-focus-offset:3px;
+  /* 小圆按钮（raildot / go / stopb / x / ans / kidbtn）单独一档 2px：
+     它们贴着行边框，3px 的环会顶到行外，看起来像「整行被选中」。
+     这不是「再随手给一个数」—— 是几何决定的：这些元素本身 18-24px，
+     环外扩 3px 就占掉行内 1/4 的视觉留白。但**必须只有这两档**，
+     多出第三档就说明又有人各改一半。 */
+  --pw-focus-offset-tight:2px;
   position:fixed;left:0;top:0;z-index:40;box-sizing:border-box;font:inherit;
   will-change:transform;transition:transform var(--pw-dur-4) var(--pw-ease-settle);
 }
@@ -578,10 +594,15 @@ const BOOT_AT = Date.now()
    ⚠ 用 :where() 压特异性到 0：上面那 5 条更具体的规则仍然优先，
      而没被点名的那些自动拿到这条兜底 —— 不需要再逐个补。
    ⚠ 3px 偏移不是随手给的：面板里按钮常常紧贴行边框（kidbtn 右边就是行缘），
-     1px 偏移会让焦点环和行边框叠在一起，看起来像「行被选中了」而不是「这个按钮被选中了」。 */
+     1px 偏移会让焦点环和行边框叠在一起，看起来像「行被选中了」而不是「这个按钮被选中了」。
+   ⚠ 但**偏移必须引用变量，不许写字面量**（第 139 轮）：
+     这条规则与 L869 那条特异度相同 (0,2,0)、L869 更靠后，写死 3px 会被它写死的 2px 盖掉。
+     实测证实：改之前这条一次都没生效过，屏上是「2px 薄荷环」——
+     颜色来自 [data-skin] 那条（只写 outline-color），偏移来自 L869（只写 offset）。
+     两套规则各改一半，谁也写不完整。现在都引用 --pw-focus-offset，谁赢都一样。 */
 .${PREFIX}-node :where(button, [role="button"], [tabindex="0"], a[href]):focus-visible {
   outline: 2px solid var(--bio-mint, #7FD9B4);
-  outline-offset: 3px;
+  outline-offset: var(--pw-focus-offset);
   border-radius: inherit;
 }
 .${PREFIX}-node[data-dragging]{transition:none;z-index:60}
@@ -714,6 +735,9 @@ const BOOT_AT = Date.now()
    outline 与 box-shadow 是两套独立记号，各画各的，互不覆盖。 */
 .${PREFIX}-raildot[data-current="1"]{
   outline:2px solid var(--bio-mint,#7FD9B4);
+  /* 这颗 1px 是**故意的**，不是漏改：它不是焦点环，是「当前会话」的身份标记。
+     身份标记必须贴死圆点才读得出「就是这一颗」；焦点环才需要留白。
+     第 139 轮把焦点环偏移收进变量时，特意把这一处排除在外。 */
   outline-offset:1px;
   opacity:1;
 }
@@ -721,7 +745,7 @@ const BOOT_AT = Date.now()
    只补「非当前颗」—— 当前颗已经有薄荷 outline，再加会覆盖掉那个身份标记。 */
 .${PREFIX}-raildot:not([data-current]):focus-visible{
   outline:2px solid var(--bio-mint,#7FD9B4);
-  outline-offset:1px;
+  outline-offset:var(--pw-focus-offset-tight);
 }
 .${PREFIX}-raildot:hover{transform:scale(1.25);opacity:1}
 /* 行内「批准 / 拒绝」两颗小按钮：只在挂着 approval 且还没被答掉的行出现。
@@ -735,7 +759,7 @@ const BOOT_AT = Date.now()
 }
 .${PREFIX}-ans .${PREFIX}-ansy:hover{background:rgba(127,217,180,.18);color:var(--bio-mint,#7FD9B4);border-color:var(--bio-mint,#7FD9B4)}
 .${PREFIX}-ans .${PREFIX}-ansn:hover{background:rgba(201,138,143,.18);color:var(--bio-rose,#C98A8F);border-color:var(--bio-rose,#C98A8F)}
-.${PREFIX}-ans button:focus-visible{outline:2px solid var(--bio-mint,#7FD9B4);outline-offset:1px}
+.${PREFIX}-ans button:focus-visible{outline:2px solid var(--bio-mint,#7FD9B4);outline-offset:var(--pw-focus-offset-tight)}
 /* 行内「停止」：只在正在跑的行出现。方形符号 ■ 比 ✕ 更像「停」而不是「关」。 */
 .${PREFIX}-stop{display:inline-flex;align-items:center;flex:none;margin-left:4px}
 .${PREFIX}-stopb{
@@ -750,7 +774,7 @@ const BOOT_AT = Date.now()
   margin-right:3px;cursor:help;
 }
 .${PREFIX}-stopb[data-busy="1"]{opacity:.6;cursor:progress}
-.${PREFIX}-stopb:focus-visible{outline:2px solid var(--bio-mint,#7FD9B4);outline-offset:1px}
+.${PREFIX}-stopb:focus-visible{outline:2px solid var(--bio-mint,#7FD9B4);outline-offset:var(--pw-focus-offset-tight)}
 /* 行级入口（第 36 轮）：尺寸和停止按钮一致，但用 mint 而不是 rose ——
    「进入」不是危险动作，不该染成红色。 */
 .${PREFIX}-go{
@@ -760,7 +784,7 @@ const BOOT_AT = Date.now()
   transition:background var(--pw-dur-2) var(--pw-ease-out),color var(--pw-dur-2) var(--pw-ease-out);
 }
 .${PREFIX}-go:hover{background:rgba(127,217,180,.16);color:var(--bio-mint,#7FD9B4);border-color:var(--bio-mint,#7FD9B4)}
-.${PREFIX}-go:focus-visible{outline:2px solid var(--bio-mint,#7FD9B4);outline-offset:1px}
+.${PREFIX}-go:focus-visible{outline:2px solid var(--bio-mint,#7FD9B4);outline-offset:var(--pw-focus-offset-tight)}
 /* 子会话展开按钮（第 52 轮）：比 ↗ 略宽（要放下「8 ▾」），但同样 18px 高，
    这样它不会把行撑高。默认折叠 = 一行都不占，先生说的「太占空间」根治在这。 */
 .${PREFIX}-kidbtn{
@@ -789,7 +813,7 @@ const BOOT_AT = Date.now()
 .${PREFIX}-kidbtn .${PREFIX}-kidmore-ico.is-open{transform:rotate(180deg)}
 .${PREFIX}-kidbtn:hover{background:rgba(127,217,180,.16);color:var(--bio-mint,#7FD9B4);border-color:var(--bio-mint,#7FD9B4)}
 .${PREFIX}-kidbtn[data-open="1"]{background:rgba(127,217,180,.16);color:var(--bio-mint,#7FD9B4);border-color:var(--bio-mint,#7FD9B4)}
-.${PREFIX}-kidbtn:focus-visible{outline:2px solid var(--bio-mint,#7FD9B4);outline-offset:1px}
+.${PREFIX}-kidbtn:focus-visible{outline:2px solid var(--bio-mint,#7FD9B4);outline-offset:var(--pw-focus-offset-tight)}
 /* 子智能体行（第 38 轮）：缩进 + 矮一点，一眼看出是从属关系。
    不用行高 44px，是因为它不是「要你看」的一条，是父行的一条注解。 */
 .${PREFIX}-kid{
@@ -866,7 +890,7 @@ const BOOT_AT = Date.now()
 .${PREFIX}-card{max-height:calc(100vh - 20px)}
 .${PREFIX}-card{display:flex;flex-direction:column;border-radius:8px;overflow:hidden;box-shadow:inset 0 0 0 1px var(--pw-tint-soft),0 14px 36px rgb(0 0 0 / .42)}
 .${PREFIX}-node[data-dragging] .${PREFIX}-rail,.${PREFIX}-node[data-dragging] .${PREFIX}-card{cursor:grabbing;box-shadow:inset 0 0 0 1px var(--pw-tint-line),0 24px 52px rgb(0 0 0 / .55)}
-.${PREFIX}-rail:focus-visible,.${PREFIX}-card:focus-visible,.${PREFIX}-row:focus-visible,.${PREFIX}-seg button:focus-visible,.${PREFIX}-x:focus-visible,.${PREFIX}-menu button:focus-visible{outline:2px solid var(--dsw-alias-brand-primary,#1476ff);outline-offset:2px}
+.${PREFIX}-rail:focus-visible,.${PREFIX}-card:focus-visible,.${PREFIX}-row:focus-visible,.${PREFIX}-seg button:focus-visible,.${PREFIX}-x:focus-visible,.${PREFIX}-menu button:focus-visible{outline:2px solid var(--dsw-alias-brand-primary,#1476ff);outline-offset:var(--pw-focus-offset)}
 .${PREFIX}-badge{display:flex;flex-direction:column;align-items:center;gap:1px;line-height:1}
 .${PREFIX}-badge i{display:block;width:7px;height:7px;border-radius:50%;margin-bottom:1px}
 .${PREFIX}-badge b{font-size:12px;font-weight:600;color:var(--dsw-alias-label-primary,#222);font-variant-numeric:tabular-nums}
@@ -2853,7 +2877,7 @@ const BOOT_AT = Date.now()
 [data-skin]:not([data-skin="none"]) .dsh-pitwall-card:focus-visible,
 [data-skin]:not([data-skin="none"]) .dsh-pitwall-seg button:focus-visible,
 [data-skin]:not([data-skin="none"]) .dsh-pitwall-x:focus-visible,
-[data-skin]:not([data-skin="none"]) .dsh-pitwall-rail:focus-visible{outline-color:var(--bio-mint)}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-rail:focus-visible{outline-color:var(--bio-mint)} /* 只改色，不碰偏移 —— 偏移唯一来源是 --pw-focus-offset / -tight（第 139 轮修：原来这条给色、L869 给偏移，各改一半谁也说不清生效的是哪套） */
 
 [data-skin]:not([data-skin="none"]) .dsh-pitwall-pxload{
   /* 渐变里已经是薄荷色，皮肤下只让它略大一点 */
