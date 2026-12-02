@@ -91,7 +91,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-12-02.19'
+    const BUILD = '2026-12-02.21'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -1146,6 +1146,20 @@ const BOOT_AT = Date.now()
    只保留它在跑呼吸、等我 ping、完成打勾这几个专属动作 */
 /* 圆点 5px：状态带已经把状态讲清楚了（同一色），圆点再大就是两个绿块打架 */
 .${PREFIX}-dot{width:5px;height:5px;border-radius:0;flex:none;background:var(--pw-state);opacity:.9}
+/* 提供商图标：贴在标题左边。12px 是量出来的 —— 行内没有任何免费空隙，
+   每加 1px 都从标题里扣（12px 净吃 17px 标题宽 ≈ 1.3 个汉字），
+   所以用负边距把两侧 gap 各收回一点：8(多出的那个 gap) + 12 - 4 - 5 = 11px。
+   pointer-events:none：它只是标识，点它应该等于点整行，不该自成靶子。 */
+.${PREFIX}-pico{flex:none;width:12px;height:12px;margin-left:-4px;margin-right:-5px;object-fit:contain;border-radius:2px;opacity:.9;pointer-events:none;user-select:none}
+.${PREFIX}-row:hover .${PREFIX}-pico{opacity:1}
+/* 透明底黑图形的品牌图（qoder）与白底单色 logo（magpie）在深色面板上要么隐形、要么刺眼。
+   它们都是单色 logo，invert 是深色界面的标准处理 —— 不重画品牌，只把明暗翻过来。 */
+.${PREFIX}-pico[data-inv="1"]{filter:invert(1) brightness(1.05)}
+/* 认不出品牌的（commandcode / minimax-cn）：两字母缩写，同尺寸，不编假 logo */
+.${PREFIX}-pmono{flex:none;display:inline-flex;align-items:center;justify-content:center;width:12px;height:12px;margin-left:-4px;margin-right:-5px;border-radius:2px;font-size:6.5px;font-weight:800;letter-spacing:-.02em;line-height:1;color:var(--dsw-alias-label-secondary,#8a8f98);background:var(--pw-tint-soft);pointer-events:none;user-select:none}
+/* 缩略行只有 20px 高、标题 11.5px：12px 图标会比字还抢眼，收一档 */
+.${PREFIX}-row[data-compact="1"] .${PREFIX}-pico{width:10px;height:10px}
+.${PREFIX}-row[data-compact="1"] .${PREFIX}-pmono{width:10px;height:10px;font-size:5.5px}
 /* 在跑：R5 渐变环（先生从图标画廊选的），取代实心方块。
    12px 才看得清渐变，所以这一档圆点放大到 10px；其余档保持 5px 静态形状。
    ⚠ 动画在这台机器不重绘也没关系——环的形状本身就是"在转"的语义，静态也读得出。 */
@@ -3825,6 +3839,100 @@ const tok = r.state !== null && r.state !== undefined && r.state.total > 0 ? Str
       done: 'var(--dsw-alias-brand-primary,#1476ff)',
       idle: 'var(--dsw-alias-border-l3,#c8ccd4)',
     }
+// ══════════ PROVIDER: 提供商图标（第 143 轮）══════════
+// 数据来自 dsh-model-sigil（模型纹章插件）的 icons-svg / icons-raster，
+// 由 _scratch/gen-provider-icons.mjs 抽取；只取活宿主 411 个会话真实用得到的 9 个来源。
+// 全部走 <img src="data:…"> 而不是内联 SVG：品牌 SVG 里有 clipPath/gradient 的 id，
+// 面板上同时上百行会让同一个 id 重复上百次（无效 HTML，url(#…) 只认第一个）。
+const PROVIDER_IMG = {
+  opencode: 'data:image/svg+xml;base64,PHN2ZyBmaWxsPSIjZTZlZGYzIiBmaWxsLXJ1bGU9ImV2ZW5vZGQiIHZpZXdCb3g9IjAgMCAyNCAyNCIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48cGF0aCBkPSJNMTYgNkg4djEyaDhWNnptNCAxNkg0VjJoMTZ2MjB6Ij48L3BhdGg+PC9zdmc+',
+  deepseek: 'data:image/svg+xml;base64,PHN2ZyB2aWV3Qm94PSIwIDAgMjQgMjQiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+PHBhdGggZD0iTTIzLjc0OCA0LjQ4MmMtLjI1NC0uMTI0LS4zNjQuMTEzLS41MTIuMjM0LS4wNTEuMDM5LS4wOTQuMDktLjEzNy4xMzYtLjM3Mi4zOTctLjgwNi42NTctMS4zNzMuNjI2LS44MjktLjA0Ni0xLjUzNy4yMTQtMi4xNjMuODQ4LS4xMzMtLjc4Mi0uNTc1LTEuMjQ4LTEuMjQ3LTEuNTQ4LS4zNTItLjE1Ni0uNzA4LS4zMTEtLjk1NS0uNjUtLjE3Mi0uMjQxLS4yMTktLjUxLS4zMDUtLjc3NC0uMDU1LS4xNi0uMTEtLjMyMy0uMjkzLS4zNS0uMi0uMDMxLS4yNzguMTM2LS4zNTYuMjc2LS4zMTMuNTcyLS40MzQgMS4yMDItLjQyMiAxLjg0LjAyNyAxLjQzNi42MzMgMi41OCAxLjgzOCAzLjM5My4xMzcuMDkzLjE3Mi4xODcuMTI5LjMyMy0uMDgyLjI4LS4xOC41NTItLjI2Ni44MzMtLjA1NS4xNzktLjEzNy4yMTctLjMyOS4xNGE1LjUyNiA1LjUyNiAwIDAxLTEuNzM2LTEuMThjLS44NTctLjgyOC0xLjYzMS0xLjc0Mi0yLjU5Ny0yLjQ1OGExMS4zNjUgMTEuMzY1IDAgMDAtLjY4OS0uNDcxYy0uOTg1LS45NTcuMTMtMS43NDMuMzg4LTEuODM2LjI3LS4wOTguMDkzLS40MzItLjc3OS0uNDI4LS44NzIuMDA0LTEuNjcuMjk1LTIuNjg3LjY4NGEzLjA1NSAzLjA1NSAwIDAxLS40NjUuMTM3IDkuNTk3IDkuNTk3IDAgMDAtMi44ODMtLjEwMmMtMS44ODUuMjEtMy4zOSAxLjEwMi00LjQ5NyAyLjYyM0MuMDgyIDguNjA2LS4yMzEgMTAuNjg0LjE1MiAxMi44NWMuNDAzIDIuMjg0IDEuNTY5IDQuMTc1IDMuMzYgNS42NTMgMS44NTggMS41MzMgMy45OTcgMi4yODQgNi40MzggMi4xNCAxLjQ4Mi0uMDg1IDMuMTMzLS4yODQgNC45OTQtMS44Ni40Ny4yMzQuOTYyLjMyNyAxLjc4LjM5Ny42My4wNTkgMS4yMzYtLjAzIDEuNzA1LS4xMjguNzM1LS4xNTYuNjg0LS44MzcuNDE5LS45NjEtMi4xNTUtMS4wMDQtMS42ODItLjU5NS0yLjExMy0uOTI2IDEuMDk2LTEuMjk2IDIuNzQ2LTIuNjQyIDMuMzkyLTcuMDAzLjA1LS4zNDcuMDA3LS41NjUgMC0uODQ1LS4wMDQtLjE3LjAzNS0uMjM3LjIzLS4yNTZhNC4xNzMgNC4xNzMgMCAwMDEuNTQ1LS40NzVjMS4zOTYtLjc2MyAxLjk2LTIuMDE1IDIuMDkzLTMuNTE3LjAyLS4yMy0uMDA0LS40NjctLjI0Ny0uNTg4ek0xMS41ODEgMThjLTIuMDg5LTEuNjQyLTMuMTAyLTIuMTgzLTMuNTItMi4xNi0uMzkyLjAyNC0uMzIxLjQ3MS0uMjM1Ljc2My4wOS4yODguMjA3LjQ4Ni4zNzEuNzM5LjExNC4xNjcuMTkyLjQxNi0uMTEzLjYwMy0uNjczLjQxNi0xLjg0Mi0uMTQtMS44OTctLjE2Ny0xLjM2MS0uODAyLTIuNS0xLjg2LTMuMzAxLTMuMzA3LS43NzQtMS4zOTMtMS4yMjQtMi44ODctMS4yOTgtNC40ODItLjAyLS4zODYuMDkzLS41MjIuNDc3LS41OTJhNC42OTYgNC42OTYgMCAwMTEuNTI5LS4wMzljMi4xMzIuMzEyIDMuOTQ2IDEuMjY1IDUuNDY4IDIuNzc0Ljg2OC44NiAxLjUyNSAxLjg4NyAyLjIwMiAyLjg5MS43MiAxLjA2NiAxLjQ5NCAyLjA4MiAyLjQ4IDIuOTE0LjM0OC4yOTIuNjI1LjUxNC44OTEuNjc3LS44MDIuMDktMi4xNC4xMS0zLjA1NC0uNjE0em0xLTYuNDRhLjMwNi4zMDYgMCAwMS40MTUtLjI4Ny4zMDIuMzAyIDAgMDEuMi4yODguMzA2LjMwNiAwIDAxLS4zMS4zMDcuMzAzLjMwMyAwIDAxLS4zMDQtLjMwOHptMy4xMSAxLjU5NmMtLjIuMDgxLS4zOTkuMTUxLS41OS4xNmExLjI0NSAxLjI0NSAwIDAxLS43OTgtLjI1NGMtLjI3NC0uMjMtLjQ3LS4zNTgtLjU1Mi0uNzU4YTEuNzMgMS43MyAwIDAxLjAxNi0uNTg4Yy4wNy0uMzI3LS4wMDgtLjUzNy0uMjM5LS43MjctLjE4Ny0uMTU2LS40MjYtLjE5OS0uNjg4LS4xOTlhLjU1OS41NTkgMCAwMS0uMjU0LS4wNzhjLS4xMS0uMDU0LS4yLS4xOS0uMTE0LS4zNTguMDI4LS4wNTQuMTYtLjE4Ni4xOTItLjIxLjM1Ni0uMjAyLjc2Ny0uMTM2IDEuMTQ2LjAxNi4zNTIuMTQ0LjYxOC40MDggMS4wMDEuNzgyLjM5MS40NTEuNDYyLjU3Ni42ODUuOTE0LjE3Ni4yNjUuMzM2LjUzNy40NDUuODQ4LjA2Ny4xOTUtLjAxOS4zNTQtLjI1LjQ1MnoiIGZpbGw9IiM0RDZCRkUiPjwvcGF0aD48L3N2Zz4=',
+  opendesign: 'data:image/svg+xml;base64,PHN2ZyB2aWV3Qm94PSIwIDAgMjU2IDI1NiIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48cmVjdCB3aWR0aD0iMjU2IiBoZWlnaHQ9IjI1NiIgcng9IjgwIiBmaWxsPSIjMjAyMDIwIi8+PGcgY2xpcC1wYXRoPSJ1cmwoI2NsaXAwXzE1NDJfMzMzMikiPjxnIGNsaXAtcGF0aD0idXJsKCNjbGlwMV8xNTQyXzMzMzIpIj48cGF0aCBkPSJNMTI4IDQxLjUxMDNDMTc1Ljc2NSA0MS41MTAzIDIxNC40ODYgODAuMjMxNCAyMTQuNDg2IDEyNy45OTdDMjE0LjQ4NiAxNzUuNzYyIDE3NS43NjUgMjE0LjQ4MyAxMjggMjE0LjQ4M0g1My4wMjAzQzQ2LjY1MTcgMjE0LjQ4MyA0MS41MTM2IDIwOS4zNDcgNDEuNTEzNCAyMDIuOTc4VjEyNy45OTdDNDEuNTEzNSA4MC4yMzE1IDgwLjIzNDcgNDEuNTEwMyAxMjggNDEuNTEwM1pNMTI4IDU4LjgwNzFDODkuNzg3OSA1OC44MDc0IDU4LjgxMTQgODkuNzg0NyA1OC44MTEzIDEyNy45OTdDNTguODExMyAxNjYuMjA5IDg5Ljc4NzggMTk3LjE4NiAxMjggMTk3LjE4NkMxNjYuMjEyIDE5Ny4xODYgMTk3LjE4OSAxNjYuMjA5IDE5Ny4xODkgMTI3Ljk5N0MxOTcuMTg5IDg5Ljc4NDUgMTY2LjIxMiA1OC44MDcxIDEyOCA1OC44MDcxWiIgZmlsbD0id2hpdGUiLz48cGF0aCBkPSJNMTIyLjYxMSAxNjguNTk2TDk2LjI0MyA5OS4yMDYxQzk1LjM4OTYgOTYuOTYwNSA5Ny41ODI5IDk0Ljc1ODkgOTkuODEzNiA5NS42MjE5TDE2OS4yMzYgMTIyLjQ4QzE3Mi4wOTMgMTIzLjU4NSAxNzEuMzA2IDEyNy44NSAxNjguMjQ1IDEyNy44NUgxMjcuOTUyVjE2Ny42MDRDMTI3Ljk1MiAxNzAuNjg3IDEyMy43MDUgMTcxLjQ3NSAxMjIuNjExIDE2OC41OTZaIiBmaWxsPSJ3aGl0ZSIvPjwvZz48L2c+PGRlZnM+PGNsaXBQYXRoIGlkPSJjbGlwMF8xNTQyXzMzMzIiPjxyZWN0IHdpZHRoPSIxNzIuOTczIiBoZWlnaHQ9IjE3Mi45NzMiIGZpbGw9IndoaXRlIiB0cmFuc2Zvcm09InRyYW5zbGF0ZSg0MS41MTM0IDQxLjUxMzcpIi8+PC9jbGlwUGF0aD48Y2xpcFBhdGggaWQ9ImNsaXAxXzE1NDJfMzMzMiI+PHJlY3Qgd2lkdGg9IjE3Mi45NzMiIGhlaWdodD0iMTcyLjk3MyIgZmlsbD0id2hpdGUiIHRyYW5zZm9ybT0idHJhbnNsYXRlKDQxLjUxMzQgNDEuNTEzNykiLz48L2NsaXBQYXRoPjwvZGVmcz48L3N2Zz4=',
+  bailian: 'data:image/svg+xml;base64,PHN2ZyB2aWV3Qm94PSIwIDAgMjQgMjQiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+PHBhdGggZD0iTTYuMzM2IDguOTE5djYuMTYybDUuMzM1LTMuMDgzTDYuMzM3IDguOTJ6IiBmaWxsPSIjMUM1NEUzIj48L3BhdGg+PHBhdGggZD0iTTIxLjM5NCA1LjI4OHMtLjAwNi0uMDA2LS4wMS0uMDA2TDE3LjAxIDIuNzU0IDYuMzM2IDguOTJsNS4zMzUgMy4wODIgOS43MDEtNS42LjAxNi0uMDFhLjYzNS42MzUgMCAwMC4wMDYtMS4xdi0uMDAzeiIgZmlsbD0iI0FBOUFGRiI+PC9wYXRoPjxwYXRoIGQ9Ik0yMS43MSAxMi40NjVhLjYyLjYyIDAgMDAtLjMxNi4wODVzLS4wMDYgMC0uMDA5LjAwM2wtNC4zNzUgMi41MjggNS4wNSAyLjkxNWguMDA2YTIuMDYgMi4wNiAwIDAwLjI4LTEuMDR2LTMuODU1YS42MzcuNjM3IDAgMDAtLjYzNi0uNjM2eiIgZmlsbD0iIzAwRUFEMSI+PC9wYXRoPjxwYXRoIGQ9Ik0yMi4wNiAxNy45OTZsLTUuMDUtMi45MTVMNi4zNCAyMS4yNDJsNC4yNyAyLjQ2NXMuMDE2LjAwNi4wMjIuMDEyYTIuMTAyIDIuMTAyIDAgMDAyLjA5MyAwYy4wMDYtLjAwMy4wMTYtLjAwNi4wMjItLjAxMmw4LjUzOC00LjkzYy4wMDMgMCAuMDA2LS4wMDMuMDEtLjAwNi4zMjEtLjE4My41ODktLjQ1Ljc3NS0uNzcyaC0uMDA2bC0uMDA0LS4wMDN6IiBmaWxsPSIjMDBDRUM5Ij48L3BhdGg+PHBhdGggZD0iTTExLjY3MiAxMS45OThsLTUuMzM2IDMuMDgzLTEuNDQ0LjgzMi0zLjYwNSAyLjA4M0gxLjI4Yy4xNzMuMzAzLjQxNi41NTUuNzA5LjczOGwuMDc4LjA0NC4wMTYuMDEuMDIuMDEyIDQuMjMyIDIuNDQyIDEwLjY3MS02LjE2MS01LjMzNS0zLjA4MnoiIGZpbGw9IiMwMEVBRDEiPjwvcGF0aD48cGF0aCBkPSJNMTIuNzQuMjljLS4xLS4wNi0uMjA4LS4xMDctLjMxNS0uMTQ4LS4wMi0uMDA2LS4wMzgtLjAxNi0uMDU3LS4wMjJhMi4xMjEgMi4xMjEgMCAwMC0uNy0uMTJjLS4yMzMgMC0uNDU3LjAzOC0uNjY4LjExbC0uMDMxLjAxYTIuMTk2IDIuMTk2IDAgMDAtLjM3Mi4xN0wyLjA2OCA1LjIyMnMtLjAwMyAwLS4wMDYuMDAzYy0uMzI0LjE4My0uNTkyLjQ1MS0uNzgxLjc3M2guMDA2bDUuMDQ5IDIuOTE4TDE3LjAxIDIuNzU4IDEyLjc0LjI5eiIgZmlsbD0iIzczNDdGRiI+PC9wYXRoPjxwYXRoIGQ9Ik0xLjI4NyA2LjAwMUgxLjI4QTIuMDYgMi4wNiAwIDAwMSA3LjA0MXY5LjkxNWMwIC4zNzguMS43MzUuMjggMS4wNDNoLjAwN2w1LjA0OS0yLjkxOFY4LjkxOWwtNS4wNS0yLjkxOHoiIGZpbGw9IiMwNDIzREEiPjwvcGF0aD48L3N2Zz4=',
+  trae: 'data:image/svg+xml;base64,PHN2ZyBmaWxsPSIjZTZlZGYzIiBmaWxsLXJ1bGU9ImV2ZW5vZGQiIHZpZXdCb3g9IjAgMCAyNCAyNCIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48cGF0aCBkPSJNMjQgMjAuNTQxSDMuNDI4di0zLjQyNkgwVjMuNGgyNFYyMC41NHpNMy40MjggMTcuMTE1aDE3LjE0NFY2LjgyN0gzLjQyOHYxMC4yODh6bTguNTczLTUuMTk2bC0yLjQyNSAyLjQyNC0yLjQyNC0yLjQyNCAyLjQyNC0yLjQyNCAyLjQyNSAyLjQyNHptNi44NTctLjAwMWwtMi40MjQgMi40MjMtMi40MjUtMi40MjMgMi40MjUtMi40MjUgMi40MjQgMi40MjV6Ij48L3BhdGg+PC9zdmc+',
+  qwen: 'data:image/svg+xml;base64,PHN2ZyB2aWV3Qm94PSIwIDAgMjQgMjQiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+PHBhdGggZD0iTTEyLjYwNCAxLjM0Yy4zOTMuNjkuNzg0IDEuMzgyIDEuMTc0IDIuMDc1YS4xOC4xOCAwIDAwLjE1Ny4wOTFoNS41NTJjLjE3NCAwIC4zMjIuMTEuNDQ2LjMyN2wxLjQ1NCAyLjU3Yy4xOS4zMzcuMjQuNDc4LjAyNC44MzctLjI2LjQzLS41MTMuODY0LS43NiAxLjNsLS4zNjcuNjU4Yy0uMTA2LjE5Ni0uMjIzLjI4LS4wNC41MTJsMi42NTIgNC42MzdjLjE3Mi4zMDEuMTExLjQ5NC0uMDQzLjc3LS40MzcuNzg1LS44ODIgMS41NjQtMS4zMzUgMi4zNC0uMTU5LjI3Mi0uMzUyLjM3NS0uNjguMzctLjc3Ny0uMDE2LTEuNTUyLS4wMS0yLjMyNy4wMTZhLjA5OS4wOTkgMCAwMC0uMDgxLjA1IDU3NS4wOTcgNTc1LjA5NyAwIDAxLTIuNzA1IDQuNzRjLS4xNjkuMjkzLS4zOC4zNjMtLjcyNS4zNjQtLjk5Ny4wMDMtMi4wMDIuMDA0LTMuMDE3LjAwMmEuNTM3LjUzNyAwIDAxLS40NjUtLjI3MWwtMS4zMzUtMi4zMjNhLjA5LjA5IDAgMDAtLjA4My0uMDQ5SDQuOTgyYy0uMjg1LjAzLS41NTMtLjAwMS0uODA1LS4wOTJsLTEuNjAzLTIuNzdhLjU0My41NDMgMCAwMS0uMDAyLS41NGwxLjIwNy0yLjEyYS4xOTguMTk4IDAgMDAwLS4xOTcgNTUwLjk1MSA1NTAuOTUxIDAgMDEtMS44NzUtMy4yNzJsLS43OS0xLjM5NWMtLjE2LS4zMS0uMTczLS40OTYuMDk1LS45NjUuNDY1LS44MTMuOTI3LTEuNjI1IDEuMzg3LTIuNDM2LjEzMi0uMjM0LjMwNC0uMzM0LjU4NC0uMzM1YTMzOC4zIDMzOC4zIDAgMDEyLjU4OS0uMDAxLjEyNC4xMjQgMCAwMC4xMDctLjA2M2wyLjgwNi00Ljg5NWEuNDg4LjQ4OCAwIDAxLjQyMi0uMjQ2Yy41MjQtLjAwMSAxLjA1MyAwIDEuNTgzLS4wMDZMMTEuNzA0IDFjLjM0MS0uMDAzLjcyNC4wMzIuOS4zNHptLTMuNDMyLjQwM2EuMDYuMDYgMCAwMC0uMDUyLjAzTDYuMjU0IDYuNzg4YS4xNTcuMTU3IDAgMDEtLjEzNS4wNzhIMy4yNTNjLS4wNTYgMC0uMDcuMDI1LS4wNDEuMDc0bDUuODEgMTAuMTU2Yy4wMjUuMDQyLjAxMy4wNjItLjAzNC4wNjNsLTIuNzk1LjAxNWEuMjE4LjIxOCAwIDAwLS4yLjExNmwtMS4zMiAyLjMxYy0uMDQ0LjA3OC0uMDIxLjExOC4wNjguMTE4bDUuNzE2LjAwOGMuMDQ2IDAgLjA4LjAyLjEwNC4wNjFsMS40MDMgMi40NTRjLjA0Ni4wODEuMDkyLjA4Mi4xMzkgMGw1LjAwNi04Ljc2Ljc4My0xLjM4MmEuMDU1LjA1NSAwIDAxLjA5NiAwbDEuNDI0IDIuNTNhLjEyMi4xMjIgMCAwMC4xMDcuMDYybDIuNzYzLS4wMmEuMDQuMDQgMCAwMC4wMzUtLjAyLjA0MS4wNDEgMCAwMDAtLjA0bC0yLjktNS4wODZhLjEwOC4xMDggMCAwMTAtLjExM2wuMjkzLS41MDcgMS4xMi0xLjk3N2MuMDI0LS4wNDEuMDEyLS4wNjItLjAzNS0uMDYySDkuMmMtLjA1OSAwLS4wNzMtLjAyNi0uMDQzLS4wNzdsMS40MzQtMi41MDVhLjEwNy4xMDcgMCAwMDAtLjExNEw5LjIyNSAxLjc3NGEuMDYuMDYgMCAwMC0uMDUzLS4wMzF6bTYuMjkgOC4wMmMuMDQ2IDAgLjA1OC4wMi4wMzQuMDZsLS44MzIgMS40NjUtMi42MTMgNC41ODVhLjA1Ni4wNTYgMCAwMS0uMDUuMDI5LjA1OC4wNTggMCAwMS0uMDUtLjAyOUw4LjQ5OCA5Ljg0MWMtLjAyLS4wMzQtLjAxLS4wNTIuMDI4LS4wNTRsLjIxNi0uMDEyIDYuNzIyLS4wMTJ6IiBmaWxsPSJ1cmwoI2xvYmUtaWNvbnMtcXdlbi1fUl8wXykiIGZpbGwtcnVsZT0ibm9uemVybyI+PC9wYXRoPjxkZWZzPjxsaW5lYXJHcmFkaWVudCBpZD0ibG9iZS1pY29ucy1xd2VuLV9SXzBfIiB4MT0iMCUiIHgyPSIxMDAlIiB5MT0iMCUiIHkyPSIwJSI+PHN0b3Agb2Zmc2V0PSIwJSIgc3RvcC1jb2xvcj0iIzYzMzZFNyIgc3RvcC1vcGFjaXR5PSIuODQiPjwvc3RvcD48c3RvcCBvZmZzZXQ9IjEwMCUiIHN0b3AtY29sb3I9IiM2RjY5RjciIHN0b3Atb3BhY2l0eT0iLjg0Ij48L3N0b3A+PC9saW5lYXJHcmFkaWVudD48L2RlZnM+PC9zdmc+',
+  magpie: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAEcklEQVR4AcRXWyitWxT+nO20SinXKKI8KELEKbdScimSRC7Zpdw6HnTkweWNFw8iB7kVoYgnD+7lJIo8OOm4PShClA6lKOrkduY3WnO1lrUWa7fZe/V//xz/mHOM8Y0xxz/XWr/gJ38sCLy8vBgU/nh+ft5UeFB4+SDQ1yZ9KxjMczYRUBM+Cn8r/KkWxCg4K3zURV8x9K3AGD7asRBQSoPK9C81hingkxFmjCWVEAJK8btiFKbwoy6SYEwIAZXxV4XPzvy1/6/MVhOI/AkEIk0ElMAmUQMwNzeHtLQ0bG1tyfO33m5vb7GxsYHDw8P3TCWmroCpPO7u7tjf30dOTg5mZ2dNekcq1NraivDwcOTl5SEpKQlZWVk4Pj6264MMhQAFDTKPiIjA4+MjamtrHclETHt6etDZ2Sl2olA3VjEjIwNlZWUYHBzEzc2N0lpeQsA8u52dHTw9PcHDwwN3d3doamqym4G2u7y8RFdXl6Vn49P9/b2QYkJnZ2cWvrjEigDLd3JyAm9vbxgMBqysrGB7e9vCUAfWI7MnWTp8DVZleHgYlZWVCA0NtfDDtUKAgsb09DSioqLAZiIJZ2dn9Pb26mmrcW1tDaOjo1Z6raAvLdsahYDOhCOZHhwcyFpuBaswPz8vleC8OQYGBjA2Nobu7m6sr69jeXlZshRj440VNLcxl7lECFDQ8Pf3x8zMDBISEqQHvnz5IlM1NTXY3NwU+fr6Gs3NzYiNjUVfXx/YaLQLDAyU/pFFxtvQ0JBRsj0IAXNWlH19fdHW1ibOWQWaMmhhYSEqKipQX1+P6upqeeW4nmDfcL6goIDLTTg6OpI3iWteg4uEAAVbYBVGRkagq8BOpsOOjg7wvDg/P8fk5CSKi4uRnJwsDVZaWoqqqioLd1dXVxbP5g9C4DUz8+eYmBiUlJRIY5JIamoqWlpawIMmMTERDQ0Nsv98bVk12tbV1YEkg4ODwQ/tqH8Nzr1LgEbx8fHQ50N/fz/Gx8dxenpKewH3f2JiAgEBAVIF2mRnZ2NxcREkExISYtJzToPGQoCCPXDvGxsbrZqL65lZeXk5FhYWEBQURJUVuFUuLi5Weq0QApqRrZHfByyluRMGzs3NxdLSEkiOc7ZseUL6+fnZzJ7rSUIIULCHoqIi5Ofng3vPwAzG951fPHzt7NlRv7u7K68zZXsQAmRjDwyamZmJ9vZ22Xuejq6urnaz0n5WV1cRGRn55jqSepeAdsgxOjpaTj5+s11cXNh0ziOc28bGc3Nzs7mGvggTAQqOgocUDyGWl11OTE1NyQ8Z9gT1rJiXl5dDLnUFHsnIUXBbUlJSkJ6eLuCPFx7H1MXFxb2ZtVmMRzIUAkr4R+FHXxJTCChWYwqOMv+odWPMWAioZulXBPYUPsr5e372GNNEwMnJ6b+Hh4cUpdhT+Oxrj7EYk4GkAhR8fHz+Vccm/7/VqErw/9s3NaayeStr+qLPGsZgLMYkTAT4QFaenp6dCr8p/Krg9L0w2tMXfXYyBmNp/A8AAP//4lhlCQAAAAZJREFUAwA6dwebUNbRdQAAAABJRU5ErkJggg==',
+  workbuddy: 'data:image/png;base64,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',
+  qoder: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAEOUlEQVR4AaSXeeiMXRTHH+/+vr37RrbsFIXILsmaJfsf/CMRZS8UiSSUKJSQJWUtkS1J1ojsIrIWoZSl7GT/fMbc6Wd+v5nnmTGd73POPfece8/dz3wTFfb7HvMqaSgjfh0lCaAyXUwGh8EzcCuNJ/CdoDMomvIF8CetLgY3wBzQFvwI9BE/I/cAu8EB0AoUTDZUllNTlOfASGCnsOgVn71gfhpH4R+AbbSHHwHOSEN4YtI527g1iv2gGpBu8xkO/gNO9yS4aAN31NqGQJyRs+jXgZoglrIDqI2Ho/gd/hFsAvXBSvACZNMJFB1BF3AS6GObg5Avg6WgEshJGofKbxHWg7+ADa2CDwTPQRztw6A56AcegHLAUzICfg3MA/+CUlQyAI1dezs/iKVlZcRY+gGLcSC7IwP5Bf0EcB2MBV9QCOA7tB41HV4jDwWuKyyWmmFxHiwAYd31FQ5ATlXkqVoYRdFykKEQQDc0rpUOTr1nHVUsDcDiEKgHDF7/tch9wf/AZagFnw7cQ9o4OIEqikIAXSkp28AK5CTkjt+AofcBLEX6uxTbKT0C78FNMAu4WQ3CfmZTTh1vC8iR0yh3A11QiIGj8qi5dHZ6L8be6uN8XCbtPdLOemYG6lApuVHkcXAd/8DIxubCHTEsljZioY8D977JBPAbFdJbPzFw6tulbY7Bp4JyIJAdBDmbeySDrq6CkcgLwWiM9XN3j0eWV4RLdp7v3nBPaKPtr35sSJ4UXiYd0sa+jqeRHX1juHSVj53AklGhAfgi6uOot6S7cC3DDPggpdXJmI0ls/xs5bvgiC2d8QMmAtsxKI8lxeSko9aeT7nHSp4LXqshgPsYdQc9geTz7bIoJ0YIIOzOcKPlaiB0br3P9WoE23D0zgTFvKS/9hmjUHDt3J3/UJO6IOD5yIY2Y+CFop+Zk1cyqsIoBLAGNxuyvAi5PMhHBuDjoo9Zkq9dPvucdXZopRsq3FI1UHht9ofbEaxMsnOTlz7UvgNFUQhAZ/M/N5Ky62s2dIqCDxUsRXaqIJ+J0Bu8BEVTyQCe0opXrK+hI3L0TdDtAq6v593TYueooj18goxYHJUMwBa8Rs2EGlHYCtzd2hiYR2wYukBeSkEumtt4Wc6XUJpUtISb74VAXBpnRoyhzhcRlpNMclpQqz2sNOUKIFia6XaiYDquXHLKbdxlqEp9NlVAMQNcAf5/MMcYgpx6AeFSau/EBaChMPc363VWLqIwEEdlIuMD5HL578kj7Ma9i41pmC+efTSgbKqnr376m/hm8gHqE9E2rPznMxhuqgWLfuLjaZgCN+s1szbFpxg95GOy8gYuGYydm0csCQp5IXA/mHg6nR5dR+wTrF48prEdwH9T1eEGZwo3DdlO1ftXrqAlwLcUmT0tQ+syuBn9V+U/6b/R9QL+m3oOl+7wMREdBVevL2IUfQIAAP//mO22EAAAAAZJREFUAwA1ddCIQfYHSwAAAABJRU5ErkJggg==',
+}
+
+// 模型前缀 → 品牌。判据顺序：先看 model 前缀，再看 provider 本身。
+// 为什么必须先看前缀：活宿主 303/411 行的 provider 都是网关 magpie，
+// 真来源写在 model 前缀里（magpie || opencode-go/deepseek-v4.1-flash）。
+const PROVIDER_BY_PREFIX = {
+  'opencode-go': 'opencode', opencode: 'opencode',
+  workbuddy: 'workbuddy', wb: 'workbuddy',
+  opendesign: 'opendesign', opendesigner: 'opendesign', od: 'opendesign',
+  'trae-cn': 'trae', trae: 'trae',
+  'bailian-token-plan': 'bailian', bailian: 'bailian', bl: 'bailian',
+  qwen: 'qwen', 'qwen-token-plan-cn': 'qwen',
+  deepseek: 'deepseek', 'deepseek-official': 'deepseek', 'deepseek-account': 'deepseek',
+  'qoder-cn': 'qoder', qoder: 'qoder',
+  auto: 'magpie', magpie: 'magpie',
+}
+// provider 本身是品牌时（这些行没有 model 前缀）
+const PROVIDER_BY_ID = {
+  workbuddy: 'workbuddy', 'opencode-go': 'opencode', od: 'opendesign',
+  'qwen-token-plan-cn': 'qwen', 'deepseek-official': 'deepseek',
+  'deepseek-account': 'deepseek', qoder: 'qoder', magpie: 'magpie',
+}
+// 认不出来的：给两字母缩写（和 sigil 的 mono 兜底同一个做法），不编一个假品牌。
+const PROVIDER_MONO = {
+  commandcode: 'CC', 'minimax-cn': 'MM', minimax: 'MM',
+}
+// 中文/英文展示名（进 aria-label 与悬停提示，不占行内宽度）
+const PROVIDER_NAME = {
+  opencode: 'OpenCode', workbuddy: 'WorkBuddy', opendesign: 'Open Design',
+  trae: 'Trae', bailian: '百炼', qwen: 'Qwen', deepseek: 'DeepSeek',
+  qoder: 'Qoder', magpie: 'Magpie', commandcode: 'CommandCode', minimax: 'MiniMax',
+  // provider 带地区后缀时（minimax-cn / minimax-us）也要认出来，
+  // 否则悬停提示会显示成裸 id「minimax-cn」—— 读起来像没翻译的字段名。
+  'minimax-cn': 'MiniMax', 'minimax-us': 'MiniMax',
+}
+// 从 /state 的 entry.model 认来源。判据顺序（与 dsh-model-sigil 一致）：
+//   ① model 前缀（magpie || opencode-go/xxx —— 网关后面的真来源）
+//   ② provider id 本身就是品牌（workbuddy || step-5-preview，没有前缀）
+//   ③ 都不认得的给两字母缩写，不编一个假品牌
+// 认不出来（连 provider 都没有的 10 个空壳会话）返回 null，行上什么都不画。
+    function providerOf(state) {
+      if (state === null || state === undefined) return null
+      const m = state.model
+      if (m === null || m === undefined || typeof m !== 'object') return null
+      const mid = typeof m.model === 'string' ? m.model : ''
+      const pid = typeof m.provider === 'string' ? m.provider : ''
+      const slash = mid.indexOf('/')
+      if (slash > 0) {
+        const hit = PROVIDER_BY_PREFIX[mid.slice(0, slash).toLowerCase()]
+        if (hit !== undefined) return { key: hit, name: PROVIDER_NAME[hit] || hit, mono: '', img: PROVIDER_IMG[hit] || '' }
+      }
+      const low = pid.toLowerCase()
+      const byId = PROVIDER_BY_ID[low]
+      if (byId !== undefined) return { key: byId, name: PROVIDER_NAME[byId] || byId, mono: '', img: PROVIDER_IMG[byId] || '' }
+      const mono = PROVIDER_MONO[low]
+      if (mono !== undefined) return { key: low, name: PROVIDER_NAME[low] || low, mono: mono, img: '' }
+      return null
+    }
+
+    // 提供商图标：纯装饰（aria-hidden），名字由行 aria-label 承载 ——
+    // 否则读屏听到一串空 img，视觉看到图标却听不到是哪家，又是一次「看得见听不见」。
+    function ProviderIcon(props) {
+      const p = props.provider
+      if (p === null || p === undefined) return null
+      if (p.img !== '') {
+        return h('img', {
+          className: PREFIX + '-pico',
+          'data-inv': p.key === 'qoder' || p.key === 'magpie' ? '1' : undefined,
+          src: p.img,
+          alt: '',
+          title: p.name,
+          'aria-hidden': 'true',
+          draggable: false,
+        })
+      }
+      if (p.mono !== '') return h('span', { className: PREFIX + '-pmono', title: p.name, 'aria-hidden': 'true' }, p.mono)
+      return null
+    }
+
 
     // ── token / 上下文 / 失败态（宿主半边的只读路由） ─────────────────────
 // 客户端拿不到别的会话的用量与状态位，宿主半边（index.js）把这些一起端出来：
@@ -3952,7 +4060,10 @@ const tok = r.state !== null && r.state !== undefined && r.state.total > 0 ? Str
       if (entry.model !== null && entry.model !== undefined) {
         const model = String(entry.model.model || '')
         const short = model.indexOf('/') >= 0 ? model.slice(model.lastIndexOf('/') + 1) : model
-        if (short !== '') lines.push('模型 ' + short)
+        // 只写末段会让人看不出是哪家（magpie 名下跑的是 opencode-go 的模型）
+        const pv = providerOf(entry)
+        const brand = pv !== null ? pv.name : ''
+        if (short !== '') lines.push('模型 ' + (brand !== '' ? brand + ' · ' : '') + short)
       }
       if (entry.failed === true) {
         // ending 现在是 seq 数字（不是原因字符串），别再当原因展示
@@ -4882,6 +4993,7 @@ function WhaleMark(props) {
     function Row(props) {
       const { row, t, onOpen, tabIndex, registerRow, loading, onMenu, beam, unread, avatar, flip, fx , narrow, compactW, loopFx, kidsOpen, onToggleKids } = props
       const state = row.state !== undefined && row.state !== null ? row.state : null
+      const prov = providerOf(state)
       // 行内批准/拒绝的可用性：只认「这一行挂着 approval 且还没被答掉」。
       // 接口是官方契约（app.asar 里 dsh-client-ui-approval 的实现）：
       //   get answerable() { return !this.#settled }
@@ -5601,6 +5713,7 @@ function WhaleMark(props) {
       // 放在 shownTag 之后：先报状态，再报明细。
       const label = [
         row.title,
+        prov !== null ? prov.name : '',
         shownTag,
         // 「N 子」必须单独加一项（第 59 轮）。
         // 第 52 轮把它从副标题挪到折叠按钮后，subFull 里也没有了，
@@ -5782,6 +5895,7 @@ function WhaleMark(props) {
           'data-done': eff === 'done' ? '1' : undefined,
           'data-fresh': eff === 'done' && doneFresh ? '1' : undefined,
         }),
+        h(ProviderIcon, { provider: prov }),
         h(
           'span',
           { className: PREFIX + '-txt' },
