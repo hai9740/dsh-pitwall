@@ -13,6 +13,7 @@ const last = JSON.parse(fs.readFileSync(LAST, 'utf8'))
 
 const PURPOSE = {
   'doc-health': '文档/编号/目录/断言数自查',
+  'check-delivery-poison': '交付一致性检查的**反例**：毒包（包内旧、sidecar 新）/ 包内缺文件 / 树上不符 / zip 截断，五种坏法都必须被抓住（第 140 轮）',
   meta: '元数据、CSS 规范、皮肤特异性、阈值钉死',
   sparkline: '时间窗 20 格、空窗可见、固定标度、hover 提示（第 76 轮）',
   'sparkline-window': '按 ctx.window 分档的**行为**断言：112k=9px / 423k=12px（第 93 轮）',
@@ -22,7 +23,8 @@ const PURPOSE = {
 'rename': '右键改名：走 sessions.using(id,{source},ref=>ref.binding.session.rename(t))，不是 sessions.rename(id,t)；四条分支（成功/宿主拒绝/回调抛错/无 using）都要看行标题真的变没变（第 139 轮）',
   'focus-offset': '焦点环偏移只有两档且都来自变量：Tab 走查读 computed style，证明兜底规则真的生效（第 138 轮写死 3px 时实测全是 2px，而静态正则照样全绿）（第 139 轮）',
   'raildot-phase': '窄条方点与主数字同一判据，三组夹具（全今天/混合/全昨天）方点数都必须等于主数字（第 130 轮）',
-  'visual-readability': '面板底色不透底（alpha≥0.90）+ N ▾ 走 SVG 且墨迹≥5px + 数字仍在文本里（第 127 轮）',
+  'visual-readability': '面板底色不透底（alpha≥0.90）+ N ▾ 走 SVG 且墨迹≥5px + 数字仍在文本里（第 127 轮）——**读的是 CSS，不是屏幕**；「真的不透底」见 panel-opacity',
+  'panel-opacity': '面板不透底**量像素**：同一夹具渲染两遍，唯一变量是面板背后有没有铺聊天正文，面板矩形内变化像素必须 <1%（旧版实测 49.03%，负控会红）（第 140 轮）',
   'pv-fail-slot': '预览面板标题说几个就要能点到失败那一类，且 fail 仍排在 wait 之后（第 122 轮）',
   'press-feedback': '按压/回弹/焦点环三件套（参考 ui-moments）：45ms 按压 + 1.16 过冲回弹 + 3px 焦点环兜底，且位置过渡仍不过冲（第 138 轮）',
   'after-restart-selfcheck': '重启后验收工具本身不假绿：五种宿主状态（全对/版本串不同/index不同/client不同/老宿主不报）都判对（第 136 轮）',

@@ -695,6 +695,7 @@ node  -tools\test-all.mjs          全量测试（21 组）
 | `audit` | 38 | ✅ | 测试有效性（mutation 能否被抓） |
 | `events` | 12 | ✅ | 最近事件提取（三类事件/取尾部/脏输入/无时间戳） |
 | `host-cancel` | 19 | ✅ | 写路由 /cancel（405/空id/非字符串/服务未挂/error.code/4096上限） |
+| `check-delivery-poison` | 10 | ✅ | 交付一致性检查的**反例**：毒包（包内旧、sidecar 新）/ 包内缺文件 / 树上不符 / zip 截断，五种坏法都必须被抓住（第 140 轮） |
 | `sparkline` | 10 | ✅ | 时间窗 20 格、空窗可见、固定标度、hover 提示（第 76 轮） |
 | `sparkline-window` | 16 | ✅ | 按 ctx.window 分档的**行为**断言：112k=9px / 423k=12px（第 93 轮） |
 | `gray-dot` | 13 | ✅ | 孩子挂了（status 无条目）时父行圆点必须玫红、落在失败组、能被筛出来（第 94 轮） |
@@ -703,11 +704,11 @@ node  -tools\test-all.mjs          全量测试（21 组）
 | `kid-wait-age` | 4 | ✅ | 孩子在等的等待时长发得出去、且不报错源（45m vs 父行 5m / 15m vs 父行 45m，第 120 轮） |
 | `kid-done-visible` | 2 | ✅ | 孩子干完了要发得出去、且不抢「等我」的预算（3 成 vs 1 等，第 121 轮） |
 | `pv-fail-slot` | 5 | ✅ | 预览面板标题说几个就要能点到失败那一类，且 fail 仍排在 wait 之后（第 122 轮） |
-| `visual-readability` | 2 | ✅ | 面板底色不透底（alpha≥0.90）+ N ▾ 走 SVG 且墨迹≥5px + 数字仍在文本里（第 127 轮） |
+| `visual-readability` | 2 | ✅ | 面板底色不透底（alpha≥0.90）+ N ▾ 走 SVG 且墨迹≥5px + 数字仍在文本里（第 127 轮）——**读的是 CSS，不是屏幕**；「真的不透底」见 panel-opacity |
 | `raildot-phase` | 3 | ✅ | 窄条方点与主数字同一判据，三组夹具（全今天/混合/全昨天）方点数都必须等于主数字（第 130 轮） |
 | `kid-unknown-honest` | 3 | ✅ | 未知孩子不说成完成（1 ?）/ 败孩子不冒充等待（12m 不是 3h）/ 无时间戳不借父行时长（第 131 轮） |
 | `dedup-by-id` | 3 | ✅ | 去重按 part 身份不按段文本：事件正文含「待批准」且被 · 夹住时不许被删（第 133 轮） |
-| `title-fallback` | 7 | ✅ | 会话标题兜底：DSH useSessions 给 null 时必须吃宿主 title 投影（否则整板「新会话」）+ summary 优先 + 零 token 会话不许被丢掉 + 搜索同一判据（第 139 轮） |
+| `title-fallback` | 9 | ✅ | 会话标题兜底：DSH useSessions 给 null 时必须吃宿主 title 投影（否则整板「新会话」）+ summary 优先 + 零 token 会话不许被丢掉 + 搜索同一判据（第 139 轮） |
 | `focus-offset` | 8 | ✅ | 焦点环偏移只有两档且都来自变量：Tab 走查读 computed style，证明兜底规则真的生效（第 138 轮写死 3px 时实测全是 2px，而静态正则照样全绿）（第 139 轮） |
 | `rename` | 18 | ✅ | 右键改名：走 sessions.using(id,{source},ref=>ref.binding.session.rename(t))，不是 sessions.rename(id,t)；四条分支（成功/宿主拒绝/回调抛错/无 using）都要看行标题真的变没变（第 139 轮） |
 | `cyber` | 11 | ✅ | 赛博皮肤逐项生效 |
@@ -722,12 +723,13 @@ node  -tools\test-all.mjs          全量测试（21 组）
 | `key-nav` | 9 | ✅ | ↑↓ / Home / End 列表导航 |
 | `esc-priority` | 6 | ✅ | Esc 先关浮层、再收起 |
 | `copy-title` | 3 | ✅ | 右键复制标题内容正确 |
-| `review-fixes` | 38 | ❌ | 评审修复回归：keepAlive / 重命名失败提示 / 调宽档位 |
+| `review-fixes` | 39 | ✅ | 评审修复回归：keepAlive / 重命名失败提示 / 调宽档位 |
 | `events-ui` | 23 | ✅ | 最近事件上屏（run 行也显示 / 空行不受影响 / 无异常） |
 | `actions` | 32 | ✅ | 三个动作（要批什么 / 批准拒绝 / 停止 POST） |
 | `visibility-scan` | 8 | ✅ | 副标题可见性（scrollWidth > clientWidth 即被裁） |
+| `panel-opacity` | 3 | ✅ | 面板不透底**量像素**：同一夹具渲染两遍，唯一变量是面板背后有没有铺聊天正文，面板矩形内变化像素必须 <1%（旧版实测 49.03%，负控会红）（第 140 轮） |
 
-合计 **46 组 / 582 条断言**，跑于 2026-12-02T04:49:03.564Z。
+合计 **48 组 / 598 条断言**，跑于 2026-12-02T08:54:14.863Z。
 <!-- TESTTABLE:END -->
 
 ## 十、任务达成有几层（第 230 轮，先生问的）

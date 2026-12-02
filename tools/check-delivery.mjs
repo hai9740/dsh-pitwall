@@ -1,4 +1,4 @@
-﻿// 交付一致性检查：交付目录那几样"对外的东西"是否跟源码/测试同步
+// 交付一致性检查：交付目录那几样"对外的东西"是否跟源码/测试同步
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -11,10 +11,16 @@ import { fileURLToPath } from 'node:url'
 // 这个坑每月都会踩一次，直到有人写成动态的。
 const _d = new Date()
 const YM = _d.getFullYear() + '-' + String(_d.getMonth() + 1).padStart(2, '0')
-const DIR = 'E:/工作DSH/数智化/' + YM
+// ⚠ 允许用环境变量顶掉目录（第 140 轮）：不加这个口子，这条检查就没法被测试。
+// 「不能被测试的断言，等于没写」—— 第 5 项永真了十几轮，正是因为没人能给它造一个坏包。
+const DIR = process.env.PITWALL_DELIVERY || ('E:/工作DSH/数智化/' + YM)
 // ⚠ ROOT 用 fileURLToPath 而不是 pathname（第 85 轮，工程八审点的那 5 处之一）：
 // pathname 不做 URL 解码，路径里的 `~` 会变成 %7E、中文会变成 %E5%B7%A5…，fs 必然 ENOENT。
-const ROOT = fileURLToPath(new URL('../', import.meta.url))
+// 第 140 轮：允许 PITWALL_ROOT 顶掉 —— 否则第 5 项没法造反例（测试只能指向真仓库）。
+// ⚠ 必须补尾部分隔符：下面 LAST / SNAP 都是 `ROOT + 'test/…'` 这种字符串拼接，
+// 少了分隔符会拼成 `…\treetest/last-run.json` —— 测试里就撞过一次（假红）。
+const ROOT = (process.env.PITWALL_ROOT || fileURLToPath(new URL('../', import.meta.url)))
+  .replace(/[\\/]+$/, '') + path.sep
 const LAST = ROOT + 'test/last-run.json'
 const SNAP = ROOT + '../_shots/skin-biotech.html'
 
@@ -87,28 +93,65 @@ if (fs.existsSync(rep) && fs.existsSync(scr)) {
   say(ok, '自检报告不旧于自检脚本' + (ok ? '' : '（重跑 功能自检脚本.mjs 并重建报告）'))
 }
 
-// 5. 回退包覆盖的文件是否与当前一致（sidecar 逐行比对：client.js + 关键工具 + 文档）
+// 5. 回退包覆盖的文件是否与当前一致 —— **必须读 zip 里的真实字节**。
+//
+// ⚠ 这一条在第 140 轮之前是**永真断言**（工程十二审实测）。
+// 旧实现读 sidecar（`会话看板-源码备份-XXXX.sha256`），拿 sidecar 里的 hash
+// 去跟**树上的文件**比；而 sidecar 正是打包时从树上算出来的 —— 必然一致。
+// 全仓没有一行代码打开过 zip。他的实测：
+//   「把包内 client.js 换成 BUILD = '2026-11-30.46' 的旧版，sidecar 不动 →
+//     ✓ 包内有 client.js / 交付物功能自检：15 项全过 ✅ exit=0
+//     回退包是坏掉时**唯一**能用的东西，而它可以整份是旧版、15 项全绿。」
+// 现在改成三向比对：**zip 里的字节** ↔ sidecar ↔ 树上的文件。
+// 任何一向断开都报红 —— 毒包（包里旧、sidecar 新）终于会被抓。
 try {
   const zips = fs.readdirSync(DIR).filter((f) => f.indexOf('源码备份') >= 0 && /\.zip$/.test(f))
   if (zips.length > 0) {
-    const sidecar = path.join(DIR, zips[0].replace(/\.zip$/, "") + ".sha256")
+    const zipPath = path.join(DIR, zips[0])
+    const sidecar = path.join(DIR, zips[0].replace(/\.zip$/, '') + '.sha256')
     const crypto = await import('node:crypto')
+    const { readAll } = await import('./zip-read.mjs')
     if (!fs.existsSync(sidecar)) {
       say(false, '回退包缺 .sha256 校验文件')
     } else {
-      const lines = fs.readFileSync(sidecar, "utf8").split(/\r?\n/).filter(Boolean)
-      const bad = lines.filter((line) => {
-        const m = /^(\S+)\s+([0-9A-Fa-f]{64})$/.exec(line.trim())
-        if (!m) return true
-        const p = path.join(ROOT, m[1])
-        if (!fs.existsSync(p)) return true
-        const h = crypto.createHash("sha256").update(fs.readFileSync(p)).digest("hex").toUpperCase()
-        return h !== m[2].toUpperCase()
-      })
-      say(bad.length === 0, '回退包与当前一致（' + lines.length + ' 个文件）' + (bad.length ? '（过期：' + bad.map((l) => l.split(/\s+/)[0]).join('、') + '，请重打包）' : ''))
+      const lines = fs.readFileSync(sidecar, 'utf8').split(/\r?\n/).filter(Boolean)
+      // 一次全解，避免 16 次读盘
+      let inZip = null
+      let zipErr = ''
+      try { inZip = readAll(zipPath) } catch (e) { zipErr = String(e).slice(0, 80) }
+      if (inZip === null) {
+        say(false, '回退包读不出来（' + zipErr + '）—— 这个包不能用来回退')
+      } else {
+        const sha = (buf) => crypto.createHash('sha256').update(buf).digest('hex').toUpperCase()
+        const staleZip = []   // 包里是旧的（毒包 E）
+        const missing = []    // sidecar 声称有，包里没有
+        const staleTree = []  // 树上跟 sidecar 不一致
+        for (const line of lines) {
+          const m = /^(\S+)\s+([0-9A-Fa-f]{64})$/.exec(line.trim())
+          if (!m) { staleTree.push(line.trim()); continue }
+          const rel = m[1]
+          const want = m[2].toUpperCase()
+          // ① zip 里的字节 vs sidecar
+          const buf = inZip.get(rel.replace(/\\/g, '/'))
+          if (buf === undefined) missing.push(rel)
+          else if (sha(buf) !== want) staleZip.push(rel)
+          // ② 树上的文件 vs sidecar
+          const p = path.join(ROOT, rel)
+          if (!fs.existsSync(p)) staleTree.push(rel)
+          else if (sha(fs.readFileSync(p)) !== want) staleTree.push(rel)
+        }
+        const bad = staleZip.concat(missing, staleTree)
+        say(bad.length === 0,
+          '回退包与当前一致（' + lines.length + ' 个文件，已读包内字节）' +
+          (bad.length === 0 ? '' : '（' +
+            (staleZip.length ? '包内是旧版：' + staleZip.join('、') : '') +
+            (missing.length ? (staleZip.length ? '；' : '') + '包内缺：' + missing.join('、') : '') +
+            (staleTree.length ? ((staleZip.length || missing.length) ? '；' : '') + '树上不符：' + staleTree.join('、') : '') +
+            '，请重打包）'))
+      }
     }
   }
-} catch (e) { console.log("（回退包检查跳过：" + String(e).slice(0, 40) + "）") }
+} catch (e) { console.log('（回退包检查跳过：' + String(e).slice(0, 40) + '）') }
 
 console.log('')
 console.log(failed === 0 ? '交付一致性检查通过 ✅' : `有 ${failed} 项需修正 ❌`)

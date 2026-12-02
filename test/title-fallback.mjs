@@ -61,7 +61,7 @@ async function shoot(port, cfg) {
             // s.summaryTitle === null 时**故意不给** title 字段，
             // 复现 DSH useSessions 对空会话 / 早期会话的行为
             ...(s.summaryTitle === null ? {} : { title: s.summaryTitle }),
-            cwd: 'D:/x',
+            cwd: s.cwd === undefined ? 'D:/x' : s.cwd,
             updatedAt: now - s.ageMin * 60000,
             blank: s.blank === true,
             origin: 'user',
@@ -119,19 +119,36 @@ console.log('  ' + JSON.stringify(B))
 check('**以 summary.title 为准**（DSH 那侧最新，不能被兜底盖掉）',
   B.titles.length === 1 && B.titles[0] === 'DSH 给的标题', JSON.stringify(B.titles))
 
-// ③ 两边都没有 title → 才叫「新会话」
+// ③ 两边都没有 title：第 140 轮起不再一律「新会话」，先用 cwd 末两级当名字。
+//    为什么改：原来 ③④ 是两个同值分支（`if (summary.blank) return t('newSession')`
+//    紧跟 `return t('newSession')`），那句 blank 判断从来没起过作用 —— 死代码。
+//    而活宿主 397 个会话里真有 11 个 total=0 的空壳，它们永远不会有名字，
+//    对着用户一律显示「新会话」。给个目录名至少能认出「这是哪个工作区的」。
 //    ⚠ 不能用 blank:true：blank + idle + 非当前 会被直接跳过（client.js 那条
 //    `if (summary.blank === true && basePhase === 'idle' && !isCurrent) continue`），
 //    行根本不画。真实场景是「有内容但 DSH 和宿主都没算出标题」。
 const C = await shoot(8952, {
-  rows: [{ id: 't4', summaryTitle: null, ageMin: 1 }],
+  rows: [{ id: 't4', summaryTitle: null, ageMin: 1, cwd: 'D:/Documents/车辆管理工作' }],
   stateBare: ['t4'],
 })
 console.log('')
-console.log('=== ③ 两边都没有标题（真·空会话）===')
+console.log('=== ③ 两边都没有标题，但有 cwd ===')
 console.log('  ' + JSON.stringify(C))
-check('**空会话才回落「新会话」**',
-  C.titles.length === 1 && C.titles[0] === '新会话', JSON.stringify(C.titles))
+check('**没标题时用 cwd 末两级当名字**（不是一律「新会话」）',
+  C.titles.length === 1 && C.titles[0] === 'Documents/车辆管理工作', JSON.stringify(C.titles))
+check('**这一行不再是「新会话」**（空壳会话也能被认出来是哪个工作区的）',
+  C.titles.indexOf('新会话') < 0, JSON.stringify(C.titles))
+
+// ③b 连 cwd 都没有 → 才是真·「新会话」
+const C2 = await shoot(8957, {
+  rows: [{ id: 't9', summaryTitle: null, ageMin: 1, cwd: '' }],
+  stateBare: ['t9'],
+})
+console.log('')
+console.log('=== ③b 标题和 cwd 都没有（真·空壳）===')
+console.log('  ' + JSON.stringify(C2))
+check('**什么都没有才回落「新会话」**',
+  C2.titles.length === 1 && C2.titles[0] === '新会话', JSON.stringify(C2.titles))
 
 // ④ 搜索要能搜到兜底来的标题（屏上写着却搜不到＝同一行两张脸）
 const D = await shoot(8953, {

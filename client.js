@@ -91,7 +91,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-12-02.11'
+    const BUILD = '2026-12-02.12'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -3613,15 +3613,23 @@ const tok = r.state !== null && r.state !== undefined && r.state.total > 0 ? Str
       return statusMap[id]
     }
 
-    // 标题（第 139 轮修）。
+    // 标题（第 139 轮修，第 140 轮补最后一条）。
     // 原来只认 summary.title —— 那是 DSH useSessions 给的，而它对空会话 /
     // 早期会话是 null，于是整块板 393 行里一大片回落成「新会话」，用户看到
     // 的就是「会话名称不显示」。真源是独立投影 title（382/393 有值），宿主
-    // 现在会把它随 /state 一起报过来，所以这里改成三档：
+    // 现在会把它随 /state 一起报过来，所以这里改成四档：
     //   ① summary.title（DSH 自己算的，最新最准）
     //   ② state.title（宿主从 title 投影取的兜底）
-    //   ③ 「新会话」
-    // blank 那一档留在最后判：真·空会话才配叫「新会话」。
+    //   ③ cwd 末两级目录（第 140 轮新增）
+    //   ④ 「新会话」
+    //
+    // ③ 为什么必须加：原来 ③④ 是两个同值的分支 ——
+    //   `if (summary.blank) return t('newSession')` 后面紧跟 `return t('newSession')`，
+    //   于是那句 blank 判断**从来没起过作用**，是死代码。
+    //   而活宿主上真有一批 total=0 的空壳会话（397 个里 11 个），
+    //   它们对着用户一律显示「新会话」—— 用户看到的一片「新会话」里，
+    //   有一部分就是这些永远不会有名字的空壳。给个目录名至少能认出「这是哪个工作区的」。
+    //   目录名用 tailOf(cwd)（L4587，与行内目录同一个真源），不另造格式。
     function titleOf(summary, t, state) {
       const own = typeof summary.title === 'string' ? summary.title.trim() : ''
       if (own !== '') return own
@@ -3629,7 +3637,8 @@ const tok = r.state !== null && r.state !== undefined && r.state.total > 0 ? Str
         ? state.title.trim()
         : ''
       if (fromState !== '') return fromState
-      if (summary.blank) return t('newSession')
+      const tail = tailOf(summary.cwd)
+      if (tail !== '') return tail
       return t('newSession')
     }
 

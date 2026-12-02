@@ -231,8 +231,22 @@ try {
 
   // ② ctx 缺失走兜底 1M —— 和 A 同档，而且 title 要写出来是 1M
   check('ctx 缺失的行兜底 1M，与 A 同档（9px）', C.max === A.max, 'C.max=' + C.max + ' A.max=' + A.max)
-  check('C（ctx 缺失）的 title 里写的是「窗口 1M」',
-    typeof C.title === 'string' && C.title.indexOf('1M') >= 0, String(C.title))
+  // ⚠ 这条原来只查 `indexOf('1M') >= 0`（第 140 轮，可观测十二审遗留①）。
+  // 只查子串的病跟 A 那条一模一样：把兜底写成 `return 1000000` 时它照样绿，
+  // 而它的名字恰好叫「兜底 1M」。
+  // 现在要求三件事同时成立：
+  //   ① 出现完整串「窗口 1M」（不是零散含个 1M —— 比如「1M」出现在别处也能过）
+  //   ② 百分比是 34%（C 与 A 同增量 336k / 1M = 33.6% → 34%）
+  //   ③ 与 A 的 title 完全一致（同一档就该是同一个标签）
+  check('C（ctx 缺失）的 title 是完整的「窗口 1M」且百分比 34%（原来只查含 1M）',
+    (function () {
+      if (typeof C.title !== 'string') return false
+      if (C.title.indexOf('窗口 1M') < 0) return false
+      const m = C.title.match(/的\s*(\d+)%/)
+      if (m === null || Number(m[1]) !== 34) return false
+      // 同一档 → 标签必须逐字相同，避免「兜底成了别的窗口但刚好也含 1M」
+      return C.title === A.title
+    })(), String(C.title) + ' | A=' + String(A.title))
 
   // ③ title 写的是窗口百分比
   // ⚠ 这条原来只查「含『窗口』」和「含 %」—— 产品对标十二审实测：

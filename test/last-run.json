@@ -1,7 +1,7 @@
 {
-  "at": "2026-12-02T04:49:03.564Z",
-  "groups": 46,
-  "pass": 582,
+  "at": "2026-12-02T08:54:14.863Z",
+  "groups": 48,
+  "pass": 598,
   "perGroup": [
     {
       "name": "toc-halfbroken",
@@ -79,6 +79,11 @@
       "ok": true
     },
     {
+      "name": "check-delivery-poison",
+      "pass": 10,
+      "ok": true
+    },
+    {
       "name": "sparkline",
       "pass": 10,
       "ok": true
@@ -140,7 +145,7 @@
     },
     {
       "name": "title-fallback",
-      "pass": 7,
+      "pass": 9,
       "ok": true
     },
     {
@@ -215,8 +220,8 @@
     },
     {
       "name": "review-fixes",
-      "pass": 38,
-      "ok": false
+      "pass": 39,
+      "ok": true
     },
     {
       "name": "events-ui",
@@ -231,6 +236,11 @@
     {
       "name": "visibility-scan",
       "pass": 8,
+      "ok": true
+    },
+    {
+      "name": "panel-opacity",
+      "pass": 3,
       "ok": true
     }
   ]
