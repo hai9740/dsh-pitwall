@@ -3,11 +3,13 @@
 // 为什么需要它（第 108 轮，产品对标十一审）：
 //   我从第 20 轮起一直说「拿不到带 token 的页面，所以屏上验不了」。
 //   他实测：
-//     GET http://127.0.0.1:50316/plugin/dsh-pitwall/state
+//     GET http://127.0.0.1:<DSH 端口>/plugin/dsh-pitwall/state
 //     → {"at":1796104933124,"build":"2026-12-01.12",…}
 //   这条插件 exact 路由**不需要鉴权**（401 的是页面 `/`，不是插件路由）。
 //   而这条事实我 2026-11-17 就记进过记忆：页面 index 要鉴权，插件 exact 路由可直接探。
 //   「我把一次 401 当成了整条路封死，而这个判断从没再验证过一次。」
+//   ⚠ 端口别写死（第 141 轮）：本机实测跑过 50316 / 64501 / 59847。
+//     端口怎么找见 tools/ds-port.mjs —— 问操作系统，不靠扫。
 //
 // 它的价值不在「发现一次不一致」，在于：
 //   · 每次都跑 —— 不靠人记得去看徽章；
@@ -22,37 +24,18 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import crypto from 'node:crypto'
+// ⚠ 端口发现是**共享实现**（第 141 轮）：tools/ds-port.mjs。
+// 原来 host-live-check.mjs 和 asar-manifest.mjs 各抄了一份，
+// 我修了前者的「暴力扫 50000-65535、每口 120ms」，后者原样留着 ——
+// 于是同一份 ship 输出里两条相邻检查结论相反：
+//   「⚠ 宿主与盘不一致（需重启）」 vs 「build null（探不到：fetch failed）」。
+// 不是其中一个写错了，是同一件事有两份实现、我只改了一份。
+import { discoverPort } from './ds-port.mjs'
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url))
-// ⚠ 端口不能写死（第 136 轮）：DSH 重启后端口会变（实测 50316 → 64501）。
-// 写死的结果是：重启之后所有探测工具都报「探不到宿主」——
-// 看起来像「DSH 没跑」，实际是「我找错了地方」。
-//
-// DSH 不写端口文件，所以只能扫。做法：
-//   ① 环境变量优先
-//   ② 扫本地监听端口里，哪个能回插件的 /state（这是唯一可靠的指纹）
-// 扫描范围：50000-65535 里常见的 DSH 端口段。实测 50316 / 64501 都在这区间。
-async function discoverPort() {
-  if (process.env.PITWALL_PORT) return process.env.PITWALL_PORT
-  // 先试默认的，快
-  const quick = ['50316']
-  for (const p of quick) {
-    try {
-      const r = await fetch('http://127.0.0.1:' + p + '/plugin/dsh-pitwall/state', { signal: AbortSignal.timeout(1200) })
-      if (r.ok) return p
-    } catch (e) {}
-  }
-  // 再扫：从高位往低位，命中即返回
-  for (let p = 65535; p >= 50000; p -= 1) {
-    try {
-      const r = await fetch('http://127.0.0.1:' + p + '/plugin/dsh-pitwall/state', { signal: AbortSignal.timeout(120) })
-      if (r.ok) return String(p)
-    } catch (e) {}
-  }
-  return '50316'
-}
-const PORT = await discoverPort()
-const URL_STATE = 'http://127.0.0.1:' + PORT + '/plugin/dsh-pitwall/state'
+const FOUND = await discoverPort()
+const PORT = FOUND.port
+const URL_STATE = PORT === null ? null : 'http://127.0.0.1:' + PORT + '/plugin/dsh-pitwall/state'
 const AS_JSON = process.argv.indexOf('--json') >= 0
 
 // 盘上源码的 HOST_BUILD + sha256（不写死，读文件）
@@ -77,10 +60,14 @@ try {
 let live = null
 let err = ''
 try {
+  if (URL_STATE === null) throw new Error(FOUND.how)
   const res = await fetch(URL_STATE, {
-    // 25 秒不是随手取的：ship 里 test-all（30 组、约 3 分钟）刚跑完，
-    // 整机还在收尾，宿主响应会慢。8 秒实测会 timeout。
-    signal: AbortSignal.timeout(25000),
+    // ⚠ 第 141 轮：从 25 秒改成 75 秒。
+    // 实测冷启动 /state 要 **59142ms**（热态 19ms）。25 秒连一次冷启动都等不完，
+    // 于是 ship 里那条「内存与盘一致」在宿主刚重启时**必然**降级成 exit 2「没法判断」，
+    // 而 exit 2 被 ship.ps1 当「这不等于不一致」静默放过 —— 漏报。
+    // 宁可等 75 秒，也不要一个看起来正常、实际没验的结果。
+    signal: AbortSignal.timeout(75000),
   })
   if (!res.ok) {
     err = 'HTTP ' + res.status
@@ -113,6 +100,9 @@ const same = liveHash !== null ? (hashSame && (clientChecked ? clientHashSame : 
 const out = {
   at: new Date().toISOString(),
   port: PORT,
+  // ⚠ 端口来源也写进结果（第 141 轮）：以前 README 只会说「DSH 没跑，或端口不是 50316」，
+  // 把「我没找到它在哪」和「它没起」说成同一句话。带上 how，README 才能说清是哪种。
+  how: FOUND.how,
   live: live === null ? null : live.build,
   disk,
   liveHash,
@@ -128,7 +118,8 @@ if (AS_JSON) {
   console.log(JSON.stringify(out, null, 2))
 } else {
   console.log('活宿主探测（这条路由不需要鉴权）')
-  console.log('  地址：' + URL_STATE)
+  console.log('  地址：' + (URL_STATE === null ? '（没找到端口，没发请求）' : URL_STATE))
+  console.log('  端口来源：' + FOUND.how)
   if (live === null) {
     console.log('  宿主：探不到（' + (err === '' ? '未知' : err) + '）')
   } else {
@@ -141,12 +132,16 @@ if (AS_JSON) {
   console.log('  源码：' + (disk === null ? '读不到 index.js 的 HOST_BUILD' : disk))
   console.log('  盘上 sha：' + (diskHash === null ? '读不到' : String(diskHash).slice(0, 16) + '…'))
   // 客户端那一半（第 135 轮）：只比 index.js 时，client.js 改了不 bump 仍然假绿。
-  console.log('  clientHash：' + (liveClientHash === null
-    ? '（这个宿主版本不报，客户端那一半没验）'
-    : String(liveClientHash).slice(0, 16) + '…'))
+  // ⚠ 第 141 轮：宿主根本没连上时，不能说「这个宿主版本不报」——
+  //    那是把「没问到」说成「问了但对方没有」，是漏报方向的谎。
+  console.log('  clientHash：' + (live === null
+    ? '（宿主没连上，客户端那一半没验）'
+    : (liveClientHash === null
+      ? '（这个宿主版本不报，客户端那一半没验）'
+      : String(liveClientHash).slice(0, 16) + '…')))
   console.log('  盘上 client sha：' + (diskClientHash === null ? '读不到' : String(diskClientHash).slice(0, 16) + '…'))
   console.log('')
-  if (live === null) console.log('  ⚠ 探不到宿主（DSH 没跑，或者端口不是 ' + PORT + '）')
+  if (live === null) console.log('  ⚠ 探不到宿主 —— ' + FOUND.how + (err !== '' && err !== FOUND.how ? '；请求报错：' + err : ''))
   else if (same) {
     console.log(liveHash !== null
       ? ('  ✅ 内存里跑的源码哈希和盘上一致' + (clientChecked ? '（index.js + client.js 两边都验了）' : '（只有 index.js，客户端那一半这个宿主不报）'))

@@ -91,7 +91,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-12-02.13'
+    const BUILD = '2026-12-02.16'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -561,6 +561,13 @@ const BOOT_AT = Date.now()
      环外扩 3px 就占掉行内 1/4 的视觉留白。但**必须只有这两档**，
      多出第三档就说明又有人各改一半。 */
   --pw-focus-offset-tight:2px;
+  /* 「N ▾」那个三角形的尺寸，单一来源（第 141 轮）。
+     ⚠ 为什么收成变量：这一轮我先把它从 12px 改到 13px，发现同一个数在**两处**各写一遍
+       （容器 .kidmore-ico 的 width/height/flex，和里面 svg 的 width/height），
+       变异测试只改第一处时，svg 自己那条 13px 仍然生效，墨迹照旧 7px —— **变异是绿的**。
+       一个尺寸写两遍，改一半也看不出来，正是这个项目反复踩的「两套规则各改一半」。
+     下面两条规则都只许引用 --pw-caret-box，不许再写字面量。 */
+  --pw-caret-box:13px;
   position:fixed;left:0;top:0;z-index:40;box-sizing:border-box;font:inherit;
   will-change:transform;transition:transform var(--pw-dur-4) var(--pw-ease-settle);
 }
@@ -799,16 +806,21 @@ const BOOT_AT = Date.now()
 /* ⚠ 三角形改成 SVG 之后要给它一个**够大的实际尺寸**（第 127 轮）。
    IconCaret 的 width/height 是 1em，而按钮 font-size 只有 9px —— 直接用就只有 9px 见方，
    扣掉 path 的上下留白，墨迹仍然不到 5px。
-   这里显式给 11px 见方：path 纵向跨度 6/16 em + 描边 2.2/16，
-   在 12px 下实测约 5.4px 墨迹（11px 只有 4.95px，差 0.05 没过线）。
+   这里显式给 13px 见方。
+   ⚠ 为什么是 13 而不是 12（第 141 轮，量出来的，不是估的）：
+     test/chevron-ink.mjs 渲两遍量纵向墨迹（唯一变量是三角画不画）：
+       9px 盒子 → 4px    10px → 4px    11px → 5px    12px → 5px    13px → 7px    14px → 6px
+     12px 恰好落在评审线 5px 上 —— **等于线上等于没有余量**，换 DPI 或换字体就可能掉下去。
+     13px 给到 7px，留 2px 余量。14px 反而掉回 6px（按钮高 18px，再大就被行高裁了）。
+   断言门槛因此定在 ≥6px（过评审线 + 至少 1px 余量），12px 会红。
    ⚠ 不用 em 是因为 em 跟着 9px 走；这条是**尺寸**问题，不是字体问题。 */
 .${PREFIX}-kidbtn .${PREFIX}-kidmore-ico{
   display:inline-flex;align-items:center;justify-content:center;
-  width:12px;height:12px;flex:0 0 12px;
+  width:var(--pw-caret-box);height:var(--pw-caret-box);flex:0 0 var(--pw-caret-box);
   transition:transform var(--pw-dur-2) var(--pw-ease-out);
 }
 .${PREFIX}-kidbtn .${PREFIX}-kidmore-ico .${PREFIX}-ico{
-  width:12px;height:12px;display:block;
+  width:var(--pw-caret-box);height:var(--pw-caret-box);display:block;
 }
 .${PREFIX}-kidbtn .${PREFIX}-kidmore-ico.is-open{transform:rotate(180deg)}
 .${PREFIX}-kidbtn:hover{background:rgba(127,217,180,.16);color:var(--bio-mint,#7FD9B4);border-color:var(--bio-mint,#7FD9B4)}

@@ -1,7 +1,7 @@
 {
-  "at": "2026-12-02T09:08:19.583Z",
-  "groups": 48,
-  "pass": 598,
+  "at": "2026-12-02T12:16:47.502Z",
+  "groups": 50,
+  "pass": 618,
   "perGroup": [
     {
       "name": "toc-halfbroken",
@@ -19,13 +19,18 @@
       "ok": true
     },
     {
+      "name": "port-discovery",
+      "pass": 13,
+      "ok": true
+    },
+    {
       "name": "press-feedback",
       "pass": 11,
       "ok": true
     },
     {
       "name": "doc-health",
-      "pass": 10,
+      "pass": 12,
       "ok": true
     },
     {
@@ -241,6 +246,11 @@
     {
       "name": "panel-opacity",
       "pass": 3,
+      "ok": true
+    },
+    {
+      "name": "chevron-ink",
+      "pass": 5,
       "ok": true
     }
   ]

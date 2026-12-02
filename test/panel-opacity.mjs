@@ -43,7 +43,7 @@ import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url))
-const PORT = 8983
+const PORT = 8901
 const THRESHOLD = 1.0 // 面板内变化像素占比上限（%）
 
 let pass = 0

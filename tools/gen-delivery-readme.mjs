@@ -80,9 +80,10 @@ lines.push('```')
 lines.push('node tools/host-live-check.mjs')
 lines.push('```')
 lines.push('')
-lines.push('它打 `http://127.0.0.1:50316/plugin/dsh-pitwall/state`（插件 exact 路由**不需要鉴权**，')
-lines.push('401 的只是页面 `/`），把宿主报的 `build` 和盘上 `index.js` 的 `HOST_BUILD` 比：')
-lines.push('一致 exit 0，不一致 exit 1，探不到 exit 2。')
+lines.push('它自己去找宿主端口（**问操作系统**：进程表里 DeepSeek Harness 的 pid → `netstat` 里这些 pid 的')
+lines.push('LISTENING 端口 → 哪个能回 `/state` 就是它）。不写死端口：本机实测跑过 50316 / 64501 / 59847。')
+lines.push('插件 exact 路由**不需要鉴权**（401 的只是页面 `/`），所以这条能直接探到活的进程。')
+lines.push('把宿主报的 `build` 和盘上 `index.js` 的 `HOST_BUILD` 比：一致 exit 0，不一致 exit 1，探不到 exit 2。')
 lines.push('')
 
 // ⚠ 写**本次发版的实际结果**，不只是命令（第 128 轮，产品对标十二审）。
@@ -123,7 +124,10 @@ lines.push('')
         ? '✅ **内存里跑的源码哈希和盘上一致。**'
         : '✅ 版本串一致（这个宿主版本不报 `codeHash`，所以只证明了版本串，没证明是同一份代码）。')
     } else if (r.live === null) {
-      lines.push('⚠ **探不到宿主**（DSH 没跑，或端口不是 ' + r.port + '）—— 这不等于不一致，是没法判断。')
+      // ⚠ 文案带端口来源（第 141 轮）：原来一律写「DSH 没跑，或端口不是 50316」，
+      // 把「我没找到它在哪」和「它没起」说成同一句话 —— 而这两种的下一步完全不同。
+      lines.push('⚠ **探不到宿主** —— ' + (r.how || ('DSH 没跑，或端口不是 ' + r.port)) +
+        '。这不等于不一致，是没法判断。')
     } else if (r.buildSame === true && r.hashSame === false) {
       lines.push('❌ **版本串一样但源码不同** —— 改了代码没 bump，或者内存里是旧版。')
       lines.push('')

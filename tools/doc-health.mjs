@@ -124,7 +124,13 @@ const counts = declared.map((name) => {
     // 原来只认 playwright-core / from './harness.mjs'，
     // 而 visibility-compact.mjs 是包装脚本（spawn 另一个浏览器测试），两个都不含 ——
     // 于是它进了慢组却被算成「非浏览器」，doc-health 报「实测浏览器组 19 个」。
-    pw: c.indexOf('playwright-core') >= 0 || c.indexOf("from './harness.mjs'") >= 0 || c.indexOf('@browser-group') >= 0,
+    //
+    // ⚠ 第 141 轮：标记必须**独占一行注释**才算数。
+    // 原来写的是 c.indexOf('@browser-group') >= 0（纯字面量包含），
+    // 于是 test/port-discovery.mjs 在注释里解释「本组不需要这个标记」时顺口写了一遍，
+    // 就被算成浏览器组 → 报「慢组 33 个…实测浏览器组 34 个」。
+    // 一个只起标记作用的词，在散文里被提到不该生效 —— 这是判断口径太宽，不是文件写错。
+    pw: c.indexOf('playwright-core') >= 0 || c.indexOf("from './harness.mjs'") >= 0 || /^\s*\/\/\s*@browser-group(?:\s|$)/m.test(c),
   }
 })
 // 手写的数字一定会过时（这次就发现正文写着 293 条，实际已经 294）。
@@ -232,6 +238,56 @@ try {
     say(missing.length === 0, '交付快照含近期特征' + (missing.length ? '（缺：' + missing.join('、') + '，请跑 node tools/skin-biotech.mjs）' : ''))
   }
 } catch (e) { /* 快照不存在就跳过 */ }
+
+// 6. 测试端口不许撞车（第 141 轮）
+// ⚠ 为什么这条必须有：慢组是**并发 2** 跑的（test-all.mjs 的 LIMIT = 2），
+//   而第 140/141 轮我加了三组，端口随手写 —— 一查发现三对撞车：
+//     chevron-ink 8985 ↔ key-nav 8985
+//     panel-opacity 8983 ↔ skin-cycle 8983
+//     collapsed-fail 8979 ↔ search-prefix 8979
+//   撞车的表现极具误导性：两组同时在跑时其中一组 EADDRINUSE，
+//   输出是「0 断言 + Node 未捕获异常」，而**单跑一定全绿** ——
+//   test-all.mjs 自己在 L99-100 记着这个坑（「这里曾写成 3，导致端口冲突」），
+//   但从来没有任何一条断言在查端口唯一性。加一组就要靠人记得别撞，等于没管。
+try {
+  const testFiles = fs.readdirSync(TEST).filter((f) => f.endsWith('.mjs'))
+  const byPort = new Map()
+  for (const f of testFiles) {
+    let c = ''
+    try { c = fs.readFileSync(TEST + f, 'utf8') } catch (e) { continue }
+    const m = /const PORT = (\d+)/.exec(c)
+    if (!m) continue
+    const p = Number(m[1])
+    if (!byPort.has(p)) byPort.set(p, [])
+    byPort.get(p).push(f.replace(/\.mjs$/, ''))
+  }
+  const clashes = []
+  for (const [p, names] of byPort) if (names.length > 1) clashes.push(p + '（' + names.join(' / ') + '）')
+  say(clashes.length === 0, '测试端口不撞车（' + byPort.size + ' 个组各有唯一端口）' +
+    (clashes.length ? '（撞车：' + clashes.join('；') + ' —— 慢组并发 2 时必然有一组 EADDRINUSE，单跑却全绿）' : ''))
+} catch (e) { say(false, '端口唯一性检查失败：' + e.message) }
+
+// 7. .ps1 必须是 UTF-8 **带 BOM**（第 141 轮）
+// ⚠ 这条是踩出来的：我用编辑工具改了 ship.ps1 里的三处中文，BOM 被顺手吃掉。
+//   .mjs 没影响（node 一律按 UTF-8 读），但 Windows PowerShell 5.1 不是：
+//   **没有 BOM 就按 GBK 解中文**，于是 "✓ $name" 变成 "鉁?$name"，
+//   整个脚本 ParserError：`The string is missing the terminator: "`。
+//   表现极坏 —— ship 一跑就崩，报的却是「第 192 行字符串没结束」，
+//   跟真正的原因（第一行的 BOM 没了）隔了 160 行，根本联想不到一起。
+//   而 .ps1 是**发版脚本**：它坏了，发版这条路就断了。
+try {
+  const ps1 = fs.readdirSync(SRC + 'tools').filter((f) => f.endsWith('.ps1'))
+  const noBom = []
+  for (const f of ps1) {
+    const b = fs.readFileSync(SRC + 'tools/' + f)
+    const has = b.length >= 3 && b[0] === 0xEF && b[1] === 0xBB && b[2] === 0xBF
+    if (!has) noBom.push(f)
+  }
+  say(noBom.length === 0, '.ps1 都是 UTF-8 带 BOM（' + ps1.length + ' 个）' +
+    (noBom.length
+      ? '（没有 BOM：' + noBom.join('、') + ' —— Windows PowerShell 5.1 会按 GBK 读中文，整个脚本语法错）'
+      : ''))
+} catch (e) { say(false, 'BOM 检查失败：' + e.message) }
 
 console.log('')
 console.log(failed === 0 ? '文档健康检查通过 ✅' : `有 ${failed} 项需修正 ❌`)

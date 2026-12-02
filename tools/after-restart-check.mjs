@@ -13,36 +13,18 @@ import path from 'node:path'
 import crypto from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 
+// ⚠ 端口发现是**共享实现**（第 141 轮）：tools/ds-port.mjs。
+// 这里是第三份抄件。原来三份各写一遍「先试 50316、再暴力扫 65535→50000、每口 120ms」，
+// 第 141 轮我只改了 host-live-check.mjs 那份，另外两份（asar-manifest、本文件）原样留着 ——
+// 于是同一份 ship 输出里两条相邻检查结论相反：
+//   「⚠ 宿主与盘不一致（需重启）」 vs 「build null（探不到：fetch failed）」。
+// 根因不是「端口不对」，是「同一件事有三份实现，我只改了一份」。
+import { discoverPort } from './ds-port.mjs'
+
 const ROOT = fileURLToPath(new URL('../', import.meta.url))
-// ⚠ 端口不能写死（第 136 轮）：DSH 重启后端口会变（实测 50316 → 64501）。
-// 写死的结果是：重启之后所有探测工具都报「探不到宿主」——
-// 看起来像「DSH 没跑」，实际是「我找错了地方」。
-//
-// DSH 不写端口文件，所以只能扫。做法：
-//   ① 环境变量优先
-//   ② 扫本地监听端口里，哪个能回插件的 /state（这是唯一可靠的指纹）
-// 扫描范围：50000-65535 里常见的 DSH 端口段。实测 50316 / 64501 都在这区间。
-async function discoverPort() {
-  if (process.env.PITWALL_PORT) return process.env.PITWALL_PORT
-  // 先试默认的，快
-  const quick = ['50316']
-  for (const p of quick) {
-    try {
-      const r = await fetch('http://127.0.0.1:' + p + '/plugin/dsh-pitwall/state', { signal: AbortSignal.timeout(1200) })
-      if (r.ok) return p
-    } catch (e) {}
-  }
-  // 再扫：从高位往低位，命中即返回
-  for (let p = 65535; p >= 50000; p -= 1) {
-    try {
-      const r = await fetch('http://127.0.0.1:' + p + '/plugin/dsh-pitwall/state', { signal: AbortSignal.timeout(120) })
-      if (r.ok) return String(p)
-    } catch (e) {}
-  }
-  return '50316'
-}
-const PORT = await discoverPort()
-const URL_STATE = 'http://127.0.0.1:' + PORT + '/plugin/dsh-pitwall/state'
+const FOUND = await discoverPort()
+const PORT = FOUND.port
+const URL_STATE = PORT === null ? null : 'http://127.0.0.1:' + PORT + '/plugin/dsh-pitwall/state'
 
 const pad = (s) => String(s === null || s === undefined ? '—' : s)
 let bad = 0
@@ -63,7 +45,11 @@ const diskCliHash = crypto.createHash('sha256').update(fs.readFileSync(path.join
 let live = null
 let err = ''
 try {
-  const res = await fetch(URL_STATE, { signal: AbortSignal.timeout(25000) })
+  // ⚠ 25 秒 → 75 秒（第 141 轮）：实测 /state **冷启动 59142ms**、热态 19ms。
+  // 这个工具的全部意义就是「重启之后立刻验证」，而重启恰恰就是冷启动 ——
+  // 用 25 秒超时，它每次都在最该工作的那一刻超时。
+  if (URL_STATE === null) throw new Error(FOUND.how)
+  const res = await fetch(URL_STATE, { signal: AbortSignal.timeout(75000) })
   if (!res.ok) err = 'HTTP ' + res.status
   else live = await res.json()
 } catch (e) {
@@ -122,7 +108,7 @@ if (bad === 0) {
   console.log('✅ 全部到位 —— 源码里这些修正已经上屏。')
   console.log('   接下来在真机上看一眼这几处（都是这几轮修的）：')
   console.log('   · 面板底色不透底（背后正文不该透上来）')
-  console.log('   · 有子会话的行，右边「N ⌄」的三角形要清楚（≥5px 墨迹）')
+  console.log('   · 有子会话的行，右边「N ▾」的三角形要清楚（**这一条现在有断言了**：test/chevron-ink.mjs 量屏幕像素，要求纵向墨迹 ≥6px；以前这里写着「≥5px 墨迹」但没有任何一条断言在管它）')
   console.log('   · 孩子在挂的行，副标题要有「1 败」')
   console.log('   · 孩子在等的行，副标题要有「等了 Xm」')
   console.log('   · 孩子都干完的行，副标题要有「N 成」；状态不明的要有「N ?」')

@@ -1,4 +1,12 @@
-// 视觉可读性：面板不能透底，N ▾ 要够大（第 127 轮做，第 129 轮改成像素级判据）
+// 视觉可读性：面板不能透底（第 127 轮做，第 129 轮改成像素级判据）
+//
+// ⚠ 第 141 轮改标题：原第一行写的是「面板不能透底，N ▾ 要够大」——
+//   后半句是**假的**。这个文件从第 129 轮起就只有两条断言（夹具自证 + maxDelta），
+//   两条量的都是「透不透底」。那个三角形它一个字节都没测过，
+//   而 tools/gen-test-table.mjs 的 PURPOSE 表里还跟着写「N ▾ 走 SVG 且墨迹≥5px」。
+//   一句话在文件头、一句话在清单表里，两处都在替一条不存在的断言作证。
+//   「N ▾ 够不够大」现在由 test/chevron-ink.mjs 量（同夹具渲两遍，唯一变量是三角画不画）。
+//   这里只管透底，标题也只写透底。
 //
 // ⚠ 为什么从「读声明值」改成「读屏幕像素」——
 // 产品对标十三审的实测：
@@ -149,16 +157,24 @@ const pixel = await (async () => {
   return r
 })()
 
-if (pixel !== null) {
-  console.log('=== 面板内逐像素比（背后有正文 vs 背后纯色，亮度一致）===')
-  console.log('  采样像素: ' + pixel.total)
-  console.log('  被改变: ' + pixel.changedPct + '%   最大级差: ' + pixel.maxDelta + '   p99: ' + pixel.p99)
-  console.log('')
-  check('**面板内最大级差 ≤ 8**（他实测：不透明=0、.97=7、.93=17、外层 opacity:.8 的变异=59）',
-    pixel.maxDelta <= 8, 'maxDelta=' + pixel.maxDelta)
-} else {
-  console.log('（pngjs 不可用，跳过像素级比对）')
+// ⚠ 第 141 轮：原来这里写的是 if (pixel !== null) { ...断言... } else { console.log('（pngjs 不可用，跳过像素级比对）') }。
+//   两处都是假的：
+//     ① 根本没用 pngjs —— 解码走的是浏览器自己的 canvas（见上面那段注释）；
+//     ② `pixel` 是上面那个 IIFE 的返回值，任何路径都返回对象，**永远不为 null**。
+//        于是 else 分支是死代码，而 if 分支里那条断言看上去被「保护」着 ——
+//        真要有一天 pixel 变成 null，它会打印一行「跳过」然后 exit 0，
+//        汇总里这一组照样是绿的。这正是 audit.mjs 反复说的「跳过 = 这条断言废了」。
+//   现在没有分支：量不出来就直接失败。
+if (pixel === null || pixel === undefined || typeof pixel.maxDelta !== 'number') {
+  console.log('✗ 像素比对没跑出结果（不是「跳过」，是失败）')
+  process.exit(1)
 }
+console.log('=== 面板内逐像素比（背后有正文 vs 背后纯色，亮度一致）===')
+console.log('  采样像素: ' + pixel.total)
+console.log('  被改变: ' + pixel.changedPct + '%   最大级差: ' + pixel.maxDelta + '   p99: ' + pixel.p99)
+console.log('')
+check('**面板内最大级差 ≤ 8**（他实测：不透明=0、.97=7、.93=17、外层 opacity:.8 的变异=59）',
+  pixel.maxDelta <= 8, 'maxDelta=' + pixel.maxDelta)
 
 console.log('')
 console.log(failed === 0

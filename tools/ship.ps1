@@ -15,6 +15,9 @@ $root = Split-Path -Parent $PSScriptRoot
 $node = (Get-Command node -ErrorAction SilentlyContinue).Source
 if (-not $node) { throw '找不到 node' }
 
+# 活宿主探测有没有真的生效（第 141 轮）。探不到时置 $true，收尾必须说出来。
+$script:liveProbeFailed = $false
+
 function Step($name, [scriptblock]$body) {
   Write-Host ''
   Write-Host "▶ $name" -ForegroundColor Cyan
@@ -82,9 +85,21 @@ $global:LASTEXITCODE = 0
 Write-Host ''
 Write-Host '  ▶ 活宿主探测（README 之前）' -ForegroundColor Cyan
 & $node (Join-Path $root 'tools/host-live-check.mjs') --json | Out-File -Encoding utf8 (Join-Path $env:TEMP 'pitwall-host-live-result.json')
-if ($LASTEXITCODE -eq 0) { Write-Host '    ✓ 内存与盘一致' -ForegroundColor Green }
-elseif ($LASTEXITCODE -eq 2) { Write-Host '    · 探不到宿主（DSH 没跑或端口不同）—— 这不等于不一致，是没法判断' -ForegroundColor DarkGray }
-else { Write-Host '    ⚠ 宿主与盘不一致（需重启 DSH）；结果已写进交付 README' -ForegroundColor Yellow }
+$liveExit = $LASTEXITCODE
+if ($liveExit -eq 0) { Write-Host '    ✓ 内存与盘一致' -ForegroundColor Green }
+elseif ($liveExit -eq 2) {
+  # ⚠ 第 141 轮：这里原来写「这不等于不一致，是没法判断」，然后 $global:LASTEXITCODE = 0 放行。
+  # 实测的后果：端口发现给每口 120ms，而 /state 冷启动要 59142ms →
+  # 永远发现不了端口 → 每次都走这一支 → 「真机上跑的是不是这份代码」这条检查
+  # **从来没有真正生效过**，而输出看起来和「一切正常」一模一样。
+  # 现在改成：探不到就大声说，并且**算一次警告**（不阻断发版，因为 DSH 可能确实没开，
+  # 但必须让人看见，不能混在绿字里）。
+  Write-Host '    ⚠ **探不到宿主 —— 这条检查这次没生效**（不等于一致）' -ForegroundColor Red
+  Write-Host '      真机上跑的是不是这份代码，本次未经验证。' -ForegroundColor Red
+  Write-Host '      常见原因：DSH 没开、或宿主冷启动超过 75 秒。' -ForegroundColor DarkGray
+  $script:liveProbeFailed = $true
+}
+else { Write-Host '    ⚠ 宿主与盘不一致（需重启 DSH）；结果已写进交付 README' -ForegroundColor Yellow; $script:liveProbeFailed = $true }
 $global:LASTEXITCODE = 0
 
   # ④b 生成交付 README（第 100 轮回调顺序）
@@ -181,4 +196,11 @@ Step '交付物功能自检（在 finalize 之后）' {
 }
 
 Write-Host ''
-Write-Host '发版完成 ✅' -ForegroundColor Green
+if ($script:liveProbeFailed) {
+  # 第 141 轮：不阻断发版（DSH 可能确实没开），但**必须在最后一行说出来**，
+  # 不能让它埋在第 84 行的一片绿字里。漏报方向的问题，收尾不提就是没修。
+  Write-Host '发版完成（但有一条检查没生效）⚠' -ForegroundColor Yellow
+  Write-Host '  ↑ 活宿主探测这次没通过：真机上跑的是不是这份代码，本次未经验证。' -ForegroundColor Yellow
+} else {
+  Write-Host '发版完成 ✅' -ForegroundColor Green
+}

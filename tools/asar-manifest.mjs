@@ -26,38 +26,19 @@ import path from 'node:path'
 import crypto from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
+// ⚠ 端口发现是**共享实现**（第 141 轮）：tools/ds-port.mjs。
+// 这里原来抄了一份「先试 50316（1200ms）再暴力扫 65535→50000（每口 120ms）」。
+// 第 141 轮我修了 host-live-check.mjs 里同样的逻辑，**忘了这里还有一份** ——
+// 于是同一份 ship 输出里两条相邻检查结论相反：
+//   「⚠ 宿主与盘不一致（需重启）」 vs 「build null（探不到：fetch failed）」。
+// 根因不是「端口不对」，是「同一件事有两份实现，我只改了一份」。
+import { discoverPort } from './ds-port.mjs'
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url))
 const ASAR = process.env.DSH_ASAR ||
   'C:\\Users\\Administrator\\AppData\\Local\\Programs\\DeepSeek Harness\\resources\\app.asar'
-// ⚠ 端口不能写死（第 136 轮）：DSH 重启后端口会变（实测 50316 → 64501）。
-// 写死的结果是：重启之后所有探测工具都报「探不到宿主」——
-// 看起来像「DSH 没跑」，实际是「我找错了地方」。
-//
-// DSH 不写端口文件，所以只能扫。做法：
-//   ① 环境变量优先
-//   ② 扫本地监听端口里，哪个能回插件的 /state（这是唯一可靠的指纹）
-// 扫描范围：50000-65535 里常见的 DSH 端口段。实测 50316 / 64501 都在这区间。
-async function discoverPort() {
-  if (process.env.PITWALL_PORT) return process.env.PITWALL_PORT
-  // 先试默认的，快
-  const quick = ['50316']
-  for (const p of quick) {
-    try {
-      const r = await fetch('http://127.0.0.1:' + p + '/plugin/dsh-pitwall/state', { signal: AbortSignal.timeout(1200) })
-      if (r.ok) return p
-    } catch (e) {}
-  }
-  // 再扫：从高位往低位，命中即返回
-  for (let p = 65535; p >= 50000; p -= 1) {
-    try {
-      const r = await fetch('http://127.0.0.1:' + p + '/plugin/dsh-pitwall/state', { signal: AbortSignal.timeout(120) })
-      if (r.ok) return String(p)
-    } catch (e) {}
-  }
-  return '50316'
-}
-const PORT = await discoverPort()
+const FOUND = await discoverPort()
+const PORT = FOUND.port === null ? '（没找到）' : FOUND.port
 const WRITE = process.argv.indexOf('--write') >= 0
 
 const sha256 = (p) => {
@@ -130,8 +111,15 @@ plugin.gitDirty = execFileSync('git', ['status', '--porcelain', '-uno'], { cwd: 
 // ── 3. running（唯一的「内存里到底是什么」）───────────────
 const running = {}
 try {
+  // ⚠ 没找到端口时**不要发请求**（第 141 轮）：原来 PORT 退回写死的 '50316'，
+  // 于是 fetch 打到一个没人监听的端口上，报「fetch failed」——
+  // 那句话读起来像「宿主没起」，实际是「我根本没找到它在哪」。
+  // 两种不同的坏事说成同一句话，是最难查的那种。
+  if (FOUND.port === null) throw new Error(FOUND.how)
   const res = await fetch('http://127.0.0.1:' + PORT + '/plugin/dsh-pitwall/state', {
-    signal: AbortSignal.timeout(25000),
+    // ⚠ 25 秒 → 75 秒（第 141 轮）：实测 /state **冷启动 59142ms**、热态 19ms。
+    // 25 秒连一次冷启动都等不完，于是宿主刚重启时这条必然是「探不到」。
+    signal: AbortSignal.timeout(75000),
   })
   if (!res.ok) running.error = 'HTTP ' + res.status
   else {
@@ -206,7 +194,7 @@ console.log('')
 console.log('verify')
 if (verify.same) console.log('  ✅ 内存里跑的（' + verify.runningBuild + '）就是盘上这份（' + verify.diskHostBuild + '）')
 else if (verify.pointsToRoot === false) console.log('  ❌ **junction 指向的不是 ROOT** —— 留档里的 sha256 不能代表被加载的那份代码')
-else if (verify.runningBuild === null) console.log('  · 探不到运行中的宿主，没法判断（DSH 没跑或端口不是 ' + PORT + '）')
+else if (verify.runningBuild === null) console.log('  · 探不到运行中的宿主，没法判断（' + FOUND.how + '）')
 else console.log('  ❌ 内存里跑的 ' + verify.runningBuild + ' ≠ 盘上 ' + verify.diskHostBuild + ' —— 需要重启 DSH')
 
 if (WRITE) {

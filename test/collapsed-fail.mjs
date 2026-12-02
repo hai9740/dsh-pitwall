@@ -14,7 +14,7 @@
 // 这条测试守的就是那一件事：**收起态 + 无缓存冷启动，失败维必须在**。
 import { startServer, launch, openBoard } from './harness.mjs'
 
-const PORT = 8979
+const PORT = 8902
 const mk = (o) => Object.assign({
   total: 400, failed: false, turnOpen: false, lastStepKind: '', step: null, tools: null,
   verify: null, events: null, git: null, cwd: 'D:/x', plan: false, goal: null,
