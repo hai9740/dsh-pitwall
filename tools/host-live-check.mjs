@@ -24,7 +24,34 @@ import { fileURLToPath } from 'node:url'
 import crypto from 'node:crypto'
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url))
-const PORT = process.env.PITWALL_PORT || '50316'
+// ⚠ 端口不能写死（第 136 轮）：DSH 重启后端口会变（实测 50316 → 64501）。
+// 写死的结果是：重启之后所有探测工具都报「探不到宿主」——
+// 看起来像「DSH 没跑」，实际是「我找错了地方」。
+//
+// DSH 不写端口文件，所以只能扫。做法：
+//   ① 环境变量优先
+//   ② 扫本地监听端口里，哪个能回插件的 /state（这是唯一可靠的指纹）
+// 扫描范围：50000-65535 里常见的 DSH 端口段。实测 50316 / 64501 都在这区间。
+async function discoverPort() {
+  if (process.env.PITWALL_PORT) return process.env.PITWALL_PORT
+  // 先试默认的，快
+  const quick = ['50316']
+  for (const p of quick) {
+    try {
+      const r = await fetch('http://127.0.0.1:' + p + '/plugin/dsh-pitwall/state', { signal: AbortSignal.timeout(1200) })
+      if (r.ok) return p
+    } catch (e) {}
+  }
+  // 再扫：从高位往低位，命中即返回
+  for (let p = 65535; p >= 50000; p -= 1) {
+    try {
+      const r = await fetch('http://127.0.0.1:' + p + '/plugin/dsh-pitwall/state', { signal: AbortSignal.timeout(120) })
+      if (r.ok) return String(p)
+    } catch (e) {}
+  }
+  return '50316'
+}
+const PORT = await discoverPort()
 const URL_STATE = 'http://127.0.0.1:' + PORT + '/plugin/dsh-pitwall/state'
 const AS_JSON = process.argv.indexOf('--json') >= 0
 

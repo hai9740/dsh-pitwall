@@ -21,6 +21,7 @@ const PURPOSE = {
   'raildot-phase': '窄条方点与主数字同一判据，三组夹具（全今天/混合/全昨天）方点数都必须等于主数字（第 130 轮）',
   'visual-readability': '面板底色不透底（alpha≥0.90）+ N ▾ 走 SVG 且墨迹≥5px + 数字仍在文本里（第 127 轮）',
   'pv-fail-slot': '预览面板标题说几个就要能点到失败那一类，且 fail 仍排在 wait 之后（第 122 轮）',
+  'after-restart-selfcheck': '重启后验收工具本身不假绿：五种宿主状态（全对/版本串不同/index不同/client不同/老宿主不报）都判对（第 136 轮）',
   'host-hash-mismatch': 'host-live-check 能抓「版本串一样但代码不同」：index.js 那一半 + client.js 那一半都要验（第 126 / 135 轮）',
   'toc-halfbroken': 'TOC 标记半损必须报错（只剩 BEGIN / 只剩 END / END 在 BEGIN 前），正常态仍幂等（第 125 轮）',
   'kid-done-visible': '孩子干完了要发得出去、且不抢「等我」的预算（3 成 vs 1 等，第 121 轮）',

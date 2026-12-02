@@ -1,4 +1,4 @@
-﻿// 一键收尾：先刷目录（doc-health 在 test-all 里查目录），再跑测试、生成清单、体检
+// 一键收尾：先刷目录（doc-health 在 test-all 里查目录），再跑测试、生成清单、体检
 import { spawnSync } from 'node:child_process'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -10,7 +10,12 @@ const steps = [
   ['刷新文档目录', 'build-toc.mjs'],
   ['测试全跑', 'test-all.mjs'],
   ['生成测试清单', 'gen-test-table.mjs'],
-  ['交付一致性', 'check-delivery.mjs'],
+  // ⚠ 「交付一致性」（check-delivery）**不在这里**（第 137 轮）。
+  // 它验的是「交付目录里的回退包和源码树一致」，而包必须等 finalize 跑完
+  // （finalize 会改 docs/SKIN-BIOTECH.md）才能打 —— 放这儿就是循环依赖：
+  //   先检查包 → 包还没打 → 报「回退包过期」→ 而打完包又不检查了。
+  // 现在由 ship.ps1 在「打完包 + 更新 sha256」之后调用它。
+  // 顺序：finalize（改树）→ 打包 → sha256 → check-delivery → 功能自检。
   ['文档体检', '../test/doc-health.mjs'],
 ]
 

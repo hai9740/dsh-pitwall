@@ -682,6 +682,7 @@ node  -tools\test-all.mjs          全量测试（21 组）
 |---|---|---|---|
 | `toc-halfbroken` | 6 | ✅ | TOC 标记半损必须报错（只剩 BEGIN / 只剩 END / END 在 BEGIN 前），正常态仍幂等（第 125 轮） |
 | `host-hash-mismatch` | 6 | ✅ | host-live-check 能抓「版本串一样但代码不同」：index.js 那一半 + client.js 那一半都要验（第 126 / 135 轮） |
+| `after-restart-selfcheck` | 10 | ✅ | 重启后验收工具本身不假绿：五种宿主状态（全对/版本串不同/index不同/client不同/老宿主不报）都判对（第 136 轮） |
 | `doc-health` | 10 | ✅ | 文档/编号/目录/断言数自查 |
 | `meta` | 23 | ✅ | 元数据、CSS 规范、皮肤特异性、阈值钉死 |
 | `dock` | 72 | ✅ | 贴边计算、卡住两级判定（边界两侧） |
@@ -722,7 +723,7 @@ node  -tools\test-all.mjs          全量测试（21 组）
 | `actions` | 32 | ✅ | 三个动作（要批什么 / 批准拒绝 / 停止 POST） |
 | `visibility-scan` | 8 | ✅ | 副标题可见性（scrollWidth > clientWidth 即被裁） |
 
-合计 **41 组 / 527 条断言**，跑于 2026-12-01T14:53:17.785Z。
+合计 **42 组 / 537 条断言**，跑于 2026-12-02T01:43:47.570Z。
 <!-- TESTTABLE:END -->
 
 ## 十、任务达成有几层（第 230 轮，先生问的）
