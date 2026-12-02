@@ -75,9 +75,15 @@ const CUR_BUILD = (/const BUILD = '([^']+)'/.exec(original) || [])[1]
 /** 每项：把 from 改成 to（模拟回退这个修复），测试应变红 */
 const CASES = [
   {
+    // 第 142 轮：这一行拆成了两行 ——
+    //   ① needHidden > 0 → 「还有 K 个要你管的没列出」
+    //   ② restCount > 0  → 「还有 N」
+    // 原来锚的是 ①+② 合体那一行的 (allRows.length - previewRows.length)，
+    // 拆开后那句已不存在，锚点必须跟着搬，否则这条用例静默变成「原文没找到」= 废掉。
+    // 现在锚 ②：把 restCount 换回被截断的 rows 算法，smoke 的「还有 12」必须红。
     name: '「还有 N」用 allRows 而非被截断的 rows',
-    from: "t('previewMore') + ' ' + (allRows.length - previewRows.length)",
-    to: "t('previewMore') + ' ' + (rows.length - previewRows.length)",
+    from: 'const restCount = allRows.length - previewRows.length - needHidden',
+    to: 'const restCount = rows.length - previewRows.length - needHidden',
   },
   {
     name: '筛选 chip 计数用 tally 而非当前筛选后的 counts',

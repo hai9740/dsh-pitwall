@@ -91,7 +91,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-12-02.17'
+    const BUILD = '2026-12-02.18'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -188,6 +188,9 @@ const BOOT_AT = Date.now()
         previewDone: '已达成',
         previewEmpty: '暂时没有要你管的',
         previewMore: '还有',
+        // 「还有 N」只说「有 N 个会话没显示」，不说「其中几个是要你管的」。
+        // 这一条专门补那个洞（第 142 轮，可观测十二审的「标题 4 / 列表 3」）。
+        previewNeedHidden: '个要你管的没列出',
         more: '另有',
         cannotSwitch: '该会话不可切换',
         menuLeft: '贴左',
@@ -378,6 +381,7 @@ const BOOT_AT = Date.now()
         previewDone: 'Done',
         previewEmpty: 'Nothing needs you right now',
         previewMore: 'more',
+        previewNeedHidden: 'need you, not listed',
         more: 'more',
         cannotSwitch: 'This session cannot be opened',
         menuLeft: 'Dock left',
@@ -894,6 +898,9 @@ const BOOT_AT = Date.now()
 .${PREFIX}-preview .${PREFIX}-pv-age{flex:none;font-size:9px;line-height:1;color:var(--dsw-alias-label-secondary,#8a8f98);font-variant-numeric:tabular-nums}
 .${PREFIX}-preview .${PREFIX}-pv-empty{padding:6px 6px 4px;font-size:10px;color:var(--dsw-alias-label-secondary,#8a8f98)}
 .${PREFIX}-preview .${PREFIX}-pv-more{padding:3px 6px 1px;font-size:9px;color:var(--dsw-alias-label-tertiary,#9aa0a8)}
+/* 「要你管的没列出」是漏报方向的那一条：跟同级的「还有 N」一样是 9px 三级灰，
+   等于把它藏起来了。这里给警告色 + 加粗 + 10px —— 它是唯一一行「你有东西没看到」。 */
+.${PREFIX}-preview .${PREFIX}-pv-needmore{padding:3px 6px 2px;font-size:10px;font-weight:600;color:var(--dsw-alias-state-warn-primary,#f5a524)}
 /* 卡片必须封顶：会话多时原来会把卡片撑到比视口还高，底栏直接被裁掉。 */
 /* 窄版（264px）表头一共 262px：心电图和把手都是可省的——
    表头整块本来就能拖（cursor:grab），心电图纯装饰。省下来给标题。 */
@@ -7610,6 +7617,33 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
       for (let i = 0; i < rows.length && previewRows.length < 3; i += 1) {
         if (previewRows.indexOf(rows[i]) < 0) previewRows.push(rows[i])
       }
+      // ⚠ 「要你管的没列出」必须单独披露（第 142 轮，可观测十二审遗留）。
+      // 他的实测：「needCount = 4 / 预览标题「要你管的 4」/ 预览列表 3 条，
+      //   靠「还有 1」兜底披露」。
+      // 但「还有 1」算的是 allRows.length - previewRows.length ——
+      // 它说的是「还有 1 个会话没显示」，**不是**「还有 1 个要你管的没显示」。
+      // 两个意思被同一个数字吞掉，读者无从知道第 4 个要你管的去哪了。
+      // 现在拆成两份：needHidden（要你管的没列出）+ restCount（其余没显示的），
+      // 三个数加起来正好等于 allRows.length：previewRows + needHidden + restCount。
+      const needListed = (function () {
+        let n = 0
+        for (let i = 0; i < previewRows.length; i += 1) {
+          const p = pvPhaseOf(previewRows[i])
+          if (p === 'wait' || p === 'fail') n += 1
+        }
+        return n
+      })()
+      const needVisible = (function () {
+        let n = 0
+        for (let i = 0; i < rows.length; i += 1) {
+          const p = pvPhaseOf(rows[i])
+          if (p === 'wait' || p === 'fail') n += 1
+        }
+        return n
+      })()
+      const needHidden = needVisible - needListed
+      // 已经在上一条里披露过的，这里不重复计（否则两个数加起来对不上总数）。
+      const restCount = allRows.length - previewRows.length - needHidden
       const firstWaiting = (function () {
         for (let i = 0; i < rows.length; i += 1) if (pvPhaseOf(rows[i]) === 'wait' || pvPhaseOf(rows[i]) === 'fail') return rows[i].id
         return null
@@ -7824,9 +7858,15 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
                           ? (waitAgeLabel(row.waitMs) || row.time)
                           : row.time),
                   )),
-                // 「还有 N」要按当前视图的总数算（allRows），不能用被 10 行上限截过的 rows
-                allRows.length > previewRows.length
-                  ? h('div', { className: PREFIX + '-pv-more' }, t('previewMore') + ' ' + (allRows.length - previewRows.length))
+                // 要你管的没列出 → 自己一行说清楚（第 142 轮）。
+                // 放在「还有 N」之前：它是漏报方向的那一条，比「还有多少会话」重要。
+                needHidden > 0
+                  ? h('div', { className: PREFIX + '-pv-more ' + PREFIX + '-pv-needmore' }, t('previewMore') + ' ' + String(needHidden) + ' ' + t('previewNeedHidden'))
+                  : null,
+                // 「还有 N」要按当前视图的总数算（allRows），不能用被 10 行上限截过的 rows。
+                // ⚠ 扣掉 needHidden：那一档上面已经单独说了，重复计会让三个数加起来对不上。
+                restCount > 0
+                  ? h('div', { className: PREFIX + '-pv-more' }, t('previewMore') + ' ' + String(restCount))
                   : null,
                 doneToday > 0
                   ? h('div', { className: PREFIX + '-pv-more ' + PREFIX + '-pv-today' }, t('todayDone') + ' ' + String(doneToday))

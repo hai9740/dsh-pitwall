@@ -71,9 +71,15 @@ await page.waitForTimeout(3000)
 
 const r = await page.evaluate(() => {
   const card = document.querySelector('.dsh-pitwall-pv-card')
+  const needNode = document.querySelector('.dsh-pitwall-pv-needmore')
+  const moreNodes = [...document.querySelectorAll('.dsh-pitwall-pv-more')]
   return {
-    cardText: card ? card.textContent.slice(0, 90) : null,
+    cardText: card ? card.textContent.slice(0, 120) : null,
     rows: [...document.querySelectorAll('.dsh-pitwall-pv-txt')].map((x) => x.textContent),
+    // 第 142 轮：「要你管的没列出」必须自己一行说清楚，不能靠「还有 N」兜底
+    needText: needNode ? needNode.textContent : null,
+    moreTexts: moreNodes.map((x) => x.textContent),
+    needHiddenRows: document.querySelectorAll('.dsh-pitwall-pv-needmore').length,
   }
 })
 
@@ -92,6 +98,23 @@ check('**孩子挂了的行进到了预览列表里**（原来被 wait 挤掉）
 const failIdx = r.rows.findIndex((x) => x && x.indexOf('BF') >= 0)
 check('**fail 仍然排在 wait 之后**（PHASE_ORDER 不许破，smoke 守着这条）',
   failIdx === r.rows.length - 1, 'failIdx=' + failIdx + ' 共 ' + r.rows.length + ' 条')
+
+// ⚠ 第 142 轮：可观测十二审的「标题 4 / 列表 3」最后那半句 ——
+//   他原话：「标题仍写「要你管的 4」（靠「还有 1」兜底披露）」。
+//   但「还有 1」算的是 allRows.length - previewRows.length，它说的是
+//   「还有 1 个会话没显示」，**不是**「还有 1 个要你管的没显示」。
+//   两个意思被同一个数字吞掉 → 读者看到「还有 1」根本不知道那就是第 4 个要你管的。
+//   所以这里要三条：①那一行必须存在 ②它必须说「要你管的」 ③数字必须是 4-3=1
+check('**「要你管的没列出」自己占一行说清楚**（不许靠「还有 N」兜底）',
+  r.needHiddenRows === 1 && typeof r.needText === 'string' && r.needText.indexOf('要你管的') >= 0,
+  '行数=' + r.needHiddenRows + ' 文本=' + JSON.stringify(r.needText))
+check('**那一行说的是「1 个」**（4 个要你管的 - 列出 3 条 = 1）',
+  typeof r.needText === 'string' && /还有\s*1\s*个要你管的没列出/.test(r.needText),
+  JSON.stringify(r.needText))
+// 反证：不能同时又冒出一条「还有 N」把同一个 1 再说一遍（重复计会让数加起来对不上）
+check('**没有重复计**：「还有 N」那一行不能再出现（restCount = 4-3-1 = 0）',
+  r.moreTexts.filter((x) => x && x.indexOf('要你管的') < 0 && /^还有\s*\d+\s*$/.test(x.trim())).length === 0,
+  JSON.stringify(r.moreTexts))
 
 // ⚠ 对称情形：1 个在等 + 3 个失败（第 132 轮，可观测十三审实测）
 // 他的原话：「fail 进得去了，但**反向把唯一的「等我」挤掉**：
