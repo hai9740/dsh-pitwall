@@ -109,6 +109,12 @@ try {
 
   // ── 断言 2：重命名失败要有提示，不能静默
   // （原来先 setRenaming(null) 再调宿主，失败时框没了也没话说）
+  //
+  // 2026-12-02 更新：这条断言原来靠「测试桩的 get('sessions') 返回 undefined」来制造失败，
+  // 属于借环境的巧。第 139 轮把改名修好之后，桩的 sessions 分支能成功了，
+  // 这条就变成「成功时也要求出现提示」——断言意图跑偏了。
+  // 现在改成显式指定失败模式 window.__renameMode='reject'，测的仍然是它当初要测的那件事：
+  // 宿主拒绝时不许静默。
   {
     const { ctx, page } = await openBoard({
       browser, port: PORT, settle: 1500, hour: 14,
@@ -123,6 +129,7 @@ try {
           localStorage.setItem('dsh-pitwall:filter', 'all')
           localStorage.setItem('dsh-pitwall:showall', '1')
           localStorage.setItem('dsh-pitwall:dock', JSON.stringify({ side: 'left', center: false, top: 8 }))
+          window.__renameMode = 'reject'
           const n = Date.now()
           window.__set(['a'], {
             a: { id: 'a', title: '原名', cwd: 'D:/x', updatedAt: n, blank: false, origin: 'user' },

@@ -19,6 +19,7 @@ const PURPOSE = {
   'dedup-by-id': '去重按 part 身份不按段文本：事件正文含「待批准」且被 · 夹住时不许被删（第 133 轮）',
   'kid-unknown-honest': '未知孩子不说成完成（1 ?）/ 败孩子不冒充等待（12m 不是 3h）/ 无时间戳不借父行时长（第 131 轮）',
   'title-fallback': '会话标题兜底：DSH useSessions 给 null 时必须吃宿主 title 投影（否则整板「新会话」）+ summary 优先 + 零 token 会话不许被丢掉 + 搜索同一判据（第 139 轮）',
+'rename': '右键改名：走 sessions.using(id,{source},ref=>ref.binding.session.rename(t))，不是 sessions.rename(id,t)；四条分支（成功/宿主拒绝/回调抛错/无 using）都要看行标题真的变没变（第 139 轮）',
   'focus-offset': '焦点环偏移只有两档且都来自变量：Tab 走查读 computed style，证明兜底规则真的生效（第 138 轮写死 3px 时实测全是 2px，而静态正则照样全绿）（第 139 轮）',
   'raildot-phase': '窄条方点与主数字同一判据，三组夹具（全今天/混合/全昨天）方点数都必须等于主数字（第 130 轮）',
   'visual-readability': '面板底色不透底（alpha≥0.90）+ N ▾ 走 SVG 且墨迹≥5px + 数字仍在文本里（第 127 轮）',

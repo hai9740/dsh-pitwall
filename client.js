@@ -91,7 +91,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-12-02.09'
+    const BUILD = '2026-12-02.11'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -6200,11 +6200,26 @@ function WhaleMark(props) {
       // 定位当前会话：滚到中间 + 高亮 1.2s。会话多了往下翻，回来找自己那条很费劲。
       // 右边缘拖拽调宽：只改自己的宽度偏好，不动布局。
       // 拖拽期间关掉过渡，松手才写 localStorage——每帧写盘会卡。
-      // 提交改名：直接调宿主 sessions.rename，成功它会自己 apply 到 projection，
-      // 列表随后自动刷新——本地不另存标题，免得和宿主打架。
       // 提交改名：先调宿主，成功了再关框。
       // 原来先 setRenaming(null) 再调，宿主不支持或 reject 时框已经没了、也没提示，
       // 用户必然当成「没按上」，反复重试。
+      //
+      // ══ 2026-12-02 修的调用错误（这个功能一直没生效过）══
+      // 旧代码写的是 api.rename(target.id, next)，其中 api = ctx.get('sessions')。
+      // 这两半都是错的，读 DSH 自己的接口契约源码才对上：
+      //   · dsh-api-session-controller/src/client/contract/sessions.ts 的 ISessions
+      //     只有 list/retain/using/retainInfo/searchResultLimit/create/subagentAddress/
+      //     refreshProjections/refresh/search/fork/scope/scopeOf/sessionOf/binding，
+      //     **没有 rename**；
+      //   · rename 在单个会话的 face 上 —— contract/session.ts：
+      //     `rename(title: string): Promise<RemoteResult<{title, seq}>>`，只收标题、不收 id，
+      //     id 由引用绑定决定。
+      // 官方写法（dsh-client-ui-workspace/src/client/index.ts）：
+      //   await sessions.using(id, {source:'workspaceOperation'},
+      //                        ref => ref.binding.session.rename(title))
+      // using 的语义是「拿到引用→等 ready→执行回调→finally 释放」，
+      // 返回的就是回调的返回值（这里即 RemoteResult），不是另一个包装。
+      // 所以判据从「有没有 rename」改成「有没有 using」，缺 using 才是真的环境不支持。
       const commitRename = () => {
         const target = renaming
         if (target === null || target === undefined) return
@@ -6214,27 +6229,47 @@ function WhaleMark(props) {
           setFlash(msg)
           window.setTimeout(() => setFlash(''), 2200)
         }
+        // 失败必须把宿主给的原因露出来。只说「改名没成功」等于没说——
+        // 用户不知道是权限、是会话语义不允许，还是网络断了。
+        const failWhy = (r) => {
+          const detail = r && r.error && typeof r.error.message === 'string' ? r.error.message : ''
+          setRenaming(null)
+          fail(detail === '' ? t('renameFailed') : t('renameFailed') + '：' + detail)
+        }
         let api = null
         try {
           api = props.services && typeof props.services.get === 'function' ? props.services.get('sessions') : null
         } catch (_) { api = null }
-        if (api === null || api === undefined || typeof api.rename !== 'function') {
+        if (api === null || api === undefined || typeof api.using !== 'function') {
           setRenaming(null)
           fail(t('renameUnsupported'))
           return
         }
         let out
         try {
-          out = api.rename(target.id, next)
-        } catch (_) {
+          out = api.using(target.id, { source: 'workspaceOperation' }, (ref) => {
+            if (ref === null || ref === undefined) throw new Error('no reference')
+            const binding = ref.binding
+            const face = binding !== null && binding !== undefined ? binding.session : null
+            if (face === null || face === undefined || typeof face.rename !== 'function') {
+              throw new Error('session face has no rename')
+            }
+            return face.rename(next)
+          })
+        } catch (err) {
           setRenaming(null)
-          fail(t('renameFailed'))
+          const detail = err && typeof err.message === 'string' ? err.message : ''
+          fail(detail === '' ? t('renameFailed') : t('renameFailed') + '：' + detail)
           return
         }
         Promise.resolve(out).then((r) => {
           if (r && r.ok) setRenaming(null)
-          else fail(t('renameFailed'))
-        }, () => fail(t('renameFailed')))
+          else failWhy(r)
+        }, (err) => {
+          setRenaming(null)
+          const detail = err && typeof err.message === 'string' ? err.message : ''
+          fail(detail === '' ? t('renameFailed') : t('renameFailed') + '：' + detail)
+        })
       }
 
       // 拖拽调宽：**拖拽期间只写 DOM，不 setState**。
@@ -8671,7 +8706,13 @@ compactW: mode === 'compact',
     }
 
     return {
-      inject: ['slots', 'locale'],
+      // 'sessions' 是改名要用的服务（右键 → 重命名 → sessions.using(...).binding.session.rename）。
+      // 官方 dsh-client-ui-workspace 也把它写在 inject 里：
+      //   export const inject = ['contextMenus','slots','sessions','workspaces','locale',...]
+      // cordis 的 ctx.get 本身不要求 inject（context.zh.md：Read a service from the store
+      // without the inject requirement），但声明 inject 能让 apply 等到服务就绪再跑，
+      // 省掉「第一次点改名时服务还没起」的时序问题。少写它功能也能用，写了更稳。
+      inject: ['slots', 'locale', 'sessions'],
       // 测试钩子：纯计算函数，生产环境没人调用，便于离线验证贴边四种边界
       __test: { shouldCompactRow,  computeSidebarRight, cardWidthOf, PHASE_ORDER, makeLocalizer, DICT, waitLabel, shouldRetryPrimary, ROUTE_RETRY_MS, buildRows, modeOf, COMPACT_W, COMPACT_ROWS, compactRowLimit, groupRows, activityOf, STALL_MS, verdictOf, ctxRatio, readHidden, writeHidden, copyText, HIDDEN_KEY, Row },
 

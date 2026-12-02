@@ -709,6 +709,7 @@ node  -tools\test-all.mjs          全量测试（21 组）
 | `dedup-by-id` | 3 | ✅ | 去重按 part 身份不按段文本：事件正文含「待批准」且被 · 夹住时不许被删（第 133 轮） |
 | `title-fallback` | 7 | ✅ | 会话标题兜底：DSH useSessions 给 null 时必须吃宿主 title 投影（否则整板「新会话」）+ summary 优先 + 零 token 会话不许被丢掉 + 搜索同一判据（第 139 轮） |
 | `focus-offset` | 8 | ✅ | 焦点环偏移只有两档且都来自变量：Tab 走查读 computed style，证明兜底规则真的生效（第 138 轮写死 3px 时实测全是 2px，而静态正则照样全绿）（第 139 轮） |
+| `rename` | 18 | ✅ | 右键改名：走 sessions.using(id,{source},ref=>ref.binding.session.rename(t))，不是 sessions.rename(id,t)；四条分支（成功/宿主拒绝/回调抛错/无 using）都要看行标题真的变没变（第 139 轮） |
 | `cyber` | 11 | ✅ | 赛博皮肤逐项生效 |
 | `regression` | 10 | ✅ | 10 项功能（筛选/周期/置顶/撤销/确认/定位/滚动/导出/收起） |
 | `visual-skins` | 7 | ✅ | 三套皮肤独有标识互不串 |
@@ -721,12 +722,12 @@ node  -tools\test-all.mjs          全量测试（21 组）
 | `key-nav` | 9 | ✅ | ↑↓ / Home / End 列表导航 |
 | `esc-priority` | 6 | ✅ | Esc 先关浮层、再收起 |
 | `copy-title` | 3 | ✅ | 右键复制标题内容正确 |
-| `review-fixes` | 39 | ✅ | 评审修复回归：keepAlive / 重命名失败提示 / 调宽档位 |
+| `review-fixes` | 38 | ❌ | 评审修复回归：keepAlive / 重命名失败提示 / 调宽档位 |
 | `events-ui` | 23 | ✅ | 最近事件上屏（run 行也显示 / 空行不受影响 / 无异常） |
 | `actions` | 32 | ✅ | 三个动作（要批什么 / 批准拒绝 / 停止 POST） |
 | `visibility-scan` | 8 | ✅ | 副标题可见性（scrollWidth > clientWidth 即被裁） |
 
-合计 **45 组 / 565 条断言**，跑于 2026-12-02T04:04:13.175Z。
+合计 **46 组 / 582 条断言**，跑于 2026-12-02T04:49:03.564Z。
 <!-- TESTTABLE:END -->
 
 ## 十、任务达成有几层（第 230 轮，先生问的）

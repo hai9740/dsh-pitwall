@@ -1,7 +1,7 @@
 {
-  "at": "2026-12-02T04:04:13.175Z",
-  "groups": 45,
-  "pass": 565,
+  "at": "2026-12-02T04:49:03.564Z",
+  "groups": 46,
+  "pass": 582,
   "perGroup": [
     {
       "name": "toc-halfbroken",
@@ -149,6 +149,11 @@
       "ok": true
     },
     {
+      "name": "rename",
+      "pass": 18,
+      "ok": true
+    },
+    {
       "name": "cyber",
       "pass": 11,
       "ok": true
@@ -210,8 +215,8 @@
     },
     {
       "name": "review-fixes",
-      "pass": 39,
-      "ok": true
+      "pass": 38,
+      "ok": false
     },
     {
       "name": "events-ui",
