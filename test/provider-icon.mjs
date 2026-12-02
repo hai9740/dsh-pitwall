@@ -35,7 +35,8 @@ const check = (name, ok, detail) => {
 
 // 行根元素上没有 data-id（只有 data-cur / data-phase / data-fail …），
 // 所以只能靠标题文字反查是哪一行。
-async function shoot(port, rows) {
+async function shoot(port, rows, opts) {
+  const o = Object.assign({ width: 'full', ageMs: 60000 }, opts || {})
   const sessions = {}
   for (const r of rows) {
     sessions[r.id] = mk({ title: r.title, model: r.model === undefined ? null : r.model })
@@ -49,7 +50,7 @@ async function shoot(port, rows) {
       await p.evaluate((arg) => {
         localStorage.clear()
         for (const [k, v] of Object.entries({
-          expanded: '1', hinted: '1', width: 'full', skin: 'none', filter: 'all', showall: '1',
+          expanded: '1', hinted: '1', width: arg.width, skin: 'none', filter: 'all', showall: '1',
         })) localStorage.setItem('dsh-pitwall:' + k, v)
         localStorage.setItem('dsh-pitwall:dock', JSON.stringify({ side: 'left', center: false, top: 8 }))
         const now = Date.now()
@@ -59,22 +60,28 @@ async function shoot(port, rows) {
           ids.push(s.id)
           // ⚠ 标题必须走 __set（DSH useSessions 桩），model 必须走 startServer 的 payload
           //（→ stateMap）。两个都缺一个，行要么不画、要么没有图标。
-          byId[s.id] = { id: s.id, title: s.title, cwd: 'D:/x', updatedAt: now - 60000, blank: false, origin: 'user' }
+          byId[s.id] = { id: s.id, title: s.title, cwd: 'D:/x', updatedAt: now - arg.ageMs, blank: false, origin: 'user' }
         }
         window.__set(ids, byId, new Map())
-      }, { rows })
+      }, { rows, width: o.width, ageMs: o.ageMs })
     },
   })
   await page.waitForTimeout(1200)
   const r = await page.evaluate(() => {
     const rows = Array.from(document.querySelectorAll('.dsh-pitwall-row'))
     return rows.map((el) => {
-      const q = (c) => el.querySelector('[class*="' + c + '"]')
-      const dot = q('-dot')
-      const txt = q('-txt')
-      const ttl = q('-ttl')
-      const img = q('-pico')
-      const mono = q('-pmono')
+      // ⚠ 用 querySelectorAll 而不是 querySelector：图标如果被同时插到两个地方
+      // （比如原位置留一份、又被塞进标题里一份），只取第一个会永远看不见第二个。
+      // 这条是变异测试逼出来的 —— 我原来那版在「两份图标」下仍然全绿。
+      const all = (c) => Array.from(el.querySelectorAll('[class*="' + c + '"]'))
+      const one = (c) => { const a = all(c); return a.length === 0 ? null : a[0] }
+      const dot = one('-dot')
+      const txt = one('-txt')
+      const ttl = one('-ttl')
+      const imgs = all('-pico')
+      const monos = all('-pmono')
+      const img = imgs.length === 0 ? null : imgs[0]
+      const mono = monos.length === 0 ? null : monos[0]
       const box = (n) => {
         if (n === null) return null
         const b = n.getBoundingClientRect()
@@ -85,15 +92,19 @@ async function shoot(port, rows) {
         ttlText: ttl === null ? null : ttl.textContent,
         aria: el.getAttribute('aria-label'),
         ttlW: ttl === null ? null : ttl.clientWidth,
+        compact: el.getAttribute('data-compact'),
         hasImg: img !== null,
         hasMono: mono !== null,
+        // 图标总个数：正常每行 0 或 1 个，2 个以上说明被插重了
+        iconCount: imgs.length + monos.length,
+        imgCount: imgs.length,
         srcHead: img === null ? null : String(img.getAttribute('src')).slice(0, 24),
         naturalW: img === null ? null : img.naturalWidth,
         complete: img === null ? null : img.complete,
         title: icon === null ? null : icon.getAttribute('title'),
-        // 图标是不是被塞进了标题/副标题里（会污染 textContent）
-        inTtl: img !== null && ttl !== null && ttl.contains(img),
-        inTxt: icon !== null && txt !== null && txt.contains(icon),
+        // 任何一个图标落在 -ttl / -txt 里都算污染（不是只看第一个）
+        inTtl: imgs.concat(monos).some((n) => ttl !== null && ttl.contains(n)),
+        inTxt: imgs.concat(monos).some((n) => txt !== null && txt.contains(n)),
         box: box(icon),
         dotBox: box(dot),
         txtBox: box(txt),
@@ -180,6 +191,9 @@ check('**在圆点右边、标题左边**（不是浮在别处）',
 check('**不在标题里、不在副标题里**（塞进去会污染 9 个测试读的 textContent）',
   A.rows.every((r) => r.inTtl === false && r.inTxt === false),
   A.rows.filter((r) => r.inTtl || r.inTxt).map((r) => r.ttlText).join(',') || '全部干净')
+check('**每行最多一个图标**（插重了会同时出现两个 logo，肉眼很难发现）',
+  A.rows.every((r) => r.iconCount <= 1),
+  A.rows.map((r) => r.iconCount).join(' '))
 check('**标题文字没被污染**（ttl.textContent 就是原标题）',
   by[T1] !== undefined && by[T1].ttlText === T1,
   by[T1] === undefined ? 'noRow' : JSON.stringify(by[T1].ttlText))
@@ -218,8 +232,37 @@ check('**每行代价 ≤ 12px**（12px 图标 + 两侧 gap，靠负边距收回
   B.rows.length === C.rows.length && B.rows.length > 0 && (cw - bw) >= 0 && (cw - bw) / B.rows.length <= 12,
   '每行 ' + ((cw - bw) / Math.max(1, B.rows.length)).toFixed(1) + 'px')
 
+// ⑥ 窄版：264px 宽 + 隔天的行会被压成 20px 单行（shouldCompactRow）。
+//    这个档位原来没有任何断言 —— 而它是唯一常驻、最容易「框在、图没了」的地方：
+//    12px 图标在 20px 行高里占 60%，视觉上会把标题挤成一条缝。
+//    ⚠ 必须用「隔天 + 空闲」的行才会真的进 compact 档：今天的行、等我/出问题/在跑
+//    的行、有子会话在跑的行都被 shouldCompactRow 豁免，永远不缩。
+const COMPACT = LONG.slice(0, 3)
+const CI = COMPACT.map((t, i) => ({ id: 'k' + i, title: t, model: { provider: 'magpie', model: 'opencode-go/deepseek-v4.1-flash' } }))
+const CN = COMPACT.map((t, i) => ({ id: 'k' + i, title: t, model: null }))
+const D = await shoot(8963, CI, { width: 'compact', ageMs: 40 * 3600 * 1000 })
+const E = await shoot(8964, CN, { width: 'compact', ageMs: 40 * 3600 * 1000 })
+console.log('')
+console.log('=== ⑥ 窄版（264px，隔天的行被压成单行）===')
+const dw = sum(D)
+const ew = sum(E)
+console.log('  有图标 ' + dw + ' / 无图标 ' + ew + ' / 差 ' + (ew - dw) + 'px（' + D.rows.length + ' 行）')
+console.log('  compact 标记：' + D.rows.map((x) => x.compact).join(',') + '（1 = 真的进了缩略档）')
+check('**夹具真的进了缩略档**（否则下面两条是在量一个不存在的场景）',
+  D.rows.length > 0 && D.rows.every((x) => x.compact === '1'),
+  D.rows.map((x) => x.compact).join(','))
+check('**窄版下图标缩到 10px**（不是死守 12px 把 20px 行撑满）',
+  D.rows.length > 0 && D.rows.every((x) => x.box !== null && x.box.w === 10 && x.box.h === 10),
+  D.rows.map((x) => (x.box === null ? 'null' : x.box.w + 'x' + x.box.h)).join(' '))
+check('**窄版下图标仍然真的解码出来了**（缩到 10px 也是真图，不是破框）',
+  D.rows.length > 0 && D.rows.every((x) => x.complete === true && x.naturalW > 0),
+  D.rows.map((x) => x.naturalW).join(' '))
+check('**窄版下每行代价 ≤ 10px**',
+  D.rows.length === E.rows.length && D.rows.length > 0 && (ew - dw) >= 0 && (ew - dw) / D.rows.length <= 10,
+  '每行 ' + ((ew - dw) / Math.max(1, D.rows.length)).toFixed(1) + 'px')
+
 console.log('')
 console.log(failed === 0
-  ? '提供商图标：来源、尺寸、位置、读屏、代价五处一致 ✅'
+  ? '提供商图标：来源、尺寸、位置、读屏、代价、窄版六处一致 ✅'
   : '有 ' + failed + ' 项失败 ❌')
 process.exit(failed === 0 ? 0 : 1)
