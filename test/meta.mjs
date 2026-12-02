@@ -400,8 +400,14 @@ check('列表行数常量未被动过（14 / 3 / 8 / 264）', () => {
 // 2026-11-30：加了 entry.events（宿主 eventsOf 从日志抽的最近事件）。
 // 不加这一条的话，一条「只有事件、没有 token/plan/ctx/todos」的会话会被整条丢掉，
 // 右键菜单里的「复制最近事件」就永远不出现 —— 这个坑我这轮踩了两次。
-check('stateMap 只收有活动的会话（total>0 / failed / plan / ctx / todos / events）', () => {
-  const re = /if \(total > 0 \|\| entry\.failed \|\| entry\.plan \|\| entry\.ctx !== null \|\| entry\.todos !== null \|\| entry\.events !== null\) map\.set\(id, entry\)/
+// 2026-12-02（第 139 轮）：加了 entry.title。
+// 不加的话，一个 0 token / 没计划 / 没待办的会话进不了 stateMap，
+// titleOf 拿不到宿主报的标题，只能显示「新会话」—— 而这类会话恰恰是最多的
+// （真机实测 393 个里 10 个没有标题，其余 383 个全靠这一条才拿到名字）。
+// 安全性已核：phaseOf 读的是 state.failed，只有 title 的 entry 不会让
+// 任何会话被误判成 fail / done，只是让它「有名字」。
+check('stateMap 只收有活动的会话（total>0 / failed / plan / ctx / todos / events / title）', () => {
+  const re = /if \(total > 0 \|\| entry\.failed \|\| entry\.plan \|\| entry\.ctx !== null \|\| entry\.todos !== null \|\| entry\.events !== null \|\| entry\.title !== ''\) map\.set\(id, entry\)/
   if (!re.test(CLIENT_SRC)) throw new Error('readStatePayload 的取舍条件变了（见文档 §一百一十六）')
 })
 

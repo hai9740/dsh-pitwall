@@ -7,7 +7,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { __internals } from '../index.js'
 
-const { entryOf, totalOf, bucketsOf } = __internals
+const { entryOf, totalOf, bucketsOf, KEYS } = __internals
 
 // 1) 全套字段
 const full = entryOf({
@@ -68,6 +68,37 @@ const dirty = entryOf({ todos: [null, { status: 'pending' }, { content: 123, sta
 assert.equal(dirty.todos.done, 0)
 assert.equal(dirty.todos.current, undefined, '没有可用 content 时不该造 current')
 console.log('✓ 「它在干什么」：带出第一条未完成待办，全完成/脏数据都不出错')
+
+// 1c) 标题（第 139 轮）
+// 标题**不在** sessionListMetadata 里（那只有 blank / lastPromptAt），
+// 而是独立投影 title。漏了它 → /state 里 393 个会话一个 title 都没有 →
+// 客户端整板回落「新会话」（先生真机截图那片字）。
+const withTitle = entryOf({ title: '整理加油台账' })
+assert.equal(withTitle.title, '整理加油台账', 'title 投影要透传成 entry.title')
+assert.equal(entryOf({ title: '  整理加油台账  ' }).title, '整理加油台账', '两端空白要去掉')
+assert.equal(entryOf({ title: '' }).title, undefined, '空串不该造 title')
+assert.equal(entryOf({ title: null }).title, undefined, 'null（空会话）不该造 title')
+assert.equal(entryOf({ title: '   ' }).title, undefined, '全空白不该造 title')
+// 反例：只给 sessionListMetadata 不许冒出 title —— 它里面根本没这个字段
+assert.equal(entryOf({ sessionListMetadata: { blank: false } }).title, undefined,
+  'sessionListMetadata 里没有 title，不许编一个')
+console.log('✓ 标题走独立 title 投影：透传/去空白/空值不造/sessionListMetadata 不冒充')
+
+// 1d) 上面那条只证明了 entryOf 会读 values.title —— 它读不到
+//     「KEYS 里忘了要 title 投影」这个真 bug：entryOf 的入参是合成对象，
+//     不管 KEYS 写了什么它都拿得到 title。
+//     而真机上 collectFromServices() 是 projections.snapshot(live, KEYS) ——
+//     KEYS 里没有 'title'，投影层就**根本不返回**这个字段，entryOf 再对也没料。
+//     所以这条断言必须盯 KEYS 本身。
+assert.ok(Array.isArray(KEYS), 'KEYS 应该是数组')
+assert.ok(KEYS.indexOf('title') >= 0,
+  'KEYS 必须包含 title —— 标题是独立投影，不在 sessionListMetadata 里；'
+  + '少了它 projections.snapshot 不返回标题，/state 里所有会话都没有 title 字段，'
+  + '客户端只能整板显示「新会话」（第 139 轮真机 bug）')
+// 反例：确认标题真的不在 sessionListMetadata 里（如果哪天 DSH 改了投影形状，
+// 这条会红，提醒我们重新看一遍两个投影的关系）
+assert.ok(KEYS.indexOf('sessionListMetadata') >= 0, 'sessionListMetadata 仍然要（blank 从这来）')
+console.log('✓ KEYS 要了 title 投影（漏了它 entryOf 再对也没料——真机整板「新会话」）')
 
 // 2) 空输入
 assert.deepEqual(entryOf(null), {})

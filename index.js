@@ -39,7 +39,7 @@ export const name = 'dsh-pitwall'
 export const inject = ['webServer']
 // 宿主构建标记：和 client.js 的 BUILD 一起更新。
 // 两边不一致 = 服务端是新的、浏览器还在用旧模块（缓存），排查时一眼可判。
-const HOST_BUILD = '2026-12-02.04'
+const HOST_BUILD = '2026-12-02.08'
 
 // ⚠ 模块加载时算一次 index.js 自己的 sha256（第 126 轮，产品对标十二审）。
 // 为什么需要它：HOST_BUILD 是**手写**的版本串，只在 bump-build 时变。
@@ -94,6 +94,11 @@ const CACHE_TTL_MS = 21000
 	'sessionStats',
 	// 认 worktree / 分支要用
 	'workingDirectory',
+	// 会话标题（第 139 轮补）。标题**不在** sessionListMetadata 里 ——
+	// 那里面只有 blank / lastPromptAt，是个独立的 title 投影（ver=1，值就是
+	// 标题串，空会话是 null）。漏了这个 key，整块板 393 个会话标题全是空，
+	// 客户端 titleOf() 只能一路回落成「新会话」，看起来像「标题功能没做」。
+	'title',
 ]
 
 function home() {
@@ -252,6 +257,15 @@ function entryOf(values) {
 
 	const meta = values.sessionListMetadata
 	if (meta !== null && typeof meta === 'object' && meta.blank === true) entry.blank = true
+
+	// 标题（第 139 轮补）：独立的 title 投影，值是标题串本身，空会话为 null。
+	// 它和 sessionListMetadata 是两回事 —— 后者只有 blank / lastPromptAt。
+	// 客户端 titleOf() 靠 entry.title 显示；不给就一路回落成「新会话」。
+	const rawTitle = values.title
+	if (typeof rawTitle === 'string') {
+		const trimmed = rawTitle.trim()
+		if (trimmed !== '') entry.title = trimmed
+	}
 
 	// 工作目录：后面要拿它认 worktree / 分支，也是「本工作区」筛选的依据
 	const wd = values.workingDirectory
@@ -525,7 +539,7 @@ async function collectFromServices(ctx) {
 	return result
 }
 
-export const __internals = { bucketsOf, totalOf, entryOf, collectFromServices, verifyOf, gitInfoOf }
+export const __internals = { bucketsOf, totalOf, entryOf, collectFromServices, verifyOf, gitInfoOf, KEYS }
 
 export function apply(ctx) {
 	const dir = join(home(), 'storages', 'session_projcache', 'sessions')

@@ -91,7 +91,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-12-02.04'
+    const BUILD = '2026-12-02.08'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -534,8 +534,55 @@ const BOOT_AT = Date.now()
   /* 位置过渡用**不过冲**的 ease-out：原 .18,.86,.26,1.06 的第4点 1.06 会先冲过头再回弹，
      配合「每次渲染都写 transform」就表现成面板左右抖。1.0 封顶，到位即停。 */
   --pw-ease-settle:cubic-bezier(.18,.86,.26,1);
+  /* ⚠ 按压 / 回弹两档（第 138 轮，参考 guanmo-ai/ui-moments 的 interaction.css）。
+     那套的做法值得抄，理由不是「好看」，是**它把按压和回弹分成两个不同的曲线**：
+       --press-ease:  cubic-bezier(.2,.8,.2,1)    按下：快进慢出，45ms
+       --return-ease: cubic-bezier(.2,.9,.34,1.16) 回弹：**过冲 1.16**，才有「弹回来」的物理感
+     而我们之前只有一个 --pw-ease-out，按压和回弹共用一条曲线 ——
+     结果是「按下去」和「弹回来」看起来一样，手感是软的。
+     ⚠ 45ms 这个数也是它给的：按压反馈必须**比人察觉「慢」的阈值快**，
+       而回弹可以慢（那正是「弹」的部分）。 */
+  --pw-ease-press:cubic-bezier(.2,.8,.2,1);
+  --pw-ease-return:cubic-bezier(.2,.9,.34,1.16);
+  --pw-dur-press:45ms;
   position:fixed;left:0;top:0;z-index:40;box-sizing:border-box;font:inherit;
   will-change:transform;transition:transform var(--pw-dur-4) var(--pw-ease-settle);
+}
+/* ⚠ 统一按压反馈（第 138 轮）。原来全项目只有 2 处 :active（拖拽头 + 行缩放），
+   **所有按钮按下去都没有反馈** —— 点了不知道点没点上。
+   照 ui-moments 的做法：hover 降到 .91、按下降到 .78，按下用 45ms 专用缓动。
+   ⚠ 为什么用 opacity 而不是 scale：这面板里按钮尺寸小（9px 字号那批），
+     scale 会让相邻元素看起来在动；opacity 只改这一颗的亮度，不牵动布局。
+   ⚠ 用 :where() 把特异性压到 0，任何更具体的规则（比如禁用态）都能覆盖它。 */
+.${PREFIX}-node :where(button, [role="button"], label[for]):not(:disabled, [aria-disabled="true"]) {
+  transition: opacity var(--pw-dur-press) var(--pw-ease-press),
+              background var(--pw-dur-2) var(--pw-ease-out),
+              color var(--pw-dur-2) var(--pw-ease-out);
+}
+@media (hover: hover) and (pointer: fine) {
+  .${PREFIX}-node :where(button, [role="button"], label[for]):not(:disabled, [aria-disabled="true"]):hover {
+    opacity: .91;
+  }
+}
+.${PREFIX}-node :where(button, [role="button"], label[for]):not(:disabled, [aria-disabled="true"]):active {
+  opacity: .78;
+}
+/* 减少动态效果时，按压时长归零（但保留 opacity 变化本身 —— 它是状态，不是装饰） */
+@media (prefers-reduced-motion: reduce) {
+  .${PREFIX}-node { --pw-dur-press: 0s; }
+}
+/* ⚠ 键盘焦点环兜底（第 138 轮，参考 ui-moments 的 .stage :where(...):focus-visible）。
+   实测：项目里有 53 个 button，而 :focus-visible 只点名了 5 个（ans/stopb/go/kidbtn/raildot）——
+   其余 48 个只能吃浏览器默认焦点环，而那在深色面板上几乎看不见。
+   照 ui-moments 的做法：2px 实心环 + 3px 偏移（我们原来是 1px 偏移，贴着边框看不清）。
+   ⚠ 用 :where() 压特异性到 0：上面那 5 条更具体的规则仍然优先，
+     而没被点名的那些自动拿到这条兜底 —— 不需要再逐个补。
+   ⚠ 3px 偏移不是随手给的：面板里按钮常常紧贴行边框（kidbtn 右边就是行缘），
+     1px 偏移会让焦点环和行边框叠在一起，看起来像「行被选中了」而不是「这个按钮被选中了」。 */
+.${PREFIX}-node :where(button, [role="button"], [tabindex="0"], a[href]):focus-visible {
+  outline: 2px solid var(--bio-mint, #7FD9B4);
+  outline-offset: 3px;
+  border-radius: inherit;
 }
 .${PREFIX}-node[data-dragging]{transition:none;z-index:60}
 .${PREFIX}-node[data-active="0"]{pointer-events:none}
@@ -3542,10 +3589,23 @@ const tok = r.state !== null && r.state !== undefined && r.state.total > 0 ? Str
       return statusMap[id]
     }
 
-    function titleOf(summary, t) {
+    // 标题（第 139 轮修）。
+    // 原来只认 summary.title —— 那是 DSH useSessions 给的，而它对空会话 /
+    // 早期会话是 null，于是整块板 393 行里一大片回落成「新会话」，用户看到
+    // 的就是「会话名称不显示」。真源是独立投影 title（382/393 有值），宿主
+    // 现在会把它随 /state 一起报过来，所以这里改成三档：
+    //   ① summary.title（DSH 自己算的，最新最准）
+    //   ② state.title（宿主从 title 投影取的兜底）
+    //   ③ 「新会话」
+    // blank 那一档留在最后判：真·空会话才配叫「新会话」。
+    function titleOf(summary, t, state) {
+      const own = typeof summary.title === 'string' ? summary.title.trim() : ''
+      if (own !== '') return own
+      const fromState = state !== null && state !== undefined && typeof state.title === 'string'
+        ? state.title.trim()
+        : ''
+      if (fromState !== '') return fromState
       if (summary.blank) return t('newSession')
-      const raw = summary.title
-      if (typeof raw === 'string' && raw.trim() !== '') return raw.trim()
       return t('newSession')
     }
 
@@ -3962,14 +4022,20 @@ const tok = r.state !== null && r.state !== undefined && r.state.total > 0 ? Str
             // worktree / 分支：同 repo 多会话要靠它分开
             git: raw.git !== null && typeof raw.git === 'object' ? raw.git : null,
             cwd: typeof raw.cwd === 'string' ? raw.cwd : '',
+            // 标题兜底（第 139 轮）：DSH 自己的 useSessions 里 title 时有时无
+            // （空会话、早期会话是 null），宿主现在从独立的 title 投影取了标题
+            // 一起报过来。summary.title 有就用 summary 的，没有再吃这一份。
+            title: typeof raw.title === 'string' && raw.title.trim() !== '' ? raw.title.trim() : '',
             plan: raw.plan === true,
             goal: raw.goal !== null && typeof raw.goal === 'object' ? raw.goal : null,
             todos: raw.todos !== null && typeof raw.todos === 'object' ? raw.todos : null,
             model: raw.model !== null && typeof raw.model === 'object' ? raw.model : null,
             ctx: raw.ctx !== null && typeof raw.ctx === 'object' && raw.ctx.window > 0 ? raw.ctx : null,
           }
-          // 一点有用的都没有就不必占位置
-          if (total > 0 || entry.failed || entry.plan || entry.ctx !== null || entry.todos !== null || entry.events !== null) map.set(id, entry)
+          // 一点有用的都没有就不必占位置。
+          // title 也算「有用的」：一个 0 token 的会话照样要有名字，
+          // 否则它就只能显示「新会话」（第 139 轮）。
+          if (total > 0 || entry.failed || entry.plan || entry.ctx !== null || entry.todos !== null || entry.events !== null || entry.title !== '') map.set(id, entry)
         }
         return map
       }
@@ -4204,7 +4270,9 @@ const tok = r.state !== null && r.state !== undefined && r.state.total > 0 ? Str
         // 后两项来自调研（Gemini 长ID反查 / Copilot 分支过滤）：多 worktree 并发时，
         // 直接搜分支名或粘一个会话ID就能定位，不用记住标题。
         if (query !== '') {
-          const title = typeof summary.title === 'string' ? summary.title.toLowerCase() : ''
+          // 搜索也要吃标题兜底（第 139 轮）：否则「屏上明明写着『整理加油台账』，
+          // 搜『加油』却说没找到」——同一行两张脸。
+          const title = titleOf(summary, t, state).toLowerCase()
           const path = typeof summary.cwd === 'string' ? summary.cwd.toLowerCase() : ''
           const sid = typeof id === 'string' ? id.toLowerCase() : ''
           const git = state !== null && state !== undefined && state.git !== null && state.git !== undefined ? state.git : null
@@ -4291,7 +4359,7 @@ const tok = r.state !== null && r.state !== undefined && r.state.total > 0 ? Str
             waitMs: demo
               ? (phase === 'done' ? 5000 : 2 * 3600000)
               : Math.max(0, now - (typeof summary.updatedAt === 'number' ? summary.updatedAt : now)),
-            title: titleOf(summary, t),
+            title: titleOf(summary, t, state),
             time: timeLabel(summary.updatedAt, now, t),
             cwd: typeof summary.cwd === 'string' ? summary.cwd : '',
             // 今天有没有活动：窄版用它决定「完整行」还是「只留标题」

@@ -1,7 +1,7 @@
 {
-  "at": "2026-12-02T01:43:47.570Z",
-  "groups": 42,
-  "pass": 537,
+  "at": "2026-12-02T03:19:22.679Z",
+  "groups": 44,
+  "pass": 556,
   "perGroup": [
     {
       "name": "toc-halfbroken",
@@ -15,6 +15,11 @@
     },
     {
       "name": "after-restart-selfcheck",
+      "pass": 10,
+      "ok": true
+    },
+    {
+      "name": "press-feedback",
       "pass": 10,
       "ok": true
     },
@@ -40,7 +45,7 @@
     },
     {
       "name": "host",
-      "pass": 10,
+      "pass": 12,
       "ok": true
     },
     {
@@ -131,6 +136,11 @@
     {
       "name": "dedup-by-id",
       "pass": 3,
+      "ok": true
+    },
+    {
+      "name": "title-fallback",
+      "pass": 7,
       "ok": true
     },
     {

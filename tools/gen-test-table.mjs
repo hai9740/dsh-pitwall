@@ -1,4 +1,4 @@
-// 按 last-run.json 自动生成测试清单表，写进文档（替换 <!-- TESTTABLE --> 标记之间的内容）
+﻿// 按 last-run.json 自动生成测试清单表，写进文档（替换 <!-- TESTTABLE --> 标记之间的内容）
 import fs from 'node:fs'
 import { fileURLToPath } from 'node:url'
 // ⚠ fileURLToPath，不是 pathname（第 86 轮，工程八审）：
@@ -18,9 +18,11 @@ const PURPOSE = {
   'sparkline-window': '按 ctx.window 分档的**行为**断言：112k=9px / 423k=12px（第 93 轮）',
   'dedup-by-id': '去重按 part 身份不按段文本：事件正文含「待批准」且被 · 夹住时不许被删（第 133 轮）',
   'kid-unknown-honest': '未知孩子不说成完成（1 ?）/ 败孩子不冒充等待（12m 不是 3h）/ 无时间戳不借父行时长（第 131 轮）',
+  'title-fallback': '会话标题兜底：DSH useSessions 给 null 时必须吃宿主 title 投影（否则整板「新会话」）+ summary 优先 + 零 token 会话不许被丢掉 + 搜索同一判据（第 139 轮）',
   'raildot-phase': '窄条方点与主数字同一判据，三组夹具（全今天/混合/全昨天）方点数都必须等于主数字（第 130 轮）',
   'visual-readability': '面板底色不透底（alpha≥0.90）+ N ▾ 走 SVG 且墨迹≥5px + 数字仍在文本里（第 127 轮）',
   'pv-fail-slot': '预览面板标题说几个就要能点到失败那一类，且 fail 仍排在 wait 之后（第 122 轮）',
+  'press-feedback': '按压/回弹/焦点环三件套（参考 ui-moments）：45ms 按压 + 1.16 过冲回弹 + 3px 焦点环兜底，且位置过渡仍不过冲（第 138 轮）',
   'after-restart-selfcheck': '重启后验收工具本身不假绿：五种宿主状态（全对/版本串不同/index不同/client不同/老宿主不报）都判对（第 136 轮）',
   'host-hash-mismatch': 'host-live-check 能抓「版本串一样但代码不同」：index.js 那一半 + client.js 那一半都要验（第 126 / 135 轮）',
   'toc-halfbroken': 'TOC 标记半损必须报错（只剩 BEGIN / 只剩 END / END 在 BEGIN 前），正常态仍幂等（第 125 轮）',
