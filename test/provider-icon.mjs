@@ -224,6 +224,39 @@ async function shoot(port, rows, opts) {
           }
         }
         const inkL = inkN === 0 ? bgL : inkSum / inkN
+        // 形状指纹：把框内压成 12x12 格，每格取平均亮度，再二值化成「有墨 / 没墨」。
+        // 为什么光有对比度不够：对比度只回答「看不看得见」，不回答「画的是哪一家」。
+        // 如果所有来源都拿到同一张图，尺寸 / 位置 / decode / 对比度 / 白底片六条全会绿，
+        // 而屏幕上其实是 30 行一模一样的 logo —— 这正是「有图标」与「图标认得出是哪家」的差别。
+        //
+        // ⚠ 必须是二值掩膜，不能存绝对亮度（第 143 轮变异实测）：
+        // 我第一版存的是「0..15 的绝对亮度格」，结果把 bailian 换成 deepseek 的图之后
+        // 两两差还有 1.22、断言照绿 —— 因为 deepseek 带 brightness(1.5)、bailian 不带，
+        // 同一张图被滤镜拉成了不同的亮度曲线，那个 1.22 量的是**滤镜差**不是形状差。
+        // 二值化之后「乘一个常数」不影响任何一格，所以滤镜再不同，同图必然是 0 差。
+        const S = 12
+        const cells = []
+        for (let j = 0; j < S; j += 1) {
+          for (let i = 0; i < S; i += 1) {
+            const x0 = pad + Math.floor(i * (W - pad * 2) / S)
+            const x1 = pad + Math.floor((i + 1) * (W - pad * 2) / S)
+            const y0 = pad + Math.floor(j * (H - pad * 2) / S)
+            const y1 = pad + Math.floor((j + 1) * (H - pad * 2) / S)
+            let sum = 0
+            let cnt = 0
+            for (let y = y0; y < Math.max(y0 + 1, y1); y += 1) {
+              for (let x = x0; x < Math.max(x0 + 1, x1); x += 1) {
+                sum += relAt(Math.min(W - 1, x), Math.min(H - 1, y))
+                cnt += 1
+              }
+            }
+            cells.push(cnt === 0 ? 0 : (sum / cnt) - bgL)
+          }
+        }
+        // 自适应阈值：本图自己最亮那格的一半 —— 不依赖任何全局常数，也就不依赖滤镜
+        const peak = Math.max(...cells)
+        const cut = Math.max(0.004, peak * 0.45)
+        const sig = cells.map((c) => (c >= cut ? 1 : 0))
         out[s.kind + ':' + s.title] = {
           kind: s.kind,
           inkLen: inkN,
@@ -231,6 +264,8 @@ async function shoot(port, rows, opts) {
           bgLum: bgL,
           contrast: contrast(inkL, bgL),
           solidPct: innerN === 0 ? 0 : solidN / innerN,
+          sig: sig,
+          sigSum: sig.reduce((a, b) => a + b, 0),
         }
       }
       return out
@@ -245,6 +280,8 @@ async function shoot(port, rows, opts) {
           solidPct: v.solidPct,
           bgL: v.bgLum,
           iconLum: v.inkLum,
+          sig: v.sig,
+          sigSum: v.sigSum,
         }
       }
     }
@@ -449,6 +486,39 @@ check('**同一档里不许有掉队的**（最暗与最亮相差不超过 4 倍
   && Math.max(...visKeys.map((k) => vis[k].iconContrast)) / Math.max(1e-6, Math.min(...visKeys.map((k) => vis[k].iconContrast))) <= 4,
   '最亮 ' + Math.max(...visKeys.map((k) => vis[k].iconContrast)).toFixed(2)
   + ' / 最暗 ' + Math.min(...visKeys.map((k) => vis[k].iconContrast)).toFixed(2))
+
+// ⑧ 形状指纹：每个来源画出来必须是**不同的图**。
+//    缺口在哪（这是本轮真机取证才发现的）：
+//    如果 PROVIDER_BY_PREFIX 认错、或者九个 data URL 被写成同一个，
+//    上面七条**全部照绿** —— 尺寸 12x12、位置对、decode 成功、对比度合格、没有白底片。
+//    屏幕上却是 30 行一模一样的 logo，而「一样的 logo」恰恰是最难被注意的错：
+//    它不刺眼、不破版、不像 bug。所以必须比形状。
+//    做法：每张图压成 12x12 的「有墨 / 没墨」二值掩膜，两两算**不同格占比**。
+//    为什么二值：见上面 sig 那段注释 —— 存绝对亮度时，同一张图被 brightness(1.5) 与不带滤镜
+//    拉出不同的亮度曲线，差 1.22 照样混过。二值之后「同一张图」必然差 0。
+const dist2 = (a, b) => {
+  let s = 0
+  for (let i = 0; i < a.length; i += 1) if (a[i] !== b[i]) s += 1
+  return s / a.length
+}
+const pairs = []
+for (let i = 0; i < visKeys.length; i += 1) {
+  for (let j = i + 1; j < visKeys.length; j += 1) {
+    pairs.push({ a: visKeys[i], b: visKeys[j], d: dist2(vis[visKeys[i]].sig, vis[visKeys[j]].sig) })
+  }
+}
+pairs.sort((x, y) => x.d - y.d)
+console.log('  形状掩膜墨迹格数：' + visKeys.map((k) => k + '=' + vis[k].sigSum).join(' '))
+console.log('  两两不同格占比（最小三对 / 最大三对）：')
+for (const p of pairs.slice(0, 3)) console.log('    ' + p.a + ' vs ' + p.b + ' = ' + (p.d * 100).toFixed(1) + '%')
+console.log('    …')
+for (const p of pairs.slice(-3)) console.log('    ' + p.a + ' vs ' + p.b + ' = ' + (p.d * 100).toFixed(1) + '%')
+// 阈值为什么取 15%：六张图在 12x12 上只要有一成半的格子落墨位置不同，就是两张不同的图。
+// 取太松（比如 3%）挡不住近似 logo；取太紧（比如 40%）会把「同一族的两版图标」误判成重复。
+// 实测正常值在 28%~52%，重复图必然是 0% —— 15% 落在两者之间，且离「0」很远。
+check('**六个来源画的是六张不同的图**（两两不同格 ≥ 15%；0% 就是同一张图贴了六遍）',
+  visKeys.length >= 2 && pairs.length > 0 && pairs.every((p) => p.d >= 0.15),
+  '最小一对 ' + (pairs.length === 0 ? '—' : pairs[0].a + '/' + pairs[0].b + '=' + (pairs[0].d * 100).toFixed(1) + '%'))
 
 console.log('')
 console.log(failed === 0
