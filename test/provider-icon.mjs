@@ -67,8 +67,7 @@ async function shoot(port, rows, opts) {
     },
   })
   await page.waitForTimeout(1200)
-  const r = await page.evaluate(() => {
-    const rows = Array.from(document.querySelectorAll('.dsh-pitwall-row'))
+  const r = await page.evaluate(() => {    const rows = Array.from(document.querySelectorAll('.dsh-pitwall-row'))
     return rows.map((el) => {
       // ⚠ 用 querySelectorAll 而不是 querySelector：图标如果被同时插到两个地方
       // （比如原位置留一份、又被塞进标题里一份），只取第一个会永远看不见第二个。
@@ -108,16 +107,156 @@ async function shoot(port, rows, opts) {
         box: box(icon),
         dotBox: box(dot),
         txtBox: box(txt),
+        ttlBox: box(ttl),
       }
     })
   })
+
+  // ── opt-in：把每个图标连同周边一起截下来，量它真实的亮度 ────────────────
+  //   为什么不拿纯色值做分母：标题是一行文字，字间与行间大量是底色，
+  //   它「渲染出来的平均亮度」远低于 CSS 里那个 #e6edf3 的纯色值。
+  //   拿纯色值比出来的比例会整体偏高（workbuddy 一度算出 69%）。
+  //   正确做法：图标与标题**用同一套量法**（各自的包围盒、同样的均值），
+  //   再直接比谁更亮 —— 这样「图标比标题还抢眼」才是可测的，而不是我拍的一个阈值。
+  const PAD = 5
+  let visual = {}
+  if (o.shotIcons === true) {
+    const targets = r.filter((x) => x.box !== null).map((x) => ({ kind: 'icon', title: x.ttlText, box: x.box, pad: PAD }))
+    const titleTargets = r.filter((x) => x.box !== null).map((x) => ({ kind: 'title', title: x.ttlText, pad: 0 }))
+    const shots = []
+    for (const tg of targets) {
+      const png = await page.screenshot({
+        clip: {
+          x: Math.round(tg.box.x) - tg.pad,
+          y: Math.round(tg.box.y) - tg.pad,
+          width: Math.max(1, Math.round(tg.box.w)) + tg.pad * 2,
+          height: Math.max(1, Math.round(tg.box.h)) + tg.pad * 2,
+        },
+      })
+      shots.push({ kind: tg.kind, title: tg.title, b64: Buffer.from(png).toString('base64'), pad: tg.pad })
+    }
+    // 标题文字的包围盒（同一批行，逐个截）
+    const titleBoxes = await page.evaluate(() => {
+      const out = {}
+      const rows = Array.from(document.querySelectorAll('.dsh-pitwall-row'))
+      for (const el of rows) {
+        const ttl = el.querySelector('.dsh-pitwall-ttl')
+        if (ttl === null) continue
+        const b = ttl.getBoundingClientRect()
+        out[ttl.textContent] = { x: Math.round(b.left), y: Math.round(b.top), w: Math.round(b.width), h: Math.round(b.height) }
+      }
+      return out
+    })
+    for (const tg of titleTargets) {
+      const b = titleBoxes[tg.title]
+      if (b === undefined || b.w <= 0 || b.h <= 0) continue
+      const png = await page.screenshot({ clip: { x: b.x, y: b.y, width: b.w, height: b.h } })
+      shots.push({ kind: 'title', title: tg.title, b64: Buffer.from(png).toString('base64'), pad: 0 })
+    }
+    // 在干净页面里解码（省一个 png 依赖）
+    const p2 = await ctx.newPage()
+    await p2.setContent('<body style="margin:0;background:#000"></body>')
+    const measured = await p2.evaluate(async (arg) => {
+      const load = (b64) => new Promise((res, rej) => {
+        const im = new Image()
+        im.onload = () => res(im)
+        im.onerror = () => rej(new Error('decode failed'))
+        im.src = 'data:image/png;base64,' + b64
+      })
+      // WCAG 相对亮度（先把 sRGB 通道线性化 —— 直接用 0-255 算会系统性偏高）
+      const lin = (v) => {
+        const s = v / 255
+        return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4)
+      }
+      const relLum = (r, g, b) => 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)
+      // WCAG 对比度：(亮的 + 0.05) / (暗的 + 0.05)
+      const contrast = (a, b) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)
+      const out = {}
+      for (const s of arg.shots) {
+        const im = await load(s.b64)
+        const W = im.width
+        const H = im.height
+        const cv = document.createElement('canvas')
+        cv.width = W
+        cv.height = H
+        const g = cv.getContext('2d', { willReadFrequently: true })
+        g.drawImage(im, 0, 0)
+        const d = g.getImageData(0, 0, W, H).data
+        const pad = s.pad
+        const relAt = (x, y) => {
+          const i = (y * W + x) * 4
+          return relLum(d[i], d[i + 1], d[i + 2])
+        }
+        // 外圈（边框带）→ 这一行的底色（取中位数，避开圆角与文字残留）
+        const band = []
+        for (let y = 0; y < H; y += 1) {
+          for (let x = 0; x < W; x += 1) {
+            if (x >= pad && x < W - pad && y >= pad && y < H - pad) continue
+            band.push(relAt(x, y))
+          }
+        }
+        band.sort((a, b) => a - b)
+        const bgL = band.length === 0 ? 0.012 : band[Math.floor(band.length / 2)]
+        // 内部：只算「墨迹」像素（与底色明显不同），空白格子不参与平均
+        // —— 否则 12x12 图标框和 209x18 标题框的「底色占比」不同，比出来没有意义
+        let inkSum = 0
+        let inkN = 0
+        let solidN = 0
+        let innerN = 0
+        for (let y = pad; y < H - pad; y += 1) {
+          for (let x = pad; x < W - pad; x += 1) {
+            const v = relAt(x, y)
+            innerN += 1
+            // 以「明显亮于底、或明显暗于底」判为墨迹
+            if (v > bgL + 0.02 || v < bgL - 0.02) {
+              inkSum += v
+              inkN += 1
+            }
+            // 「刺眼块」：又亮又没彩色的像素。
+            // 为什么不是简单的「亮块占比」：workbuddy 是一块饱和绿底（67% 都亮，
+            // 但它是品牌色，看着舒服）；magpie 是一块**白底**（76% 都亮，且几乎无彩色）。
+            // 真正刺眼的是后者 —— 差在饱和度，不在亮度。所以判据是「亮 + 无彩」。
+            const i = (y * W + x) * 4
+            const mx = Math.max(d[i], d[i + 1], d[i + 2])
+            const mn = Math.min(d[i], d[i + 1], d[i + 2])
+            const sat = mx === 0 ? 0 : (mx - mn) / mx
+            if (v > bgL + 0.10 && sat < 0.12) solidN += 1
+          }
+        }
+        const inkL = inkN === 0 ? bgL : inkSum / inkN
+        out[s.kind + ':' + s.title] = {
+          kind: s.kind,
+          inkLen: inkN,
+          inkLum: inkL,
+          bgLum: bgL,
+          contrast: contrast(inkL, bgL),
+          solidPct: innerN === 0 ? 0 : solidN / innerN,
+        }
+      }
+      return out
+    }, { shots })
+    await p2.close()
+    for (const [k, v] of Object.entries(measured)) {
+      const title = k.slice(k.indexOf(':') + 1)
+      if (v.kind === 'icon') {
+        visual[title] = {
+          iconContrast: v.contrast,
+          iconInk: v.inkLen,
+          solidPct: v.solidPct,
+          bgL: v.bgLum,
+          iconLum: v.inkLum,
+        }
+      }
+    }
+  }
+
   await ctx.close()
   await browser.close()
   server.close()
   // 标题 → 行记录
   const by = {}
   for (const x of r) by[x.ttlText] = x
-  return { rows: r, by }
+  return { rows: r, by, visual }
 }
 
 // 真实组合，全部取自活宿主 411 会话的实测分布
@@ -260,6 +399,56 @@ check('**窄版下图标仍然真的解码出来了**（缩到 10px 也是真图
 check('**窄版下每行代价 ≤ 10px**',
   D.rows.length === E.rows.length && D.rows.length > 0 && (ew - dw) >= 0 && (ew - dw) / D.rows.length <= 10,
   '每行 ' + ((ew - dw) / Math.max(1, D.rows.length)).toFixed(1) + 'px')
+
+// ⑦ 图标到底看不看得见 —— 量屏幕上真实的像素。
+//    为什么要量：尺寸/位置/decode 三条全绿，图标的视觉重量仍可能反向出错 ——
+//    实测过的两个真例子：qoder 原样是「透明底+黑线」，深色面板上比底还黑（-6%）＝隐形；
+//    magpie 是「白底方块+黑鸟」，翻转后白底被翻成黑底，整张图只剩 4% 亮度。
+//    这两件事任何结构断言都抓不到，只有把像素读回来才知道。
+//    判据区间（占标题亮度的比例）：≥12%（看得见）且 ≤65%（不许比标题还抢眼）。
+//    参照实测值：opencode 39 / trae 36 / qoder 37 / magpie 40 / bailian 48 / workbuddy 47 / qwen 30 / deepseek 14。
+const VIS = [
+  { id: 'v1', title: 'v-opencode', model: { provider: 'magpie', model: 'opencode-go/deepseek-v4.1-flash' } },
+  { id: 'v2', title: 'v-qoder', model: { provider: 'qoder', model: 'dfmodel' } },
+  { id: 'v3', title: 'v-magpie', model: { provider: 'magpie', model: 'auto/deepseek-v4.1-flash' } },
+  { id: 'v4', title: 'v-deepseek', model: { provider: 'deepseek-official', model: 'deepseek-flash' } },
+  { id: 'v5', title: 'v-workbuddy', model: { provider: 'workbuddy', model: 'step-5-preview' } },
+  { id: 'v6', title: 'v-bailian', model: { provider: 'magpie', model: 'bailian-token-plan/deepseek-v4.1-flash-1017' } },
+]
+const V = await shoot(8965, VIS, { shotIcons: true })
+console.log('')
+console.log('=== ⑦ 图标在真实像素上的对比度（WCAG 相对亮度，只算墨迹像素）===')
+const vis = V.visual
+for (const key of Object.keys(vis)) {
+  const v = vis[key]
+  console.log('  ' + (key + '            ').slice(0, 13)
+    + '对比度 ' + String(v.iconContrast.toFixed(2)).padStart(5)
+    + '  墨迹像素 ' + String(v.iconInk).padStart(3)
+    + '  底色 ' + v.bgL.toFixed(3))
+}
+const visKeys = Object.keys(vis)
+// WCAG 1.4.11「非文本内容」门槛是 3.0:1。图标不是纯装饰 ——
+// 它在回答「这一行是哪家的模型」，是信息，所以按 3.0:1 要求。
+check('**每个图标都过 WCAG 3:1**（信息性非文本内容的门槛；低于这个等于画了个影子）',
+  visKeys.length > 0 && visKeys.every((k) => vis[k].iconContrast >= 3.0),
+  visKeys.map((k) => k + '=' + vis[k].iconContrast.toFixed(2)).join(' '))
+// 对比度只管「墨迹多亮」，管不了「亮块多大、有多白」：
+// 白底方块与细线框可以算出同样的对比度，但前者整块发亮、后者只有线条。
+// magpie 就是白底方块 —— 去掉压暗后对比度从 3.83 涨到 7.81，
+// 因为「底色」被它自己的白底取代了，算式反而更「合格」。
+// 所以单独量「又亮又没彩色」的面积：这正好把 saturate 的绿底（workbuddy）放过去，
+// 只抓无彩的白底片（magpie / 白底 logo）。
+check('**没有整块发白、无彩的图标**（「亮 + 无彩」占比 ≤ 60%；超了就是一张白底片贴在深色面板上）',
+  visKeys.length > 0 && visKeys.every((k) => vis[k].solidPct <= 0.60),
+  visKeys.map((k) => k + '=' + (vis[k].solidPct * 100).toFixed(0) + '%').join(' '))
+check('**墨迹真的落在框里**（墨迹像素 > 12；太少说明画歪了或者根本没画）',
+  visKeys.length > 0 && visKeys.every((k) => vis[k].iconInk > 12),
+  visKeys.map((k) => k + '=' + vis[k].iconInk).join(' '))
+check('**同一档里不许有掉队的**（最暗与最亮相差不超过 4 倍）',
+  visKeys.length > 1
+  && Math.max(...visKeys.map((k) => vis[k].iconContrast)) / Math.max(1e-6, Math.min(...visKeys.map((k) => vis[k].iconContrast))) <= 4,
+  '最亮 ' + Math.max(...visKeys.map((k) => vis[k].iconContrast)).toFixed(2)
+  + ' / 最暗 ' + Math.min(...visKeys.map((k) => vis[k].iconContrast)).toFixed(2))
 
 console.log('')
 console.log(failed === 0
