@@ -1,4 +1,18 @@
-// 活宿主探测：现在**内存里跑的那份**到底是什么构建？
+// 活宿主探测：宿主进程和盘上是不是同一份代码？
+//
+// ⚠ 两个哈希的语义**不一样**，别写成「两边都是内存里跑的」（第 147 轮）：
+//   · codeHash（index.js 自己）：模块加载时算的，代表【进程内存里正在执行的 index.js】。
+//   · clientHash（client.js 的快照）：index.js 在**加载那一刻读盘**算的 client.js sha256，
+//     代表【宿主启动时看到的 client.js】，不是浏览器此刻执行的那份。
+//     浏览器 artifact 走 Web GUI 的 bundle（package.json 的 dsh.client.platform=web），
+//     不在本工具的 3 条 HTTP 路由里，本工具也读不到浏览器 DOM。
+//   · 所以 clientHash 相同 ⇒ 宿主启动时的 client.js = 现在盘上的；
+//     它**不能单独证明**浏览器此刻执行的就是这份。要确认浏览器版本，
+//     看面板顶部有无「宿主 X / 本页 Y」错配提示（client.js 的 buildMismatch），
+//     或开发者工具里 .dsh-pitwall-node 的 data-build。
+//   真机第 147 轮实测：宿主 build=.06、盘上=.02、面板**无**错配提示
+//   ⇒ 浏览器与宿主同版（都是 .06），clientHash 当代理成立——但这是真机证据撑的，
+//     不是工具自己证明的。工具只报告它能量到的，推断链写清楚由人判断。
 //
 // 为什么需要它（第 108 轮，产品对标十一审）：
 //   我从第 20 轮起一直说「拿不到带 token 的页面，所以屏上验不了」。
@@ -144,7 +158,10 @@ if (AS_JSON) {
   if (live === null) console.log('  ⚠ 探不到宿主 —— ' + FOUND.how + (err !== '' && err !== FOUND.how ? '；请求报错：' + err : ''))
   else if (same) {
     console.log(liveHash !== null
-      ? ('  ✅ 内存里跑的源码哈希和盘上一致' + (clientChecked ? '（index.js + client.js 两边都验了）' : '（只有 index.js，客户端那一半这个宿主不报）'))
+      ? ('  ✅ 源码哈希和盘上一致：index.js 进程的 codeHash 对上（这是内存里正在跑的那份）'
+        + (clientChecked
+          ? '；client.js 的 clientHash 也对上（这是宿主**启动时读盘**的快照 = 盘上这份，不等于浏览器此刻执行的那份——浏览器版本看面板有无「宿主 X / 本页 Y」错配提示）'
+          : '；客户端那一半这个宿主不报 clientHash，没验'))
       : '  ✅ 版本串一致（这个宿主版本不报 codeHash，所以只证明了版本串，没证明是同一份代码）')
   } else if (buildSame && hashSame && clientChecked && !clientHashSame) {
     // 版本串一样、index.js 一样，只有 client.js 不同（第 135 轮）。
