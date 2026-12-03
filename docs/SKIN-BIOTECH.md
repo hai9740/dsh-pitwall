@@ -730,9 +730,9 @@ node  -tools\test-all.mjs          全量测试（21 组）
 | `visibility-scan` | 8 | ✅ | 副标题可见性（scrollWidth > clientWidth 即被裁） |
 | `panel-opacity` | 3 | ✅ | 面板不透底**量像素**：同一夹具渲染两遍，唯一变量是面板背后有没有铺聊天正文，面板矩形内变化像素必须 <1%（旧版实测 49.03%，负控会红）（第 140 轮） |
 | `chevron-ink` | 5 | ✅ | 「N ▾」那个三角形**量屏幕像素**：同一夹具渲两遍，唯一变量是三角画不画，量它纵向墨迹必须 ≥6px（评审线 5px + 1px 余量；12px 盒子恰好 5px 压在线上必红、10px 实测 4px 必红、当前 13px 实测 7px）+ 数字仍在文本里 + 可访问名带数字 + aria-expanded（第 141 轮） |
-| `provider-icon` | 24 | ✅ | 会话行上的提供商图标：先认 model 前缀再认 provider（303/411 行 provider 是网关 magpie，只看 provider 会全画成同一个 Magpie）；<img> 必须真的解码出来（naturalWidth > 0，缺 xmlns 时 12x12 破图框照样绿）；位置在圆点与标题之间、不许进 -ttl/-sub（会污染 9 个测试读的 textContent）；认不出的不编假 logo；代价每行 11px 已量（第 143 轮） |
+| `provider-icon` | 26 | ✅ | 会话行上的提供商图标：先认 model 前缀再认 provider（303/411 行 provider 是网关 magpie，只看 provider 会全画成同一个 Magpie）；<img> 必须真的解码出来（naturalWidth > 0，缺 xmlns 时 12x12 破图框照样绿）；位置在圆点与标题之间、不许进 -ttl/-sub（会污染 9 个测试读的 textContent）；认不出的不编假 logo；代价每行 11px 已量（第 143 轮） |
 
-合计 **51 组 / 645 条断言**，跑于 2026-12-03T10:33:42.526Z。
+合计 **51 组 / 647 条断言**，跑于 2026-12-03T17:24:29.756Z。
 <!-- TESTTABLE:END -->
 
 ## 十、任务达成有几层（第 230 轮，先生问的）

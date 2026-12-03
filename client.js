@@ -91,7 +91,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-12-03.06'
+    const BUILD = '2026-12-04.02'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -3894,10 +3894,12 @@ const PROVIDER_NAME = {
   // 否则悬停提示会显示成裸 id「minimax-cn」—— 读起来像没翻译的字段名。
   'minimax-cn': 'MiniMax', 'minimax-us': 'MiniMax',
 }
-// 从 /state 的 entry.model 认来源。判据顺序（与 dsh-model-sigil 一致）：
-//   ① model 前缀（magpie || opencode-go/xxx —— 网关后面的真来源）
-//   ② provider id 本身就是品牌（workbuddy || step-5-preview，没有前缀）
-//   ③ 都不认得的给两字母缩写，不编一个假品牌
+// 从 /state 的 entry.model 认来源。判据顺序：
+//   ① provider 自身是无图标渠道（commandcode / minimax-cn）—— 它就是来源，
+//      model 里的 deepseek/xxx 只是它调用的模型家族，不能拿去冒充来源
+//   ② model 前缀（magpie || opencode-go/xxx —— 网关后面的真来源；
+//      前缀是 commandcode 这类渠道名时也查缩写表）
+//   ③ provider id 本身就是品牌（workbuddy || step-5-preview，没有前缀）
 // 认不出来（连 provider 都没有的 10 个空壳会话）返回 null，行上什么都不画。
     function providerOf(state) {
       if (state === null || state === undefined) return null
@@ -3905,16 +3907,24 @@ const PROVIDER_NAME = {
       if (m === null || m === undefined || typeof m !== 'object') return null
       const mid = typeof m.model === 'string' ? m.model : ''
       const pid = typeof m.provider === 'string' ? m.provider : ''
+      const low = pid.toLowerCase()
+      // ① provider 自身若是「有身份、没有图标」的渠道（commandcode / minimax-cn），
+      //    它本身就是来源 —— model 里的 deepseek/xxx 只是它调用的模型家族，
+      //    不能拿去冒充来源。真机 7 条 commandcode 会话曾被误画成鲸鱼 / 喜鹊。
+      //    这条必须排在前缀判定之前，否则前缀会先命中 deepseek。
+      const ownMono = PROVIDER_MONO[low]
+      if (ownMono !== undefined) return { key: low, name: PROVIDER_NAME[low] || low, mono: ownMono, img: '' }
       const slash = mid.indexOf('/')
       if (slash > 0) {
-        const hit = PROVIDER_BY_PREFIX[mid.slice(0, slash).toLowerCase()]
+        const prefix = mid.slice(0, slash).toLowerCase()
+        const hit = PROVIDER_BY_PREFIX[prefix]
         if (hit !== undefined) return { key: hit, name: PROVIDER_NAME[hit] || hit, mono: '', img: PROVIDER_IMG[hit] || '' }
+        // 网关后面的前缀也可能指向无图标渠道（magpie || commandcode/deepseek/...）
+        const prefixMono = PROVIDER_MONO[prefix]
+        if (prefixMono !== undefined) return { key: prefix, name: PROVIDER_NAME[prefix] || prefix, mono: prefixMono, img: '' }
       }
-      const low = pid.toLowerCase()
       const byId = PROVIDER_BY_ID[low]
       if (byId !== undefined) return { key: byId, name: PROVIDER_NAME[byId] || byId, mono: '', img: PROVIDER_IMG[byId] || '' }
-      const mono = PROVIDER_MONO[low]
-      if (mono !== undefined) return { key: low, name: PROVIDER_NAME[low] || low, mono: mono, img: '' }
       return null
     }
 

@@ -6,12 +6,14 @@
 // 数据从哪来（不新开请求）：`/state` 的 entry.model = { provider, model }，
 // readStatePayload 早就存进 stateMap 了，Row 里 `row.state.model` 直接可用。
 //
-// 判据为什么必须先看 model 前缀：
+// 判据为什么先看 model 前缀：
 //   活宿主 411 个会话里 303 个 provider 是网关 `magpie`，真来源写在 model 前缀里
 //   （magpie || opencode-go/deepseek-v4.1-flash）。只看 provider 会让 303 行
 //   全显示成同一个 Magpie 图标 —— 那等于没做。
+//   例外（第 144 轮补）：provider 本身是无图标渠道（commandcode / minimax-cn）时，
+//   model 前缀只是它调用的模型家族，不能冒充来源 —— 见 ⑨ 组。
 //
-// 这个夹具盯的五件事：
+// 这个夹具盯的六件事：
 //   ① 图标真的解码出来了（naturalWidth > 0）—— data URL 少写 xmlns 时
 //      <img> 仍是 12x12 的破图框，只看尺寸断言照样绿。
 //   ② 位置在 -dot 与 -txt 之间，且**不在** -ttl / -sub 内部
@@ -19,6 +21,7 @@
 //   ③ 尺寸 12px，且代价可量化（行内没有免费空隙，每 1px 都从标题里扣）。
 //   ④ 认不出的来源不编假 logo（两字母缩写），连 provider 都没有就什么都不画。
 //   ⑤ 视觉能看到、读屏也听得到（aria-label 带来源名）。
+//   ⑥ 渠道不被模型家族名冒充（commandcode/deepseek/... 必须画 CC，不是鲸鱼）。
 import { startServer, launch, openBoard } from './harness.mjs'
 
 const mk = (o) => Object.assign({
@@ -304,6 +307,8 @@ const T4 = '月度安全生产分析会'          // 网关 + trae 前缀（40 �
 const T5 = '护网日报统计台账'            // 网关 + bailian 前缀（50 行）
 const T6 = 'MiniMax 试一下'             // 认不出来的品牌 → 两字母缩写（2 行）
 const T7 = '空壳会话'                   // 连 model 都没有（10 行）→ 什么都不画
+const T8 = 'CommandCode 直接会话'        // 真机 3 条：provider=commandcode，model 前缀是 deepseek（模型家族，不是来源）
+const T9 = 'CommandCode 经网关'          // 真机 4 条：magpie 网关 + commandcode 前缀
 const ROWS = [
   { id: 'p1', title: T1, model: { provider: 'magpie', model: 'opencode-go/deepseek-v4.1-flash' } },
   { id: 'p2', title: T2, model: { provider: 'workbuddy', model: 'step-5-preview' } },
@@ -312,6 +317,8 @@ const ROWS = [
   { id: 'p5', title: T5, model: { provider: 'magpie', model: 'bailian-token-plan/deepseek-v4.1-flash-1017' } },
   { id: 'p6', title: T6, model: { provider: 'minimax-cn', model: 'MiniMax M3.1-Flash-Preview' } },
   { id: 'p7', title: T7, model: null },
+  { id: 'p8', title: T8, model: { provider: 'commandcode', model: 'deepseek/deepseek-v4.1-flash' } },
+  { id: 'p9', title: T9, model: { provider: 'magpie', model: 'commandcode/deepseek/deepseek-v4.1-flash' } },
 ]
 
 const A = await shoot(8960, ROWS)
@@ -519,6 +526,24 @@ for (const p of pairs.slice(-3)) console.log('    ' + p.a + ' vs ' + p.b + ' = '
 check('**六个来源画的是六张不同的图**（两两不同格 ≥ 15%；0% 就是同一张图贴了六遍）',
   visKeys.length >= 2 && pairs.length > 0 && pairs.every((p) => p.d >= 0.15),
   '最小一对 ' + (pairs.length === 0 ? '—' : pairs[0].a + '/' + pairs[0].b + '=' + (pairs[0].d * 100).toFixed(1) + '%'))
+
+// ⑨ 来源误认：provider 是渠道（commandcode）、model 前缀只是它调用的模型家族时，
+//    不能把模型家族当成来源。真机 527 会话里 7 条曾被画成 deepseek 鲸鱼 / magpie 喜鹊。
+//    这一组是第 144 轮补的：上一轮写夹具时撞见这个 bug，却把 commandcode 的 model
+//    改成空串绕过去了 —— 测试全绿，真机照错。这里把真实 model 还原回来。
+console.log('')
+console.log('=== ⑨ 渠道不被模型家族名冒充 ===')
+for (const [t, label] of [[T8, '直接会话'], [T9, '经网关']]) {
+  const row = by[t]
+  console.log('  ' + label + ' ' + t + '  mono=' + (row === undefined ? 'noRow' : (row.hasMono ? row.title : '—'))
+    + ' img=' + (row === undefined ? '?' : String(row.hasImg)))
+}
+check('**commandcode 直接会话画 CC，不画 deepseek 鲸鱼**',
+  by[T8] !== undefined && by[T8].hasImg === false && by[T8].hasMono === true && by[T8].title === 'CommandCode',
+  by[T8] === undefined ? 'noRow' : 'img=' + by[T8].hasImg + ' mono=' + by[T8].hasMono + ' title=' + JSON.stringify(by[T8].title))
+check('**commandcode 经网关也画 CC，不画 magpie 喜鹊**',
+  by[T9] !== undefined && by[T9].hasImg === false && by[T9].hasMono === true && by[T9].title === 'CommandCode',
+  by[T9] === undefined ? 'noRow' : 'img=' + by[T9].hasImg + ' mono=' + by[T9].hasMono + ' title=' + JSON.stringify(by[T9].title))
 
 console.log('')
 console.log(failed === 0
