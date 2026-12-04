@@ -721,6 +721,7 @@ node  -tools\test-all.mjs          全量测试（21 组）
 | `search-prefix` | 8 | ✅ | @pin / @done 前缀（含大小写与关键字组合） |
 | `skin-cycle` | 6 | ✅ | 皮肤循环 biotech→jade→cyber→none |
 | `dock-reset` | 4 | ✅ | 真实双击表头复位 |
+| `dock-toggle` | 23 | ✅ | 一键换边按钮：方向、往返、记住、几何、读屏 |
 | `key-nav` | 9 | ✅ | ↑↓ / Home / End 列表导航 |
 | `esc-priority` | 6 | ✅ | Esc 先关浮层、再收起 |
 | `copy-title` | 3 | ✅ | 右键复制标题内容正确 |
@@ -732,7 +733,7 @@ node  -tools\test-all.mjs          全量测试（21 组）
 | `chevron-ink` | 5 | ✅ | 「N ▾」那个三角形**量屏幕像素**：同一夹具渲两遍，唯一变量是三角画不画，量它纵向墨迹必须 ≥6px（评审线 5px + 1px 余量；12px 盒子恰好 5px 压在线上必红、10px 实测 4px 必红、当前 13px 实测 7px）+ 数字仍在文本里 + 可访问名带数字 + aria-expanded（第 141 轮） |
 | `provider-icon` | 26 | ✅ | 会话行上的提供商图标：先认 model 前缀再认 provider（303/411 行 provider 是网关 magpie，只看 provider 会全画成同一个 Magpie）；<img> 必须真的解码出来（naturalWidth > 0，缺 xmlns 时 12x12 破图框照样绿）；位置在圆点与标题之间、不许进 -ttl/-sub（会污染 9 个测试读的 textContent）；认不出的不编假 logo；代价每行 11px 已量（第 143 轮） |
 
-合计 **51 组 / 647 条断言**，跑于 2026-12-03T17:24:29.756Z。
+合计 **52 组 / 670 条断言**，跑于 2026-12-04T03:02:04.042Z。
 <!-- TESTTABLE:END -->
 
 ## 十、任务达成有几层（第 230 轮，先生问的）

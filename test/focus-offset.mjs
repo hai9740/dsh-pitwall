@@ -177,12 +177,12 @@ check('**贴行缘的小圆按钮（go/stopb/kidbtn/ans）用 2px 那档**',
   smallOnes.length > 0 && smallOnes.every((w) => w.off === '2px'),
   smallOnes.length === 0 ? '一个都没走到（夹具缺元素，本断言视为失败）' : JSON.stringify([...new Set(smallOnes.map((w) => w.off))]))
 
-// ⑤ 反向的另一半：表头那些 24×24 的按钮（x / rf / w / more / jump）用 3px 那档
-const headOnes = R.walked.filter((w) => /(^|\.)dsh-pitwall-(x|rf|w|more|jump|badge|todaybtn|periodbtn)$/.test(w.cls) || /dsh-pitwall-(todaybtn|periodbtn|jump)$/.test(w.cls))
+// ⑤ 反向的另一半：表头那些 24×24 的按钮（x / rf / w / more / jump / dock）用 3px 那档
+const headOnes = R.walked.filter((w) => /(^|\.)dsh-pitwall-(x|rf|w|more|jump|badge|todaybtn|periodbtn|dock)$/.test(w.cls) || /dsh-pitwall-(todaybtn|periodbtn|jump)$/.test(w.cls))
 console.log('')
 console.log('=== ⑤ 表头按钮那一档 ===')
 console.log('  找到 ' + headOnes.length + ' 个：' + JSON.stringify([...new Set(headOnes.map((w) => w.cls + '=' + w.off))]))
-check('**表头按钮（x/rf/w/more/jump/todaybtn/periodbtn）用 3px 那档**（它们四周有留白，环不该贴着边缘）',
+check('**表头按钮（x/rf/w/more/jump/todaybtn/periodbtn/dock）用 3px 那档**（它们四周有留白，环不该贴着边缘）',
   headOnes.length > 0 && headOnes.every((w) => w.off === '3px'),
   headOnes.length === 0 ? '一个都没走到（夹具缺元素，本断言视为失败）' : JSON.stringify([...new Set(headOnes.map((w) => w.off))]))
 

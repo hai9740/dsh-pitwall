@@ -59,6 +59,7 @@ const PURPOSE = {
   'search-prefix': '@pin / @done 前缀（含大小写与关键字组合）',
   'skin-cycle': '皮肤循环 biotech→jade→cyber→none',
   'dock-reset': '真实双击表头复位',
+  'dock-toggle': '一键换边按钮：方向、往返、记住、几何、读屏',
   'key-nav': '↑↓ / Home / End 列表导航',
   'esc-priority': 'Esc 先关浮层、再收起',
   'copy-title': '右键复制标题内容正确',

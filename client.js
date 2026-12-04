@@ -91,7 +91,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-12-04.02'
+    const BUILD = '2026-12-04.04'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -195,6 +195,9 @@ const BOOT_AT = Date.now()
         cannotSwitch: '该会话不可切换',
         menuLeft: '贴左',
         menuRight: '贴右',
+        menuDockToggle: '一键换边',
+        menuDockToLeft: '挪到左边',
+        menuDockToRight: '挪到右边',
         menuCenter: '垂直居中',
         menuReset: '复位位置',
         menuDensity: '紧凑密度',
@@ -386,6 +389,9 @@ const BOOT_AT = Date.now()
         cannotSwitch: 'This session cannot be opened',
         menuLeft: 'Dock left',
         menuRight: 'Dock right',
+        menuDockToggle: 'Switch side',
+        menuDockToLeft: 'Move to left',
+        menuDockToRight: 'Move to right',
         menuCenter: 'Center vertically',
         menuReset: 'Reset position',
         menuDensity: 'Compact density',
@@ -909,7 +915,7 @@ const BOOT_AT = Date.now()
 .${PREFIX}-card{max-height:calc(100vh - 20px)}
 .${PREFIX}-card{display:flex;flex-direction:column;border-radius:8px;overflow:hidden;box-shadow:inset 0 0 0 1px var(--pw-tint-soft),0 14px 36px rgb(0 0 0 / .42)}
 .${PREFIX}-node[data-dragging] .${PREFIX}-rail,.${PREFIX}-node[data-dragging] .${PREFIX}-card{cursor:grabbing;box-shadow:inset 0 0 0 1px var(--pw-tint-line),0 24px 52px rgb(0 0 0 / .55)}
-.${PREFIX}-rail:focus-visible,.${PREFIX}-card:focus-visible,.${PREFIX}-row:focus-visible,.${PREFIX}-seg button:focus-visible,.${PREFIX}-x:focus-visible,.${PREFIX}-menu button:focus-visible{outline:2px solid var(--dsw-alias-brand-primary,#1476ff);outline-offset:var(--pw-focus-offset)}
+.${PREFIX}-rail:focus-visible,.${PREFIX}-card:focus-visible,.${PREFIX}-row:focus-visible,.${PREFIX}-seg button:focus-visible,.${PREFIX}-x:focus-visible,.${PREFIX}-dock:focus-visible,.${PREFIX}-menu button:focus-visible{outline:2px solid var(--dsw-alias-brand-primary,#1476ff);outline-offset:var(--pw-focus-offset)}
 .${PREFIX}-badge{display:flex;flex-direction:column;align-items:center;gap:1px;line-height:1}
 .${PREFIX}-badge i{display:block;width:7px;height:7px;border-radius:50%;margin-bottom:1px}
 .${PREFIX}-badge b{font-size:12px;font-weight:600;color:var(--dsw-alias-label-primary,#222);font-variant-numeric:tabular-nums}
@@ -940,8 +946,8 @@ const BOOT_AT = Date.now()
 .${PREFIX}-x{all:unset;cursor:pointer;width:24px;height:24px;flex:none;display:grid;place-items:center;border-radius:6px;color:var(--dsw-alias-label-secondary,#8a8f98);font-size:13px;line-height:1;transition:background var(--pw-dur-1) linear}
 .${PREFIX}-x:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.06))}
 /* 刷新键单独一个类名：原来和宽度键共用 -w，按类名取按钮会抓到刷新键（实测踩过） */
-.${PREFIX}-w,.${PREFIX}-rf{all:unset;cursor:pointer;width:24px;height:24px;flex:none;display:grid;place-items:center;border-radius:6px;color:var(--dsw-alias-label-secondary,#8a8f98);font-size:12px;line-height:1;transition:background var(--pw-dur-1) linear}
-.${PREFIX}-w:hover,.${PREFIX}-rf:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.06));color:var(--dsw-alias-label-primary,#222)}
+.${PREFIX}-w,.${PREFIX}-rf,.${PREFIX}-dock{all:unset;cursor:pointer;width:24px;height:24px;flex:none;display:grid;place-items:center;border-radius:6px;color:var(--dsw-alias-label-secondary,#8a8f98);font-size:12px;line-height:1;transition:background var(--pw-dur-1) linear}
+.${PREFIX}-w:hover,.${PREFIX}-rf:hover,.${PREFIX}-dock:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.06));color:var(--dsw-alias-label-primary,#222)}
 .${PREFIX}-hint{padding:5px 10px 6px;font-size:10px;line-height:14px;color:var(--dsw-alias-label-secondary,#8a8f98);border-bottom:1px solid var(--dsw-alias-border-l2,rgba(0,0,0,.08));animation:${PREFIX}-in var(--pw-dur-3) var(--pw-ease-out)}
 .${PREFIX}-body{overflow:hidden;padding:6px;animation:${PREFIX}-in var(--pw-dur-3) var(--pw-ease-out);
   /* 宿主/浏览器默认开着滚动锚定：内容一变高就替你把 scrollTop 挪一下补偿。
@@ -1737,8 +1743,8 @@ const BOOT_AT = Date.now()
   background:var(--bio-mint-soft);border:1px solid var(--bio-mint-line);color:var(--bio-mint-2);
   font-weight:600;padding:2px 6px;border-radius:6px;
 }
-[data-skin]:not([data-skin="none"]) .dsh-pitwall-x,[data-skin]:not([data-skin="none"]) .dsh-pitwall-w{color:var(--bio-ink-3);border-radius:7px}
-[data-skin]:not([data-skin="none"]) .dsh-pitwall-x:hover,[data-skin]:not([data-skin="none"]) .dsh-pitwall-w:hover{background:rgba(255,255,255,.055);color:var(--bio-ink)}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-x,[data-skin]:not([data-skin="none"]) .dsh-pitwall-w,[data-skin]:not([data-skin="none"]) .dsh-pitwall-dock{color:var(--bio-ink-3);border-radius:7px}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-x:hover,[data-skin]:not([data-skin="none"]) .dsh-pitwall-w:hover,[data-skin]:not([data-skin="none"]) .dsh-pitwall-dock:hover{background:rgba(255,255,255,.055);color:var(--bio-ink)}
 
 /* ══════════ ④ 搜索：取样针 + 聚焦扫底 ══════════ */
 [data-skin]:not([data-skin="none"]) .dsh-pitwall-search{position:relative}
@@ -2915,6 +2921,7 @@ const BOOT_AT = Date.now()
 [data-skin]:not([data-skin="none"]) .dsh-pitwall-card:focus-visible,
 [data-skin]:not([data-skin="none"]) .dsh-pitwall-seg button:focus-visible,
 [data-skin]:not([data-skin="none"]) .dsh-pitwall-x:focus-visible,
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-dock:focus-visible,
 [data-skin]:not([data-skin="none"]) .dsh-pitwall-rail:focus-visible{outline-color:var(--bio-mint)} /* 只改色，不碰偏移 —— 偏移唯一来源是 --pw-focus-offset / -tight（第 139 轮修：原来这条给色、L869 给偏移，各改一半谁也说不清生效的是哪套） */
 
 [data-skin]:not([data-skin="none"]) .dsh-pitwall-pxload{
@@ -4881,6 +4888,28 @@ function IconWidth(props) {
   // 单箭头容易读成「返回」，加了边界线才看得出是在改宽度。
   h('path', { d: 'M2.5 3.5v9M13.5 3.5v9' }),
   h('path', { d: props.full ? 'M10 8H5.5M8 5.5L5.5 8 8 10.5' : 'M6 8h4.5M8 5.5L10.5 8 8 10.5' }))
+}
+// 一键左右贴边（第 149 轮，先生要的）。
+// ⚠ 12px 下只容许**两个图形元素**（第 149 轮实测）。
+// 第一版画的是「外框 + 实心块 + 箭头」三个元素，量出来墨迹占 37.5% ——
+// 和现有宽度图标（20.3%）比几乎翻倍，12px 下糊成一块方砖，看不出是换边。
+// 现在只留「目标边那条竖线 + 指向它的箭头」（实测 17.2%，本组最清楚）：
+//   贴右时 → 竖线在左、箭头指左，意思「点一下会把面板挪到左边」；
+//   贴左时 → 竖线在右、箭头指右。
+// 语义就是「箭头指向哪条边，点一下就贴哪条边」，不需要额外的方框解释。
+function IconDock(props) {
+  const right = props !== null && props !== undefined && props.side === 'right'
+  return h('svg', {
+    className: PREFIX + '-ico',
+    width: '1em', height: '1em', viewBox: '0 0 16 16',
+    fill: 'none', stroke: 'currentColor', strokeWidth: 1.7,
+    strokeLinecap: 'round', strokeLinejoin: 'round',
+    'aria-hidden': 'true',
+  },
+  // 目标边：一条竖线贴着对侧窗口缘
+  h('path', { d: right ? 'M3.4 3v10' : 'M12.6 3v10' }),
+  // 箭头：指向那条边（箭头尖和目标线之间留 2.8px 空隙，12px 下也不会粘连）
+  h('path', { d: right ? 'M12.6 8H6.2M8.6 5.6L6 8l2.6 2.4' : 'M3.4 8H9.8M7.4 5.6L10 8l-2.6 2.4' }))
 }
 function IconCaret() {
   // ⚠ 三角形要够大够粗（第 127 轮，产品对标十二审）。
@@ -8123,6 +8152,21 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
                   }
                 },
               }, h(IconRefresh)),
+              // 一键左右贴边（第 149 轮）：原来只能右键菜单找「贴左/贴右」，
+              // 换边是高频动作，放到头部一步可达。
+              // 点一下 = 切到对侧；贴边时保留 center/top（别把用户的垂直位置重置）。
+              h('button', {
+                type: 'button',
+                className: PREFIX + '-dock',
+                title: (dock.side === 'right' ? t('menuDockToLeft') : t('menuDockToRight')) + '（' + t('menuDockToggle') + '）',
+                'aria-label': dock.side === 'right' ? t('menuDockToLeft') : t('menuDockToRight'),
+                'data-side': dock.side,
+                onClick: () => {
+                  const next = { side: dock.side === 'right' ? 'left' : 'right', center: dock.center, top: dock.top }
+                  setDock(next)
+                  writeDock(next)
+                },
+              }, h(IconDock, { side: dock.side })),
               h('button', {
                 type: 'button',
                 className: PREFIX + '-w',
