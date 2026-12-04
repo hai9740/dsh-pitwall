@@ -39,7 +39,7 @@ export const name = 'dsh-pitwall'
 export const inject = ['webServer']
 // 宿主构建标记：和 client.js 的 BUILD 一起更新。
 // 两边不一致 = 服务端是新的、浏览器还在用旧模块（缓存），排查时一眼可判。
-const HOST_BUILD = '2026-12-04.04'
+const HOST_BUILD = '2026-12-04.06'
 
 // ⚠ 模块加载时算一次 index.js 自己的 sha256（第 126 轮，产品对标十二审）。
 // 为什么需要它：HOST_BUILD 是**手写**的版本串，只在 bump-build 时变。
@@ -289,14 +289,21 @@ const LOG_FRESH_MS = 2 * 60 * 60 * 1000
 // 分支会切换，git 缓存不能永久有效
 const GIT_TTL_MS = 60000
 // 日志只解尾部若干帧：长会话全解要 1.8 秒，而我们只要最近这轮的结果。
-// 20 帧实测足够覆盖「最后一轮 + 一些工具调用」，拿不到再退回全解（见 decodeLog）。
+// 20 帧实测足够覆盖「最后一轮 + 一些工具调用」，拿不到再逐档放大（见 verifyFromLog）。
 const LOG_TAIL_FRAMES = 20
+// 尾部窗口分级（第 150 轮）。原来「尾 20 帧解不出 turn/end 就全解整份」——
+// 真机实测这一条是**每轮轮询最大的开销**：
+//   63.0MB 日志全解 4769ms（解出 192.6MB 文本）
+//   56.2MB 日志全解 3825ms（170.1MB）
+//   41.7MB 日志全解 2729ms（125.1MB）
+//   14 个活跃日志的全解兜底合计 11424ms，而轮询间隔只有 21 秒
+// 但这些结论其实都在尾部：63MB 只需尾 400 帧（0.55MB 压缩）、56MB 需 800 帧、
+// 41.7MB 需 1600 帧。所以改成逐档放大，比全解省 19 倍，**结论一字不改**。
+// 最后一档仍解不出时保留全解兜底（宁可慢这一次，也不把「不知道」当结论）。
+const LOG_TAIL_TIERS = [LOG_TAIL_FRAMES, 400, 800, 1600, 3200]
 
-function decodeLog(buf, tailFrames) {
-  // 日志是多帧 zstd 拼接，整体解压只能拿到第一帧，必须按 magic 切帧。
-  // 但**不能全解**：长会话的日志能到几十 MB 文本，全解一次要 1.8 秒。
-  // 我们只关心「最近这一轮怎么结束的」，所以从**尾部**往前取若干帧就够。
-  // tailFrames <= 0 表示全解（兜底用）。
+/** 切出所有 zstd 帧的起始偏移（多帧拼接，必须按 magic 切开）。 */
+function frameStarts(buf) {
   const starts = []
   let off = 0
   while (off < buf.length) {
@@ -305,10 +312,15 @@ function decodeLog(buf, tailFrames) {
     starts.push(idx)
     off = idx + 4
   }
-  if (starts.length === 0) return ''
-  const take = tailFrames > 0 ? Math.min(tailFrames, starts.length) : starts.length
+  return starts
+}
+
+/** 解 starts[from..to) 这一段帧，拼成文本。 */
+function decodeFrames(buf, starts, from, to) {
+  const lo = Math.max(0, from)
+  const hi = Math.min(starts.length, to)
   let text = ''
-  for (let i = starts.length - take; i < starts.length; i += 1) {
+  for (let i = lo; i < hi; i += 1) {
     const begin = starts[i]
     const end = i + 1 < starts.length ? starts[i + 1] : buf.length
     try {
@@ -316,6 +328,52 @@ function decodeLog(buf, tailFrames) {
     } catch {}
   }
   return text
+}
+
+function decodeLog(buf, tailFrames) {
+  // 日志是多帧 zstd 拼接，整体解压只能拿到第一帧，必须按 magic 切帧。
+  // 但**不能全解**：长会话的日志能到几十 MB 文本，全解一次要 1.8 秒。
+  // 我们只关心「最近这一轮怎么结束的」，所以从**尾部**往前取若干帧就够。
+  // tailFrames <= 0 表示全解（兜底用）。
+  const starts = frameStarts(buf)
+  if (starts.length === 0) return ''
+  if (tailFrames <= 0) return decodeFrames(buf, starts, 0, starts.length)
+  return decodeFrames(buf, starts, starts.length - tailFrames, starts.length)
+}
+
+/**
+ * 从一份日志里抽验证信号：尾部窗口逐档放大，不全解。
+ * @returns {{verify:{lastEnd?:string, toolErrors:number, toolTotal:number, lastToolError?:string}, frames:number, scope:'tail'|'whole', text:string}}
+ */
+function verifyFromLog(buf) {
+  const starts = frameStarts(buf)
+  if (starts.length === 0) {
+    return { verify: verifyOf(''), frames: 0, scope: 'whole', text: '' }
+  }
+  let text = ''
+  let verify = verifyOf('')
+  let frames = 0
+  for (const tier of LOG_TAIL_TIERS) {
+    frames = Math.min(tier, starts.length)
+    text = decodeFrames(buf, starts, starts.length - frames, starts.length)
+    verify = verifyOf(text)
+    if (verify.lastEnd !== '') break
+    // 这一档已经是全文了，再放大没有意义
+    if (frames >= starts.length) break
+  }
+  // 档位用尽仍没有 turn/end：保留原有的全解兜底，不把「不知道」当结论
+  if (verify.lastEnd === '' && frames < starts.length) {
+    text = decodeFrames(buf, starts, 0, starts.length)
+    verify = verifyOf(text)
+    frames = starts.length
+  }
+  // toolErrors / toolTotal 是**解出来的这一段**里的计数，不是整个会话历史。
+  // 旧法一旦走全解兜底，这两个数会变成「全会话累计」（实测某个 63MB 会话是
+  // 9211 次调用 / 38 个错误）——那是个假信号：五百轮以前报过的错，不该算到
+  // 刚刚这一轮头上。新法只在尾部窗口里数，更接近「这轮怎么样」。
+  // 「窗口」= 从最后往前解出来的连续帧；scope 告诉调用方这两个数管多宽。
+  const scope = frames >= starts.length ? 'whole' : 'tail'
+  return { verify, frames, scope, text }
 }
 
 /**
@@ -486,17 +544,12 @@ export function gitInfoOf(cwd, fsSync) {
       let events = []
       try {
         const buf = await readFile(file)
-        let text = decodeLog(buf, LOG_TAIL_FRAMES)
-        let got = verifyOf(text)
-        // 尾部帧里没有 turn/end（比如这轮特别长、跨了很多帧）就退回全解，
-        // 宁可慢这一次，也不能把「不知道」当成结论。
-        if (got.lastEnd === '') {
-          text = decodeLog(buf, 0)
-          got = verifyOf(text)
-        }
-        verify = got
+        // 尾部窗口逐档放大（第 150 轮）：原来「尾 20 帧解不出 turn/end 就全解整份」，
+        // 几十 MB 的日志一次要 2~5 秒，而结论其实都在尾部。见 verifyFromLog。
+        const got = verifyFromLog(buf)
+        verify = got.verify
         // 顺带抽「最近几条会改变判断的事件」：反正 text 已经在手里，不额外解压。
-        events = eventsOf(text, 3)
+        events = eventsOf(got.text, 3)
       } catch {
         continue
       }
@@ -539,7 +592,7 @@ async function collectFromServices(ctx) {
 	return result
 }
 
-export const __internals = { bucketsOf, totalOf, entryOf, collectFromServices, verifyOf, gitInfoOf, KEYS }
+export const __internals = { bucketsOf, totalOf, entryOf, collectFromServices, verifyOf, gitInfoOf, KEYS, verifyFromLog, frameStarts, LOG_TAIL_TIERS }
 
 export function apply(ctx) {
 	const dir = join(home(), 'storages', 'session_projcache', 'sessions')

@@ -697,6 +697,7 @@ node  -tools\test-all.mjs          全量测试（21 组）
 | `events` | 12 | ✅ | 最近事件提取（三类事件/取尾部/脏输入/无时间戳） |
 | `host-cancel` | 19 | ✅ | 写路由 /cancel（405/空id/非字符串/服务未挂/error.code/4096上限） |
 | `check-delivery-poison` | 10 | ✅ | 交付一致性检查的**反例**：毒包（包内旧、sidecar 新）/ 包内缺文件 / 树上不符 / zip 截断，五种坏法都必须被抓住（第 140 轮） |
+| `log-tail-window` | 24 | ✅ | 日志扫描别全解：尾部窗口逐档放大，结论必须与全解一致、真没解整份、找不到时不许编、作用域要标 tail/whole（第 150 轮） |
 | `sparkline` | 10 | ✅ | 时间窗 20 格、空窗可见、固定标度、hover 提示（第 76 轮） |
 | `sparkline-window` | 16 | ✅ | 按 ctx.window 分档的**行为**断言：112k=9px / 423k=12px（第 93 轮） |
 | `gray-dot` | 13 | ✅ | 孩子挂了（status 无条目）时父行圆点必须玫红、落在失败组、能被筛出来（第 94 轮） |
@@ -733,7 +734,7 @@ node  -tools\test-all.mjs          全量测试（21 组）
 | `chevron-ink` | 5 | ✅ | 「N ▾」那个三角形**量屏幕像素**：同一夹具渲两遍，唯一变量是三角画不画，量它纵向墨迹必须 ≥6px（评审线 5px + 1px 余量；12px 盒子恰好 5px 压在线上必红、10px 实测 4px 必红、当前 13px 实测 7px）+ 数字仍在文本里 + 可访问名带数字 + aria-expanded（第 141 轮） |
 | `provider-icon` | 26 | ✅ | 会话行上的提供商图标：先认 model 前缀再认 provider（303/411 行 provider 是网关 magpie，只看 provider 会全画成同一个 Magpie）；<img> 必须真的解码出来（naturalWidth > 0，缺 xmlns 时 12x12 破图框照样绿）；位置在圆点与标题之间、不许进 -ttl/-sub（会污染 9 个测试读的 textContent）；认不出的不编假 logo；代价每行 11px 已量（第 143 轮） |
 
-合计 **52 组 / 670 条断言**，跑于 2026-12-04T03:02:04.042Z。
+合计 **53 组 / 694 条断言**，跑于 2026-12-04T05:08:24.863Z。
 <!-- TESTTABLE:END -->
 
 ## 十、任务达成有几层（第 230 轮，先生问的）

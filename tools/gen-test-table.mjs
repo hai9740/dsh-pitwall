@@ -14,6 +14,7 @@ const last = JSON.parse(fs.readFileSync(LAST, 'utf8'))
 const PURPOSE = {
   'doc-health': '文档/编号/目录/断言数自查',
   'check-delivery-poison': '交付一致性检查的**反例**：毒包（包内旧、sidecar 新）/ 包内缺文件 / 树上不符 / zip 截断，五种坏法都必须被抓住（第 140 轮）',
+  'log-tail-window': '日志扫描别全解：尾部窗口逐档放大，结论必须与全解一致、真没解整份、找不到时不许编、作用域要标 tail/whole（第 150 轮）',
   meta: '元数据、CSS 规范、皮肤特异性、阈值钉死',
   sparkline: '时间窗 20 格、空窗可见、固定标度、hover 提示（第 76 轮）',
   'sparkline-window': '按 ctx.window 分档的**行为**断言：112k=9px / 423k=12px（第 93 轮）',

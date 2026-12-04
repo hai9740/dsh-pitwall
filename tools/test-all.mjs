@@ -65,7 +65,7 @@ process.on('SIGINT', () => { releaseLock(); process.exit(130) })
 process.on('SIGTERM', () => { releaseLock(); process.exit(143) })
 process.on('uncaughtException', (e) => { releaseLock(); console.error(e); process.exit(1) })
 
-const FAST = ['toc-halfbroken', 'host-hash-mismatch', 'after-restart-selfcheck', 'port-discovery', 'press-feedback', 'doc-health', 'meta', 'dock', 'smoke', 'host', 'robust', 'preview', 'jitter', 'audit', 'events', 'host-cancel', 'check-delivery-poison']
+const FAST = ['toc-halfbroken', 'host-hash-mismatch', 'after-restart-selfcheck', 'port-discovery', 'press-feedback', 'doc-health', 'meta', 'dock', 'smoke', 'host', 'robust', 'preview', 'jitter', 'audit', 'events', 'host-cancel', 'check-delivery-poison', 'log-tail-window']
 const SLOW = ['sparkline', 'sparkline-window', 'gray-dot', 'visibility-compact', 'collapsed-fail', 'kid-wait-age', 'kid-done-visible', 'pv-fail-slot', 'visual-readability', 'raildot-phase', 'kid-unknown-honest', 'dedup-by-id', 'title-fallback', 'focus-offset', 'rename', 'cyber', 'regression', 'visual-skins', 'acceptance', 'collapsed-rail', 'export-periods', 'search-prefix', 'skin-cycle', 'dock-reset', 'dock-toggle', 'key-nav', 'esc-priority', 'copy-title', 'review-fixes', 'events-ui', 'actions', 'visibility-scan', 'panel-opacity', 'chevron-ink', 'provider-icon']
 
 const rows = []

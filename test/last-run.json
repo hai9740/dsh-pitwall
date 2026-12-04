@@ -1,7 +1,7 @@
 {
-  "at": "2026-12-04T03:02:04.042Z",
-  "groups": 52,
-  "pass": 670,
+  "at": "2026-12-04T05:08:24.863Z",
+  "groups": 53,
+  "pass": 694,
   "perGroup": [
     {
       "name": "toc-halfbroken",
@@ -86,6 +86,11 @@
     {
       "name": "check-delivery-poison",
       "pass": 10,
+      "ok": true
+    },
+    {
+      "name": "log-tail-window",
+      "pass": 24,
       "ok": true
     },
     {
