@@ -1,7 +1,7 @@
 {
-  "at": "2026-12-07T07:48:26.708Z",
+  "at": "2026-12-07T09:18:05.281Z",
   "groups": 58,
-  "pass": 824,
+  "pass": 842,
   "perGroup": [
     {
       "name": "toc-halfbroken",
@@ -290,7 +290,7 @@
     },
     {
       "name": "run-speed",
-      "pass": 25,
+      "pass": 43,
       "ok": true
     }
   ]

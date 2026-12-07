@@ -90,6 +90,21 @@ const box = (page, sel) => page.evaluate((s) => {
 }, sel)
 
 /**
+ * 截图给足超时并重试一次。
+ * 起因：全量套件里它和 run-speed 并发时，最后一拍截图偶尔卡过 Playwright 默认的 30s，
+ * 表现是「22✓ 然后 Node.js v24.21.0」—— 组在最后一拍整个崩掉，看不出是机器慢。
+ * 弱机 + 两个浏览器 + 3 倍屏，本来就不该拿 30s 当上限；重试只是别让「机器慢」变成「功能坏」。
+ */
+const shot = async (page, opts) => {
+  try {
+    return await page.screenshot(Object.assign({ timeout: 60000 }, opts || {}))
+  } catch (e) {
+    await page.waitForTimeout(400)
+    return page.screenshot(Object.assign({ timeout: 90000 }, opts || {}))
+  }
+}
+
+/**
  * 像素幅度：连着拍 8 帧，**逐像素取最小亮度当底色**，比底色明显亮的算墨迹。
  * 逐像素取最小是第 152 轮试出来的 —— 拿四角/边框当底色时，行体渐变会被算成墨迹，
  * 量出来的「最远半径」是行宽的一半（废数）。
@@ -99,7 +114,7 @@ const amplitude = async (page, clipCSS) => {
   // 只拍 8×45ms（360ms）时量到的「最远半径」会随采样相位漂，实测同一份代码能差 8px。
   const frames = []
   for (let i = 0; i < 16; i += 1) {
-    frames.push((await page.screenshot({ clip: clipCSS })).toString('base64'))
+    frames.push((await shot(page, { clip: clipCSS })).toString('base64'))
     await page.waitForTimeout(80)
   }
   return page.evaluate(async (arg) => {
@@ -253,10 +268,10 @@ const amplitudeAtPhases = async (page, clip, sel, dpr) => {
     phases.push(t)
     await freezeAt(page, sel, t)
     await page.waitForTimeout(90) // 两帧，等样式提交完成
-    shown.push((await page.screenshot({ clip })).toString('base64'))
+    shown.push((await shot(page, { clip })).toString('base64'))
     await blind()
     await page.waitForTimeout(90)
-    hidden.push((await page.screenshot({ clip })).toString('base64'))
+    hidden.push((await shot(page, { clip })).toString('base64'))
     await unblind()
   }
   // 拍完恢复（后续段还要看它照常动）

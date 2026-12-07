@@ -91,7 +91,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-12-07.06'
+    const BUILD = '2026-12-07.08'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -4709,6 +4709,14 @@ const PROVIDER_NAME = {
         const am = av.model, bm = bv.model
         if ((am === null) !== (bm === null)) return false
         if (am !== null && am !== undefined && (am.provider !== bm.provider || am.model !== bm.model)) return false
+        // 速度档（第 153 轮）：它能在 total **一点没变**的情况下自己往下掉 ——
+        // 停产之后 EMA 每轮衰减一次，档位逐档降，可 token 指纹一直没变。
+        // 不把它算进来就会在 total 不变的那几轮 bail out，点继续按停产前的速度转，
+        // 而「停了要一眼看得出来」正是这个特性的全部意义。
+        // 只比 number，不比 undefined：有的入口不写这个字段，缺省不该算「变了」。
+        const aspd = av.spd, bspd = bv.spd
+        if ((typeof aspd === 'number') !== (typeof bspd === 'number')) return false
+        if (typeof aspd === 'number' && aspd !== bspd) return false
       }
       return true
     }
@@ -9894,7 +9902,7 @@ compactW: mode === 'compact',
       // 省掉「第一次点改名时服务还没起」的时序问题。少写它功能也能用，写了更稳。
       inject: ['slots', 'locale', 'sessions'],
       // 测试钩子：纯计算函数，生产环境没人调用，便于离线验证贴边四种边界
-      __test: { shouldCompactRow,  computeSidebarRight, cardWidthOf, PHASE_ORDER, makeLocalizer, DICT, waitLabel, shouldRetryPrimary, ROUTE_RETRY_MS, buildRows, modeOf, COMPACT_W, COMPACT_ROWS, compactRowLimit, groupRows, activityOf, STALL_MS, verdictOf, ctxRatio, readHidden, writeHidden, copyText, HIDDEN_KEY, Row, writeRouteUrl, postJson, getJson, sameIdSet, ACTIVE_ARCHIVED, ARCHIVE_AVAILABLE, runSpeedLevel, speedRateOf, readStatePayload, SPEED_BOUNDS, SPEED_MULT },
+      __test: { shouldCompactRow,  computeSidebarRight, cardWidthOf, PHASE_ORDER, makeLocalizer, DICT, waitLabel, shouldRetryPrimary, ROUTE_RETRY_MS, buildRows, modeOf, COMPACT_W, COMPACT_ROWS, compactRowLimit, groupRows, activityOf, STALL_MS, verdictOf, ctxRatio, readHidden, writeHidden, copyText, HIDDEN_KEY, Row, writeRouteUrl, postJson, getJson, sameIdSet, sameStateMap, ACTIVE_ARCHIVED, ARCHIVE_AVAILABLE, runSpeedLevel, speedRateOf, readStatePayload, SPEED_BOUNDS, SPEED_MULT },
 
       apply(ctx) {
         let fallback = zh

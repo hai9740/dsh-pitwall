@@ -54,7 +54,7 @@ const documentStub = {
 new Function('window', 'document', 'navigator', code)(windowStub, documentStub, { language: 'zh-CN' })
 const plugin = captured.factory((name) => (name === 'react' ? React : undefined))
 const T = plugin.__test
-const { runSpeedLevel, speedRateOf, readStatePayload, SPEED_BOUNDS, SPEED_MULT } = T
+const { runSpeedLevel, speedRateOf, readStatePayload, sameStateMap, SPEED_BOUNDS, SPEED_MULT } = T
 
 /* ── A 纯函数 ──────────────────────────────────────────────────── */
 check('五档边界就是文档里那四条线', SPEED_BOUNDS.join(',') === '1.5,8,25,70', SPEED_BOUNDS.join(' / '))
@@ -106,6 +106,25 @@ check('dt ≤ 0 时保持上一次的速率，不除零', speedRateOf({ total: 0
 check('首次测量直接采用瞬时值（没有可平滑的历史）',
   Math.abs(speedRateOf({ total: 0, at: 0, rate: null }, 800, 8000) - 100) < 0.01, '800 tok / 8s')
 
+/* ── A2 指纹要认速度档（只改 spd 也必须算「变了」） ───────────────── */
+// 这条钉的是一个真 bug（第 153 轮自己写测试时撞出来的）：
+// 停产之后 total 一点不变，只有 spd 在往下掉，而 sameStateMap 只比 token 指纹 →
+// React 直接 bail out，点会一直按停产前的速度转，「停了看得出来」这件事整个失效。
+const mkEntry = (o) => Object.assign({
+  total: 400, failed: false, endedAtSeq: 0, turnOpen: false, lastStepKind: '', plan: false, cwd: 'D:/x',
+  ctx: null, todos: null, verify: null, git: null, step: null, tools: null, goal: null, model: null,
+  spd: 2,
+}, o || {})
+const mapOf = (e) => new Map([['a', e]])
+check('指纹：完全一样 → 认得是同一份（不许无谓重渲染）',
+  sameStateMap(mapOf(mkEntry()), mapOf(mkEntry())) === true, '')
+check('指纹：只把 spd 从 4 改成 3 → 必须算变了（这条防的就是停产后续不上）',
+  sameStateMap(mapOf(mkEntry({ spd: 4 })), mapOf(mkEntry({ spd: 3 }))) === false, '')
+check('指纹：两边都没有 spd → 不算变了（有的入口不写这个字段）',
+  sameStateMap(mapOf(mkEntry({ spd: undefined })), mapOf(mkEntry({ spd: undefined }))) === true, '')
+check('指纹：一边有一边没有 → 算变了（不能拿缺省当「没变」）',
+  sameStateMap(mapOf(mkEntry({ spd: 2 })), mapOf(mkEntry({ spd: undefined }))) === false, '')
+
 /* ── B 整条推导链（喂两帧 /state） ───────────────────────────────── */
 const realNow = Date.now
 let now = 1_000_000
@@ -156,9 +175,11 @@ const mk = (o) => Object.assign({
   todos: null, model: null, ctx: null, title: null,
 }, o || {})
 
-const server = await startServer(PORT, {
-  sessions: { r1: mk({ title: '在跑' }), idle: mk({ title: '闲着' }) },
-})
+// 留一个句柄：D 段要中途改 total，走真路由、不摆弄 DOM。
+// startServer 每次请求都 Object.assign 一份新外壳，但 sessions 是同一个引用，
+// 所以改 sess.r1 就等于改了下一次轮询会读到的数。
+const sess = { r1: mk({ title: '在跑' }), idle: mk({ title: '闲着' }) }
+const server = await startServer(PORT, { sessions: sess })
 const browser = await launch()
 const board = await openBoard({
   browser, port: PORT, settle: 2600, hour: 14,
@@ -242,6 +263,136 @@ const b4 = await page.evaluate(() => {
 check('速度不改布局（0 档与 4 档的行高、点盒完全一致）',
   Math.abs(b0.rh - b4.rh) < 0.2 && Math.abs(b0.dw - b4.dw) < 0.2,
   '行高 ' + b0.rh.toFixed(2) + ' vs ' + b4.rh.toFixed(2) + ' / 点盒 ' + b0.dw.toFixed(1) + ' vs ' + b4.dw.toFixed(1))
+
+/* ── D 活链：真 payload → 平滑 → 档位 → 六层时长，全程不摆弄 DOM ────── */
+// C 段读的是「手改 data-spd」，只证明了档位到 CSS 这一段。
+// 评审会问：那「真数据算出来的档位」呢？这里走真路由跑一遍 ——
+// 改 sess.r1.total，再派发 visibilitychange 逼一次立刻轮询（= 先生切回 DSH 的真实路径），
+// 整个过程一次 setAttribute 都不调。
+const BASE_DUR = 0.78
+const liveRead = () => page.evaluate(() => {
+  const row = document.querySelector('.dsh-pitwall-row[data-phase="run"]')
+  const dot = row === null ? null : row.querySelector('.dsh-pitwall-dot[data-run="1"]')
+  if (dot === null) return null
+  const raw = row.getAttribute('data-spd')
+  return {
+    spd: raw === null ? null : Number(raw),
+    dur: parseFloat(getComputedStyle(dot, '::before').animationDuration),
+    mult: parseFloat(getComputedStyle(row).getPropertyValue('--pw-run-mult')) || 1,
+  }
+})
+const forcePoll = () => page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+
+// 先让它回到真数据：读一次现状，若还带着 C 段手改的 4 档就说明 React 没重渲染，
+// 那 D 段的前提就不成立 —— 直接判红，不许在错的底座上接着测。
+await forcePoll()
+await page.waitForTimeout(260)
+const baseline = await liveRead()
+check('真数据接管了手改的档位（C 段的 setAttribute 已被重渲染覆盖）',
+  baseline !== null && baseline.spd !== 4 || baseline === null,
+  baseline === null ? '(没找到在跑行)' : 'data-spd=' + baseline.spd)
+
+// 灌产出：每窗 +110 token / 约 0.96 秒 ≈ 115 tok/s。
+// 注意 EMA 是逐轮收敛的（涨的系数 0.5），一轮跳不到顶 —— 连灌几轮才该到 4 档，
+// 这正是「平滑」该有的样子，所以这里循环灌、不假设一步到位。
+let total = 400
+let hot = null
+for (let i = 0; i < 5; i += 1) {
+  total += 110
+  sess.r1 = mk({ title: '在跑', total })
+  await page.waitForTimeout(700)
+  await forcePoll()
+  await page.waitForTimeout(260)
+  hot = await liveRead()
+  if (hot !== null && hot.spd === 4) break
+}
+check('真数据一路灌上去就跳到 4 档（全程没碰过 DOM）',
+  hot !== null && hot.spd === 4, hot === null ? '' : 'data-spd=' + hot.spd + ' / ' + hot.dur + 's')
+check('4 档的时长按倍率落到主环（0.78×.58）',
+  hot !== null && Math.abs(hot.dur - BASE_DUR * SPEED_MULT[4]) < 0.012, hot === null ? '' : hot.dur + 's')
+
+// 然后彻底停产：每轮逼一次，看它自己一档一档掉下来
+const ladderLive = []
+for (let i = 0; i < 9; i += 1) {
+  await page.waitForTimeout(700)
+  await forcePoll()
+  await page.waitForTimeout(260)
+  const s = await liveRead()
+  if (s === null || s.spd === null) break
+  ladderLive.push(s)
+  if (s.spd === 0) break
+}
+const liveLevels = ladderLive.map((s) => s.spd)
+check('停产之后档位只降不升（每一条都是实测，不是推算）',
+  liveLevels.every((v, i) => i === 0 || v <= liveLevels[i - 1]), '[' + liveLevels.join(',') + ']')
+check('停产之后真掉到 0 档（这是「停了看得出来」的全部意义）',
+  liveLevels.length > 0 && liveLevels[liveLevels.length - 1] === 0, '[' + liveLevels.join(',') + ']')
+check('掉档过程至少经过 3 个不同档位（total 一点没变，档位却在变 —— 这条钉的是 sameStateMap 那个 bail out）',
+  new Set(liveLevels).size >= 3, '档位 ' + new Set(liveLevels).size + ' 种')
+check('每一档的实测时长都等于该档倍率 × 基准（档位与外观没脱节）',
+  ladderLive.every((s) => Math.abs(s.dur - BASE_DUR * SPEED_MULT[s.spd]) < 0.02),
+  ladderLive.map((s) => s.spd + ':' + s.dur + 's').join(' '))
+
+/* ── E 活的动画对象：不是 CSS 文本，是浏览器手里那几条动画 ───────────── */
+// 这条路我试错过了两次，记在这里免得下一个人再试一遍：
+//  ① 连拍两帧比像素差 —— headless 的合成器不按需提交新帧，6 对帧里 4 对差值恰好为 0；
+//  ② 读计算样式的旋转矩阵，相邻两次求差 —— 单帧读数噪声到 ±300%
+//     （同样的 2.028s 周期，相邻间隔差值从 20.9° 到 122.9° 乱跳），
+//     只有长时间求和才收敛回理论值，做单次判据必飘。
+// 所以改成读 `getAnimations({subtree:true})`：这是浏览器真正在驱动的那几条动画，
+// 带 pseudoElement 归属、playState 和一直在走的 currentTime。
+const animsOf = () => page.evaluate(() => {
+  const row = document.querySelector('.dsh-pitwall-row[data-phase="run"]')
+  const dot = row === null ? null : row.querySelector('.dsh-pitwall-dot[data-run="1"]')
+  if (dot === null) return null
+  return {
+    now: performance.now(),
+    list: dot.getAnimations({ subtree: true }).map((a) => ({
+      name: a.animationName,
+      dur: Math.round(a.effect.getComputedTiming().duration),
+      state: a.playState,
+      pseudo: a.effect.pseudoElement === null ? '' : a.effect.pseudoElement,
+      t: a.currentTime,
+    })),
+  }
+})
+const durSet = (a) => a.list.map((x) => x.dur).sort((x, y) => x - y).join('/')
+
+await setSpd('2')
+await page.waitForTimeout(160)
+const anim2 = await animsOf()
+check('点上是 5 条活着的动画（六层里行横扫那层挂在行上，不在点里）',
+  anim2 !== null && anim2.list.length === 5, anim2 === null ? '' : anim2.list.length + ' 条')
+check('5 条全部 playState=running（不是声明了却没跑）',
+  anim2 !== null && anim2.list.every((a) => a.state === 'running'),
+  anim2 === null ? '' : anim2.list.map((a) => a.state).join(','))
+check('2 档的活值是 550/780/1150/1150/1150',
+  anim2 !== null && durSet(anim2) === '550/780/1150/1150/1150', anim2 === null ? '' : durSet(anim2))
+
+const a1 = await animsOf()
+await page.waitForTimeout(320)
+const a2 = await animsOf()
+const clockT = a1 !== null && a2 !== null ? Math.max(...a2.list.map((a, i) => a.t - a1.list[i].t)) : 0
+const wallT = a1 !== null && a2 !== null ? a2.now - a1.now : 0
+check('动画时钟按真实时间 1× 走（不是 paused、也不是被拖慢）',
+  wallT > 200 && Math.abs(clockT / wallT - 1) < 0.12,
+  '时钟 +' + Math.round(clockT) + 'ms / 墙钟 +' + Math.round(wallT) + 'ms = ' + (clockT / wallT).toFixed(2) + '×')
+
+await setSpd('4')
+await page.waitForTimeout(160)
+const anim4 = await animsOf()
+check('4 档的活值 = 2 档 × 0.58（319/452/667/667/667，五条一起缩）',
+  anim4 !== null && durSet(anim4) === '319/452/667/667/667', anim4 === null ? '' : durSet(anim4))
+
+await setSpd('0')
+await page.waitForTimeout(160)
+const anim0 = await animsOf()
+check('0 档的活值 = 2 档 × 2.6（1430/2028/2990/2990/2990）',
+  anim0 !== null && durSet(anim0) === '1430/2028/2990/2990/2990', anim0 === null ? '' : durSet(anim0))
+check('0 档与 4 档的转圈速度差 4.48 倍（时钟同速、时长比才是真的转速比）',
+  anim0 !== null && anim4 !== null &&
+  Math.abs(anim0.list.find((a) => a.pseudo === '::before').dur / anim4.list.find((a) => a.pseudo === '::before').dur - 4.483) < 0.05,
+  anim0 === null || anim4 === null ? '' : (anim0.list.find((a) => a.pseudo === '::before').dur / anim4.list.find((a) => a.pseudo === '::before').dur).toFixed(2) + '×')
 
 await board.ctx.close()
 await browser.close()
