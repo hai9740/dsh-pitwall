@@ -125,8 +125,17 @@ check('指纹：两边都没有 spd → 不算变了（有的入口不写这个�
 check('指纹：一边有一边没有 → 算变了（不能拿缺省当「没变」）',
   sameStateMap(mapOf(mkEntry({ spd: 2 })), mapOf(mkEntry({ spd: undefined }))) === false, '')
 
-/* ── B 整条推导链（喂两帧 /state） ───────────────────────────────── */
-const realNow = Date.now
+/* ── A3 吞吐数字（第 158 轮）：档位不变、数字变了，也必须算变 ───────── */
+// 为什么单独钉：spd 是分桶后的粗值，115 与 90 tok/s 都落在 4 档。
+// 只比档位就会出现「动画对了、念出来的数字停在旧值」——错得很难看出来。
+check('指纹：只把 spdRate 从 115 改成 90（档位都还是 4）→ 必须算变了',
+  sameStateMap(mapOf(mkEntry({ spd: 4, spdRate: 115 })), mapOf(mkEntry({ spd: 4, spdRate: 90 }))) === false, '')
+check('指纹：两边都没有 spdRate → 不算变了（未测过 ≠ 测出来是 0）',
+  sameStateMap(mapOf(mkEntry({ spdRate: undefined })), mapOf(mkEntry({ spdRate: undefined }))) === true, '')
+check('指纹：一边有 spdRate 一边没有 → 算变了',
+  sameStateMap(mapOf(mkEntry({ spdRate: 0 })), mapOf(mkEntry({ spdRate: undefined }))) === false, '')
+
+/* ── B 整条推导链（喂两帧 /state） ───────────────────────────────── */const realNow = Date.now
 let now = 1_000_000
 Date.now = () => now
 const body = (totals) => {
@@ -139,7 +148,37 @@ const spdOf = (totals, id) => {
   const e = m.get(id)
   return e === undefined ? null : e.spd
 }
+// 第 158 轮：连数字一起取，用来验证「档位粗、数字细」这层没被抹平。
+const rateOf = (totals, id) => {
+  const m = readStatePayload(body(totals))
+  const e = m.get(id)
+  return e === undefined ? null : e.spdRate
+}
 
+/* ── A4 吞吐数字（第 158 轮）：档位粗、数字细，两层都要对 ───────────── */
+// 这里单独用 q 这个会话走三帧，不去碰下面 B 段那个 a（B 段是靠帧序推档位的，插一脚就乱）。
+// 一次读回档位与数字（读两次等于多跑一帧，会把自己测歪 —— 第一版就这么红的）
+const bothOf = (totals, id) => {
+  const m = readStatePayload(body(totals))
+  const e = m.get(id)
+  return e === undefined ? null : { spd: e.spd, rate: e.spdRate }
+}
+now += 8000
+const q0 = bothOf({ q: 1000 }, 'q')
+now += 8000
+const q1 = bothOf({ q: 1800 }, 'q')
+now += 8000
+const q2 = bothOf({ q: 1880 }, 'q')
+check('吞吐数字：没测过时是 0（不是「0 tok/s 停了」——显示层会把 0 整条省略）',
+  q0 !== null && q0.rate === 0, q0 === null ? '(没读到)' : 'spdRate=' + q0.rate)
+check('吞吐数字：匀速 100 tok/s 那一窗，读出来就是 100，档位是 4',
+  q1 !== null && q1.rate === 100 && q1.spd === 4,
+  q1 === null ? '(没读到)' : 'spdRate=' + q1.rate + ' / spd=' + q1.spd)
+check('档位粗、数字细：掉到 10 tok/s 时档位只降到 3，数字已经落回 42（EMA 0.65）',
+  q2 !== null && q2.rate === 42 && q2.spd === 3,
+  q2 === null ? '(没读到)' : 'spdRate=' + q2.rate + ' / spd=' + q2.spd)
+
+/* ── B 整条推导链（喂两帧 /state） ───────────────────────────────── */
 check('第一帧：还没法算速度 → 2 档（常速）', spdOf({ a: 1000 }, 'a') === 2, 'spd=2')
 const seq = []
 // 每帧 8 秒、每帧 +800 token（=100 tok/s 的匀速），然后突然停住不再产出
@@ -392,10 +431,15 @@ const liveRead = () => page.evaluate(() => {
   const dot = row === null ? null : row.querySelector('.dsh-pitwall-dot[data-run="1"]')
   if (dot === null) return null
   const raw = row.getAttribute('data-spd')
+  const idleRow = document.querySelector('.dsh-pitwall-row[data-phase="idle"]')
   return {
     spd: raw === null ? null : Number(raw),
     dur: parseFloat(getComputedStyle(dot, '::before').animationDuration),
     mult: parseFloat(getComputedStyle(row).getPropertyValue('--pw-run-mult')) || 1,
+    // 第 158 轮：读屏念的是 row 的 aria-label —— 吞吐数字必须在这里，
+    // 否则「跑多快」对听屏用户永远是零。
+    label: row.getAttribute('aria-label') || '',
+    idleLabel: idleRow === null ? '' : idleRow.getAttribute('aria-label') || '',
   }
 })
 const forcePoll = () => page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
@@ -427,6 +471,25 @@ check('真数据一路灌上去就跳到 4 档（全程没碰过 DOM）',
   hot !== null && hot.spd === 4, hot === null ? '' : 'data-spd=' + hot.spd + ' / ' + hot.dur + 's')
 check('4 档的时长按倍率落到主环（0.78×.58）',
   hot !== null && Math.abs(hot.dur - BASE_DUR * SPEED_MULT[4]) < 0.012, hot === null ? '' : hot.dur + 's')
+// 第 158 轮：动画之外还要有能念出来的数字。档位只有 5 档，115 与 90 tok/s 长得一样，
+// 想知道「到底跑多快」只能给数；而数一旦给了，它就必须和档位同源，不能各算各的。
+const liveIdleLabel = hot === null ? '' : hot.idleLabel
+check('在跑行的读屏标签里有吞吐数字（「吞吐 约 N tok/s」）',
+  hot !== null && /吞吐\s*约\s*\d+\s*tok\/s/.test(hot.label),
+  hot === null ? '' : (hot.label.match(/吞吐[^,，]*/) || ['(标签里没有吞吐)'])[0])
+check('闲行的读屏标签里没有吞吐（没在跑就不该报速度）',
+  baseline === null || hot === null || !/吞吐/.test(liveIdleLabel),
+  '闲行标签片段：' + (baseline === null || hot === null ? '(没读到)' : (liveIdleLabel.slice(0, 40) || '(空)')))
+
+// 右键「复制完整信息」走的是 tokenTip，读屏走的是 aria-label —— 两条路都得有这个数，
+// 否则「跑多快」只对看得见动画的人存在。这里直接调纯函数，钉住文案形状。
+const stubT = (k) => ({ speedTip: '吞吐', speedApprox: '约', speedUnit: 'tok/s', speedLevel: '档位' }[k] || k)
+const tipHot = T.tokenTip({ total: 1880, buckets: null, ctx: null, model: null, spd: 3, spdRate: 42 }, stubT)
+const tipCold = T.tokenTip({ total: 1880, buckets: null, ctx: null, model: null, spd: 0, spdRate: 0 }, stubT)
+check('复制信息的提示里有「吞吐 约 42 tok/s · 档位 4/5」',
+  /吞吐 约 42 tok\/s · 档位 4\/5/.test(tipHot), tipHot.split('\n').filter((l) => /吞吐/.test(l)).join(' / ') || '(没有吞吐行)')
+check('spdRate 是 0 时整行省略（「没测出来」不许写成「0 tok/s」）',
+  !/吞吐/.test(tipCold) && !/0 tok\/s/.test(tipCold), tipCold.split('\n')[0] || '(空)')
 
 // 然后彻底停产：每轮逼一次，看它自己一档一档掉下来
 const ladderLive = []

@@ -1,5 +1,5 @@
 // 皮肤循环：连点菜单里的皮肤项，观察 data-skin 依次变化（带菜单项打印，便于定位）
-import { startServer, launch, openBoard, chromium } from './harness.mjs'
+import { startServer, launch, openBoard, chromium, contextMenu } from './harness.mjs'
 
 const PORT = 8983
 if (chromium === undefined || chromium === null) { console.log('无 playwright'); process.exit(1) }
@@ -43,7 +43,7 @@ const dumpMenu = () => page.evaluate(() => Array.prototype.map.call(document.que
 
 async function clickSkinItem() {
   const head = page.locator('.dsh-pitwall-head').first()
-  await head.click({ button: 'right', timeout: 4000 })
+  await contextMenu(head, { timeout: 4000 })
   await page.waitForTimeout(300)
   const labels = await page.evaluate(() => Array.prototype.map.call(document.querySelectorAll('.dsh-pitwall-menu button'), (b) => b.textContent.trim()))
   const clicked = await page.evaluate(() => {

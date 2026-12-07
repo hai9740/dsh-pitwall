@@ -91,7 +91,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-12-07.14'
+    const BUILD = '2026-12-07.18'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -182,6 +182,11 @@ const BOOT_AT = Date.now()
         newSession: '新会话',
         init: '会话资源未就绪',
         tokens: 'tok',
+        // 第 158 轮：把「跑多快」念出来。动画只能感觉，数字才能核对。
+        speedApprox: '约',
+        speedUnit: 'tok/s',
+        speedTip: '吞吐',
+        speedLevel: '档位',
         hint: '可拖动 · / 搜索 · Esc 收起 · 表头右键导出',
         previewTitle: '要你管的',
         previewRunning: '在跑',
@@ -402,6 +407,10 @@ const BOOT_AT = Date.now()
         newSession: 'New session',
         init: 'Session services unavailable',
         tokens: 'tok',
+        speedApprox: '~',
+        speedUnit: 'tok/s',
+        speedTip: 'Throughput',
+        speedLevel: 'level',
         hint: 'Drag · / search · Esc collapse · right-click header to export',
         previewTitle: 'Needs you',
         previewRunning: 'Running',
@@ -4620,6 +4629,12 @@ const PROVIDER_NAME = {
       if (entry === null || entry === undefined) return ''
       const lines = []
       if (entry.total > 0) lines.push('合计 ' + formatExact(entry.total) + ' tokens')
+      // 第 158 轮：吞吐数字。0 = 没测出来（没在动 / 刚醒 / 间隔超过一窗就重设基线），
+      // 这时整行省略 —— 拿 0 冒充「0 tok/s」等于把「没测」说成「停了」。
+      if (typeof entry.spdRate === 'number' && entry.spdRate > 0) {
+        lines.push(t('speedTip') + ' ' + t('speedApprox') + ' ' + entry.spdRate + ' ' + t('speedUnit')
+          + ' · ' + t('speedLevel') + ' ' + (typeof entry.spd === 'number' ? entry.spd + 1 : 3) + '/5')
+      }
       const buckets = entry.buckets
       if (buckets !== null && buckets !== undefined) {
         lines.push('输入 ' + formatExact(buckets.uncachedInputTokens) + ' / 输出 ' + formatExact(buckets.outputTokens))
@@ -4720,6 +4735,12 @@ const PROVIDER_NAME = {
         const aspd = av.spd, bspd = bv.spd
         if ((typeof aspd === 'number') !== (typeof bspd === 'number')) return false
         if (typeof aspd === 'number' && aspd !== bspd) return false
+        // 吞吐数字（第 158 轮）：它和档位**不同步**——档位是分桶后的粗值，
+        // 115 与 90 tok/s 都落在 4 档，可读屏和右键菜单里念的是数字。
+        // 只比档位就会出现「档位没变、数字变了、指纹说没变」→ 数字停在旧值。
+        const arate = av.spdRate, brate = bv.spdRate
+        if ((typeof arate === 'number') !== (typeof brate === 'number')) return false
+        if (typeof arate === 'number' && arate !== brate) return false
         // 事件（第 156 轮）：右键「复制最近事件」读的就是这一份。工具事件多数时候
         // 会顺带改变 tools/step，但「已排队 · 待批准」这类事件可以只追加、别的一动不动；
         // 不比它就会复制到上一次的内容 —— 而这正是用户点「复制」想要的唯一东西。
@@ -4916,6 +4937,12 @@ const PROVIDER_NAME = {
             ctx: raw.ctx !== null && typeof raw.ctx === 'object' && raw.ctx.window > 0 ? raw.ctx : null,
             // 在跑动画的档位（0 最慢 … 4 最快）。没有吞吐测量值时 runSpeedLevel 给 2（常速）。
             spd: runSpeedLevel(rate),
+            // 第 158 轮：把「算出来的那个数」也带出来。
+            // 只有档位的话，动画快慢是**只能感觉、不能核对**的——用户想知道
+            // 「它到底在跑多快」就得有个数字；读屏用户更是完全听不到动画。
+            // 0 表示「没测出来」（没在跑 / 刚醒 / 大间隔不算一窗），显示时一律省略，
+            // 不许拿 0 冒充「0 tok/s 卡住了」。
+            spdRate: rate === null ? 0 : Math.round(rate),
           }
           // 一点有用的都没有就不必占位置。
           // title 也算「有用的」：一个 0 token 的会话照样要有名字，
@@ -6488,6 +6515,10 @@ function WhaleMark(props) {
           ? t('todosTag') + ' ' + state.todos.done + '/' + state.todos.total : '',
         total > 0 ? formatTokens(total) + ' ' + t('tokens') : '',
         ratio !== null ? Math.round(ratio * 100) + '%' : '',
+        // 第 158 轮：动画快慢是「看得见、量不出」的，读屏那边更是零。
+        // 把算出来的吞吐念进名字里：阈值为 0 时省略（没测出来 ≠ 停下来了）。
+        eff === 'run' && state !== null && typeof state.spdRate === 'number' && state.spdRate > 0
+          ? t('speedTip') + ' ' + t('speedApprox') + ' ' + state.spdRate + ' ' + t('speedUnit') : '',
       ].filter((part) => part !== '').join(' · ')
 
       // 右键菜单「复制完整信息」用：标题 + 目录 + token/上下文/模型/计划/目标全量。
@@ -9942,7 +9973,7 @@ compactW: mode === 'compact',
       // 省掉「第一次点改名时服务还没起」的时序问题。少写它功能也能用，写了更稳。
       inject: ['slots', 'locale', 'sessions'],
       // 测试钩子：纯计算函数，生产环境没人调用，便于离线验证贴边四种边界
-      __test: { shouldCompactRow,  computeSidebarRight, cardWidthOf, PHASE_ORDER, makeLocalizer, DICT, waitLabel, shouldRetryPrimary, ROUTE_RETRY_MS, buildRows, modeOf, COMPACT_W, COMPACT_ROWS, compactRowLimit, groupRows, activityOf, STALL_MS, verdictOf, ctxRatio, readHidden, writeHidden, copyText, HIDDEN_KEY, Row, writeRouteUrl, postJson, getJson, sameIdSet, sameStateMap, ACTIVE_ARCHIVED, ARCHIVE_AVAILABLE, runSpeedLevel, speedRateOf, readStatePayload, SPEED_BOUNDS, SPEED_MULT },
+      __test: { shouldCompactRow,  computeSidebarRight, cardWidthOf, PHASE_ORDER, makeLocalizer, DICT, waitLabel, shouldRetryPrimary, ROUTE_RETRY_MS, buildRows, modeOf, COMPACT_W, COMPACT_ROWS, compactRowLimit, groupRows, activityOf, STALL_MS, verdictOf, ctxRatio, readHidden, writeHidden, copyText, HIDDEN_KEY, Row, writeRouteUrl, postJson, getJson, sameIdSet, sameStateMap, ACTIVE_ARCHIVED, ARCHIVE_AVAILABLE, runSpeedLevel, speedRateOf, readStatePayload, SPEED_BOUNDS, SPEED_MULT, tokenTip, makeLocalizer },
 
       apply(ctx) {
         let fallback = zh

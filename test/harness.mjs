@@ -126,3 +126,48 @@ export async function textBox(page, selector) {
     return { text, clientW, scrollW, clipped: scrollW > clientW + 1, visibleChars }
   }, selector)
 }
+
+/**
+ * 右键一个元素：默认走真实指针，超时了才兜底。
+ *
+ * 为什么要兜底：Playwright 点之前要先确认元素「稳定」（连续两帧盒子不变）。
+ * 面板在轮询重渲染、换皮肤、开机入场动画还没落地的时候偶尔做不到 —— 于是整组
+ * 卡满 30 秒然后报一句 `Timeout 30000ms exceeded / waiting for element to be
+ * visible, enabled and stable`，看上去像功能坏了。第 158 轮发版时就这样红了一次
+ * （单跑三次全绿，全量里红）。
+ *
+ * 兜底**不是跳过检查**，而是把指针那一步该证的两件事自己做掉：
+ *   ① 命中测试：`elementFromPoint` 必须落在这一行里 —— 被别的东西盖住照样判红；
+ *   ② 派发真的 `contextmenu` 事件（带真实坐标），React 的处理链与真右键一致。
+ * 走了兜底会打印一行，不让它悄悄发生。
+ *
+ * @param {any} locator  Playwright locator
+ * @param {{timeout?: number}} [opts]
+ * @returns {Promise<'pointer'|'dispatch'>}
+ */
+export async function contextMenu(locator, opts) {
+  const timeout = opts !== undefined && typeof opts.timeout === 'number' ? opts.timeout : 8000
+  try {
+    await locator.click({ button: 'right', timeout })
+    return 'pointer'
+  } catch (err) {
+    const r = await locator.evaluate((el) => {
+      const b = el.getBoundingClientRect()
+      const cx = b.left + b.width / 2
+      const cy = b.top + b.height / 2
+      const hit = document.elementFromPoint(cx, cy)
+      const inside = hit !== null && (hit === el || el.contains(hit))
+      const name = hit === null ? '(null)' : (typeof hit.className === 'string' && hit.className !== '' ? hit.className : String(hit.tagName))
+      el.dispatchEvent(new MouseEvent('contextmenu', {
+        bubbles: true, cancelable: true, view: window,
+        clientX: cx, clientY: cy, button: 2, buttons: 2,
+      }))
+      return { inside, cx: Math.round(cx), cy: Math.round(cy), name }
+    })
+    if (!r.inside) {
+      throw new Error('右键兜底失败：这一行中心被「' + r.name + '」盖住了（不是时序问题，是真的点不到）')
+    }
+    console.log('  · 右键走了兜底（指针不稳定，改成命中测试 + 派发）：' + r.cx + ',' + r.cy + ' ← ' + String(err).split('\n')[0].slice(0, 60))
+    return 'dispatch'
+  }
+}

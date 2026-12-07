@@ -1,6 +1,6 @@
-﻿// 周期导出：本周只含本周完成的会话，本月同理。挂载走共用桩 test/harness.mjs。
+// 周期导出：本周只含本周完成的会话，本月同理。挂载走共用桩 test/harness.mjs。
 import fs from 'node:fs'
-import { startServer, launch, openBoard, chromium } from './harness.mjs'
+import { startServer, launch, openBoard, chromium, contextMenu } from './harness.mjs'
 
 const PORT = 8978
 const OUT = (process.env.TEMP || '/tmp') + '/pitwall-export-periods'
@@ -51,7 +51,7 @@ const { ctx, page } = await openBoard({
 })
 
 async function exportBy(label) {
-  await page.locator('.dsh-pitwall-head').first().click({ button: 'right' })
+  await contextMenu(page.locator('.dsh-pitwall-head').first())
   await page.waitForTimeout(250)
   const dlPromise = page.waitForEvent('download', { timeout: 5000 }).catch(() => null)
   await page.evaluate((kw) => {

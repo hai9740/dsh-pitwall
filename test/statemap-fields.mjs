@@ -74,7 +74,7 @@ check('每一条豁免都写了理由（不是随手勾掉）',
   thin.length === 0, thin.length === 0 ? Object.keys(EXEMPT).length + ' 条都有理由' : '理由太短：' + thin.join(', '))
 
 /* ── ⑤ 点名两类必须比、而且成本极低的字段（防止以后被「优化」掉） ── */
-for (const k of ['spd', 'title', 'events']) {
+for (const k of ['spd', 'spdRate', 'title', 'events']) {
   check('`' + k + '` 在指纹里（它能在别的字段一动不动时自己变）',
     compared.has(k), compared.has(k) ? '' : '不在 av.X 引用里')
 }

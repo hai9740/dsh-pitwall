@@ -1,10 +1,12 @@
-﻿// 全功能回归自检：把几十轮新增的功能逐条跑一遍，输出 PASS/FAIL 表
+// 全功能回归自检：把几十轮新增的功能逐条跑一遍，输出 PASS/FAIL 表
 import fs from 'node:fs'
 import http from 'node:http'
 import { fileURLToPath } from 'node:url'
 import PW from 'file:///C:/Users/Administrator/.dsh/profiles/desktop/node_modules/playwright-core/index.js'
 const pw = PW.default || PW
 const chromium = pw.chromium || pw.chromium
+// 右键统一走 harness 里的 contextMenu（指针不稳定时自己命中测试 + 派发，不让整组卡 30 秒）
+const { contextMenu } = await import('./harness.mjs')
 
 const DIR = fileURLToPath(new URL('./fixtures/', import.meta.url))
 const CLIENT = fileURLToPath(new URL('../client.js', import.meta.url))
@@ -106,7 +108,7 @@ async function mount(seedOpts) {
 {
   const { ctx, page } = await mount({ expanded: true, run: 1, done: 2 })
   // 置顶最后一条
-  await page.locator('.dsh-pitwall-row').last().click({ button: 'right' })
+  await contextMenu(page.locator('.dsh-pitwall-row').last())
   await page.waitForTimeout(200)
   await page.evaluate(() => {
     const b = Array.prototype.find.call(document.querySelectorAll('.dsh-pitwall-menu button'), (x) => x.textContent.indexOf('置顶这条') >= 0)
@@ -120,7 +122,7 @@ async function mount(seedOpts) {
   check('置顶：出现 ★ 置顶 组并落盘', (pinned.groups[0] || '').indexOf('置顶') >= 0 && pinned.pinned !== null, JSON.stringify(pinned))
 
   // 隐藏 + 撤销
-  await page.locator('.dsh-pitwall-row').first().click({ button: 'right' })
+  await contextMenu(page.locator('.dsh-pitwall-row').first())
   await page.waitForTimeout(200)
   await page.evaluate(() => {
     const b = Array.prototype.find.call(document.querySelectorAll('.dsh-pitwall-menu button'), (x) => x.textContent.trim() === '隐藏这条')
@@ -144,7 +146,7 @@ async function mount(seedOpts) {
 // ── 5) 危险确认 / 6) 定位当前 / 7) 滚动指示 ───────────
 {
   const { ctx, page } = await mount({ expanded: true, run: 1, done: 3, wait: 3, current: 'r0' })
-  await page.locator('.dsh-pitwall-row').first().click({ button: 'right' })
+  await contextMenu(page.locator('.dsh-pitwall-row').first())
   await page.waitForTimeout(200)
   const menuGroups = await page.evaluate(() => ({
     seps: document.querySelectorAll('.dsh-pitwall-menu-sep').length,
@@ -190,7 +192,7 @@ async function mount(seedOpts) {
 // ── 8) 导出两档 / 9) 收起态 ───────────────────────────
 {
   const { ctx, page } = await mount({ expanded: true, run: 1, wait: 2, state: { at: Date.now(), source: 'seed', totals: {}, sessions: { w0: { total: 12e6 } } } })
-  await page.locator('.dsh-pitwall-head').first().click({ button: 'right' })
+  await contextMenu(page.locator('.dsh-pitwall-head').first())
   await page.waitForTimeout(200)
   const exportMenu = await page.evaluate(() => Array.prototype.map.call(document.querySelectorAll('.dsh-pitwall-menu button'), (b) => b.textContent.trim()).filter((x) => x.indexOf('导出') >= 0))
 check('导出四档都在（当前视图 / 全部 / 本周 / 本月）', exportMenu.length === 4 && exportMenu[1].indexOf('全部') >= 0 && exportMenu[2].indexOf('本周') >= 0 && exportMenu[3].indexOf('本月') >= 0, JSON.stringify(exportMenu))

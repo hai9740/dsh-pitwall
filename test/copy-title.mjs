@@ -1,5 +1,5 @@
 // 右键「复制标题」：剪贴板内容应等于该行标题（不是路径、不是 id）
-import { startServer, launch, openBoard, chromium } from './harness.mjs'
+import { startServer, launch, openBoard, chromium, contextMenu } from './harness.mjs'
 
 const PORT = 8990
 if (chromium === undefined || chromium === null) { console.log('无 playwright'); process.exit(1) }
@@ -39,7 +39,7 @@ const check = (name, ok, detail) => {
 // 先清空剪贴板
 await page.evaluate(() => navigator.clipboard.writeText('__EMPTY__').catch(function () {}))
 
-await page.locator('.dsh-pitwall-row').first().click({ button: 'right' })
+await contextMenu(page.locator('.dsh-pitwall-row').first())
 await page.waitForTimeout(300)
 const menuItems = await page.evaluate(() => Array.prototype.map.call(document.querySelectorAll('.dsh-pitwall-menu button'), (b) => b.textContent.trim()))
 const clicked = await page.evaluate(() => {
@@ -58,6 +58,45 @@ console.log('剪贴板 →', JSON.stringify(clip))
 check('菜单里有复制项', !!clicked, String(clicked))
 check('剪贴板被写入（不是初始值）', clip !== '__EMPTY__', String(clip))
 check('复制的是标题', clip === '检查车辆台账', String(clip))
+
+/* ── 兜底这条路本身也要有判据（第 158 轮发版红过之后补的） ──────────────
+   真实指针在机器忙的时候会卡在「等元素稳定」上 30 秒（单跑三次全绿、全量里红）。
+   harness 的 contextMenu 于是加了一条底：指针超时 → 自己命中测试 + 派发真事件。
+   但兜底必须**仍然会红**，否则就等于把「点不到」这件事悄悄放过去了。
+   所以两条一起钉：①指针必然超时时，兜底真的能把菜单打开；②元素被盖住时，兜底不许过。
+
+   注意这里**不用 Escape** 收菜单：Escape 在插件里有别的含义（实测按一下面板整体上移
+   46px，行中心跟着变），拿它当「关菜单」会把后面的命中测试带上一次布局位移。 */
+const dismissMenu = () => page.evaluate(() => {
+  document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))
+})
+await dismissMenu()
+await page.waitForTimeout(400)
+// timeout:1 —— 指针那条路必然超时（不靠运气，靠判据），只能走兜底
+const viaDispatch = await contextMenu(page.locator('.dsh-pitwall-row').first(), { timeout: 1 })
+const menuAfterDispatch = await page.evaluate(() => document.querySelectorAll('.dsh-pitwall-menu button').length)
+check('指针超时时走兜底，菜单照样能被打开（dispatch 这条路是通的）',
+  viaDispatch === 'dispatch' && menuAfterDispatch > 0, viaDispatch + ' / 菜单 ' + menuAfterDispatch + ' 项')
+await dismissMenu()
+await page.waitForTimeout(400)
+
+// 盖一层在行中心上：命中测试不落在行里 → 必须抛错，不许「反正派发得出去」就过
+await page.evaluate(() => {
+  const row = document.querySelector('.dsh-pitwall-row')
+  const b = row.getBoundingClientRect()
+  const cover = document.createElement('div')
+  cover.id = '__cover'
+  cover.style.cssText = 'position:fixed;left:' + b.left + 'px;top:' + b.top + 'px;width:' + b.width + 'px;height:' + b.height + 'px;z-index:99999;background:rgba(0,0,0,.01)'
+  document.body.appendChild(cover)
+})
+let coveredVerdict = 'no-throw'
+try {
+  await contextMenu(page.locator('.dsh-pitwall-row').first(), { timeout: 1 })
+} catch (e) {
+  coveredVerdict = /盖住/.test(String(e)) ? 'caught' : 'other: ' + String(e).slice(0, 40)
+}
+await page.evaluate(() => { const c = document.getElementById('__cover'); if (c !== null) c.remove() })
+check('元素被盖住时兜底会判红（兜底不是「放行」）', coveredVerdict === 'caught', coveredVerdict)
 
 await ctx.close()
 await browser.close()

@@ -1,5 +1,5 @@
 // 使用验收九步：展开 → 搜索 → 切档 → 置顶 → 隐藏撤销 → 快捷键。挂载走共用桩 test/harness.mjs。
-import { startServer, launch, openBoard, chromium } from './harness.mjs'
+import { startServer, launch, openBoard, chromium, contextMenu } from './harness.mjs'
 
 const PORT = 8970
 
@@ -93,7 +93,7 @@ await page.evaluate(() => {
   if (b) b.click()
 })
 await page.waitForTimeout(400)
-await page.locator('.dsh-pitwall-row').first().click({ button: 'right' })
+await contextMenu(page.locator('.dsh-pitwall-row').first())
 await page.waitForTimeout(250)
 await page.evaluate(() => {
   const b = Array.prototype.find.call(document.querySelectorAll('.dsh-pitwall-menu button'), (x) => x.textContent.indexOf('置顶') >= 0)
@@ -114,7 +114,7 @@ out.push(['04 右键置顶', s4.group.indexOf('置顶') >= 0 && s4.pinned !== nu
     const last = rows[rows.length - 1]
     return last ? (last.querySelector('.dsh-pitwall-ttl') || {}).textContent || '' : ''
   })
-await page.locator('.dsh-pitwall-row').last().click({ button: 'right' })
+await contextMenu(page.locator('.dsh-pitwall-row').last())
 await page.waitForTimeout(250)
 await page.evaluate(() => {
   const b = Array.prototype.find.call(document.querySelectorAll('.dsh-pitwall-menu button'), (x) => x.textContent.trim() === '隐藏这条')

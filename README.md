@@ -49,6 +49,7 @@ D:\Documents\deepseek-harness\default-workspace\dsh-pitwall-src
 | `docs/R156-STATEMAP-FIELDS.md` | 同一个坑摔两次（`spd`、`title`/`events`）之后，把「字段清单」交给机器数：豁免表要写理由、变异验证、以及那条偶发红的断言是怎么修好的 |
 | `test/port-map.mjs` | **没有两组测试抢同一个端口**（第 157 轮）：从五种写法里数出每个文件实际监听的端口、两两求交集；再反过来查「起服务器却数不出端口」和「占端口却没进套件」。这个坑摔过三次，每次都是「单跑全绿、全量偶发红」 |
 | `docs/R157-PORT-MAP.md` | 三次端口撞车的同一副面孔（一句无关的版本号）、为什么静态数比人记可靠、两份真撞车是怎么被这一组当场抓出来的 |
+| `docs/R158-THROUGHPUT-AND-FLAKE.md` | 吞吐数字的两处出口（复制信息 / 读屏标签）与「0 = 没测出来」；发版时 `copy-title` 整组红的真因是 Playwright 的「等稳定」而不是功能，9 处真实指针右键统一改走 `contextMenu` 兜底 |
 | `tools/preview.mjs` | 从 `client.js` 抽 CSS 生成**静态预览页**：不用重启 DSH 就能看四种状态（改视觉时用它迭代，比真机截图快得多） |
 | `tools/skin-biotech.mjs` | 生成**生物科技皮肤样张**（`_shots/skin-biotech.html`）：令牌、四种状态形态、12 枚图标、动效、特效开关全在一页上；样式规范见 [docs/SKIN-BIOTECH.md](docs/SKIN-BIOTECH.md) |
 
