@@ -15,8 +15,9 @@ $root = Split-Path -Parent $PSScriptRoot
 $node = (Get-Command node -ErrorAction SilentlyContinue).Source
 if (-not $node) { throw '找不到 node' }
 
-# 活宿主探测有没有真的生效（第 141 轮）。探不到时置 $true，收尾必须说出来。
-$script:liveProbeFailed = $false
+# 活宿主探测的判定码（第 159 轮）：由 tools/live-verdict.mjs 给出，收尾那句按它说话。
+# 第 141 轮那版是一个布尔 $liveProbeFailed，把「宿主没重启」和「探不到」压成同一句警告。
+$script:liveVerdictCode = 'no-result'
 
 function Step($name, [scriptblock]$body) {
   Write-Host ''
@@ -89,22 +90,29 @@ $global:LASTEXITCODE = 0
 # 修：探测挪到最前面，结果写进 tools/host-live-result.json，README 读它。
 Write-Host ''
 Write-Host '  ▶ 活宿主探测（README 之前）' -ForegroundColor Cyan
-& $node (Join-Path $root 'tools/host-live-check.mjs') --json | Out-File -Encoding utf8 (Join-Path $env:TEMP 'pitwall-host-live-result.json')
-$liveExit = $LASTEXITCODE
-if ($liveExit -eq 0) { Write-Host '    ✓ 内存与盘一致' -ForegroundColor Green }
-elseif ($liveExit -eq 2) {
-  # ⚠ 第 141 轮：这里原来写「这不等于不一致，是没法判断」，然后 $global:LASTEXITCODE = 0 放行。
-  # 实测的后果：端口发现给每口 120ms，而 /state 冷启动要 59142ms →
-  # 永远发现不了端口 → 每次都走这一支 → 「真机上跑的是不是这份代码」这条检查
-  # **从来没有真正生效过**，而输出看起来和「一切正常」一模一样。
-  # 现在改成：探不到就大声说，并且**算一次警告**（不阻断发版，因为 DSH 可能确实没开，
-  # 但必须让人看见，不能混在绿字里）。
-  Write-Host '    ⚠ **探不到宿主 —— 这条检查这次没生效**（不等于一致）' -ForegroundColor Red
-  Write-Host '      真机上跑的是不是这份代码，本次未经验证。' -ForegroundColor Red
-  Write-Host '      常见原因：DSH 没开、或宿主冷启动超过 75 秒。' -ForegroundColor DarkGray
-  $script:liveProbeFailed = $true
+$probeFile = Join-Path $env:TEMP 'pitwall-host-live-result.json'
+& $node (Join-Path $root 'tools/host-live-check.mjs') --json | Out-File -Encoding utf8 $probeFile
+# ⚠ 第 159 轮：判定不再由这里「按退出码猜」，而是读 host-live-check 写下的 verdict。
+# 原来三件事被压成同一句「有一条检查没生效」：
+#   ① 宿主是更早的构建（bump 在 ① 步先跑，所以发版时**必然**如此）
+#   ② 版本串一样、代码不一样（改了没 bump，重启也解不掉 → 真缺陷，必须拦住）
+#   ③ 探不到宿主（是「没测」，不是「不一致」）
+$probe = $null
+try { $probe = Get-Content $probeFile -Raw -Encoding UTF8 | ConvertFrom-Json } catch { $probe = $null }
+$verdict = $null
+if ($null -ne $probe -and $null -ne $probe.verdict) { $verdict = $probe.verdict }
+$script:liveVerdictCode = if ($null -eq $verdict) { 'no-result' } else { [string]$verdict.code }
+if ($null -eq $verdict) {
+  Write-Host '    ⚠ 没读到判定（探测没跑或崩了）—— 这次真机未核对' -ForegroundColor Yellow
+} else {
+  $color = if ($verdict.code -eq 'verified') { 'Green' } elseif ($verdict.blocksShip) { 'Red' } else { 'Yellow' }
+  $mark = if ($verdict.code -eq 'verified') { '✓' } elseif ($verdict.blocksShip) { '❌' } else { '⚠' }
+  Write-Host ('    ' + $mark + ' [' + $verdict.code + '] ' + $verdict.title) -ForegroundColor $color
+  if ($verdict.detail) { Write-Host ('      ' + $verdict.detail) -ForegroundColor DarkGray }
+  if ($verdict.action -and $verdict.action -ne '无需操作') { Write-Host ('      下一步：' + $verdict.action) -ForegroundColor DarkGray }
+  # 只有「改了没 bump」这种重启也解不掉的，才真的拦住发版。
+  if ($verdict.blocksShip) { throw ('活宿主判定为真缺陷：' + $verdict.title) }
 }
-else { Write-Host '    ⚠ 宿主与盘不一致（需重启 DSH）；结果已写进交付 README' -ForegroundColor Yellow; $script:liveProbeFailed = $true }
 $global:LASTEXITCODE = 0
 
   # ④b 生成交付 README（第 100 轮回调顺序）
@@ -201,11 +209,22 @@ Step '交付物功能自检（在 finalize 之后）' {
 }
 
 Write-Host ''
-if ($script:liveProbeFailed) {
-  # 第 141 轮：不阻断发版（DSH 可能确实没开），但**必须在最后一行说出来**，
-  # 不能让它埋在第 84 行的一片绿字里。漏报方向的问题，收尾不提就是没修。
-  Write-Host '发版完成（但有一条检查没生效）⚠' -ForegroundColor Yellow
-  Write-Host '  ↑ 活宿主探测这次没通过：真机上跑的是不是这份代码，本次未经验证。' -ForegroundColor Yellow
-} else {
-  Write-Host '发版完成 ✅' -ForegroundColor Green
+# 收尾那句（第 159 轮）：说清「这次到底核对了什么」，不再用「有一条检查没生效」兜底 ——
+# 那句话把「宿主还没重启」（正常）和「探不到宿主」（没测）说成同一件事，说多了就没人看。
+switch ($script:liveVerdictCode) {
+  'verified' {
+    Write-Host '发版完成 ✅（真机已核对：内存里跑的就是这份源码）' -ForegroundColor Green
+  }
+  'needs-restart' {
+    # 发版流程里 bump 在探测之前，所以这一支是**发版的常态**，不是缺陷。
+    Write-Host '发版完成 ✅（真机未核对：宿主是更早的一次构建）' -ForegroundColor Green
+    Write-Host '  ↑ 不是失败。重启 DSH 后跑一次 node tools/host-live-check.mjs，判成 verified 才算真机核对过。' -ForegroundColor DarkGray
+  }
+  'unreachable' {
+    Write-Host '发版完成（真机未核对：探不到宿主 —— 是「没测」，不是「不一致」）⚠' -ForegroundColor Yellow
+    Write-Host '  ↑ DSH 没开，或宿主冷启动超过 75 秒。开着 DSH 时重跑一次 tools/host-live-check.mjs。' -ForegroundColor Yellow
+  }
+  default {
+    Write-Host ('发版完成（真机未核对：' + $script:liveVerdictCode + '）⚠') -ForegroundColor Yellow
+  }
 }

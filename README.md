@@ -50,6 +50,9 @@ D:\Documents\deepseek-harness\default-workspace\dsh-pitwall-src
 | `test/port-map.mjs` | **没有两组测试抢同一个端口**（第 157 轮）：从五种写法里数出每个文件实际监听的端口、两两求交集；再反过来查「起服务器却数不出端口」和「占端口却没进套件」。这个坑摔过三次，每次都是「单跑全绿、全量偶发红」 |
 | `docs/R157-PORT-MAP.md` | 三次端口撞车的同一副面孔（一句无关的版本号）、为什么静态数比人记可靠、两份真撞车是怎么被这一组当场抓出来的 |
 | `docs/R158-THROUGHPUT-AND-FLAKE.md` | 吞吐数字的两处出口（复制信息 / 读屏标签）与「0 = 没测出来」；发版时 `copy-title` 整组红的真因是 Playwright 的「等稳定」而不是功能，9 处真实指针右键统一改走 `contextMenu` 兜底 |
+| `test/live-verdict.mjs` | **活宿主判定分五种状态**（第 159 轮）：只有「改了没 bump」会拦住发版，「宿主还没重启」判绿不报警，「探不到」说成没测；并核验发版脚本 / 交付 README / 探测工具三处用的是同一份实现 |
+| `tools/live-verdict.mjs` | 判定本身（纯函数 `verdictOf(probe)`）：`verified` / `changed-without-bump` / `needs-restart` / `unreachable` / `no-result`，每种都带 title、detail、下一步 |
+| `docs/R159-LIVE-VERDICT.md` | 为什么这条探测在发版流程里**永远不可能通过**（bump 跑在探测之前），以及把一句话拆成五种状态之后，谁该红、谁该绿 |
 | `tools/preview.mjs` | 从 `client.js` 抽 CSS 生成**静态预览页**：不用重启 DSH 就能看四种状态（改视觉时用它迭代，比真机截图快得多） |
 | `tools/skin-biotech.mjs` | 生成**生物科技皮肤样张**（`_shots/skin-biotech.html`）：令牌、四种状态形态、12 枚图标、动效、特效开关全在一页上；样式规范见 [docs/SKIN-BIOTECH.md](docs/SKIN-BIOTECH.md) |
 

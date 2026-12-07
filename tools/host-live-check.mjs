@@ -45,6 +45,9 @@ import crypto from 'node:crypto'
 //   「⚠ 宿主与盘不一致（需重启）」 vs 「build null（探不到：fetch failed）」。
 // 不是其中一个写错了，是同一件事有两份实现、我只改了一份。
 import { discoverPort } from './ds-port.mjs'
+// 判定抽成纯函数（第 159 轮）：发版脚本与交付 README 用同一套话术，
+// 不再各自把「宿主落后 / 改了没 bump / 探不到」压成一句「不一致」。
+import { verdictOf } from './live-verdict.mjs'
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url))
 const FOUND = await discoverPort()
@@ -127,6 +130,9 @@ const out = {
   exact: liveHash !== null,
   error: err,
 }
+// 判定（第 159 轮）：退出码只说「过没过」，这里说「是哪一种」。
+// `--json` 的消费方（ship.ps1 / gen-delivery-readme.mjs）都读这个字段，别自己再判一遍。
+out.verdict = verdictOf(out)
 
 if (AS_JSON) {
   console.log(JSON.stringify(out, null, 2))
@@ -176,6 +182,13 @@ if (AS_JSON) {
   } else {
     console.log('  ❌ 宿主 ' + live.build + ' ≠ 源码 ' + disk + ' —— 内存比盘旧，需要重启 DSH')
   }
+  // 判定那一行（第 159 轮）：上面那些是「量到了什么」，这一行是「所以怎么办」。
+  // 三种情况以前被发版脚本压成同一句「有一条检查没生效」，现在分开说。
+  const v = out.verdict
+  console.log('')
+  console.log('  判定：' + v.code + ' —— ' + v.title)
+  if (v.detail !== '') console.log('    ' + v.detail)
+  if (v.action !== '' && v.action !== '无需操作') console.log('    下一步：' + v.action)
 }
 
 process.exit(same ? 0 : (live === null ? 2 : 1))

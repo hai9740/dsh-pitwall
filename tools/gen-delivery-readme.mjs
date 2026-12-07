@@ -11,6 +11,9 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+// 判定与发版脚本共用一份实现（第 159 轮）：不然「宿主落后 / 改了没 bump / 探不到」
+// 这三个状态会在三处各说各的话。
+import { verdictOf } from './live-verdict.mjs'
 
 // 仓库根（不是交付目录）：last-run.json 在那儿
 const ROOT = fileURLToPath(new URL('../', import.meta.url))
@@ -109,9 +112,13 @@ lines.push('')
     lines.push('**没读到 `tools/host-live-result.json`** —— 说明这次发版没跑探测，或者探测崩了。')
     lines.push('这不是「一致」，是「没测」。')
   } else {
+    // ⚠ 第 159 轮：判定走 tools/live-verdict.mjs，与发版脚本、host-live-check 同一份实现。
+    // 原来这里自己写了一遍 if/else，同一件事三处话术各说各的 —— 第 157 轮端口那次就是这么漂的。
+    const v = verdictOf(r)
     lines.push('| 项 | 值 |')
     lines.push('|---|---|')
     lines.push('| 探测时间 | `' + r.at + '` |')
+    lines.push('| **判定** | **`' + v.code + '`** —— ' + v.title + ' |')
     lines.push('| 宿主 `build` | `' + (r.live === null ? '（探不到）' : r.live) + '` |')
     lines.push('| 盘上 `HOST_BUILD` | `' + (r.disk === null ? '（读不到）' : r.disk) + '` |')
     if (r.liveHash !== null && r.liveHash !== undefined) {
@@ -119,21 +126,14 @@ lines.push('')
       lines.push('| 盘上 `sha256` | `' + String(r.diskHash || '').slice(0, 16) + '…` |')
     }
     lines.push('')
-    if (r.same === true) {
-      lines.push(r.exact === true
-        ? '✅ **内存里跑的源码哈希和盘上一致。**'
-        : '✅ 版本串一致（这个宿主版本不报 `codeHash`，所以只证明了版本串，没证明是同一份代码）。')
-    } else if (r.live === null) {
-      // ⚠ 文案带端口来源（第 141 轮）：原来一律写「DSH 没跑，或端口不是 50316」，
-      // 把「我没找到它在哪」和「它没起」说成同一句话 —— 而这两种的下一步完全不同。
-      lines.push('⚠ **探不到宿主** —— ' + (r.how || ('DSH 没跑，或端口不是 ' + r.port)) +
-        '。这不等于不一致，是没法判断。')
-    } else if (r.buildSame === true && r.hashSame === false) {
-      lines.push('❌ **版本串一样但源码不同** —— 改了代码没 bump，或者内存里是旧版。')
+    lines.push((v.ok ? '✅ ' : (v.blocksShip ? '❌ ' : '⚠ ')) + '**' + v.title + '**')
+    if (v.detail !== '') {
       lines.push('')
-      lines.push('    内存 `' + String(r.liveHash || '').slice(0, 16) + '…`  ≠  盘上 `' + String(r.diskHash || '').slice(0, 16) + '…`')
-    } else {
-      lines.push('❌ **宿主 `' + r.live + '` ≠ 盘上 `' + r.disk + '`** —— 内存比盘旧，需要重启 DSH。')
+      lines.push('    ' + v.detail)
+    }
+    if (v.action !== '' && v.action !== '无需操作') {
+      lines.push('')
+      lines.push('**下一步**：' + v.action)
     }
   }
   lines.push('')
