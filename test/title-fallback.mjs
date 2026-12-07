@@ -88,7 +88,7 @@ async function shoot(port, cfg) {
 }
 
 // ① 真机主场景：DSH 不给 title，宿主 /state 报 title → 必须显示真标题
-const A = await shoot(8950, {
+const A = await shoot(9110, {
   rows: [
     { id: 't1', summaryTitle: null, ageMin: 2 },
     { id: 't2', summaryTitle: null, ageMin: 5 },
@@ -109,7 +109,7 @@ check('**一个「新会话」都没有**（这是先生截图里那片字）',
   A.titles.indexOf('新会话') < 0, JSON.stringify(A.titles))
 
 // ② summary.title 有值时以它为准（DSH 自己算的更新）
-const B = await shoot(8951, {
+const B = await shoot(9111, {
   rows: [{ id: 't3', summaryTitle: 'DSH 给的标题', ageMin: 3 }],
   stateTitles: { t3: '宿主给的旧标题' },
 })

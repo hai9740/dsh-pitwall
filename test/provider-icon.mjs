@@ -321,7 +321,7 @@ const ROWS = [
   { id: 'p9', title: T9, model: { provider: 'magpie', model: 'commandcode/deepseek/deepseek-v4.1-flash' } },
 ]
 
-const A = await shoot(8960, ROWS)
+const A = await shoot(9100, ROWS)
 const by = A.by
 console.log('=== ① 七种真实来源各画成什么 ===')
 for (const r of A.rows) {
@@ -403,8 +403,8 @@ const LONG = [
 ]
 const WITH = LONG.map((t, i) => ({ id: 'w' + i, title: t, model: { provider: 'magpie', model: 'opencode-go/deepseek-v4.1-flash' } }))
 const WITHOUT = LONG.map((t, i) => ({ id: 'w' + i, title: t, model: null }))
-const B = await shoot(8961, WITH)
-const C = await shoot(8962, WITHOUT)
+const B = await shoot(9101, WITH)
+const C = await shoot(9102, WITHOUT)
 console.log('')
 console.log('=== ⑤ 代价：同一批标题，有图标 vs 无图标 ===')
 const sum = (o) => o.rows.reduce((a, r) => a + (r.ttlW === null ? 0 : r.ttlW), 0)
@@ -423,8 +423,8 @@ check('**每行代价 ≤ 12px**（12px 图标 + 两侧 gap，靠负边距收回
 const COMPACT = LONG.slice(0, 3)
 const CI = COMPACT.map((t, i) => ({ id: 'k' + i, title: t, model: { provider: 'magpie', model: 'opencode-go/deepseek-v4.1-flash' } }))
 const CN = COMPACT.map((t, i) => ({ id: 'k' + i, title: t, model: null }))
-const D = await shoot(8963, CI, { width: 'compact', ageMs: 40 * 3600 * 1000 })
-const E = await shoot(8964, CN, { width: 'compact', ageMs: 40 * 3600 * 1000 })
+const D = await shoot(9103, CI, { width: 'compact', ageMs: 40 * 3600 * 1000 })
+const E = await shoot(9104, CN, { width: 'compact', ageMs: 40 * 3600 * 1000 })
 console.log('')
 console.log('=== ⑥ 窄版（264px，隔天的行被压成单行）===')
 const dw = sum(D)
@@ -459,7 +459,7 @@ const VIS = [
   { id: 'v5', title: 'v-workbuddy', model: { provider: 'workbuddy', model: 'step-5-preview' } },
   { id: 'v6', title: 'v-bailian', model: { provider: 'magpie', model: 'bailian-token-plan/deepseek-v4.1-flash-1017' } },
 ]
-const V = await shoot(8965, VIS, { shotIcons: true })
+const V = await shoot(9105, VIS, { shotIcons: true })
 console.log('')
 console.log('=== ⑦ 图标在真实像素上的对比度（WCAG 相对亮度，只算墨迹像素）===')
 const vis = V.visual

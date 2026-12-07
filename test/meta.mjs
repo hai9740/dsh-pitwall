@@ -233,6 +233,11 @@ check('无限动画只给 wait / fail，不在跑的行不许常驻动', () => {
     // 但这是用户明确要的视觉标识，且只动 transform；原本「在跑不许动」的顾虑
     // 是怕 7 个会话同时呼吸成噪音，而旋转环语义清晰、不算噪音。
     if (selector.includes('pwp-dot[data-run') || selector.includes('dsh-pitwall-dot[data-run')) continue
+    // 第 152 轮：在跑行的能量横扫（.row[data-phase="run"]::before）。
+    // 为什么放行：它是「在跑」这一档唯一的整行级信号，先生明确要更夸张；
+    // 成本上限明确 —— 同一时刻在跑的行最多 1 屏（面板高度封顶，实测最多 7~9 行），
+    // 一条横扫 = 1 个合成层且只动 transform/opacity；lite/off 档已在 CSS 里点名停掉。
+    if (selector.includes('data-phase="run"') && /-row(?:\[|::before)/.test(selector) && selector.includes('::before')) continue
     // 皮肤的行级走光：JS 侧 beamIds 已限制「最多 4 条在跑行」，不随行数增长
     if (selector.includes('bio-rowbeam')) continue
     // 面板边框走光：整个面板只有 1 条，且只在「有会话在跑」时才有意义
@@ -249,6 +254,12 @@ check('无限动画只给 wait / fail，不在跑的行不许常驻动', () => {
     if (selector.includes('bio-cyber-box')) continue
     // 心电线：面板里 1 条，描边流动（stroke-dashoffset 已在 KEYFRAME_ALLOW 说明）
     if (selector.includes('bio-ecg')) continue
+    // 冷启动全屏加载态（第 160 轮，先生要的「更夸张更炫酷」）：
+    // **整块面板只有一份**，不是每行一个 —— 它替代的是「一行都还没有」时的空面板，
+    // 生命周期和 pxload 同档：拿不到第一份 /state 时才挂，数据一到整个子树卸载。
+    // 节点数恒定（3 halo + 3 ring + 1 sat + 1 flare + 1 core + 1 scan + 3 dot + 1 bar），
+    // 不随会话数增长，且全部只动 transform / opacity。
+    if (selector.includes('pwp-boot')) continue
     // 皮肤的面板级装饰（.bio-*）全屏只有一份，与「每行一个」是两回事：放行。
     // 判据：属于皮肤装饰，且没有挂在行/圆点上——行级的一律不放行。
     if (/\.bio-[\\w-]/.test(selector) && !/pwp-row|dsh-pitwall-row|pwp-dot|dsh-pitwall-dot/.test(selector)) continue

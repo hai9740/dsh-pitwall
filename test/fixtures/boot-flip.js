@@ -62,6 +62,19 @@ window.__mount = function () {
       if (name === 'sessions') {
         var mode = window.__renameMode || 'ok'
         var svc = {
+          // 第 152 轮：findCurrentId 走的是 retainInfo(id).getSnapshot().retainedBy.mainView > 0，
+          // 桩没有这个方法时**每一行都不是「当前」**，于是 data-cur 恒空、行级横扫测不出来。
+          // window.__current 指定哪一行被主视图持有；不给就返回空对象（行为与旧桩一致）。
+          retainInfo: function (id) {
+            return {
+              getSnapshot: function () {
+                return {
+                  referenceCount: window.__current === id ? 1 : 0,
+                  retainedBy: window.__current === id ? { mainView: 1 } : {},
+                }
+              },
+            }
+          },
           using: function (id, options, fn) {
             // 真 DSH 的 using 是 async 方法（contract/sessions.ts:66 返回 Promise<T>），
             // 回调里的同步 throw 会变成 rejected promise，不是同步抛。

@@ -85,7 +85,7 @@ async function shoot(port, cfg) {
 }
 
 // A：三个孩子全干完
-const A = await shoot(8975, {
+const A = await shoot(9112, {
   parent: 'DA', title: 'DA-孩子全干完',
   kids: [{ id: 'k1' }, { id: 'k2' }, { id: 'k3' }],
   sessions: { DA: mk(), k1: mk(), k2: mk(), k3: mk() },

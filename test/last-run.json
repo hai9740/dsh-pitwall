@@ -1,7 +1,7 @@
 {
-  "at": "2026-12-04T05:08:24.863Z",
-  "groups": 53,
-  "pass": 694,
+  "at": "2026-12-07T05:34:22.644Z",
+  "groups": 57,
+  "pass": 797,
   "perGroup": [
     {
       "name": "toc-halfbroken",
@@ -91,6 +91,16 @@
     {
       "name": "log-tail-window",
       "pass": 24,
+      "ok": true
+    },
+    {
+      "name": "host-trash",
+      "pass": 31,
+      "ok": true
+    },
+    {
+      "name": "host-archive",
+      "pass": 23,
       "ok": true
     },
     {
@@ -266,6 +276,16 @@
     {
       "name": "provider-icon",
       "pass": 26,
+      "ok": true
+    },
+    {
+      "name": "archive-trash",
+      "pass": 28,
+      "ok": true
+    },
+    {
+      "name": "run-loader",
+      "pass": 21,
       "ok": true
     }
   ]

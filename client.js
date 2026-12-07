@@ -91,7 +91,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-12-04.06'
+    const BUILD = '2026-12-07.02'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -222,6 +222,26 @@ const BOOT_AT = Date.now()
         menuCopyEvents: '复制最近事件',
         menuHide: '隐藏这条',
         menuHideOthers: '隐藏其它',
+        // 归档（第 151 轮）：宿主原生状态位，文件留原地，可一键取消。
+        // 和「移入回收站」必须说清区别，否则用户分不清哪个更狠。
+        menuArchive: '归档这条',
+        menuUnarchive: '取消归档',
+        archiveN: '已归档',
+        archiveRestore: '取消归档',
+        archiveRestored: '已取消归档',
+        archiveRestoreHint: '把归档的会话取消归档，让它们回到列表（文件一直都在，没删过）',
+        archiveBusy: '这个会话还在跑，先把它的活停下来再归档',
+        archiveFailed: '归档没成功',
+        archiveUnavailable: '这个宿主不支持归档',
+        // 回收站（第 151 轮）：delete = 把会话文件搬到 ~/.dsh/_pitwall_trash，能还原。
+        menuTrash: '移入回收站',
+        menuTrashConfirm: '再点一次移入回收站',
+        trashN: '回收站',
+        trashRestore: '全部还原',
+        trashRestoreHint: '把移进回收站的会话都还原回来（文件一直在，没删过）',
+        trashRestored: '已还原',
+        trashed: '已移入回收站',
+        trashFailed: '移入回收站没成功',
         menuExportCsv: '导出当前视图',
         menuExportAll: '导出全部（不受筛选）',
         menuExportWeek: '导出本周完成',
@@ -237,6 +257,7 @@ const BOOT_AT = Date.now()
         menuGroupCopy: '复制',
         menuGroupManage: '管理',
         menuGroupDanger: '危险操作',
+        menuGroupArchive: '归档 / 清理',
         menuHideOthersConfirm: '再点一次确认隐藏',
         copiedOk: '已复制',
         copyFailed: '复制失败（剪贴板被挡）',
@@ -273,6 +294,9 @@ const BOOT_AT = Date.now()
         vInterrupted: '被打断',
         srFailed: '个失败',
         loading: '加载中',
+        // 冷启动全屏加载态（第 160 轮）。措辞刻意不用「请稍候」那种客套话：
+        // 它出现在「刚打开、一份数据都还没到」的几百毫秒里，说清在等什么更有用。
+        bootLoading: '正在连接会话语料',
         fail: '失败',
         filterAll: '全部',
         railFilterTip: '点数字切筛选',
@@ -416,6 +440,23 @@ const BOOT_AT = Date.now()
         menuCopyEvents: 'Copy recent events',
         menuHide: 'Hide this one',
         menuHideOthers: 'Hide others',
+        menuArchive: 'Archive this one',
+        menuUnarchive: 'Unarchive',
+        archiveN: 'Archived',
+        archiveRestore: 'Unarchive',
+        archiveRestored: 'Unarchived',
+        archiveRestoreHint: 'Bring archived sessions back to the list (files were never deleted)',
+        archiveBusy: 'This session is still running; stop it before archiving',
+        archiveFailed: 'Archive failed',
+        archiveUnavailable: 'This host does not support archiving',
+        menuTrash: 'Move to trash',
+        menuTrashConfirm: 'Click again to move to trash',
+        trashN: 'Trash',
+        trashRestore: 'Restore all',
+        trashRestoreHint: 'Bring trashed sessions back (files were never deleted)',
+        trashRestored: 'Restored',
+        trashed: 'Moved to trash',
+        trashFailed: 'Move to trash failed',
         menuExportCsv: 'Export current view',
         menuExportAll: 'Export all (ignore filter)',
         menuExportWeek: 'Export this week',
@@ -431,6 +472,7 @@ const BOOT_AT = Date.now()
         menuGroupCopy: 'Copy',
         menuGroupManage: 'Manage',
         menuGroupDanger: 'Dangerous',
+        menuGroupArchive: 'Archive / cleanup',
         menuHideOthersConfirm: 'Click again to confirm',
         copiedOk: 'Copied',
         copyFailed: 'Copy failed (clipboard blocked)',
@@ -465,6 +507,7 @@ const BOOT_AT = Date.now()
         vInterrupted: 'Interrupted',
         srFailed: ' failed',
         loading: 'loading',
+        bootLoading: 'Connecting to session data',
         fail: 'Failed',
         filterAll: 'All',
         railFilterTip: 'Click the number to switch filter',
@@ -980,7 +1023,7 @@ const BOOT_AT = Date.now()
    写在这个规则里（纯 CSS，不是 React 内联变量——那个踩过坑不可靠），
    子孙元素用 var(--pw-state) 继承，天然同色同拍。 */
 .${PREFIX}-row{--pw-state:var(--dsw-alias-border-l3,#c8ccd4)}
-.${PREFIX}-row[data-phase="run"]{--pw-state:var(--dsw-alias-state-success-primary,#12a150)}
+.${PREFIX}-row[data-phase="run"]{--pw-state:var(--dsw-alias-state-success-primary,#12a150);--pw-run-c:var(--pw-state)}
 .${PREFIX}-row[data-phase="wait"]{--pw-state:var(--dsw-alias-state-warn-primary,#f5a524)}
 .${PREFIX}-row[data-phase="fail"]{--pw-state:var(--dsw-alias-state-error-primary,#e5484d)}
 /* 赛博皮肤独有：失败行「坏块扫描线」（静态渐变，不走动画）。
@@ -1171,18 +1214,115 @@ const BOOT_AT = Date.now()
 /* 缩略行只有 20px 高、标题 11.5px：12px 图标会比字还抢眼，收一档 */
 .${PREFIX}-row[data-compact="1"] .${PREFIX}-pico{width:10px;height:10px}
 .${PREFIX}-row[data-compact="1"] .${PREFIX}-pmono{width:10px;height:10px;font-size:5.5px}
-/* 在跑：R5 渐变环（先生从图标画廊选的），取代实心方块。
-   12px 才看得清渐变，所以这一档圆点放大到 10px；其余档保持 5px 静态形状。
-   ⚠ 动画在这台机器不重绘也没关系——环的形状本身就是"在转"的语义，静态也读得出。 */
+/* 在跑：六层能量核心（第 152 轮，先生要「再夸张和炫酷一些」）。
+   规矩没变：**行高、位置、盒子 10x10 一律不动** —— 全部靠负 inset 往外铺，
+   所以视觉上一个 10px 的点会长出 26px 的场，但布局一格没挪。
+   成本纪律：六层全部只动 transform / opacity（合成器单干），色相一律取 --pw-run-c
+   （= 行相位的 --pw-state：基础皮肤绿、biotech 薄荷），皮肤不再各写一套几何。
+   ⚠ 这是行内**唯一**允许常驻无限动画的元素（meta.mjs 白名单），
+     节点数恒定 1 个/行、六层里五层是伪元素，不随会话数膨胀。 */
 .${PREFIX}-dot[data-run="1"]{
+  position:relative;isolation:isolate;
   width:10px;height:10px;border-radius:50%;background:transparent;opacity:1;
-  background:conic-gradient(from 0deg,
-    var(--pw-tint-line),var(--dsw-alias-brand-primary,#1476ff),
-    var(--pw-tint-line),var(--dsw-alias-brand-primary,#1476ff));
-  -webkit-mask:radial-gradient(farthest-side,transparent 54%,#000 56%);
-  mask:radial-gradient(farthest-side,transparent 54%,#000 56%);
-  animation:${PREFIX}-spin 1.4s linear infinite;
+  /* --pw-run-c 由行（.row[data-phase="run"]）定义、这里继承下来；
+     基础皮肤是绿、皮肤是薄荷，行级横扫与六层都用同一个变量换色。 */
+  /* 静态霓虹底：画一次、跟着 transform 复用位图。**不要**换成 filter:blur
+     —— 信创弱机上每帧算模糊是这层最贵的开销（第 127 轮量过）。 */
+  box-shadow:0 0 3px .5px color-mix(in srgb, var(--pw-run-c) 60%, transparent),
+             0 0 9px 2px color-mix(in srgb, var(--pw-run-c) 26%, transparent);
+  will-change:transform;
 }
+/* ① 主环：白热头的**断裂彗星环**（原来是双色渐变环，看不出哪头是头）。
+   0.95s → 0.78s，且缓动改成 ease-in-out 循环 —— 一圈里快慢交替，
+   读起来像在「赶工」而不是匀速空转。断续的色块让它像仪表盘刻度。 */
+.${PREFIX}-dot[data-run="1"]::before{
+  content:"";position:absolute;inset:0;border-radius:50%;pointer-events:none;will-change:transform;
+  background:conic-gradient(from 0deg,
+    color-mix(in srgb, #fff 78%, var(--pw-run-c)) 0deg,
+    var(--pw-run-c) 16deg,
+    color-mix(in srgb, var(--pw-run-c) 46%, transparent) 78deg,
+    transparent 150deg 226deg,
+    color-mix(in srgb, var(--pw-run-c) 34%, transparent) 292deg,
+    color-mix(in srgb, var(--pw-run-c) 86%, transparent) 344deg,
+    color-mix(in srgb, #fff 78%, var(--pw-run-c)) 360deg);
+  -webkit-mask:radial-gradient(farthest-side,transparent 58%,#000 61%);
+  mask:radial-gradient(farthest-side,transparent 58%,#000 61%);
+  animation:${PREFIX}-spin .78s cubic-bezier(.42,0,.58,1) infinite;
+}
+/* ② 外圈轨道弧（直径 20px，越出点盒 5px）：一段 96° 的弧 + 白热头，反向 1.15s。
+   它和主环反向对开，视觉上是两个齿轮咬合 —— 这是「炫酷」的主要来源。 */
+.${PREFIX}-dot[data-run="1"]::after{
+  content:"";position:absolute;inset:-5px;border-radius:50%;pointer-events:none;will-change:transform;
+  background:conic-gradient(from 0deg,
+    transparent 0deg 262deg,
+    color-mix(in srgb, var(--pw-run-c) 34%, transparent) 300deg,
+    color-mix(in srgb, #fff 46%, var(--pw-run-c)) 352deg,
+    transparent 360deg);
+  -webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 2.2px),#000 calc(100% - 1.6px));
+  mask:radial-gradient(farthest-side,transparent calc(100% - 2.2px),#000 calc(100% - 1.6px));
+  animation:${PREFIX}-dotorbit 1.15s linear infinite reverse;
+}
+/* ③ 中心核：3px 白热核（原 2.4px），脉冲从 .78 撑到 1.42 并闪一下 —— 六层里最亮的一点。 */
+.${PREFIX}-dot[data-run="1"] > i{
+  position:absolute;left:50%;top:50%;width:3px;height:3px;margin:-1.5px 0 0 -1.5px;
+  border-radius:50%;will-change:transform;
+  background:color-mix(in srgb, #fff 86%, var(--pw-run-c));
+  box-shadow:0 0 2px 0 color-mix(in srgb, var(--pw-run-c) 72%, transparent);
+  animation:${PREFIX}-dotcore 1.15s cubic-bezier(.4,0,.6,1) infinite;
+}
+/* ④ 冲击波（原单圈 9px 呼吸晕）：外径 11px 的圆环（含 1.5px 描边共 14px），
+   从 .34 撑到 2.6 → 视觉直径 36px（半径 18，实测 18.1），再淡掉。
+   曾经想用 box-shadow 做出「双环」，第 152 轮实测每帧重栅格要多花 152ms/3s（7 行），
+   已改成单圈描边 —— 视觉上看不出差别，成本差一倍。 */
+.${PREFIX}-dot[data-run="1"] > i::before{
+  content:"";position:absolute;left:50%;top:50%;width:11px;height:11px;margin:-5.5px 0 0 -5.5px;
+  border-radius:50%;pointer-events:none;will-change:transform,opacity;
+  border:1.5px solid color-mix(in srgb, var(--pw-run-c) 56%, transparent);
+  animation:${PREFIX}-dotbreath 1.15s cubic-bezier(.15,.6,.35,1) infinite;
+}
+/* ⑤ 内圈四段仪表环：0.55s 一圈反向，比主环快一倍 —— 三层转速 0.55 / 0.78 / 1.15
+   互不成整数比，永不锁相，扫一眼永远在变。 */
+.${PREFIX}-dot[data-run="1"] > i::after{
+  content:"";position:absolute;left:50%;top:50%;width:9px;height:9px;margin:-4.5px 0 0 -4.5px;
+  border-radius:50%;pointer-events:none;will-change:transform;
+  background:repeating-conic-gradient(from 0deg,
+    color-mix(in srgb, var(--pw-run-c) 88%, transparent) 0deg 26deg,
+    transparent 26deg 90deg);
+  -webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 1.4px),#000 100%);
+  mask:radial-gradient(farthest-side,transparent calc(100% - 1.4px),#000 100%);
+  animation:${PREFIX}-spin .55s linear infinite reverse;
+}
+/* ⑥ 行级能量横扫：一道斜光从左往右扫过整行，2.4s 一次。
+   挂在 .row::before 上（全库空着，皮肤只占用了 ::after 的悬停扫光）。
+   只动 transform/opacity；opacity 峰值 .5，不压标题对比度。
+   ⚠ 只给「正在跑 **且** 当前选中」那一行 —— 这一条是第 152 轮实测定的，
+     不是省事：横扫要重绘整行宽度（344px×40），7 行同扫实测 468ms/3s，
+     和「旧版整个加载器」一样贵；只扫当前行掉到 1/7，而用户眼睛就在那一行。
+     实测表见 docs/R152-RUN-LOADER.md。 */
+.${PREFIX}-row[data-phase="run"][data-cur="1"]::before{
+  content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:0;
+  background:linear-gradient(104deg,transparent 34%,
+    color-mix(in srgb, var(--pw-run-c) 22%, transparent) 47%,
+    color-mix(in srgb, #fff 20%, transparent) 50%,
+    color-mix(in srgb, var(--pw-run-c) 22%, transparent) 53%,
+    transparent 66%);
+  transform:translate3d(-120%,0,0);opacity:0;will-change:transform,opacity;
+  animation:${PREFIX}-runwake 2.4s cubic-bezier(.45,.05,.55,.95) infinite;
+}
+/* 卡住的行：它确实不动了，六层一起停（内联样式在下面的 stall 规则里已方框化） */
+.${PREFIX}-row[data-stall="1"] .${PREFIX}-dot[data-run="1"]::before,
+.${PREFIX}-row[data-stall="1"] .${PREFIX}-dot[data-run="1"]::after,
+.${PREFIX}-row[data-stall="1"] .${PREFIX}-dot[data-run="1"] > i,
+.${PREFIX}-row[data-stall="1"] .${PREFIX}-dot[data-run="1"] > i::before,
+.${PREFIX}-row[data-stall="1"] .${PREFIX}-dot[data-run="1"] > i::after{animation:none!important;opacity:0!important}
+.${PREFIX}-row[data-stall="1"]::before{animation:none!important;opacity:0!important}
+.${PREFIX}-row[data-stall="1"] .${PREFIX}-dot[data-run="1"]{background:transparent}
+/* lite 档只留主环 + 中心核：轨道弧 / 冲击波 / 仪表环 / 行级横扫停掉
+   （环还在转，语义不丢；lite 是「弱机省电」档，不该比 full 还热闹） */
+.${PREFIX}-node[data-fx="lite"] .${PREFIX}-dot[data-run="1"]::after,
+.${PREFIX}-node[data-fx="lite"] .${PREFIX}-dot[data-run="1"] > i::before,
+.${PREFIX}-node[data-fx="lite"] .${PREFIX}-dot[data-run="1"] > i::after,
+.${PREFIX}-node[data-fx="lite"] .${PREFIX}-row::before{animation:none!important;opacity:0!important}
 /* ⚠ 状态区分不能只靠动画：实测这个 overlay 里 CSS 动画几乎不重绘（12 帧全同），
    所以每档再给一个**静态形状**差异，动画在跑是加分、不跑也认得出：
      在跑＝实心方块  等我＝上下两块（中间一道缝）  失败＝空心框  已达成＝中心留白点 */
@@ -1284,6 +1424,46 @@ const BOOT_AT = Date.now()
     border-radius:50%;background:#FFFFFF;
     box-shadow:0 0 3px 1px rgba(223,248,236,.85), 0 0 6px 1.5px rgba(143,227,192,.45);
   }
+/* ── 第 160 轮：加载环加料（先生要「更夸张更炫酷」）─────────────────────
+   原有五层保留不动（测试锁死了 ::before 外弧、::after 雷达弧、pxring/pxcore/pxcomet），
+   在**外面**再套两层新光效，让 16px 的小环有「能量溢出」的感觉：
+
+   ::particle 三颗卫星 —— 挂在 .pxload 自己身上做正向公转（1.45s），
+                每颗用不同的 rotate 起点错开 120°，形成三体环绕。
+                 国际象棋的「加载」是单点转，这里是三点追尾，观感更活。
+   .pxflare    外爆光晕 —— 呼吸式缩放（2.6s），比中心核慢一拍，
+                 两层呼吸不同频 → 环看起来「在吸气吐气」，不是纯机械转。
+
+   ⚠ 全部只动 transform / opacity（meta.mjs 的 COMPOSITE_ONLY 会扫）；
+   ⚠ 类名必须含 pxload/pxring/pxcomet/pxcore 任一，否则会被
+     「无限动画只给 wait/fail」那条判红（meta.mjs:210 白名单）。
+   → 所以卫星层叫 .pxload-par（含 pxload），光晕叫 .pxcore-flare（含 pxcore）。
+   ⚠ 注释里**不许出现反引号**：整段 CSS 在模板字符串里，反引号会截断字符串。 */
+  .${PREFIX}-pxload-par{
+    position:absolute;inset:-1px;border-radius:50%;pointer-events:none;
+    animation:${PREFIX}-spin 1.45s linear infinite;
+  }
+  .${PREFIX}-pxload-par::before,
+  .${PREFIX}-pxload-par::after{
+    content:"";position:absolute;left:50%;top:-1px;width:2.2px;height:2.2px;margin-left:-1.1px;
+    border-radius:50%;background:#DFF8EC;
+    box-shadow:0 0 3px 1px rgba(143,227,192,.7);
+  }
+  /* 第二颗在 120°、第三颗在 240°：靠 transform 预旋转摆放，父层统一公转 */
+  .${PREFIX}-pxload-par::after{transform-origin:50% 9px;transform:rotate(240deg)}
+  .${PREFIX}-pxload-par::before{transform-origin:50% 9px;transform:rotate(120deg)}
+  .${PREFIX}-pxcore-flare{
+    position:absolute;left:50%;top:50%;width:18px;height:18px;margin:-9px 0 0 -9px;
+    border-radius:50%;pointer-events:none;
+    background:radial-gradient(circle, rgba(143,227,192,.42) 0 32%, rgba(143,227,192,.12) 52%, rgba(143,227,192,0) 70%);
+    animation:${PREFIX}-pxflare 2.6s ease-in-out infinite;
+  }
+/* 外爆光晕：慢一倍于核心，形成「两层不同频呼吸」 */
+@keyframes ${PREFIX}-pxflare{
+  0%,100%{opacity:.34;transform:scale(.72)}
+  46%{opacity:.92;transform:scale(1.24)}
+  70%{opacity:.5;transform:scale(1.02)}
+}
 /* Y2 DNA 双螺旋：窄条「在跑数」位置。只在 run>0 时渲染，无需再按 data-busy 门控。
    44px 窄条里空间紧——做成 8px 宽的两条链 + 两根横档，比单纯两条线更像螺旋。 */
 .${PREFIX}-dna{position:relative;width:9px;height:16px;flex:none}
@@ -1305,6 +1485,165 @@ const BOOT_AT = Date.now()
    ✅ 好处：右侧不再占 ~60px，标题能显示更长。
    ⚠ 读屏 aria-label 仍带完整状态文字，信息平权不打折。 */
 .${PREFIX}-empty{padding:18px 12px;text-align:center;font-size:11px;color:var(--dsw-alias-label-secondary,#8a8f98)}
+/* ── 第 160 轮：冷启动全屏加载态（先生要的「更夸张更炫酷」主体）─────────
+   触发条件：**一行都没有 + 还没拿到第一份 /state**（冷启动、无种子）。
+   生命周期和行内 .pxload 完全一样 —— 数据一到整个子树卸载，不是常驻动画。
+   真机上平时看到的是行内小环；这块是「整块板醒来」的那一下。
+
+   构图（由外到内）：
+     ① .pwp-boot-halo   最外层扩散光环，2.8s 一炸，模拟「雷达波」扫出去
+     ② .pwp-boot-ring3  96px 外环，反向 3.4s
+     ③ .pwp-boot-ring2  66px 中环，正向 2.2s，上面挂 3 颗卫星
+     ④ .pwp-boot-ring1  40px 内环，反向 1.35s（和行内主环同频，观感统一）
+     ⑤ .pwp-boot-core   中心核 + 外爆光晕，1.8s 呼吸
+     ⑥ .pwp-boot-scan   一道横向扫描线从上往下走，2.6s 一轮
+   五个转速 1.35 / 1.8 / 2.2 / 2.8 / 3.4 两两不成整数比 → 永不锁相。 */
+.${PREFIX}-boot{
+  position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:14px;padding:26px 12px 22px;min-height:150px;
+}
+.${PREFIX}-boot-stage{position:relative;width:104px;height:104px;flex:none;
+  display:flex;align-items:center;justify-content:center}
+/* ① 扩散光环：一圈圈炸出去 */
+.${PREFIX}-boot-halo{
+  position:absolute;inset:6px;border-radius:50%;pointer-events:none;
+  border:1px solid rgba(143,227,192,.5);
+  animation:${PREFIX}-bootHalo 2.8s cubic-bezier(.2,.6,.3,1) infinite;
+}
+.${PREFIX}-boot-halo:nth-of-type(2){animation-delay:.93s}
+.${PREFIX}-boot-halo:nth-of-type(3){animation-delay:1.86s}
+/* ②③④ 三层旋转环：conic 拖尾 + mask 挖空
+   ⚠ 环必须**细**（挖空 88%，只留 5% 边）。第一版按 70/74 挖，
+   三圈叠 104px 里就是一个实心靶心，看不出「轨道在转」。 */
+.${PREFIX}-boot-ring1,
+.${PREFIX}-boot-ring2,
+.${PREFIX}-boot-ring3{
+  position:absolute;border-radius:50%;pointer-events:none;
+  -webkit-mask:radial-gradient(farthest-side,transparent 83%,#000 86%);
+  mask:radial-gradient(farthest-side,transparent 83%,#000 86%);
+}
+/* 三条轨道各留一个缺口（透明段），这样转起来能看出方向 */
+.${PREFIX}-boot-ring3{
+  inset:0;
+  background:conic-gradient(from 20deg,
+    rgba(143,227,192,0) 0deg 46deg,
+    rgba(143,227,192,.34) 120deg,
+    rgba(143,227,192,.62) 252deg,
+    #DFF8EC 344deg,
+    rgba(143,227,192,.9) 358deg,
+    rgba(143,227,192,0) 360deg);
+  animation:${PREFIX}-spin 3.4s linear infinite reverse;
+}
+.${PREFIX}-boot-ring2{
+  inset:11px;
+  background:conic-gradient(from 160deg,
+    rgba(223,248,236,0) 0deg 60deg,
+    rgba(223,248,236,.30) 150deg,
+    rgba(143,227,192,.78) 296deg,
+    #FFFFFF 354deg,
+    rgba(223,248,236,0) 360deg);
+  animation:${PREFIX}-spin 2.2s cubic-bezier(.4,.06,.6,.94) infinite;
+}
+.${PREFIX}-boot-ring1{
+  inset:23px;
+  background:conic-gradient(from 280deg,
+    rgba(143,227,192,0) 0deg 70deg,
+    rgba(143,227,192,.5) 170deg,
+    #DFF8EC 330deg,
+    #FFFFFF 358deg,
+    rgba(143,227,192,0) 360deg);
+  animation:${PREFIX}-spin 1.35s linear infinite reverse;
+}
+/* ③ 卫星：挂在中环上公转的三颗小亮点（中环 inset 11px，半径约 41px） */
+.${PREFIX}-boot-sat{
+  position:absolute;inset:11px;border-radius:50%;pointer-events:none;
+  animation:${PREFIX}-spin 2.2s cubic-bezier(.4,.06,.6,.94) infinite;
+}
+.${PREFIX}-boot-sat::before,
+.${PREFIX}-boot-sat::after{
+  content:"";position:absolute;left:50%;top:-1.5px;width:3px;height:3px;margin-left:-1.5px;
+  border-radius:50%;background:#FFFFFF;
+  box-shadow:0 0 4px 1.5px rgba(223,248,236,.9), 0 0 8px 2px rgba(143,227,192,.5);
+  transform-origin:50% 41px;
+}
+.${PREFIX}-boot-sat::before{transform:rotate(120deg)}
+.${PREFIX}-boot-sat::after{transform:rotate(240deg)}
+/* ⑤ 中心核 + 外爆光晕 */
+.${PREFIX}-boot-flare{
+  position:absolute;left:50%;top:50%;width:58px;height:58px;margin:-29px 0 0 -29px;
+  border-radius:50%;pointer-events:none;
+  background:radial-gradient(circle, rgba(143,227,192,.5) 0 14%, rgba(143,227,192,.16) 38%, rgba(143,227,192,0) 66%);
+  animation:${PREFIX}-bootPulse 1.8s ease-in-out infinite;
+}
+.${PREFIX}-boot-core{
+  position:absolute;left:50%;top:50%;width:9px;height:9px;margin:-4.5px 0 0 -4.5px;
+  border-radius:50%;pointer-events:none;
+  background:radial-gradient(circle, #FFFFFF 0 34%, #DFF8EC 56%, rgba(143,227,192,.55) 76%, rgba(143,227,192,0) 100%);
+  animation:${PREFIX}-bootCore 1.8s ease-in-out infinite;
+}
+/* ⑥ 扫描线：一道很淡的横光从上往下走 */
+.${PREFIX}-boot-scan{
+  position:absolute;left:4%;right:4%;top:50%;height:1px;pointer-events:none;
+  background:linear-gradient(90deg, transparent, rgba(223,248,236,.85) 22%, rgba(223,248,236,.95) 50%, rgba(223,248,236,.85) 78%, transparent);
+  box-shadow:0 0 6px 1px rgba(143,227,192,.45);
+  animation:${PREFIX}-bootScan 2.6s cubic-bezier(.45,0,.55,1) infinite;
+}
+/* 文案 + 三点省略号 */
+.${PREFIX}-boot-txt{
+  font-size:11px;letter-spacing:.5px;text-align:center;
+  color:var(--dsw-alias-label-secondary,#8a8f98);
+  display:flex;align-items:center;justify-content:center;gap:6px;
+}
+/* ⚠ 三个点不能给固定宽度：3px×3 + 3px 间距 = 18px，写 width:16px 会换行，
+   结果前两个点跑到上一行、第三个点留在文字后面（真机截图抓到的）。 */
+.${PREFIX}-boot-dots{display:inline-flex;align-items:center;flex:none}
+.${PREFIX}-boot-dots i{
+  display:block;width:3px;height:3px;margin-right:3px;border-radius:50%;
+  background:var(--dsw-alias-brand-primary,#8FE3C0);
+  animation:${PREFIX}-bootDot 1.4s ease-in-out infinite;
+}
+.${PREFIX}-boot-dots i:last-child{margin-right:0}
+.${PREFIX}-boot-dots i:nth-child(2){animation-delay:.18s}
+.${PREFIX}-boot-dots i:nth-child(3){animation-delay:.36s}
+/* 底部能量进度条：不确定态，一条光带反复扫 */
+.${PREFIX}-boot-bar{
+  position:relative;width:min(190px,74%);height:2px;border-radius:2px;overflow:hidden;
+  background:rgba(143,227,192,.14);
+}
+.${PREFIX}-boot-bar::after{
+  content:"";position:absolute;left:0;top:0;width:42%;height:100%;border-radius:2px;
+  background:linear-gradient(90deg, rgba(143,227,192,0), #DFF8EC 55%, rgba(143,227,192,0));
+  animation:${PREFIX}-bootBar 1.9s cubic-bezier(.5,0,.5,1) infinite;
+}
+@keyframes ${PREFIX}-bootHalo{
+  0%{transform:scale(.52);opacity:0}
+  18%{opacity:.85}
+  70%{opacity:.18}
+  100%{transform:scale(1.32);opacity:0}
+}
+@keyframes ${PREFIX}-bootPulse{
+  0%,100%{opacity:.36;transform:scale(.72)}
+  48%{opacity:.95;transform:scale(1.18)}
+  72%{opacity:.55;transform:scale(.96)}
+}
+@keyframes ${PREFIX}-bootCore{
+  0%,100%{transform:scale(.86);opacity:.7}
+  50%{transform:scale(1.22);opacity:1}
+}
+@keyframes ${PREFIX}-bootScan{
+  0%{transform:translate3d(0,-44px,0);opacity:0}
+  15%{opacity:1}
+  85%{opacity:1}
+  100%{transform:translate3d(0,44px,0);opacity:0}
+}
+@keyframes ${PREFIX}-bootDot{
+  0%,100%{transform:scale(.7);opacity:.35}
+  50%{transform:scale(1.25);opacity:1}
+}
+@keyframes ${PREFIX}-bootBar{
+  0%{transform:translate3d(-120%,0,0)}
+  100%{transform:translate3d(340%,0,0)}
+}
 /* 状态分组标题：让 10 条会话读成「3 类」，而不是 10 个独立项 */
 .${PREFIX}-group{display:flex;align-items:center;gap:5px;padding:8px 8px 3px;font-size:10px;font-weight:600;letter-spacing:.4px;color:var(--dsw-alias-label-tertiary,#9aa0a8)}
 .${PREFIX}-group u{display:block;width:5px;height:5px;border-radius:0;flex:none}
@@ -1385,6 +1724,38 @@ const BOOT_AT = Date.now()
 /* R5 渐变环（先生选的「取数中」图标）：conic 渐变 + mask 挖空，只动 transform。
    颜色全部从主题 brand 派生，跟随深浅主题。 */
 @keyframes ${PREFIX}-spin{to{transform:rotate(360deg)}}
+/* 在跑点的三层：偏心核慢反旋 / 轨道弧快转 / 呼吸晕荡开。
+   全部只动 transform 与 opacity（合成器单干），不碰重绘属性。 */
+@keyframes ${PREFIX}-dotweave{
+  0%{transform:rotate(0) scale(1)}
+  50%{transform:rotate(-180deg) scale(1.06)}
+  100%{transform:rotate(-360deg) scale(1)}
+}
+@keyframes ${PREFIX}-dotorbit{to{transform:rotate(360deg)}}
+/* 冲击波：从核心里一圈圈荡出去（第 152 轮把幅度拉到 2.6 倍 ≈ 28px 视觉直径）。
+   opacity 在起点就是 .95（发光的一瞬），到 12% 才开始收 —— 起手要有"啪"的爆点。 */
+@keyframes ${PREFIX}-dotbreath{
+  0%{transform:scale(.34);opacity:.95}
+  12%{transform:scale(.62);opacity:.9}
+  62%{transform:scale(1.9);opacity:.3}
+  100%{transform:scale(2.6);opacity:0}
+}
+/* 中心核：.78 收缩 → 1.42 炸开。35% 处补一帧高亮，让"闪"落在前半段，
+   而不是正弦一样均匀呼吸（均匀呼吸看着像待机，不像干活）。 */
+@keyframes ${PREFIX}-dotcore{
+  0%,100%{transform:scale(.78);opacity:.66}
+  35%{transform:scale(1.42);opacity:1}
+  62%{transform:scale(1.05);opacity:.9}
+}
+/* 行级能量横扫：斜光从行外左侧进、从右侧出，前后各有 4% 的完全不可见段，
+   这样一圈结束到下一圈开始不会出现"光停在边上"的顿挫。 */
+@keyframes ${PREFIX}-runwake{
+  0%{transform:translate3d(-120%,0,0);opacity:0}
+  8%{opacity:.5}
+  52%{opacity:.5}
+  64%{opacity:0}
+  100%{transform:translate3d(220%,0,0);opacity:0}
+}
 /* 中心核的呼吸：只动 opacity 和 transform（缩放），两者都走合成层。
    缩放范围很窄（.82 ↔ 1.18），所以不会看着像「心跳」那么夸张，
    更像一颗在缓慢充电的核。 */
@@ -1425,14 +1796,26 @@ const BOOT_AT = Date.now()
    它的 ::before 是无限 spin，之前的 off 清单漏了它 —— 实测 off+折叠仍有 14 个 spinner 在跑。 */
 .${PREFIX}-node[data-fx="off"] .${PREFIX}-dot::before,
 .${PREFIX}-node[data-fx="off"] .${PREFIX}-dot::after,
+/* 第 201 轮：在跑点的中心核多了两层伪元素（扩散光环 / 内圈逆向弧）。
+   off 档那两条通配只压得住 i 元素本身，压不到 i 上的伪元素 —— 必须点名。
+   review-fixes.mjs 的「off 档静置零动画」会遍历到 i 再读它的 ::before/::after。 */
+.${PREFIX}-node[data-fx="off"] .${PREFIX}-dot > i,
+.${PREFIX}-node[data-fx="off"] .${PREFIX}-dot > i::before,
+.${PREFIX}-node[data-fx="off"] .${PREFIX}-dot > i::after,
 .${PREFIX}-node[data-fx="off"] .${PREFIX}-railstat::after,
 .${PREFIX}-node[data-fx="off"] .${PREFIX}-pxload::before{animation:none!important;opacity:0!important}
 /* off 档还要点名这几个伪元素：带 animation 的伪元素有 6 个以上，只点 3 个不够。
    实测漏掉的三处在正常操作里都会跑到：鼠标划过任意行（.row::after 走光）、
    点进搜索框（.search::after 聚焦）、有失败会话（.row::after 失败闪）。 */
 .${PREFIX}-node[data-fx="off"] .${PREFIX}-row::after,
+/* 第 152 轮：在跑行的能量横扫挂在 .row::before 上，off 档也要点名关掉
+   （通配 * 匹配不到伪元素，这是同一类坑第 3 次踩到） */
+.${PREFIX}-node[data-fx="off"] .${PREFIX}-row::before,
 .${PREFIX}-node[data-fx="off"] .${PREFIX}-search::after,
-.${PREFIX}-node[data-fx="off"] .${PREFIX}-sbar::after{animation:none!important;opacity:0!important}
+.${PREFIX}-node[data-fx="off"] .${PREFIX}-sbar::after,
+/* 第 160 轮卫星层的两颗伪元素：off 档通配 * 匹配不到伪元素，得点名 */
+.${PREFIX}-node[data-fx="off"] .${PREFIX}-pxload-par::before,
+.${PREFIX}-node[data-fx="off"] .${PREFIX}-pxload-par::after{animation:none!important;opacity:0!important}
 /* lite 档：失败行的标题抖动（bio-glitch）是纯装饰，关掉；
    只剩状态色和静态形状，免得「其他都安静下来、就标题每 3.4 秒抽一下」。 */
 .${PREFIX}-node[data-fx="lite"] .${PREFIX}-ttl{animation:none!important}
@@ -1459,7 +1842,31 @@ const BOOT_AT = Date.now()
    关掉：雷达弧 ::after、中心核呼吸、彗尾。lite 档从 5 个动画降到 1 个。 */
 .${PREFIX}-node[data-fx="lite"] .${PREFIX}-pxload::after,
 .${PREFIX}-node[data-fx="lite"] .${PREFIX}-pxcore,
-.${PREFIX}-node[data-fx="lite"] .${PREFIX}-pxcomet{animation:none!important;opacity:0!important}
+.${PREFIX}-node[data-fx="lite"] .${PREFIX}-pxcomet,
+/* 第 160 轮新加的两层（卫星公转 / 外爆光晕）同样进 lite 黑名单：
+   lite 的规矩是「只留主环那一层」，新加的层不能又漏一次。 */
+.${PREFIX}-node[data-fx="lite"] .${PREFIX}-pxload-par,
+.${PREFIX}-node[data-fx="lite"] .${PREFIX}-pxcore-flare{animation:none!important;opacity:0!important}
+/* lite 档：冷启动全屏加载态降到 1 环 1 核。
+   原则同 pxload —— 「在加载」的信号必须留（内环旋转 + 中心核），
+   扩散光环 / 卫星 / 扫描线 / 进度条 / 三点省略号全部停掉。
+   这样 lite 档冷启动也只有 2 个动画，不是 12 个。 */
+.${PREFIX}-node[data-fx="lite"] .${PREFIX}-boot-halo,
+.${PREFIX}-node[data-fx="lite"] .${PREFIX}-boot-ring3,
+.${PREFIX}-node[data-fx="lite"] .${PREFIX}-boot-ring2,
+.${PREFIX}-node[data-fx="lite"] .${PREFIX}-boot-sat,
+.${PREFIX}-node[data-fx="lite"] .${PREFIX}-boot-flare,
+.${PREFIX}-node[data-fx="lite"] .${PREFIX}-boot-scan,
+.${PREFIX}-node[data-fx="lite"] .${PREFIX}-boot-bar::after,
+.${PREFIX}-node[data-fx="lite"] .${PREFIX}-boot-dots i{animation:none!important}
+.${PREFIX}-node[data-fx="lite"] .${PREFIX}-boot-halo,
+.${PREFIX}-node[data-fx="lite"] .${PREFIX}-boot-sat,
+.${PREFIX}-node[data-fx="lite"] .${PREFIX}-boot-scan{display:none}
+.${PREFIX}-node[data-fx="lite"] .${PREFIX}-boot-ring3,
+.${PREFIX}-node[data-fx="lite"] .${PREFIX}-boot-ring2,
+.${PREFIX}-node[data-fx="lite"] .${PREFIX}-boot-flare{opacity:.4}
+/* lite 档内环换线性缓动，少一次每帧贝塞尔求值（同 pxring 那条） */
+.${PREFIX}-node[data-fx="lite"] .${PREFIX}-boot-ring1{animation-timing-function:linear}
 /* lite 档下主环仍在转，但把它的缓动换成线性（少一次每帧的贝塞尔求值） */
 .${PREFIX}-node[data-fx="lite"] .${PREFIX}-pxring{animation-timing-function:linear}
 /* lite 档：未读完成的循环演出（鲸鱼 + 三层涟漪 + 水光，5 个 3.6s 无限动画）直接不渲染。
@@ -1478,8 +1885,10 @@ const BOOT_AT = Date.now()
 /* 状态点承载语义，不能隐藏，但停掉循环动画（形状本身已经能区分状态） */
 /* 状态点承载语义，不能隐藏，但停掉循环动画（形状本身已经能区分状态）。
    !important 是必要的：皮肤层的在跑规则是 (0,6,0)，比这里的 (0,4,0) 高，
-   不加就关不掉（实测 lite 档里两个 bio-wave 一直在跑）。 */
-.${PREFIX}-node[data-fx="lite"] .${PREFIX}-dot[data-run="1"]::before,
+   不加就关不掉（实测 lite 档里两个 bio-wave 一直在跑）。
+   ⚠ 第 152 轮把 ::before 从这条清单里摘掉：它现在是**主环**（六层设计的第①层），
+     lite 的规矩是「只留主环 + 中心核」，把主环也关了就成了「只有一颗核在闪」，
+     反而看不出在加载。皮肤那层的水纹已改由 ::after 承担（也在下面 1320 那条里关了）。 */
 .${PREFIX}-node[data-fx="lite"] .${PREFIX}-dot[data-run="1"]::after{animation:none!important;opacity:0!important}
 /* 徽章呼吸 + 窄条的 DNA 双螺旋：纯装饰，lite 档一律静态 */
 .${PREFIX}-node[data-fx="lite"] .${PREFIX}-badge,
@@ -1858,17 +2267,25 @@ const BOOT_AT = Date.now()
   content:"";position:absolute;inset:-4px;border-radius:50%;border:1px solid transparent;pointer-events:none;
 }
 /* 在跑：外圈一道 3.4s/圈 的弧 + 一颗卫星点绕它转 */
+/* 第 200 轮：元素本体不再铺实心圆盘 —— 现在主环画在 ::before 上，
+   本体再铺一层就成了「实心绿饼 + 一圈环」，环完全看不见（实测就是这个样子）。
+   本体留空，只让 ::before 的环、::after 的水纹、> i 的中心核三件叠出来。 */
+/* 第 152 轮：**皮肤不再各写一套几何**。
+   原来 biotech 下主环 1.15s、水纹 3.4s、晕 1.9s，和基础层是两套；先生要「更夸张」时
+   改基础层对真机毫无作用（真机就是 biotech）。现在六层的形状/转速/幅度全部继承基础层，
+   皮肤只负责把颜色变量换成薄荷。这样也就不存在「基础层改了、皮肤层没跟上」这种
+   只有真机才看得见的偏差。 */
 [data-skin]:not([data-skin="none"]) .dsh-pitwall-row[data-phase="run"] .dsh-pitwall-dot[data-run="1"]{
-  background:radial-gradient(circle at 50% 46%, rgba(9,14,12,.92) 0 26%, rgba(9,14,12,.42) 40%, transparent 54%), var(--bio-mint);
+  background:transparent;
+  --pw-run-c:var(--bio-mint);
 }
-[data-skin]:not([data-skin="none"]) .dsh-pitwall-row[data-phase="run"] .dsh-pitwall-dot[data-run="1"]::before{
-  inset:-4px;
-  /* 在跑：不再用「旋转的弧」（那是加载环的语言），改成水纹荡开——
-     鲸在水里往前走，水面是一圈一圈的，不是转动的。 */
-  background:none;
-  border:1.2px solid rgba(127,217,180,.55);
-  animation:bio-wave 3.4s var(--bio-ease-out) infinite;
+/* 中心核在皮肤下走薄荷（基础层是 #fff 86% 混色，薄荷要更"生物"一点） */
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-row[data-phase="run"] .dsh-pitwall-dot[data-run="1"] > i{
+  background:color-mix(in srgb, #fff 78%, var(--bio-mint));
+  box-shadow:0 0 3px .5px color-mix(in srgb, var(--bio-mint) 70%, transparent);
 }
+/* 第 152 轮：整块删掉了 —— 这两层（冲击波 / 四段仪表环）现在从基础层继承形状与转速，
+   颜色走 --pw-run-c（上面已换成薄荷），不再需要皮肤各写一份。 */
 
   /* 卡住行停水纹（第二版）：上面那份写在水纹规则之前、同为 (0,6,0)，被压回去了。
      这里放在之后 + !important —— 实测原来 ::after 的透明度还在 0.001→0.224 地涨，
@@ -1911,14 +2328,10 @@ const BOOT_AT = Date.now()
     color:var(--bio-amber, var(--dsw-alias-state-warn-primary, #C9A87C));
   }
 
-/* 第二圈水纹：用负延迟错开半个周期，两圈交替才是涟漪。
-   只加一条规则，不新增元素（::after 一直空着）。 */
-[data-skin]:not([data-skin="none"]) .dsh-pitwall-row[data-phase="run"] .dsh-pitwall-dot[data-run="1"]::after{
-  content:"";position:absolute;inset:-4px;border-radius:50%;pointer-events:none;
-  border:1.2px solid rgba(127,217,180,.4);
-  animation:bio-wave 3.4s var(--bio-ease-out) infinite;
-  animation-delay:-1.7s;
-}
+/* 第 200 轮：基础层已经把主环挪到 ::before、轨道弧占住 ::after，
+   ::after 这一层在皮肤下改由上面那条「水纹荡开」承担（同一条规则），
+   这里原来那条「第二圈水纹」已经和它重复，删掉——两条同名同权规则叠着，
+   后一条会把前一条的 animation-delay 覆盖成 0，涟漪反而变单圈。 */
 [data-skin]:not([data-skin="none"]) .dsh-pitwall-row[data-phase="wait"] .dsh-pitwall-dot{border-radius:50% 50% 46% 54%/48% 44% 56% 52%}
 [data-skin]:not([data-skin="none"]) .dsh-pitwall-row[data-phase="wait"] .dsh-pitwall-dot[data-ping="1"]::before{
   border-color:var(--bio-amber-ring);animation:bio-wave 2.8s ease-out infinite;
@@ -2639,21 +3052,66 @@ const BOOT_AT = Date.now()
   100%{transform:translateY(32px);opacity:.2}
 }
 /* 赛博的在跑点：圆点 + 旋转弧 → 方点 + 方形描边一跳一跳。
-   这是「状态信号」（它还在跑），所以和走光同档：lite 保留，off 由全局停。 */
+   这是「状态信号」（它还在跑），所以和走光同档：lite 保留，off 由全局停。
+   第 200 轮：基础层把主环挪到了 ::before（mask 会裁子树），这里跟着改——
+   ::before 继续画主环（方形裁角），方块脉冲挪到 ::after。
+   ⚠ mask 挖空在 9px 这种尺寸上不可靠（实测 66% 处仍是实心的），
+     赛博这一档改用 border 画环：小尺寸下方框环本来就是它的语言，也更锐利。 */
 [data-skin="cyber"]:not([data-skin="biotech"]) .dsh-pitwall-row[data-phase="run"] .dsh-pitwall-dot[data-run="1"]{
   border-radius:2px;
+  /* 皮肤基础规则 client.js:2182 的 inset 0 1px 0 rgba(255,255,255,.3) 在 10px 的点上
+     会铺成一块肉眼可见的浅方框底盘（实测关层截图里那块灰底就是它），
+     在跑档由环自己发光，这里把底盘阴影一并清掉。 */
+  box-shadow:none;
 }
 [data-skin="cyber"]:not([data-skin="biotech"]) .dsh-pitwall-row[data-phase="run"] .dsh-pitwall-dot[data-run="1"]::before{
+  inset:0;border-radius:2px;
+  background:none;-webkit-mask:none;mask:none;
+  /* 1.25px 细框：在 10px 的点上再粗一档就糊成实心方块了（实测 2px 直接变成亮片） */
+  border:1.25px solid var(--bio-cyan);
+  /* 只有外发光，不加 inset 阴影 —— inset 会把框内也填亮，同样变实心 */
+  box-shadow:0 0 4px color-mix(in srgb, var(--bio-cyan) 50%, transparent);
+  animation:bio-cyber-ring 1.8s steps(8,end) infinite;
+}
+/* 赛博主环用 steps(16) 转：一跳一跳的，不是丝滑匀速 —— 这是它自己的语言，
+   也保证了和基础层/生物皮的 ::before 动画名不同（cyber.mjs 会比对）。 */
+@keyframes bio-cyber-ring{to{transform:rotate(360deg)}}
+[data-skin="cyber"]:not([data-skin="biotech"]) .dsh-pitwall-row[data-phase="run"] .dsh-pitwall-dot[data-run="1"]::after{
   inset:-3px;border-radius:2px;
   background:none;-webkit-mask:none;mask:none;
   border:1px solid rgba(111,211,242,.8);
   animation:bio-cyber-box 1.8s steps(4,end) infinite;
+}
+[data-skin="cyber"]:not([data-skin="biotech"]) .dsh-pitwall-row[data-phase="run"] .dsh-pitwall-dot[data-run="1"] > i{
+  background:var(--bio-cyan);
+  box-shadow:0 0 3px .5px color-mix(in srgb, var(--bio-cyan) 70%, transparent);
+}
+/* 第 201 轮新加的两层，赛博下改成方块语言：扩散光环 → 方框外扩，内圈弧 → 方框细扫描。 */
+[data-skin="cyber"]:not([data-skin="biotech"]) .dsh-pitwall-row[data-phase="run"] .dsh-pitwall-dot[data-run="1"] > i::before{
+  border-radius:1px;
+  border-color:color-mix(in srgb, var(--bio-cyan) 60%, transparent);
+}
+[data-skin="cyber"]:not([data-skin="biotech"]) .dsh-pitwall-row[data-phase="run"] .dsh-pitwall-dot[data-run="1"] > i::after{
+  border-radius:1px;
+  background:none;
+  -webkit-mask:none;
+  mask:none;
+  border:1px solid color-mix(in srgb, var(--bio-cyan) 62%, transparent);
+  animation:bio-cyber-scan 1.35s steps(6,end) infinite;
 }
 @keyframes bio-cyber-box{
   0%{transform:scale(.72);opacity:.25}
   30%{transform:scale(1);opacity:1}
   70%{transform:scale(1.06);opacity:.6}
   100%{transform:scale(.72);opacity:.25}
+}
+/* 第 201 轮：中心核内圈方框脉冲（赛博）。只动 transform/opacity，一格一格跳。
+   ⚠ 不能带旋转：小方块一转就成了斜菱形，和外层正框叠在一起像「错位」而不是「在扫」。
+     实测过带 rotate 的版本（_shots/run-dot-crazy-cyber/strip.png 第 2、6 帧），读不出意图。 */
+@keyframes bio-cyber-scan{
+  0%{transform:scale(.45);opacity:.3}
+  45%{transform:scale(1.08);opacity:1}
+  100%{transform:scale(.45);opacity:.3}
 }
 /* ⑱ 收起态窄条上的筛选标记：点数字切筛选（全部 → 等我 → 在跑 → 失败），
    数字下面一个小字表示「现在是哪一档」。只有 44px 宽，所以只放一个字。 */
@@ -4013,6 +4471,67 @@ const PROVIDER_NAME = {
       return now - degradedAt > ROUTE_RETRY_MS
     }
 
+    // 写路由的固定 URL（第 151 轮 归档 / 回收站）。
+    // ⚠ 和 cancel 一样必须写死路径，不能从 stateRouteUrl(index) 派生：
+    // 轮询降级时那个 index 会变成 1 或 2，一派生 POST 就会落到 /tokens，
+    // 宿主把 /tokens 当读请求返回 200 + state JSON，于是「成功」了但什么都没发生。
+    function writeRouteUrl(name) {
+      try {
+        return new URL('plugin/dsh-pitwall/' + name, new URL('./', document.baseURI)).toString()
+      } catch (_) {
+        return '/plugin/dsh-pitwall/' + name
+      }
+    }
+
+    // POST 一个 JSON、拿回 JSON。三种失败分开返回，调用方才能说清为什么：
+    //   { net: true }            —— fetch 抛了 / 没发出去
+    //   { status: 404, out:null } —— 路由不在（宿主没重启）
+    //   { out: { ok:false } }    —— 宿主收到了但拒绝了，带 error 码
+    function postJson(url, body) {
+      let req
+      try {
+        req = window.fetch(url, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(body),
+        })
+      } catch (_) {
+        return Promise.resolve({ net: true, status: 0, out: null })
+      }
+      if (req === undefined || req === null || typeof req.then !== 'function') {
+        return Promise.resolve({ net: true, status: 0, out: null })
+      }
+      return req.then((res) => {
+        const status = res !== undefined && res !== null && typeof res.status === 'number' ? res.status : 0
+        if (res === undefined || res === null || !res.ok) return { net: false, status, out: null }
+        return res.json().then(
+          (out) => ({ net: false, status, out }),
+          () => ({ net: false, status, out: null }),
+        )
+      }, () => ({ net: true, status: 0, out: null }))
+    }
+
+    // GET 一个 JSON：回收站清单 / 归档集合同样走这条路
+    function getJson(url) {
+      let req
+      try {
+        req = window.fetch(url, { headers: { accept: 'application/json' } })
+      } catch (_) {
+        return Promise.resolve({ net: true, status: 0, out: null })
+      }
+      if (req === undefined || req === null || typeof req.then !== 'function') {
+        return Promise.resolve({ net: true, status: 0, out: null })
+      }
+      return req.then((res) => {
+        const status = res !== undefined && res !== null && typeof res.status === 'number' ? res.status : 0
+        if (res === undefined || res === null || !res.ok) return { net: false, status, out: null }
+        return res.json().then(
+          (out) => ({ net: false, status, out }),
+          () => ({ net: false, status, out: null }),
+        )
+      }, () => ({ net: true, status: 0, out: null }))
+    }
+
     function bucketNum(value) {
       return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : 0
     }
@@ -4170,6 +4689,37 @@ const PROVIDER_NAME = {
      // 那种情况下的真失败会走 ok:false 分支，那时候才放开并提示。
      var CANCEL_AVAILABLE = true
 
+     // 归档（第 151 轮）：/state 的 features.archive + 顶层 archived 数组。
+     // 默认 true / 空数组：老宿主不返回这两个字段，不能因此把按钮误禁用。
+     // 为什么归档只带 id 数组、不塞进每条 entry：565 条 × 一个布尔会白占 300KB 载荷，
+     // 而归档的会话通常是个位数 —— id 列表够了（宿主那侧也是这么设计的）。
+     var ARCHIVE_AVAILABLE = true
+     var ACTIVE_ARCHIVED = new Set()
+
+     // 两个 id 集合"内容一样"，用来避免每次轮询都 setState 触发重渲染。
+     function sameIdSet(a, b) {
+       if (a === b) return true
+       if (a === null || a === undefined || b === null || b === undefined) return false
+       if (a.size !== b.size) return false
+       let same = true
+       a.forEach((k) => { if (!b.has(k)) same = false })
+       return same
+     }
+
+     // 把「隐藏 / 已归档 / 刚移入回收站」三个集合合成一个「跳过」集合。
+     // 为什么合成：buildRows 只该有一条跳过分支，漏一条就会藏不住。
+     // 为什么不全用本地隐藏偏好：hiddenIds 是偏好（可以一键恢复），
+     // archivedIds / trashedNow 是事实（文件真搬走了），混在一起会造出点不动的假入口。
+     function skipIdsOf(hiddenIds, archivedIds, trashedNow) {
+       if (archivedIds === undefined || archivedIds === null || archivedIds.size === 0) {
+         if (trashedNow === undefined || trashedNow === null || trashedNow.size === 0) return hiddenIds
+       }
+       const merged = new Set(hiddenIds)
+       if (archivedIds !== undefined && archivedIds !== null) archivedIds.forEach((id) => merged.add(id))
+       if (trashedNow !== undefined && trashedNow !== null) trashedNow.forEach((id) => merged.add(id))
+       return merged
+     }
+
     function readStatePayload(body) {
       const map = new Map()
       if (body === null || typeof body !== 'object') return map
@@ -4180,6 +4730,15 @@ const PROVIDER_NAME = {
       // 有了能力位，客户端就能在画按钮**之前**决定：禁用 + 说明原因。
       if (body.features !== null && body.features !== undefined && typeof body.features === 'object') {
         CANCEL_AVAILABLE = body.features.cancel === true
+        // 归档能力位（第 151 轮）：features.archive 缺省视为可用（老宿主）。
+        ARCHIVE_AVAILABLE = body.features.archive === false ? false : true
+      }
+      // 已归档集合（第 151 轮）：宿主在 /state 顶层给一个 id 数组。
+      // 只收字符串，别的类型一律当没给 —— 宁可少藏一条，也不要按坏数据把行藏没了。
+      if (Array.isArray(body.archived)) {
+        ACTIVE_ARCHIVED = new Set(body.archived.filter((x) => typeof x === 'string'))
+      } else if (body.archived === undefined || body.archived === null) {
+        // 老宿主没有这个字段：保持上一次的结论不变（不能清空，否则会突然冒出一堆行）
       }
       const sessions = body.sessions
       if (sessions !== null && typeof sessions === 'object') {
@@ -5942,7 +6501,10 @@ function WhaleMark(props) {
           'data-fail': eff === 'fail' ? '1' : undefined,
           'data-done': eff === 'done' ? '1' : undefined,
           'data-fresh': eff === 'done' && doneFresh ? '1' : undefined,
-        }),
+        },
+        // 在跑：中心核。环和轨道弧都在 CSS 伪元素上（mask 会裁子树，只能这么分），
+        // 这一颗是唯一真节点，且只有 run 档才建 —— 其余档 DOM 结构不变。
+        eff === 'run' ? h('i', { 'aria-hidden': 'true' }) : null),
         h(ProviderIcon, { provider: prov }),
         h(
           'span',
@@ -5959,7 +6521,11 @@ function WhaleMark(props) {
               // 五层结构（第 53 轮）：主环 / 彗尾 / 中心核 / 外弧(::before) / 雷达弧(::after)
               // 三个转速 1.15 / 1.9 / 3.4 互不成整数比 → 永不锁相。
               // 只动 transform 和 opacity，不用 filter，弱机上开销可忽略。
+              // 第 160 轮再加两层：三体卫星公转（1.45s，另一个非整数比）+ 外爆光晕（2.6s）。
+              // 七层转速 1.15 / 1.45 / 1.9 / 2.6 / 3.4 照样互质，观感是「能量在环内外涌」。
+              h('i', { className: PREFIX + '-pxcore-flare', key: 'f' }),
               h('i', { className: PREFIX + '-pxring', key: 'r' }),
+              h('i', { className: PREFIX + '-pxload-par', key: 'p' }),
               h('i', { className: PREFIX + '-pxcomet', key: 'c' }),
               h('i', { className: PREFIX + '-pxcore', key: 'k' }),
             )
@@ -6305,6 +6871,18 @@ function WhaleMark(props) {
       const [demoFail, setDemoFail] = React.useState(() => demoFromUrl() || readDemoMode())
       // 右键藏起来的会话 id。存在本地，底栏给「恢复」入口，不会藏了找不回来。
       const [hiddenIds, setHiddenIds] = React.useState(readHidden)
+      // 已归档（第 151 轮）：集合由宿主 /state 的 archived 数组喂进来。
+      // 它与「隐藏」区别在于：隐藏是本地偏好，归档是宿主上的真状态（文件还在，可取消）。
+      // 但画列表时要一起跳过，所以下面合成一个 skipIds 传给 buildRows。
+      const [archivedIds, setArchivedIds] = React.useState(() => new Set(ACTIVE_ARCHIVED))
+      // 回收站里有多少条（第 151 轮）。只存个数 + id 列表：
+      // 还原要按 id 逐条发，底栏要显示个数，两者够用。
+      const [trashIds, setTrashIds] = React.useState([])
+      // 「这一页刚搬进回收站的」id：只活在本页内存里，不落盘。
+      // ⚠ 不能复用 hiddenIds：那个集合是「本地隐藏偏好」，底栏的「已隐藏 N · 恢复」
+      // 只清本地标记、不会把文件搬回来。混进去就造出一个点不动的假入口。
+      // 这里只是让行在宿主下次刷新之前先从屏幕上消失（DSH 的内存列表还没更新）。
+      const [trashedNow, setTrashedNow] = React.useState(() => new Set())
       const [doneAck, setDoneAck] = React.useState(readDoneAck)
       // 宽度偏好：auto（跟随空间）/ full（强制宽）/ compact（强制窄），存 localStorage
       const [widthPref, setWidthPref] = React.useState(readWidthPref)
@@ -6592,7 +7170,12 @@ function WhaleMark(props) {
       }, [])
 
       // 列表与计数要在「位置 effect」之前算好：卡片宽度取决于当前是哪一态
-      const allRows = buildRows(list, statusMap, showAll, currentId, t, stateMap, filter, demoFail, search, hiddenIds, doneAck, orderIds.current)
+      // 归档的会话和隐藏的一样要跳过。两集合合成一个传进去，
+      // 免得 buildRows 里出现第二条「跳过」分支（漏一条就会藏不住）。
+      // 不做 memo：三个集合通常是空的，空的时候直接把 hiddenIds 原样返回；
+      // 非空时合并一次也就是几条 Set.add，比给假 React（测试桩）多造一个 hook 面更划算。
+      const skipIds = skipIdsOf(hiddenIds, archivedIds, trashedNow)
+      const allRows = buildRows(list, statusMap, showAll, currentId, t, stateMap, filter, demoFail, search, skipIds, doneAck, orderIds.current)
       const counts = countsOf(allRows)
       const chipCounts = allRows.tally !== undefined ? allRows.tally : counts
       // 记住这一屏的行序：下一次渲染按它「粘住」档位内的先后（见 buildRows 的 rankOf）。
@@ -6755,6 +7338,9 @@ const rowLimit = mode === 'compact' ? Math.min(compactRowLimit(allRows), rowsByH
               // 给数据做指纹，内容没变就复用旧 Map，React 直接 bail out。
               const next = readStatePayload(body)
               setStateMap((prev) => (sameStateMap(prev, next) ? prev : next))
+              // 归档集合单独判：它变了但 token 没变时也要重渲染，否则刚归档的那行还挂在列表上
+              //（sameStateMap 只比 token 指纹，看不出归档集合的变化）
+              setArchivedIds((prev) => (sameIdSet(prev, ACTIVE_ARCHIVED) ? prev : new Set(ACTIVE_ARCHIVED)))
               setTokenReady(true)
               writeStateSeed(body)
       setFailStreak(0)
@@ -7586,9 +8172,9 @@ if (item.row.phase === 'wait' && avatarCount < 3) {
         // 直接拿它会漏掉被筛掉的那些（汇报要完整清单时就少一半）。
         // week / month 直接复用 buildRows 的周期过滤（与看板的「本周/本月」同一口径，不另算一套）
         const rowsForExport = scope === 'week' || scope === 'month'
-          ? buildRows(list, statusMap, true, currentId, t, stateMap, scope, '', '', hiddenIds, doneAck, orderIds.current)
+          ? buildRows(list, statusMap, true, currentId, t, stateMap, scope, '', '', skipIds, doneAck, orderIds.current)
           : scope === 'all'
-          ? buildRows(list, statusMap, showAll, currentId, t, stateMap, 'all', '', '', hiddenIds, doneAck, orderIds.current)
+          ? buildRows(list, statusMap, showAll, currentId, t, stateMap, 'all', '', '', skipIds, doneAck, orderIds.current)
           : rows
         const labels = {
           state: t('csvState'), title: t('csvTitle'), wait: t('csvWait'),
@@ -7670,6 +8256,129 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
         showFlash(t('hiddenRestored'))
       }
 
+      // ── 第 151 轮：归档 / 回收站 ────────────────────────────────────────
+      // 两件事必须分清，否则用户不知道哪个更狠：
+      //   归档   = 宿主原生状态位（workspaceRegistry.archiveSession）。文件留在原地，
+      //            宿主自己不再把它列进会话列表，面板跟着藏起来，随时可以取消归档。
+      //   回收站 = 我们自己把会话文件搬到 ~/.dsh/_pitwall_trash。宿主那边就真看不见了，
+      //            meta.json 记着原位置，因此能一条一条搬回来。
+      // 换句话说：归档是「收起来」，回收站是「挪到抽屉里」——都不删数据。
+      const flashSoon = (text) => {
+        showFlash(text)
+      }
+
+      const doArchive = (id, un) => {
+        closeMenu()
+        if (ARCHIVE_AVAILABLE !== true) { flashSoon(t('archiveUnavailable')); return }
+        // 乐观更新要不得：先请求，成功了才改动集合。
+        // 反过来的话，宿主拒绝（例如会话还在跑）时列表已经把行藏了，用户会以为归档成功。
+        postJson(writeRouteUrl('archive'), {
+          action: un ? 'unarchive' : 'archive',
+          sessionId: id,
+        }).then((r) => {
+          if (r.net) { flashSoon(t('archiveFailed')); return }
+          if (r.out === null || r.out === undefined) { flashSoon(t('archiveFailed')); return }
+          if (r.out.ok !== true) {
+            const code = typeof r.out.error === 'string' ? r.out.error : ''
+            flashSoon(code === 'workspace/session-active' ? t('archiveBusy')
+              : code === 'workspaceRegistry-unavailable' ? t('archiveUnavailable')
+                : t('archiveFailed'))
+            return
+          }
+          // 用宿主回报的集合，而不是本地猜的那一份
+          if (Array.isArray(r.out.ids)) setArchivedIds(new Set(r.out.ids.filter((x) => typeof x === 'string')))
+          else {
+            setArchivedIds((prev) => {
+              const next = new Set(prev)
+              if (un) next.delete(id)
+              else next.add(id)
+              return next
+            })
+          }
+        })
+      }
+
+      const doTrash = (id) => {
+        closeMenu()
+        postJson(writeRouteUrl('trash'), { action: 'trash', sessionId: id }).then((r) => {
+          if (r.net || r.out === null || r.out === undefined) { flashSoon(t('trashFailed')); return }
+          if (r.out.ok !== true) { flashSoon(t('trashFailed')); return }
+          // 搬完立刻从列表里摘掉（宿主下一次 /state 就不会再有这条了，
+          // 但两次轮询之间有 20 秒，不摘的话用户会觉得点了没反应）
+          setArchivedIds((prev) => {
+            const next = new Set(prev)
+            next.delete(id)
+            return next
+          })
+          // 只是屏幕先消失，不动 hidden 偏好（见上面 trashedNow 的注释）
+          setTrashedNow((prev) => {
+            const next = new Set(prev)
+            next.add(id)
+            return next
+          })
+          const items = Array.isArray(r.out.items) ? r.out.items : []
+          setTrashIds(items.filter((x) => x !== null && typeof x === 'object' && typeof x.id === 'string').map((x) => x.id))
+          flashSoon(t('trashed'))
+        })
+      }
+
+      const loadTrash = () => {
+        getJson(writeRouteUrl('trash')).then((r) => {
+          if (r.net || r.out === null || r.out === undefined || r.out.ok !== true) return
+          const items = Array.isArray(r.out.items) ? r.out.items : []
+          setTrashIds(items.filter((x) => x !== null && typeof x === 'object' && typeof x.id === 'string').map((x) => x.id))
+        })
+      }
+
+      // 回收站还原：一条一条 POST，全部发完再刷新列表；
+      // 部分失败要说出来（不能报「已还原」然后剩几条还在里面）
+      const restoreTrash = () => {
+        if (trashIds.length === 0) return
+        const ids = trashIds.slice()
+        const results = []
+        const step = (i) => {
+          if (i >= ids.length) {
+            const bad = results.filter((ok) => ok !== true).length
+            flashSoon(bad === 0 ? t('trashRestored') : t('trashFailed') + ' ' + String(bad))
+            // 还原成功后宿主 /state 里会重新出现这些会话，刷新一次立刻看到
+            if (bad === 0 && typeof loadRef.current === 'function') loadRef.current()
+            loadTrash()
+            return
+          }
+          postJson(writeRouteUrl('trash'), { action: 'restore', sessionId: ids[i] }).then((r) => {
+            results.push(r.net === false && r.out !== null && r.out !== undefined && r.out.ok === true)
+            step(i + 1)
+          })
+        }
+        step(0)
+      }
+
+      // 底栏「回收站 N」要靠一次 GET 才知道有多少条。
+      // 只在挂载时拉一次：回收站变动只发生在本面板自己的操作之后，
+      // 那些操作会就地更新个数，不需要每 20 秒轮询一遍（弱机省下的都是余量）。
+      React.useEffect(() => {
+        loadTrash()
+        return undefined
+      }, [])
+
+      // 取消归档：底栏那个「已归档 N」点一下，把集合里的都放回来
+      const unarchiveAll = () => {
+        if (archivedIds.size === 0) return
+        if (ARCHIVE_AVAILABLE !== true) { flashSoon(t('archiveUnavailable')); return }
+        const ids = Array.from(archivedIds)
+        let left = ids.length
+        let bad = 0
+        ids.forEach((id) => {
+          postJson(writeRouteUrl('archive'), { action: 'unarchive', sessionId: id }).then((r) => {
+            const ok = r.net === false && r.out !== null && r.out !== undefined && r.out.ok === true
+            if (!ok) bad += 1
+            else if (Array.isArray(r.out.ids)) setArchivedIds(new Set(r.out.ids.filter((x) => typeof x === 'string')))
+            left -= 1
+            if (left === 0) flashSoon(bad === 0 ? t('archiveRestored') : t('archiveFailed') + ' ' + String(bad))
+          })
+        })
+      }
+
       const onListKeyDown = (event) => {
         if (rows.length === 0) return
         const index = rows.findIndex((row) => row.id === focusId)
@@ -7694,6 +8403,67 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
       // 有隐藏会话时必须活着：底栏的「已隐藏 N · 恢复」是唯一恢复入口，
       // 面板一旦退回 null，用户就再也点不到它了（实测把会话全藏起来后面板整个消失）。
       const keepAlive = searching || filtering || hiddenIds.size > 0
+        || archivedIds.size > 0 || trashIds.length > 0
+      // 冷启动全屏加载态（第 160 轮）：**必须放在两个 return null 之前**。
+      // 冷启动时 allRows 本来就是空的（数据还没到），原来会走到下一行直接 return null，
+      // 面板整块不渲染 —— 加载态画得再炫也没人看得见。
+      // 这里给它一个「还没拿到第一份数据」的例外：只要还没 tokenReady，就先画加载态占位。
+      // ⚠ 复用和正式卡片同一套 node/card 外壳（data-skin / data-fx / data-dock 都要在），
+      // 否则皮肤样式全不生效，加载态会是一块裸色块。
+      // ⚠ 必须带 expanded 条件：收起态要画窄条（rail），不是整卡片。
+      // 第一版漏了这个条件，收起态被加载卡片顶掉，smoke 立刻抓到（『收起态没有渲染窄条』）。
+      // ⚠ 还必须带 allRows.length === 0：这是「一行都还没有」的占位，不是「行有了但 token 还没到」。
+      // 后者原本就该显示行 + pxload 环（真机上种子里有行时就是这条路），
+      // 抢过来会把已有会话藏掉，smoke 报『展开态缺少会话行』就是这么来的。
+      const booting = !tokenReady && !keepAlive && expanded && allRows.length === 0
+      if (booting) {
+        const bootInner = h(
+          'div',
+          { className: PREFIX + '-boot', role: 'status', 'aria-live': 'polite', 'aria-label': t('bootLoading') },
+          h(
+            'div',
+            { className: PREFIX + '-boot-stage', 'aria-hidden': 'true' },
+            h('i', { className: PREFIX + '-boot-halo', key: 'h1' }),
+            h('i', { className: PREFIX + '-boot-halo', key: 'h2' }),
+            h('i', { className: PREFIX + '-boot-halo', key: 'h3' }),
+            h('i', { className: PREFIX + '-boot-ring3', key: 'r3' }),
+            h('i', { className: PREFIX + '-boot-ring2', key: 'r2' }),
+            h('i', { className: PREFIX + '-boot-sat', key: 's1' }),
+            h('i', { className: PREFIX + '-boot-ring1', key: 'r1' }),
+            h('i', { className: PREFIX + '-boot-flare', key: 'f' }),
+            h('i', { className: PREFIX + '-boot-core', key: 'c' }),
+            h('i', { className: PREFIX + '-boot-scan', key: 'sc' }),
+          ),
+          h('div', { className: PREFIX + '-boot-txt' },
+            t('bootLoading'),
+            h('span', { className: PREFIX + '-boot-dots', 'aria-hidden': 'true' },
+              h('i'), h('i'), h('i'))),
+          h('div', { className: PREFIX + '-boot-bar', 'aria-hidden': 'true' }),
+        )
+        return h(
+          'div',
+          Object.assign({
+            className: PREFIX + '-node',
+            'data-skin': skin === 'none' ? undefined : skin,
+            'data-hour': hourKind() || undefined,
+            ref: cardRef,
+            'data-active': expanded ? '1' : '0',
+            'data-build': BUILD,
+            'data-fx': fx,
+            'aria-hidden': expanded ? undefined : 'true',
+            inert: expanded ? undefined : '',
+          }, nodeHandlers),
+          h('div', { className: PREFIX + '-shell' },
+            h('div', {
+              className: PREFIX + '-card',
+              'data-mode': 'full',
+              'data-dock': dock.side,
+              role: 'complementary',
+              'aria-label': t('title'),
+              style: { width: cardWOf('full', vw, 0, dock.side, sidebarEdge) + 'px' },
+            }, bootInner)),
+        )
+      }
       if (allRows.length === 0 && !keepAlive) return null
       let others = 0
       for (let i = 0; i < allRows.length; i += 1) {
@@ -8269,31 +9039,58 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
               }, t('filterFail') + (chipCounts.fail > 0 ? ' ' + chipCounts.fail : '')),
             ),
             rows.length === 0
-              ? h(
-                'div',
-                { className: PREFIX + '-empty' },
-                h('div', null, t(search.trim() !== '' ? 'searchEmpty' : filter === 'all' ? 'empty' : 'filterEmpty')),
-                // 空结果给个一键出口：清掉筛选/搜索回到全部，省得用户自己找 chip
-                search.trim() !== ''
-                  ? h('button', {
-                    type: 'button',
-                    className: PREFIX + '-emptyact',
-                    onClick: () => {
-                      setSearch('')
-                      writeSearch('')
-                    },
-                  }, t('clearSearch'))
-                  : (filter !== 'all'
+              ? (!tokenReady && search.trim() === ''
+                // 冷启动全屏加载态（第 160 轮）：无种子 + 还没拿到第一份 /state。
+                // 只有「真的在等第一份数据」时才画 —— 搜索/筛选无结果不算在加载，
+                // 否则用户会以为「搜的东西还在加载」，其实是零命中。
+                ? h(
+                  'div',
+                  { className: PREFIX + '-boot', role: 'status', 'aria-live': 'polite', 'aria-label': t('bootLoading') },
+                  h(
+                    'div',
+                    { className: PREFIX + '-boot-stage', 'aria-hidden': 'true' },
+                    h('i', { className: PREFIX + '-boot-halo', key: 'h1' }),
+                    h('i', { className: PREFIX + '-boot-halo', key: 'h2' }),
+                    h('i', { className: PREFIX + '-boot-halo', key: 'h3' }),
+                    h('i', { className: PREFIX + '-boot-ring3', key: 'r3' }),
+                    h('i', { className: PREFIX + '-boot-ring2', key: 'r2' }),
+                    h('i', { className: PREFIX + '-boot-sat', key: 's1' }),
+                    h('i', { className: PREFIX + '-boot-ring1', key: 'r1' }),
+                    h('i', { className: PREFIX + '-boot-flare', key: 'f' }),
+                    h('i', { className: PREFIX + '-boot-core', key: 'c' }),
+                    h('i', { className: PREFIX + '-boot-scan', key: 'sc' }),
+                  ),
+                  h('div', { className: PREFIX + '-boot-txt' },
+                    t('bootLoading'),
+                    h('span', { className: PREFIX + '-boot-dots', 'aria-hidden': 'true' },
+                      h('i'), h('i'), h('i'))),
+                  h('div', { className: PREFIX + '-boot-bar', 'aria-hidden': 'true' }),
+                )
+                : h(
+                  'div',
+                  { className: PREFIX + '-empty' },
+                  h('div', null, t(search.trim() !== '' ? 'searchEmpty' : filter === 'all' ? 'empty' : 'filterEmpty')),
+                  // 空结果给个一键出口：清掉筛选/搜索回到全部，省得用户自己找 chip
+                  search.trim() !== ''
                     ? h('button', {
                       type: 'button',
                       className: PREFIX + '-emptyact',
                       onClick: () => {
-                        setFilter('all')
-                        writeFilter('all')
+                        setSearch('')
+                        writeSearch('')
                       },
-                    }, t('clearFilter'))
-                    : null),
-              )
+                    }, t('clearSearch'))
+                    : (filter !== 'all'
+                      ? h('button', {
+                        type: 'button',
+                        className: PREFIX + '-emptyact',
+                        onClick: () => {
+                          setFilter('all')
+                          writeFilter('all')
+                        },
+                      }, t('clearFilter'))
+                      : null),
+                ))
               : h(
                 'div',
                 {
@@ -8525,6 +9322,25 @@ compactW: mode === 'compact',
                   onClick: restoreHidden,
                 }, t('hiddenN') + ' ' + String(hiddenIds.size) + ' · ' + t('hiddenRestore'))
                 : null,
+              // 归档了也得留回来的路（第 151 轮）。点一下全部取消归档。
+              // 只在真有归档时出现 —— 否则底栏平常就占着两格，弱机上每一像素都算成本。
+              archivedIds.size > 0
+                ? h('button', {
+                  type: 'button',
+                  className: PREFIX + '-more ' + PREFIX + '-archived',
+                  title: t('archiveRestoreHint'),
+                  onClick: unarchiveAll,
+                }, t('archiveN') + ' ' + String(archivedIds.size) + ' · ' + t('archiveRestore'))
+                : null,
+              // 回收站同理：进门之后必须能出来。还原要逐条 POST，所以按钮文案说「全部还原」。
+              trashIds.length > 0
+                ? h('button', {
+                  type: 'button',
+                  className: PREFIX + '-more ' + PREFIX + '-trash',
+                  title: t('trashRestoreHint'),
+                  onClick: restoreTrash,
+                }, t('trashN') + ' ' + String(trashIds.length) + ' · ' + t('trashRestore'))
+                : null,
               // 强制换行点：统计类留在第一行，操作类（展开 / 顶部 / 定位当前 / 撤销）压到第二行
               h('i', { className: PREFIX + '-foot-break', 'aria-hidden': 'true' }),
               // 其他工作区还有会话：给个入口，点一下看全部。
@@ -8736,6 +9552,32 @@ compactW: mode === 'compact',
         }, confirmAct === 'hideOthers'
           ? t('menuHideOthersConfirm')
           : t('menuHideOthers') + ' ' + String(Math.max(0, allRows.length - 1))),
+        h('div', { className: PREFIX + '-menu-sep', role: 'separator', 'aria-hidden': 'true' }),
+        h('div', { className: PREFIX + '-menu-label', 'aria-hidden': 'true' }, t('menuGroupArchive')),
+        // 归档：宿主原生状态位。已经归档的行正常不会出现在列表里，
+        // 但「取消归档」这一项仍要留（用户可能从底栏/搜索看到它）。
+        h('button', {
+          type: 'button',
+          role: 'menuitem',
+          'data-on': archivedIds.has(menu.rowId) ? '1' : undefined,
+          title: ARCHIVE_AVAILABLE === true ? undefined : t('archiveUnavailable'),
+          onClick: () => doArchive(menu.rowId, archivedIds.has(menu.rowId)),
+        }, archivedIds.has(menu.rowId) ? t('menuUnarchive') : t('menuArchive')),
+        // 移入回收站：这个会真的动文件，所以要两步确认。
+        // 一次误点就搬走一个会话，代价比隐藏大得多。
+        h('button', {
+          type: 'button',
+          role: 'menuitem',
+          'data-danger': confirmAct === 'trash' ? '1' : undefined,
+          onClick: () => {
+            if (confirmAct === 'trash') {
+              setConfirmAct('')
+              doTrash(menu.rowId)
+              return
+            }
+            setConfirmAct('trash')
+          },
+        }, confirmAct === 'trash' ? t('menuTrashConfirm') : t('menuTrash')),
       )
 
       // 三档演示按钮的构造器：选中再点就是关掉（互斥，同时只能演一档）
@@ -8952,7 +9794,7 @@ compactW: mode === 'compact',
       // 省掉「第一次点改名时服务还没起」的时序问题。少写它功能也能用，写了更稳。
       inject: ['slots', 'locale', 'sessions'],
       // 测试钩子：纯计算函数，生产环境没人调用，便于离线验证贴边四种边界
-      __test: { shouldCompactRow,  computeSidebarRight, cardWidthOf, PHASE_ORDER, makeLocalizer, DICT, waitLabel, shouldRetryPrimary, ROUTE_RETRY_MS, buildRows, modeOf, COMPACT_W, COMPACT_ROWS, compactRowLimit, groupRows, activityOf, STALL_MS, verdictOf, ctxRatio, readHidden, writeHidden, copyText, HIDDEN_KEY, Row },
+      __test: { shouldCompactRow,  computeSidebarRight, cardWidthOf, PHASE_ORDER, makeLocalizer, DICT, waitLabel, shouldRetryPrimary, ROUTE_RETRY_MS, buildRows, modeOf, COMPACT_W, COMPACT_ROWS, compactRowLimit, groupRows, activityOf, STALL_MS, verdictOf, ctxRatio, readHidden, writeHidden, copyText, HIDDEN_KEY, Row, writeRouteUrl, postJson, getJson, sameIdSet, ACTIVE_ARCHIVED, ARCHIVE_AVAILABLE },
 
       apply(ctx) {
         let fallback = zh

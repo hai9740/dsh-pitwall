@@ -39,6 +39,11 @@ D:\Documents\deepseek-harness\default-workspace\dsh-pitwall-src
 | `tools/loading-gallery.html` | 动画图标选择画廊（R/D/P/X/Y/S 六类 27 款），先生选中的会做进看板 |
 | `test/meta.mjs` | 元数据一致性：版本 / 描述 / DETAIL 章节 / 调试残留 / README 同步 |
 | `test/robust.mjs` | 异常输入：宿主服务返回脏数据时插件不抛错（抛错会白屏） |
+| `test/host-trash.mjs` | 回收站路由（宿主侧）：真搬不是重建、两种目录命名、还原回原位、坏 meta 不猜位置 |
+| `test/host-archive.mjs` | 归档路由（宿主侧）：真调 `workspaceRegistry`、不带 `stopActivity`、在跑不许归档 |
+| `test/archive-trash.mjs` | 右键删除和归档（客户端）：不乐观更新、被拒要说清原因、两步确认、底栏入口可点 |
+| `test/run-loader.mjs` | **在跑加载动画**（第 152 轮）：六层都在动、皮肤只换色不换几何、逐相位像素实测够夸张、stall/lite/off 该停的都停 |
+| `docs/R152-RUN-LOADER.md` | 第 152 轮「在跑动画更夸张」的设计与实测：六层表、像素幅度、成本 A/B、踩坑 |
 | `tools/preview.mjs` | 从 `client.js` 抽 CSS 生成**静态预览页**：不用重启 DSH 就能看四种状态（改视觉时用它迭代，比真机截图快得多） |
 | `tools/skin-biotech.mjs` | 生成**生物科技皮肤样张**（`_shots/skin-biotech.html`）：令牌、四种状态形态、12 枚图标、动效、特效开关全在一页上；样式规范见 [docs/SKIN-BIOTECH.md](docs/SKIN-BIOTECH.md) |
 
@@ -53,6 +58,7 @@ node test/robust.mjs  # 异常输入不崩
 node test/preview.mjs # 预览页生成自检
 node test/jitter.mjs  # 抖动回归（位置写入守卫 + 缓动不过冲）
 node test/audit.mjs   # 回退审计（会临时改写 client.js，结束自动恢复）
+node tools/test-all.mjs  # 全套（快组顺序 + 慢组并行，结果落 test/last-run.json）
 ```
 
 改视觉时的循环（几秒一轮，不用重启 DSH）：

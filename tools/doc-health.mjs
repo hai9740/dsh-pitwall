@@ -239,7 +239,7 @@ try {
   }
 } catch (e) { /* 快照不存在就跳过 */ }
 
-// 6. 测试端口不许撞车（第 141 轮）
+// 6. 测试端口不许撞车（第 141 轮；第 152 轮修漏检）
 // ⚠ 为什么这条必须有：慢组是**并发 2** 跑的（test-all.mjs 的 LIMIT = 2），
 //   而第 140/141 轮我加了三组，端口随手写 —— 一查发现三对撞车：
 //     chevron-ink 8985 ↔ key-nav 8985
@@ -249,21 +249,32 @@ try {
 //   输出是「0 断言 + Node 未捕获异常」，而**单跑一定全绿** ——
 //   test-all.mjs 自己在 L99-100 记着这个坑（「这里曾写成 3，导致端口冲突」），
 //   但从来没有任何一条断言在查端口唯一性。加一组就要靠人记得别撞，等于没管。
+//
+// ⚠ 第 152 轮：这条检查原来看的是 `const PORT = (\d+)` **一种写法**。
+//   provider-icon 用的是 `await shoot(8960, ...)` 内联端口（一个文件里六个），
+//   于是它和 focus-offset/dock-toggle/archive-trash 各撞一对，检查却报「✅ 不撞车」。
+//   真机表现：全套跑 provider-icon 必红（30s 后 Node 崩），单跑三次全绿 —— 假红。
+//   现在改成扫**所有**有端口语义的调用点，一个文件多个端口也各算一个。
 try {
   const testFiles = fs.readdirSync(TEST).filter((f) => f.endsWith('.mjs'))
   const byPort = new Map()
+  // 一个文件里可以出现多个端口：const PORT = 8975 / startServer(8976 / shoot(8950 / listen(8952
+  const PORT_RE = /(?:const\s+PORT\s*=\s*|startServer\(\s*|shoot\(\s*|listen\(\s*)(8[89]\d\d|9\d{3})\b/g
   for (const f of testFiles) {
     let c = ''
     try { c = fs.readFileSync(TEST + f, 'utf8') } catch (e) { continue }
-    const m = /const PORT = (\d+)/.exec(c)
-    if (!m) continue
-    const p = Number(m[1])
-    if (!byPort.has(p)) byPort.set(p, [])
-    byPort.get(p).push(f.replace(/\.mjs$/, ''))
+    const seen = new Set()
+    for (const m of c.matchAll(PORT_RE)) {
+      const p = Number(m[1])
+      if (seen.has(p)) continue
+      seen.add(p)
+      if (!byPort.has(p)) byPort.set(p, [])
+      byPort.get(p).push(f.replace(/\.mjs$/, ''))
+    }
   }
   const clashes = []
   for (const [p, names] of byPort) if (names.length > 1) clashes.push(p + '（' + names.join(' / ') + '）')
-  say(clashes.length === 0, '测试端口不撞车（' + byPort.size + ' 个组各有唯一端口）' +
+  say(clashes.length === 0, '测试端口不撞车（' + byPort.size + ' 个端口各有唯一归属）' +
     (clashes.length ? '（撞车：' + clashes.join('；') + ' —— 慢组并发 2 时必然有一组 EADDRINUSE，单跑却全绿）' : ''))
 } catch (e) { say(false, '端口唯一性检查失败：' + e.message) }
 

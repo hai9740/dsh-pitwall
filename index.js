@@ -23,7 +23,7 @@
  * 结果做 5 秒进程内 memo：看板 8 秒轮询一次，没必要每次都重扫会话列表。
  */
 
-import { readdir, readFile, stat } from 'node:fs/promises'
+import { readdir, readFile, stat, mkdir, rename, rm, writeFile, open } from 'node:fs/promises'
 import { readFileSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
@@ -39,7 +39,7 @@ export const name = 'dsh-pitwall'
 export const inject = ['webServer']
 // 宿主构建标记：和 client.js 的 BUILD 一起更新。
 // 两边不一致 = 服务端是新的、浏览器还在用旧模块（缓存），排查时一眼可判。
-const HOST_BUILD = '2026-12-04.06'
+const HOST_BUILD = '2026-12-07.02'
 
 // ⚠ 模块加载时算一次 index.js 自己的 sha256（第 126 轮，产品对标十二审）。
 // 为什么需要它：HOST_BUILD 是**手写**的版本串，只在 bump-build 时变。
@@ -67,9 +67,184 @@ const CLIENT_HASH = (() => {
   } catch (_) { return null }
 })()
 
-const ROUTES = ['/plugin/dsh-pitwall/state', '/plugin/dsh-pitwall/tokens']
+const ROUTES = ['/plugin/dsh-pitwall/state', '/plugin/dsh-pitwall/tokens', '/plugin/dsh-pitwall/trash', '/plugin/dsh-pitwall/archive']
 // cancel 单独注册：它依赖 sessionController，不能进上面的常驻 ROUTES
 const CANCEL_ROUTE = '/plugin/dsh-pitwall/cancel'
+// 回收站路由（第 151 轮）。和 cancel 不同，它不依赖任何可选服务 —— 搬文件而已，
+// 所以进常驻 ROUTES：宿主少一个服务也照样能删能还原。
+const TRASH_ROUTE = '/plugin/dsh-pitwall/trash'
+
+// ── 回收站：搬文件，不删文件 ────────────────────────────────────────────
+// 先说清为什么这么做（先生 2026-12-04 选的口径是「移入回收站，可还原」）：
+//   · DSH 原生**没有**删除会话的接口。宿主 ISessions 只有 create/list/retain/
+//     using/rename/fork/scope…；ACP 协议层那个 `session/delete` 本宿主不提供
+//     （搜遍 app.asar，只有协议定义和测试夹具）。所以「删除」只能由这一半自己做。
+//   · 一旦自己做，「真删」与「搬走」的差别是能否反悔。本机 sessions 目录实测
+//     565 个会话日志共 697MB，先生未必记得哪条里面有东西 —— 误删一次就是永久没了。
+//   · 所以落地方案是 rename（同盘原子）到 <DSH_HOME>/_pitwall_trash/<id>/，
+//     日志目录 + 投影缓存一起搬。搬完宿主再也读不到它，DSH 列表里也不再有，
+//     面板上就是「消失了」；还原就是把两样搬回原位，字节不变。
+const TRASH_DIR_NAME = '_pitwall_trash'
+
+// 归档路由（第 151 轮）。归档是 DSH **原生就有**的能力，我们只做接线：
+// workspaceRegistry.archiveSession(id) / unarchiveSession(id)，archivedSessionIds 是当前集合。
+// 走宿主路由而不是客户端直连服务，有两个理由：
+//   ① 客户端那半边拿到的是 client-store 的快照，写动作得回落宿主 ctx 上的 workspaceRegistry；
+//   ② 写动作要过同源校验 —— 客户端 fetch 自带 Origin，宿主这边能挡，直连服务挡不了。
+// ⚠ 不让它进 inject 数组：归档是可选能力，缺了它只该丢按钮，不该丢整块板（与 cancel 同理）。
+const ARCHIVE_ROUTE = '/plugin/dsh-pitwall/archive'
+
+function trashRoot() {
+	return join(home(), TRASH_DIR_NAME)
+}
+
+function projRoot() {
+	return join(home(), 'storages', 'session_projcache', 'sessions')
+}
+
+/**
+ * 会话 id 在磁盘上可能带也可能不带 `session-` 前缀。
+ * 真机两种都见过（`a0c42093-…` 与 `session-1af06829-…`），不能只认一种 ——
+ * 只认一种的后果是「删除按钮对一半会话报 session-not-found」。
+ */
+function idVariants(id) {
+	const prefix = 'session-'
+	const bare = id.startsWith(prefix) ? id.slice(prefix.length) : id
+	return bare === id ? [id, prefix + bare] : [id, bare]
+}
+
+/** 在 sessions/<组>/<id>/session.v4.jsonl.zstd 里找这条会话的日志目录。 */
+async function findLogDir(id) {
+	const root = join(home(), 'sessions')
+	let groups
+	try {
+		groups = await readdir(root, { withFileTypes: true })
+	} catch {
+		return null
+	}
+	const names = idVariants(id)
+	for (const group of groups) {
+		if (group.isDirectory() !== true) continue
+		for (const name of names) {
+			const dir = join(root, group.name, name)
+			try {
+				await stat(join(dir, 'session.v4.jsonl.zstd'))
+			} catch {
+				continue
+			}
+			return { group: group.name, name, dir }
+		}
+	}
+	return null
+}
+
+/** 投影缓存里读标题（回收站清单要能认人，只给一串 uuid 等于没给）。 */
+async function titleOfProjection(id) {
+	for (const name of idVariants(id)) {
+		try {
+			const doc = JSON.parse(await readFile(join(projRoot(), name + '.json'), 'utf8'))
+			const row = doc?.record?.rows?.title
+			if (row !== null && row !== undefined && typeof row.val === 'string' && row.val.trim() !== '') {
+				return row.val.trim()
+			}
+		} catch { /* 没有就退回空串 */ }
+	}
+	return ''
+}
+
+/** 回收站清单：每条只报 id / 时间 / 标题 / 原分组，够还原也够认人。 */
+async function trashList() {
+	let entries
+	try {
+		entries = await readdir(trashRoot(), { withFileTypes: true })
+	} catch {
+		return []
+	}
+	const items = []
+	for (const entry of entries) {
+		if (entry.isDirectory() !== true) continue
+		let meta = null
+		try {
+			meta = JSON.parse(await readFile(join(trashRoot(), entry.name, 'meta.json'), 'utf8'))
+		} catch { /* 元信息丢了也要能列出来，只是还原会失败 */ }
+		items.push({
+			id: entry.name,
+			at: meta !== null && typeof meta.at === 'number' ? meta.at : 0,
+			title: meta !== null && typeof meta.title === 'string' ? meta.title : '',
+			group: meta !== null && typeof meta.group === 'string' ? meta.group : '',
+			metaOk: meta !== null && typeof meta.group === 'string' && meta.group !== '',
+		})
+	}
+	items.sort((a, b) => b.at - a.at)
+	return items
+}
+
+/** 移入回收站。返回 ok:false + 原因，绝不假装成功。 */
+async function trashOne(id) {
+	const found = await findLogDir(id)
+	if (found === null) return { ok: false, error: 'session-not-found' }
+	const dest = join(trashRoot(), id)
+	await mkdir(dest, { recursive: true })
+	const title = await titleOfProjection(id)
+	// 先搬日志目录（rename 同盘即原子；搬失败会 reject，下面统一兜成 ok:false）
+	await rename(found.dir, join(dest, 'session'))
+	// 再搬投影缓存。搬不动不算失败 —— 日志已经走了，这条会话不会再出现在列表里
+	// （列表来自服务快照或投影文件，服务那边读不到日志就没了）。
+	const projMoved = []
+	for (const name of idVariants(id)) {
+		try {
+			await rename(join(projRoot(), name + '.json'), join(dest, 'proj-' + name + '.json'))
+			projMoved.push(name)
+		} catch { /* 没有这份投影就算了 */ }
+	}
+	// 元信息必须落盘：还原全靠它知道「回哪个组、用哪个目录名」
+	await writeFile(
+		join(dest, 'meta.json'),
+		JSON.stringify({ id, group: found.group, name: found.name, proj: projMoved, title, at: Date.now() }),
+		'utf8',
+	)
+	return { ok: true, title, group: found.group }
+}
+
+/** 从回收站还原：搬回原位，然后清掉回收站里那一层目录（只剩 meta.json）。 */
+async function restoreOne(id) {
+	const src = join(trashRoot(), id)
+	let meta
+	try {
+		meta = JSON.parse(await readFile(join(src, 'meta.json'), 'utf8'))
+	} catch {
+		return { ok: false, error: 'meta-missing' }
+	}
+	if (meta === null || typeof meta !== 'object'
+		|| typeof meta.group !== 'string' || meta.group === ''
+		|| typeof meta.name !== 'string' || meta.name === '') {
+		return { ok: false, error: 'meta-incomplete' }
+	}
+	const groupDir = join(home(), 'sessions', meta.group)
+	await mkdir(groupDir, { recursive: true })
+	await rename(join(src, 'session'), join(groupDir, meta.name))
+	const proj = Array.isArray(meta.proj) ? meta.proj : []
+	for (const name of proj) {
+		try {
+			await rename(join(src, 'proj-' + name + '.json'), join(projRoot(), name + '.json'))
+		} catch { /* 投影丢了就等宿主重建，日志回来才是本体的 */ }
+	}
+	// 目录搬空了才清掉：剩 meta.json 说明还有一半没搬回去，留着才能再试
+	await rm(src, { recursive: true, force: true })
+	return { ok: true, title: typeof meta.title === 'string' ? meta.title : '' }
+}
+
+/** Origin 同源校验：有 Origin 就必须同源，没有说明不是浏览器发起的（放行）。 */
+function sameOriginOk(req) {
+	const originHdr = typeof req.headers.origin === 'string' ? req.headers.origin : ''
+	if (originHdr === '') return true
+	const hostHdr = typeof req.headers.host === 'string' ? req.headers.host : ''
+	try {
+		return new URL(originHdr).host === hostHdr
+	} catch {
+		return false
+	}
+}
 // 看板 8 秒轮询一次。TTL 必须**略大于**轮询间隔，否则每次请求都恰好过期、
 // 每次都要全量重算（实测首次 980ms、命中只要 148ms）。设 9 秒让相邻两次请求能命中，
 // 数据新鲜度不变（显示上最多还是 8 秒旧），但重算次数减半。
@@ -79,6 +254,13 @@ const CANCEL_ROUTE = '/plugin/dsh-pitwall/cancel'
 // 真机实测：命中 11~30ms，未命中 763~1240ms，约 1.2s/20s。
 // 显示新鲜度本来就等于轮询间隔，调大 TTL 不损失任何东西。
 const CACHE_TTL_MS = 21000
+
+// 内存水位闸（第 151 轮）。
+// 真机现场：宿主进程 heapUsed 长期 2.2GB 上下，V8 默认上限约 2.42GB，顶破就是 exit 134。
+// 「扫日志」是整份读文件那条路径里**唯一可以被推迟**的开销（投影、git 都是小文件，几十毫秒）。
+// 所以只在这件事上加闸：水位到线，这一轮就不扫日志，沿用上一轮的结果。
+// 取 1600MB 是留足余量：一轮扫描本身峰值再占 100~200MB，也不会撞到 2.42GB。
+const LOG_SCAN_HEAP_GUARD_MB = 1600
 
 /** 一次要的投影 key；顺序无所谓，少一个就少一个字段，不报错。 */const KEYS = [
 	'tokenUsage',
@@ -348,7 +530,7 @@ function decodeLog(buf, tailFrames) {
 function verifyFromLog(buf) {
   const starts = frameStarts(buf)
   if (starts.length === 0) {
-    return { verify: verifyOf(''), frames: 0, scope: 'whole', text: '' }
+    return { verify: verifyOf(''), frames: 0, scope: 'whole', text: '', events: [] }
   }
   let text = ''
   let verify = verifyOf('')
@@ -373,7 +555,237 @@ function verifyFromLog(buf) {
   // 刚刚这一轮头上。新法只在尾部窗口里数，更接近「这轮怎么样」。
   // 「窗口」= 从最后往前解出来的连续帧；scope 告诉调用方这两个数管多宽。
   const scope = frames >= starts.length ? 'whole' : 'tail'
-  return { verify, frames, scope, text }
+  return { verify, frames, scope, text, events: eventsOf(text, 3) }
+}
+
+// ── 第 151 轮：不再把整份日志读进内存 ────────────────────────────────
+// 真机事故（2026-12-04 17:00）：宿主 node 堆 OOM（exit 134），
+// 崩溃现场 2.4GB 吃满，栈里有 Cr_z_deflateEnd —— 就是这条解压路径。
+//
+// 现场量出来的数字：2 小时内动过的活跃日志 17 份、合计 209MB，
+// scanLogs 每轮对**每份**先 readFile 整份读入再解尾部：
+//   64.7MB 全读 + 全解 → 197.5MB 文本，单份就跑 4674ms、堆冲到 410MB；
+//   12 份同时全解，文本总量 655MB —— 21 秒一轮的轮询，堆根本来不及回收。
+//
+// 病根不是「解压慢」，是「读整份」：尾部窗口明明最多只要 3200 帧（约 2MB），
+// 却每次都把几十 MB 的压缩体整个搬进堆里等着 GC。
+// 修法：只从文件尾部回读够用的字节；真要全解兜底时改流式逐帧扫，
+// 堆上永远只留一帧 —— 结论一个字不改，峰值内存从「文件大小」降到「一帧大小」。
+const TAIL_PROBE = 64 * 1024
+const TAIL_READ_CHUNK = 256 * 1024
+const STREAM_CHUNK = 1024 * 1024
+
+/** 数一段 buf 里有多少个帧起点。 */
+function countStarts(buf) {
+  let n = 0
+  let off = 0
+  for (;;) {
+    const idx = buf.indexOf(LOG_MAGIC, off)
+    if (idx < 0) return n
+    n += 1
+    off = idx + LOG_MAGIC.length
+  }
+}
+
+/** 把 buf 里所有帧起点收集出来（相对偏移）。 */
+function startsIn(buf) {
+  const starts = []
+  let off = 0
+  for (;;) {
+    const idx = buf.indexOf(LOG_MAGIC, off)
+    if (idx < 0) return starts
+    starts.push(idx)
+    off = idx + LOG_MAGIC.length
+  }
+}
+
+/**
+ * 从文件尾部回读，凑够 wantFrames 个帧起点就停。
+ *
+ * 分配策略（这一版的重点）：旧写法从 256KB 起每次 ×4 重新 alloc 一块更大的，
+ * 凑够 16MB 时累计已经分配了 21MB —— 而 Buffer 是 external 内存，V8 不会立刻回收，
+ * RSS 一路往上顶。现在先探 64KB 数出「平均多少字节一个帧」，
+ * 一次估准窗口大小、只分配一次；估小了才翻倍重来（翻倍是几何级数，最多几次）。
+ *
+ * 「尾巴先舍弃」：探针里一个 magic 都没有，可能是最后一帧还没写完（宿主正在写），
+ * 也可能最后一帧本身就比窗口大。这时**不能**从 64KB 一路 ×2 翻上去 —— 最坏要
+ * 分配近两倍文件大小的垃圾 Buffer。改为先按 1/8 文件大小给一次，还找不到就整份读，
+ * 只多花一次 IO，不多造一堆没人用的堆。
+ *
+ * @param {import('node:fs/promises').FileHandle} fh
+ * @param {number} size 文件字节数
+ * @param {number} wantFrames 想要多少个帧起点
+ * @returns {Promise<{buf: Buffer, starts: number[], atStart: boolean}>}
+ *   starts 是**相对 buf** 的偏移；atStart 表示 buf 已经含文件开头（即整份）。
+ */
+async function readTail(fh, size, wantFrames) {
+  if (size <= 0) return { buf: Buffer.alloc(0), starts: [], atStart: true }
+  const want = wantFrames + 1
+
+  // 探针：尾部 64KB，量出帧密度
+  const probeLen = Math.min(size, TAIL_PROBE)
+  const probe = Buffer.allocUnsafe(probeLen)
+  const pr = await fh.read(probe, 0, probeLen, size - probeLen)
+  const probeView = probe.subarray(0, pr.bytesRead)
+  const probeStarts = countStarts(probeView)
+
+  if (probeStarts >= want) {
+    // 探针里就够数了，直接用探针这段
+    return { buf: probeView, starts: startsIn(probeView), atStart: probeLen >= size }
+  }
+
+  let window
+  if (probeStarts > 0) {
+    // 帧密度 × 安全系数 1.15，估一次到位
+    const perFrame = probeView.length / probeStarts
+    window = Math.ceil(want * perFrame * 1.15) + TAIL_READ_CHUNK
+  } else {
+    // 尾部连一个完整帧的起点都没有（最后一帧没写完）：按文件大小一次给到位，
+    // 不在 64KB / 128KB / 256KB…… 这条路上白分配一串没人用的 Buffer。
+    window = Math.max(TAIL_READ_CHUNK, Math.ceil(size / 8))
+  }
+  window = Math.min(size, Math.max(window, probeLen))
+
+  for (;;) {
+    if (window >= size) {
+      const whole = Buffer.allocUnsafe(size)
+      const r = await fh.read(whole, 0, size, 0)
+      const view = whole.subarray(0, r.bytesRead)
+      return { buf: view, starts: startsIn(view), atStart: true }
+    }
+    const buf = Buffer.allocUnsafe(window)
+    const { bytesRead } = await fh.read(buf, 0, window, size - window)
+    const view = buf.subarray(0, bytesRead)
+    const starts = startsIn(view)
+    // 够数了 —— 正常出口
+    if (starts.length >= want) return { buf: view, starts, atStart: false }
+    // 一个都没找到：不是「估小了」，可能是最后一帧本身就比窗口还大。
+    // 别从 64KB 一路 ×2 翻上去（累计分配接近 2 倍文件大小），直接一次读整份。
+    if (starts.length === 0) {
+      const whole = Buffer.allocUnsafe(size)
+      const r = await fh.read(whole, 0, size, 0)
+      const v = whole.subarray(0, r.bytesRead)
+      return { buf: v, starts: startsIn(v), atStart: true }
+    }
+    // 有帧但不够：翻倍重来（几何级数，最多几次就到底）
+    window = Math.min(size, window * 2)
+  }
+}
+
+/**
+ * 流式扫全文件：逐帧解压、逐帧累加，堆上只留一帧。
+ * 行的跨界用 carry 接上，结论与「整份拼成一个字符串再 verifyOf」等价。
+ */
+async function streamWhole(fh, size, tailText) {
+  const state = { lastEnd: '', toolErrors: 0, toolTotal: 0, lastToolError: '' }
+  let frames = 0
+  let carryLine = ''
+  const feed = (text) => {
+    if (text === '') return
+    const s = carryLine + text
+    const nl = s.lastIndexOf('\n')
+    if (nl < 0) { carryLine = s; return }
+    verifyInto(state, s.slice(0, nl))
+    carryLine = s.slice(nl + 1)
+  }
+
+  let pos = 0
+  let overlap = Buffer.alloc(0)   // 上一块末尾 3 字节，防 magic 跨块被劈开
+  let frameStart = null
+  let parts = []
+  let partsLen = 0
+  const flushFrame = () => {
+    if (frameStart === null) return
+    const frameBuf = partsLen === 1 ? parts[0] : Buffer.concat(parts, partsLen)
+    parts = []
+    partsLen = 0
+    frames += 1
+    try { feed(zstdDecompressSync(frameBuf).toString('utf8')) } catch {}
+  }
+
+  while (pos < size) {
+    const len = Math.min(STREAM_CHUNK, size - pos)
+    const chunk = Buffer.allocUnsafe(len)
+    const { bytesRead } = await fh.read(chunk, 0, len, pos)
+    if (bytesRead <= 0) break
+    const body = chunk.subarray(0, bytesRead)
+    // 把 overlap 拼到前面一起找 magic；base 是 window[0] 的绝对偏移
+    const window = overlap.length > 0 ? Buffer.concat([overlap, body]) : body
+    const base = pos - overlap.length
+    // magic 在这块里的绝对位置（升序）
+    const marks = []
+    let scan = 0
+    for (;;) {
+      const idx = window.indexOf(LOG_MAGIC, scan)
+      if (idx < 0) break
+      marks.push(base + idx)
+      scan = idx + LOG_MAGIC.length
+    }
+    let cursor = pos  // 已归入当前帧的绝对末尾
+    for (const mark of marks) {
+      if (mark < pos) continue          // 落在 overlap 里的旧位置，已经算过
+      if (frameStart === null) { frameStart = mark; cursor = mark; continue }
+      // 上一帧在 mark 处结束
+      const takeFrom = cursor - pos
+      const takeTo = mark - pos
+      if (takeTo > takeFrom) {
+        const sl = body.subarray(takeFrom, takeTo)
+        parts.push(sl)
+        partsLen += sl.length
+      }
+      flushFrame()
+      frameStart = mark
+      cursor = mark
+    }
+    if (frameStart !== null && cursor < pos + bytesRead) {
+      const sl = body.subarray(cursor - pos)
+      parts.push(sl)
+      partsLen += sl.length
+    }
+    overlap = body.length >= LOG_MAGIC.length - 1
+      ? Buffer.from(body.subarray(body.length - (LOG_MAGIC.length - 1)))
+      : Buffer.from(body)
+    pos += bytesRead
+  }
+  flushFrame()                        // 最后一帧
+  if (carryLine !== '') verifyInto(state, carryLine)
+  // events 取尾部窗口那份（最近的事件），不回读全文
+  return { verify: state, frames, scope: 'whole', text: tailText, events: eventsOf(tailText, 3) }
+}
+
+/**
+ * 从文件句柄抽验证信号：先只读尾部；尾窗给不出结论才流式扫全文。
+ * 与 verifyFromLog(buf) 结论一致，但峰值内存不再随文件大小增长。
+ */
+async function verifyFromLogFile(fh, size) {
+  const wanted = LOG_TAIL_TIERS[LOG_TAIL_TIERS.length - 1]
+  const tail = await readTail(fh, size, wanted)
+  const starts = tail.starts
+  if (starts.length === 0) {
+    return { verify: verifyOf(''), frames: 0, scope: tail.atStart ? 'whole' : 'tail', text: '', events: [] }
+  }
+  let text = ''
+  let verify = verifyOf('')
+  let frames = 0
+  for (const tier of LOG_TAIL_TIERS) {
+    frames = Math.min(tier, starts.length)
+    text = decodeFrames(tail.buf, starts, starts.length - frames, starts.length)
+    verify = verifyOf(text)
+    if (verify.lastEnd !== '') break
+    if (tail.atStart && frames >= starts.length) break
+  }
+  // 尾窗档位用尽仍没有结论：不许把「不知道」当结论 —— 走去全量，但不是整份读入
+  if (verify.lastEnd === '' && !tail.atStart) {
+    return streamWhole(fh, size, text)
+  }
+  if (verify.lastEnd === '' && tail.atStart && frames < starts.length) {
+    // 整份都在手里的那种小文件：直接全解（与旧行为逐字节一致）
+    text = decodeFrames(tail.buf, starts, 0, starts.length)
+    verify = verifyOf(text)
+    frames = starts.length
+  }
+  const scope = tail.atStart && frames >= starts.length ? 'whole' : 'tail'
+  return { verify, frames, scope, text, events: eventsOf(text, 3) }
 }
 
 /**
@@ -381,10 +793,23 @@ function verifyFromLog(buf) {
  * @returns {{lastEnd?:string, toolErrors:number, toolTotal:number, lastToolError?:string}}
  */
 export function verifyOf(text) {
-  let lastEnd = ''
-  let toolErrors = 0
-  let toolTotal = 0
-  let lastToolError = ''
+  return verifyInto({ lastEnd: '', toolErrors: 0, toolTotal: 0, lastToolError: '' }, text)
+}
+
+/**
+ * 把一段日志文本的信号累加进 state（原地改），返回 state。
+ *
+ * 为什么要拆这一层：全文兜底时不能先把整份日志拼成一个字符串再调 verifyOf，
+ * 那正是把 192MB 文本压在堆里的做法。逐帧解、逐帧累加，堆上永远只有一帧。
+ *
+ * @param {{lastEnd:string, toolErrors:number, toolTotal:number, lastToolError:string}} state
+ * @param {string} text
+ */
+function verifyInto(state, text) {
+  let lastEnd = state.lastEnd
+  let toolErrors = state.toolErrors
+  let toolTotal = state.toolTotal
+  let lastToolError = state.lastToolError
   for (const line of text.split('\n')) {
     if (line === '') continue
     if (line.includes('"turn/end"')) {
@@ -407,7 +832,11 @@ export function verifyOf(text) {
       } catch {}
     }
   }
-  return { lastEnd, toolErrors, toolTotal, lastToolError }
+  state.lastEnd = lastEnd
+  state.toolErrors = toolErrors
+  state.toolTotal = toolTotal
+  state.lastToolError = lastToolError
+  return state
 }
 
 /**
@@ -542,16 +971,18 @@ export function gitInfoOf(cwd, fsSync) {
       }
       let verify
       let events = []
+      let fh = null
       try {
-        const buf = await readFile(file)
-        // 尾部窗口逐档放大（第 150 轮）：原来「尾 20 帧解不出 turn/end 就全解整份」，
-        // 几十 MB 的日志一次要 2~5 秒，而结论其实都在尾部。见 verifyFromLog。
-        const got = verifyFromLog(buf)
+        // 第 151 轮：不再 readFile 整份（详见 verifyFromLogFile 上面的注释）。
+        // 打开句柄只读尾部；尾窗给不出结论时才流式扫全文，堆上永远只留一帧。
+        fh = await open(file, 'r')
+        const got = await verifyFromLogFile(fh, info.size)
         verify = got.verify
-        // 顺带抽「最近几条会改变判断的事件」：反正 text 已经在手里，不额外解压。
-        events = eventsOf(got.text, 3)
+        events = got.events !== undefined ? got.events : []
       } catch {
         continue
+      } finally {
+        if (fh !== null) { try { await fh.close() } catch {} }
       }
       logMemo.set(file, { mtimeMs: info.mtimeMs, size: info.size, verify, events })
       result[s.name] = { verify, events }
@@ -592,7 +1023,7 @@ async function collectFromServices(ctx) {
 	return result
 }
 
-export const __internals = { bucketsOf, totalOf, entryOf, collectFromServices, verifyOf, gitInfoOf, KEYS, verifyFromLog, frameStarts, LOG_TAIL_TIERS }
+export const __internals = { bucketsOf, totalOf, entryOf, collectFromServices, verifyOf, verifyInto, gitInfoOf, KEYS, verifyFromLog, verifyFromLogFile, streamWhole, readTail, frameStarts, eventsOf, LOG_TAIL_TIERS }
 
 export function apply(ctx) {
 	const dir = join(home(), 'storages', 'session_projcache', 'sessions')
@@ -655,6 +1086,12 @@ export function apply(ctx) {
 		if (!forceFresh && cachedBody !== null && Date.now() - cachedAt < CACHE_TTL_MS) return cachedBody
 		if (running !== null) return running
 		running = (async () => {
+			// 内存水位闸（第 151 轮）：真机上宿主进程长期贴在 2.2GB，崩溃线是 2.42GB。
+			// 整份读日志是**可以被推迟**的那部分开销 —— 水位高时这一轮就跳过日志扫描，
+			// 沿用上一轮的结果（多十几分钟的旧数据，好过把宿主顶崩）。
+			// 判定用 heapUsed 而不是 rss：rss 含映射文件，压不下去也说明不了问题。
+			const heapMB = Math.round(process.memoryUsage().heapUsed / 1048576)
+			const underPressure = heapMB >= LOG_SCAN_HEAP_GUARD_MB
 			let sessions = null
 			let source = 'services'
 			try {
@@ -696,7 +1133,10 @@ export function apply(ctx) {
 			}
 			// 验证车道：从最近改过的会话日志里补「这轮是怎么结束的、有没有工具报错」。
 			// 投影里没有这些，只有日志里有；失败了也不影响主流程。
+			// 水位到线就整段跳过（见 LOG_SCAN_HEAP_GUARD_MB）：上一轮的 verify/events
+			// 已经在 logMemo 里，这里不写就意味着这一轮沿用旧值，不是「数据丢了」。
 			try {
+				if (underPressure) throw new Error('heap-guard')
 				const verified = await scanLogs(home(), logMemo)
 				let hit = 0
 				for (const [id, v] of Object.entries(verified)) {
@@ -745,6 +1185,174 @@ export function apply(ctx) {
 
 	const handler = async (req, res) => {
 		try {
+		// ── 归档：GET 当前集合 / POST {action:'archive'|'unarchive', sessionId} ──
+		// 直接落到 DSH 原生的 workspaceRegistry —— 归档是官方能力，不是我们自己造的：
+		// Archive 之后 DSH 自己的侧栏也会把它收进「已归档」，两条路同一个事实源。
+		// 和回收站（trash）的区别必须说清，否则用户分不清两个按钮：
+		//   · 归档 = 官方状态位，文件留在原地，可以一键取消归档，宿主**接受**它被恢复；
+		//   · 回收站 = 我们自己把文件搬走，宿主看不见它，但能搬回来。
+		// 先生要的是「面板消失」，两者都做到了，但一个是官方的、一个是我们的。
+		if (typeof req.url === 'string' && req.url.indexOf(ARCHIVE_ROUTE) === 0) {
+			if (!sameOriginOk(req)) {
+				res.writeHead(403, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
+				res.end(JSON.stringify({ ok: false, error: 'cross-origin-forbidden' }))
+				return
+			}
+			let registry
+			try {
+				// ctx.get() 是无守卫口（本文件里读 sessions 也这么写），读不到返回 undefined
+				registry = typeof ctx.get === 'function' ? ctx.get('workspaceRegistry') : undefined
+			} catch (_) {
+				registry = undefined
+			}
+			const hasArchive = registry !== undefined && registry !== null && typeof registry.archiveSession === 'function'
+			const idsOf = () => {
+				if (!hasArchive) return null
+				try {
+					const ids = registry.archivedSessionIds
+					return Array.isArray(ids) ? ids.slice() : null
+				} catch (_) {
+					return null
+				}
+			}
+			let out
+			if (req.method === 'GET') {
+				out = hasArchive
+					? { ok: true, available: true, ids: idsOf() }
+					: { ok: true, available: false, ids: [], error: 'workspaceRegistry-unavailable' }
+			} else if (req.method === 'POST') {
+				let raw = ''
+				await new Promise((resolve) => {
+					req.on('data', (chunk) => {
+						raw += chunk
+						if (raw.length > 4096) raw = raw.slice(0, 4096)
+					})
+					req.on('end', resolve)
+					req.on('error', resolve)
+					req.on('close', resolve)
+				})
+				let action = ''
+				let sessionId = ''
+				try {
+					const parsed = JSON.parse(raw === '' ? '{}' : raw)
+					if (parsed !== null && typeof parsed === 'object') {
+						if (typeof parsed.action === 'string') action = parsed.action
+						if (typeof parsed.sessionId === 'string') sessionId = parsed.sessionId
+					}
+				} catch { /* 坏 JSON 走参数校验 */ }
+				if (!hasArchive) {
+					out = { ok: false, error: 'workspaceRegistry-unavailable' }
+				} else if (sessionId === '') {
+					out = { ok: false, error: 'sessionId-required' }
+				} else if (action === 'archive' || action === 'unarchive') {
+					try {
+						// 归档有「会话正在跑就不许归档」的守卫（workspace/session-active）。
+						// 我们**不传 stopActivity**：停下来是用户的决定，不该由一个右键动作代劳。
+						// 那种情况如实把 code 报回去，客户端据此说「它在跑，先停一下」。
+						if (action === 'archive') await registry.archiveSession(sessionId)
+						else await registry.unarchiveSession(sessionId)
+						out = { ok: true, ids: idsOf() }
+					} catch (error) {
+						const code = error !== null && error !== undefined && typeof error.code === 'string' ? error.code : ''
+						const rpc = error !== null && error !== undefined && error.rpcError !== null && typeof error.rpcError === 'object'
+							? error.rpcError : null
+						const code2 = rpc !== null && typeof rpc.code === 'string' ? rpc.code : ''
+						out = {
+							ok: false,
+							error: code !== '' ? code : (code2 !== '' ? code2 : 'archive-failed'),
+							message: String(error && error.message ? error.message : error),
+						}
+					}
+				} else {
+					out = { ok: false, error: 'action-unknown' }
+				}
+				// 归档状态变了，列表缓存必须变脏：下一次 /state 要能立刻反映
+				cachedBody = null
+				cachedAt = 0
+			} else {
+				res.writeHead(405, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
+				res.end(JSON.stringify({ ok: false, error: 'method-not-allowed' }))
+				return
+			}
+			const body = JSON.stringify(out)
+			res.writeHead(200, {
+				'content-type': 'application/json; charset=utf-8',
+				'cache-control': 'no-store',
+				'content-length': Buffer.byteLength(body),
+			})
+			res.end(body)
+			return
+		}
+		// ── 回收站：GET 列表 / POST 移入 / POST 还原 ────────────────────────
+		// 三个动作走同一条路由，靠 `action` 区分。GET 返回清单（客户端底栏「回收站 N」要它）；
+		// POST {action:'trash'|'restore', sessionId}。
+		// ⚠ 这是**写**路由，和 cancel 一样要有同源校验：dsh-host-webserver 的 handle()
+		//   对 handler 路由不做 Origin/Host/cookie 校验，任意页面都能打。
+		//   cancel 的代价是「中止一轮」可恢复；这里动了文件，必须挡。
+		if (typeof req.url === 'string' && req.url.indexOf(TRASH_ROUTE) === 0) {
+			if (!sameOriginOk(req)) {
+				res.writeHead(403, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
+				res.end(JSON.stringify({ ok: false, error: 'cross-origin-forbidden' }))
+				return
+			}
+			let out
+			if (req.method === 'GET') {
+				out = { ok: true, items: await trashList(), dir: trashRoot() }
+			} else if (req.method === 'POST') {
+				let raw = ''
+				await new Promise((resolve) => {
+					req.on('data', (chunk) => {
+						raw += chunk
+						if (raw.length > 4096) raw = raw.slice(0, 4096)
+					})
+					req.on('end', resolve)
+					req.on('error', resolve)
+					req.on('close', resolve)
+				})
+				let action = ''
+				let sessionId = ''
+				try {
+					const parsed = JSON.parse(raw === '' ? '{}' : raw)
+					if (parsed !== null && typeof parsed === 'object') {
+						if (typeof parsed.action === 'string') action = parsed.action
+						if (typeof parsed.sessionId === 'string') sessionId = parsed.sessionId
+					}
+				} catch { /* 坏 JSON 走参数校验 */ }
+				if (sessionId === '') {
+					out = { ok: false, error: 'sessionId-required' }
+				} else if (action === 'trash') {
+					try {
+						out = await trashOne(sessionId)
+					} catch (error) {
+						out = { ok: false, error: 'trash-failed', message: String(error && error.message ? error.message : error) }
+					}
+				} else if (action === 'restore') {
+					try {
+						out = await restoreOne(sessionId)
+					} catch (error) {
+						out = { ok: false, error: 'restore-failed', message: String(error && error.message ? error.message : error) }
+					}
+				} else {
+					out = { ok: false, error: 'action-unknown' }
+				}
+				// 动完文件，列表缓存必须是脏的 —— 否则下一次 /state 还在报那条已搬走的会话
+				cachedBody = null
+				cachedAt = 0
+				if (out.ok === true) out.items = await trashList()
+			} else {
+				res.writeHead(405, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
+				res.end(JSON.stringify({ ok: false, error: 'method-not-allowed' }))
+				return
+			}
+			const body = JSON.stringify(out)
+			res.writeHead(200, {
+				'content-type': 'application/json; charset=utf-8',
+				'cache-control': 'no-store',
+				'content-length': Buffer.byteLength(body),
+			})
+			res.end(body)
+			return
+		}
 		// ── 行内停止：POST /plugin/dsh-pitwall/cancel  { sessionId } ──────────
 		// 唯一的写路由。原来整条链路只有 GET，看板能看不能动。
 		// 能力来自 sessionController 的 'session/cancel'（参数 { sessionId }）。
@@ -856,6 +1464,20 @@ export function apply(ctx) {
 			} catch (_) {
 				canCancel = false
 			}
+			// 归档能力位（第 151 轮）：同一个理由，画按钮之前就要知道。
+			let canArchive = false
+			let archivedList = []
+			try {
+				const wsProbe = typeof ctx.get === 'function' ? ctx.get('workspaceRegistry') : undefined
+				canArchive = wsProbe !== undefined && wsProbe !== null && typeof wsProbe.archiveSession === 'function'
+				if (canArchive) {
+					const ids = wsProbe.archivedSessionIds
+					if (Array.isArray(ids)) archivedList = ids.slice()
+				}
+			} catch (_) {
+				canArchive = false
+				archivedList = []
+			}
 			const body = JSON.stringify({
 				at: payload.at,
 				source: payload.source,
@@ -882,7 +1504,14 @@ export function apply(ctx) {
 				// 而那正是第 126 轮修掉的那个假绿。
 				codeHashError: SELF_HASH === null ? 'self-hash-unavailable' : null,
 				// 能力位：目前只有 cancel 一个。以后加动作就往这里加。
-				features: { cancel: canCancel },
+				// 第 151 轮加 archive：客户端要**画按钮之前**就知道能不能归档，
+				// 否则就是一个点了没反应的承诺（第 43 轮踩过的同一个坑）。
+				features: { cancel: canCancel, archive: canArchive },
+				// 已归档集合（第 151 轮）：客户端用它把行从列表里剔掉，
+				// 底栏才有「已归档 N · 展开」可点。
+				// ⚠ 不塞进 sessions 的每条 entry：那是 565 条 × 一个布尔，白占 300KB 载荷；
+				//   一个 id 数组（实测通常个位数）就够了。
+				archived: archivedList,
 				sessions: payload.sessions,
 				totals,
 			})

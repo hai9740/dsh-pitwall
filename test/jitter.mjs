@@ -95,7 +95,10 @@ if (!/function buildRows\([^)]*prevOrder\)/.test(code)) {
 if (code.indexOf('rankOf') < 0) {
   throw new Error('缺档位内次序粘着 rankOf')
 }
-if (!/hiddenIds, doneAck, orderIds\.current\)/.test(code)) {
+// 判据换成「最后一个实参必须是 orderIds.current」：第 151 轮起跳过集合从 hiddenIds
+// 改名成 skipIds（隐藏 + 已归档 + 刚进回收站三合一），写死变量名会把对的实现判红。
+// 现在只认「传了 doneAck、且末位是 orderIds.current」这两件事。
+if (!/buildRows\([^;]*doneAck, orderIds\.current\)/.test(code)) {
   throw new Error('Board 没把上一屏行序传给 buildRows——粘着不生效')
 }
 

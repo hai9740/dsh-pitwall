@@ -43,6 +43,19 @@ Step '全量测试' {
 # Step 的 scriptblock 有作用域隔离 —— 定义在里面的话，
 # 「更新 sha256 指纹」那一步拿到的是空串，文件名变成「源码备份-.sha256」。
 $stamp = Get-Date -Format "yyyy-MM-dd"
+
+# ⚠ $dst 也必须定义在 if (-not $SkipPack) 外面（第 160 轮）。
+# 实测：跑 `ship.ps1 -SkipPack` 时 $dst 是 $null，后面「重打交付包」那一步
+# Join-Path 直接抛 "Cannot bind argument to parameter 'Path' because it is null"，
+# 于是 -SkipPack 这条路径**从来就走不通** —— 而它恰恰是「只跑测试和收尾」的省时档。
+# 交付目录的解析和打包无关，属于全程都要用的前置，挪出来。
+  $dst = $Delivery
+  if (-not $dst) {
+    $ym = Get-Date -Format 'yyyy-MM'
+    $dst = "E:\工作DSH\数智化\$ym"
+  }
+  if (-not (Test-Path $dst)) { throw "交付目录不存在：$dst" }
+
 if (-not $SkipPack) {
 # ④e 可审计留档（第 111 轮做，第 115 轮挪到打包**之前**）
 # 工程十二审实测的假绿：留档原来跑在打包之后，于是包里的 host-manifest.json
@@ -52,14 +65,6 @@ Write-Host ''
 Write-Host '  ▶ 可审计留档（打包前）' -ForegroundColor Cyan
 & $node (Join-Path $root 'tools/asar-manifest.mjs') --write
 $global:LASTEXITCODE = 0
-
-  # ③ 重打交付包 + 更新指纹
-  $dst = $Delivery
-  if (-not $dst) {
-    $ym = Get-Date -Format 'yyyy-MM'
-    $dst = "E:\工作DSH\数智化\$ym"
-  }
-  if (-not (Test-Path $dst)) { throw "交付目录不存在：$dst" }
 
 
 
