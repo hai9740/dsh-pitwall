@@ -91,7 +91,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-12-07.04'
+    const BUILD = '2026-12-07.06'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -1309,6 +1309,24 @@ const BOOT_AT = Date.now()
   transform:translate3d(-120%,0,0);opacity:0;will-change:transform,opacity;
   animation:${PREFIX}-runwake 2.4s cubic-bezier(.45,.05,.55,.95) infinite;
 }
+/* ⑦ 速度档：动画的**时长**跟着任务吞吐走（第 152 轮后半，先生要的「速度体现任务速度」）。
+   --pw-run-mult 定义在行上（横扫挂在行上，点那一层是继承下来的），所以一处定、六层通用。
+   5 档对应 tok/s：<1.5 / <8 / <25 / <70 / ≥70；倍率 2.6 / 1.7 / 1.0 / 0.8 / 0.58。
+   没有测量值时客户端给 2 档 —— 常速，不是最慢。
+   ⚠ 只改 animation-duration，不换 keyframes、不动布局：run-loader 的相位测量以「倍率 1」拍，
+     默认档必须是 1（这也是为什么「不知道」不落在 0 档）。 */
+.${PREFIX}-row[data-phase="run"]{--pw-run-mult:1}
+.${PREFIX}-row[data-phase="run"][data-spd="0"]{--pw-run-mult:2.6}
+.${PREFIX}-row[data-phase="run"][data-spd="1"]{--pw-run-mult:1.7}
+.${PREFIX}-row[data-phase="run"][data-spd="2"]{--pw-run-mult:1}
+.${PREFIX}-row[data-phase="run"][data-spd="3"]{--pw-run-mult:.8}
+.${PREFIX}-row[data-phase="run"][data-spd="4"]{--pw-run-mult:.58}
+.${PREFIX}-dot[data-run="1"]::before{animation-duration:calc(.78s * var(--pw-run-mult,1))}
+.${PREFIX}-dot[data-run="1"]::after{animation-duration:calc(1.15s * var(--pw-run-mult,1))}
+.${PREFIX}-dot[data-run="1"] > i{animation-duration:calc(1.15s * var(--pw-run-mult,1))}
+.${PREFIX}-dot[data-run="1"] > i::before{animation-duration:calc(1.15s * var(--pw-run-mult,1))}
+.${PREFIX}-dot[data-run="1"] > i::after{animation-duration:calc(.55s * var(--pw-run-mult,1))}
+.${PREFIX}-row[data-phase="run"][data-cur="1"]::before{animation-duration:calc(2.4s * var(--pw-run-mult,1))}
 /* 卡住的行：它确实不动了，六层一起停（内联样式在下面的 stall 规则里已方框化） */
 .${PREFIX}-row[data-stall="1"] .${PREFIX}-dot[data-run="1"]::before,
 .${PREFIX}-row[data-stall="1"] .${PREFIX}-dot[data-run="1"]::after,
@@ -3113,6 +3131,17 @@ const BOOT_AT = Date.now()
   45%{transform:scale(1.08);opacity:1}
   100%{transform:scale(.45);opacity:.3}
 }
+/* 赛博皮肤也要跟着任务速度走：上面三条 shorthand 会把 duration 重置回原值，
+   所以倍率必须在这之后补一次（选择器同优先级、位置更靠后 → 生效）。 */
+[data-skin="cyber"]:not([data-skin="biotech"]) .dsh-pitwall-row[data-phase="run"] .dsh-pitwall-dot[data-run="1"]::before{
+  animation-duration:calc(1.8s * var(--pw-run-mult,1));
+}
+[data-skin="cyber"]:not([data-skin="biotech"]) .dsh-pitwall-row[data-phase="run"] .dsh-pitwall-dot[data-run="1"]::after{
+  animation-duration:calc(1.8s * var(--pw-run-mult,1));
+}
+[data-skin="cyber"]:not([data-skin="biotech"]) .dsh-pitwall-row[data-phase="run"] .dsh-pitwall-dot[data-run="1"] > i::after{
+  animation-duration:calc(1.35s * var(--pw-run-mult,1));
+}
 /* ⑱ 收起态窄条上的筛选标记：点数字切筛选（全部 → 等我 → 在跑 → 失败），
    数字下面一个小字表示「现在是哪一档」。只有 44px 宽，所以只放一个字。 */
 [data-skin]:not([data-skin="none"]) .dsh-pitwall-railstat{cursor:pointer}
@@ -4720,7 +4749,57 @@ const PROVIDER_NAME = {
        return merged
      }
 
-    function readStatePayload(body) {
+      // ── 在跑动画的速度 = 任务的速度（第 152 轮后半） ──────────────────
+      // 先生要「让在跑加载动画的速度能体现任务的速度」：码字快的会话环转得快，
+      // 半天吐不出一句的会话看着就是在慢慢爬。
+      //
+      // 信号只用一个：两次轮询之间这个会话的 token 增量 ÷ 间隔秒数（tok/s）。
+      // 为什么不看「有没有工具在跑」：工具跑的时候恰恰是**不吐字**的时候，
+      // 按它判会把「正在跑长任务」画成最快，正好反了。
+      //
+      // ⚠ 一个已知局限，写在明处：面板自己 8 秒轮一次（失焦 20 秒），
+      //   所以这把尺子量的是「最近一次轮询窗口里的均速」，不是瞬时速度；
+      //   窗口内一阵子快一阵子慢会被抹平。要更细就得缩短轮询，
+      //   那是拿宿主的 CPU 换动画精度，这台弱机不值。
+      // 平滑系数分涨、落两个：**落得比涨快**。
+      // 实测理由：对称系数（都 0.45）时，一个停了 56 秒的会话还停在 1 档 —— 动画看着
+      // 仍在正常转，而「停了」正是这块板子最该让人看见的事。落系数 0.65 时
+      // 100 → 35 → 12 → 4.3 → 1.5 → 0.5 tok/s，约 40 秒走到最慢档。
+      const SPEED_EMA_UP = 0.5
+      const SPEED_EMA_DOWN = 0.65
+      const SPEED_MEM = new Map() // id → { total, at, rate }
+      const SPEED_BOUNDS = [1.5, 8, 25, 70] // tok/s 分档线（0..4 共五档）
+      const SPEED_MULT = [2.6, 1.7, 1.0, 0.8, 0.58] // 倍率：调的是动画时长，>1 更慢
+
+      // 指数平滑的吞吐估计。返回 tok/s（永不为负 —— 会话被压缩或回滚时 total 会变小，
+      // 那不是「倒着吐字」，只能算这一窗没产出）。
+      function speedRateOf(prev, total, now) {
+        const rec = prev === null || prev === undefined ? null : prev
+        const lastRate = rec !== null && typeof rec.rate === 'number' && Number.isFinite(rec.rate) ? rec.rate : null
+        if (rec === null) return null // 第一次见：没有基准，不做判断
+        const dt = (now - rec.at) / 1000
+        if (!(dt > 0)) return lastRate
+        const dTok = total - rec.total
+        const inst = dTok > 0 ? dTok / dt : 0
+        if (lastRate === null) return inst
+        const k = inst >= lastRate ? SPEED_EMA_UP : SPEED_EMA_DOWN
+        return lastRate + (inst - lastRate) * k
+      }
+
+      // tok/s → 档位。**没有测量值就是 2 档（常速）**：
+      // 刚打开面板、或这个会话还没轮询过第二次时，不该凭「不知道」就画成最慢，
+      // 那会让一整屏刚打开的行集体爬行 —— 而且 run-loader 的相位测量也是以
+      // 「倍率 1」为前提拍的，默认档必须是 1。
+      function runSpeedLevel(rate) {
+        if (rate === null || rate === undefined || !Number.isFinite(rate)) return 2
+        if (rate < SPEED_BOUNDS[0]) return 0
+        if (rate < SPEED_BOUNDS[1]) return 1
+        if (rate < SPEED_BOUNDS[2]) return 2
+        if (rate < SPEED_BOUNDS[3]) return 3
+        return 4
+      }
+
+      function readStatePayload(body) {
       const map = new Map()
       if (body === null || typeof body !== 'object') return map
       // 能力位（第 43 轮）：/state 现在会带 features: { cancel: boolean }。
@@ -4742,10 +4821,19 @@ const PROVIDER_NAME = {
       }
       const sessions = body.sessions
       if (sessions !== null && typeof sessions === 'object') {
+        const nowMs = Date.now()
+        const seen = new Set()
         for (const id of Object.keys(sessions)) {
           const raw = sessions[id]
           if (raw === null || typeof raw !== 'object') continue
+          // seen 记的是「这一轮 payload 里还在的会话」，与「留不留成行」无关：
+          // 记忆表要按这个清，不能按留成行的集合清（否则被筛掉的行会反复从零学速度）。
+          seen.add(id)
           const total = typeof raw.total === 'number' && Number.isFinite(raw.total) ? raw.total : 0
+          // 吞吐：拿上一次轮询的 total 与时刻，算这一窗的 tok/s，再平滑。
+          // 结果既进 entry.spd（渲染用），也留在 SPEED_MEM 里等下一次轮询。
+          const rate = speedRateOf(SPEED_MEM.get(id), total, nowMs)
+          SPEED_MEM.set(id, { total, at: nowMs, rate })
           const entry = {
             total,
             buckets: raw.buckets !== undefined ? raw.buckets : null,
@@ -4779,11 +4867,17 @@ const PROVIDER_NAME = {
             todos: raw.todos !== null && typeof raw.todos === 'object' ? raw.todos : null,
             model: raw.model !== null && typeof raw.model === 'object' ? raw.model : null,
             ctx: raw.ctx !== null && typeof raw.ctx === 'object' && raw.ctx.window > 0 ? raw.ctx : null,
+            // 在跑动画的档位（0 最慢 … 4 最快）。没有吞吐测量值时 runSpeedLevel 给 2（常速）。
+            spd: runSpeedLevel(rate),
           }
           // 一点有用的都没有就不必占位置。
           // title 也算「有用的」：一个 0 token 的会话照样要有名字，
           // 否则它就只能显示「新会话」（第 139 轮）。
           if (total > 0 || entry.failed || entry.plan || entry.ctx !== null || entry.todos !== null || entry.events !== null || entry.title !== '') map.set(id, entry)
+        }
+        // SPEED_MEM 只留这一轮还在的会话：归档 / 回收 / 关掉的会话不该永久占着记忆表。
+        if (SPEED_MEM.size > seen.size) {
+          for (const id of SPEED_MEM.keys()) if (!seen.has(id)) SPEED_MEM.delete(id)
         }
         return map
       }
@@ -6260,6 +6354,10 @@ function WhaleMark(props) {
         if (lines.length > 0) subTitle = subTitle + '\n子智能体：\n' + lines.join('\n')
       }
       const total = state !== null ? state.total : 0
+      // 在跑动画的档位：state.spd 由 readStatePayload 按吞吐算好（0 最慢 … 4 最快）。
+      // 缺省 2（常速）—— 与 runSpeedLevel 的「不知道就常速」保持一致，
+      // 也让 run-loader 的相位测量（以倍率 1 为基准）继续成立。
+      const spd = state !== null && Number.isFinite(state.spd) ? state.spd : 2
       const ratio = state !== null ? ctxRatio(state) : null
       const level = ratio === null ? '' : ratio >= 0.95 ? 'danger' : ratio >= 0.8 ? 'warn' : 'ok'
       const tokenEl = React.useRef(null)
@@ -6377,6 +6475,8 @@ function WhaleMark(props) {
         // 定义一次 eff，九处全用它 —— 这才是「同一事实一个面」。
         // eff 的 fallback 是 row.phase（groupPhase 恒有值，双重保险）。
         'data-phase': eff,
+          // 在跑动画的快慢档（第 152 轮后半）：只对在跑生效 —— 只有它在转。
+          'data-spd': eff === 'run' ? String(spd) : undefined,
           'data-fail': eff === 'fail' ? '1' : undefined,
           // 完成态：刚跑完的会话要「炸」一下，让人一眼看到战果
           'data-done': eff === 'done' ? '1' : undefined,
@@ -9794,7 +9894,7 @@ compactW: mode === 'compact',
       // 省掉「第一次点改名时服务还没起」的时序问题。少写它功能也能用，写了更稳。
       inject: ['slots', 'locale', 'sessions'],
       // 测试钩子：纯计算函数，生产环境没人调用，便于离线验证贴边四种边界
-      __test: { shouldCompactRow,  computeSidebarRight, cardWidthOf, PHASE_ORDER, makeLocalizer, DICT, waitLabel, shouldRetryPrimary, ROUTE_RETRY_MS, buildRows, modeOf, COMPACT_W, COMPACT_ROWS, compactRowLimit, groupRows, activityOf, STALL_MS, verdictOf, ctxRatio, readHidden, writeHidden, copyText, HIDDEN_KEY, Row, writeRouteUrl, postJson, getJson, sameIdSet, ACTIVE_ARCHIVED, ARCHIVE_AVAILABLE },
+      __test: { shouldCompactRow,  computeSidebarRight, cardWidthOf, PHASE_ORDER, makeLocalizer, DICT, waitLabel, shouldRetryPrimary, ROUTE_RETRY_MS, buildRows, modeOf, COMPACT_W, COMPACT_ROWS, compactRowLimit, groupRows, activityOf, STALL_MS, verdictOf, ctxRatio, readHidden, writeHidden, copyText, HIDDEN_KEY, Row, writeRouteUrl, postJson, getJson, sameIdSet, ACTIVE_ARCHIVED, ARCHIVE_AVAILABLE, runSpeedLevel, speedRateOf, readStatePayload, SPEED_BOUNDS, SPEED_MULT },
 
       apply(ctx) {
         let fallback = zh
