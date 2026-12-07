@@ -164,6 +164,35 @@ now += 8000
 readStatePayload(body({ a: tot }))
 const back = spdOf({ b: 5000 }, 'b')
 check('没再出现的会话被清出记忆表（重新出现时是 2 档，不是旧速率）', back === 2, 'spd=' + back)
+
+/* ── B2 种子快照不许进速度基线（第 155 轮） ───────────────────────────
+   重开面板时，localStorage 里那份「上次轮询的快照」会先被读来铺一屏。
+   它的 at 是「上次写的时刻」，不是「我们开始看的时刻」—— 拿它当基线，
+   重开的那一窗就变成一个假窗口。两个方向都会说谎，而且方向相反：
+     旧种子（1 小时前 total=1000，现在 50000）→ 十几万 tok/s → 4 档假冲刺
+     新种子（total 与现在一样）→ Δtotal=0 / 几毫秒 → 0 档假熄火
+   所以种子只许画脸、不许记账：spd 一律按「没测过」给常速。 */
+const seedOf = (totals, id) => {
+  const m = readStatePayload(body(totals), { noSpeed: true })
+  const e = m.get(id)
+  return e === undefined ? null : e.spd
+}
+check('种子快照：不猜速度，直接给 2 档（没测过 = 常速）', seedOf({ s1: 1000 }, 's1') === 2, 'spd=2')
+let sp = spdOf({ s1: 50000 }, 's1')
+check('种子低报 total 之后的第一帧真数据 → 不装冲刺（4 档）',
+  sp === 2, 'spd=' + sp + '（若种子污染基线会是 4）')
+check('种子如实等于当前 total 之后的第一帧 → 不装熄火（0 档）',
+  (() => { seedOf({ s2: 50000 }, 's2'); return spdOf({ s2: 50000 }, 's2') })() === 2, 'spd=2（若种子污染基线会是 0）')
+const afterSeed = (() => {
+  seedOf({ s3: 1000 }, 's3')
+  spdOf({ s3: 50000 }, 's3')            // 第一帧真数据 = 基线
+  now += 8000
+  return spdOf({ s3: 50800 }, 's3')     // 第二帧：800 token / 8 秒 = 100 tok/s
+})()
+check('第一帧真数据之后基线就建好了，第二帧起按真实吞吐分档',
+  afterSeed === 4, 'spd=' + afterSeed + '（100 tok/s 应为 4 档）')
+check('接线没丢：挂载时读种子必须带 noSpeed',
+  /readStatePayload\(seed\.current,\s*\{\s*noSpeed:\s*true\s*\}\)/.test(code), '')
 Date.now = realNow
 
 /* ── C 接线：档位 → CSS 变量 → 真实 animation-duration ────────────── */
@@ -263,6 +292,43 @@ const b4 = await page.evaluate(() => {
 check('速度不改布局（0 档与 4 档的行高、点盒完全一致）',
   Math.abs(b0.rh - b4.rh) < 0.2 && Math.abs(b0.dw - b4.dw) < 0.2,
   '行高 ' + b0.rh.toFixed(2) + ' vs ' + b4.rh.toFixed(2) + ' / 点盒 ' + b0.dw.toFixed(1) + ' vs ' + b4.dw.toFixed(1))
+
+/* ── C2 重开面板：种子快照只许画脸，不许当速度基线 ────────────────────
+   先生关掉 DSH 一小时再打开，localStorage 里那份上次的快照会先铺一屏。
+   那份快照的 at 是「上次写的时刻」，拿它当基线就是拿一小时的间隔去算一窗的增量：
+   旧种子（total 还是 1000）→ 十几万 tok/s → 首屏画成最快档的假冲刺。
+   B2 段已经证明了「传 noSpeed 就不猜数」，这一段证明的是**挂载时真的传了**——
+   变异验证：把 noSpeed 去掉，只有静态那一条红；补了这一段才有真行为兜底。 */
+sess.sd = mk({ total: 400, title: '种子里是旧数' })
+const seedBoard = await openBoard({
+  browser, port: PORT, settle: 1400, hour: 14,
+  context: { viewport: { width: 900, height: 760 }, deviceScaleFactor: 2 },
+  beforeMount: (p) => p.evaluate(() => {
+    localStorage.clear()
+    const kv = { expanded: '1', hinted: '1', width: 'full', skin: 'none', filter: 'all', showall: '1' }
+    for (const [k, v] of Object.entries(kv)) localStorage.setItem('dsh-pitwall:' + k, v)
+    localStorage.setItem('dsh-pitwall:dock', JSON.stringify({ side: 'left', center: false, top: 8 }))
+    // 一小时前落下的快照：那时它只有 1000 token，现在宿主说 400（已经结束了这一轮）
+    localStorage.setItem('dsh-pitwall:state', JSON.stringify({
+      at: Date.now() - 3600 * 1000,
+      source: 'seed',
+      sessions: { sd: { total: 1000, title: '种子里是旧数', cwd: 'D:/x' } },
+    }))
+    const nowMs = Date.now()
+    window.__set(['sd'], {
+      sd: { id: 'sd', title: '种子里是旧数', cwd: 'D:/x', updatedAt: nowMs, blank: false, origin: 'user' },
+    }, new Map([['sd', { running: true }]]))
+  }),
+})
+const sdSpd = await seedBoard.page.evaluate(() => {
+  const row = document.querySelector('.dsh-pitwall-row[data-phase="run"]')
+  if (row === null) return '(没找到在跑行)'
+  const dot = row.querySelector('.dsh-pitwall-dot[data-run="1"]')
+  return JSON.stringify({ spd: row.getAttribute('data-spd'), dur: dot === null ? null : getComputedStyle(dot, '::before').animationDuration })
+})
+check('重开面板首屏：旧种子不装冲刺，按常速画（data-spd=2 / 0.78s）',
+  sdSpd === JSON.stringify({ spd: '2', dur: '0.78s' }), sdSpd)
+await seedBoard.ctx.close()
 
 /* ── D 活链：真 payload → 平滑 → 档位 → 六层时长，全程不摆弄 DOM ────── */
 // C 段读的是「手改 data-spd」，只证明了档位到 CSS 这一段。

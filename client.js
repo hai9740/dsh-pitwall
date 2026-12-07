@@ -91,7 +91,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-12-07.08'
+    const BUILD = '2026-12-07.10'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -4807,7 +4807,14 @@ const PROVIDER_NAME = {
         return 4
       }
 
-      function readStatePayload(body) {
+      // opts.noSpeed：这份数据只拿来「先画一屏」，不许进速度基线。
+      // 为什么（第 155 轮实测）：种子是**上一次轮询落下的快照**，它的 at 是「上次写的时刻」，
+      // 不是「我们开始看的时刻」。拿它当基线，重开面板的那一窗就变成一个假窗口：
+      //   旧种子（1 小时前 total=1000，现在 50000）→ 49000 tok / 1 次握手 ≈ 十几万 tok/s → 4 档假冲刺
+      //   新种子（total 与现在一样）→ Δtotal=0 / 几毫秒 → 0 档假熄火
+      // 两个方向都是假话，而说实话的方式只有一个：这一次「没测过」，按常速显示，下一轮才算。
+      function readStatePayload(body, opts) {
+        const noSpeed = opts !== undefined && opts !== null && opts.noSpeed === true
       const map = new Map()
       if (body === null || typeof body !== 'object') return map
       // 能力位（第 43 轮）：/state 现在会带 features: { cancel: boolean }。
@@ -4840,8 +4847,9 @@ const PROVIDER_NAME = {
           const total = typeof raw.total === 'number' && Number.isFinite(raw.total) ? raw.total : 0
           // 吞吐：拿上一次轮询的 total 与时刻，算这一窗的 tok/s，再平滑。
           // 结果既进 entry.spd（渲染用），也留在 SPEED_MEM 里等下一次轮询。
-          const rate = speedRateOf(SPEED_MEM.get(id), total, nowMs)
-          SPEED_MEM.set(id, { total, at: nowMs, rate })
+          // noSpeed（种子快照）只算「没测过」，两个方向都不许编数，也不许污染基线。
+          const rate = noSpeed ? null : speedRateOf(SPEED_MEM.get(id), total, nowMs)
+          if (!noSpeed) SPEED_MEM.set(id, { total, at: nowMs, rate })
           const entry = {
             total,
             buckets: raw.buckets !== undefined ? raw.buckets : null,
@@ -6926,7 +6934,8 @@ function WhaleMark(props) {
       // 种子快照只读一次：200+ 会话的 JSON 有几十 KB，读两遍解析两遍是浪费（弱机尤其明显）
       const seed = React.useRef(undefined)
       if (seed.current === undefined) seed.current = readStateSeed()
-      const [stateMap, setStateMap] = React.useState(() => readStatePayload(seed.current))
+      // 种子只用来铺第一屏，不进速度基线（否则重开面板那一窗是假窗口，见 readStatePayload 的注释）
+      const [stateMap, setStateMap] = React.useState(() => readStatePayload(seed.current, { noSpeed: true }))
       // 诊断钩子：分支搜索排查用（读 stateMap 到底有没有那个会话）
       React.useEffect(() => {
         try {
