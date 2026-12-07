@@ -14,7 +14,9 @@ import { startServer, launch, openBoard, chromium } from './harness.mjs'
 
 if (!chromium) { console.log('无 playwright'); process.exit(1) }
 
-const BASE = 8960
+// 9030-9033（BASE…BASE+3）。原来从 8960 起，和 focus-offset 的 8960、dock-toggle 的 8961 撞车——
+// 都在慢组里并行跑，撞上就是 EADDRINUSE 把整组打成「一句版本号」。由 test/port-map.mjs 静态守着。
+const BASE = 9030
 let pass = 0
 const fails = []
 function check(name, cond, extra) {

@@ -65,7 +65,7 @@ process.on('SIGINT', () => { releaseLock(); process.exit(130) })
 process.on('SIGTERM', () => { releaseLock(); process.exit(143) })
 process.on('uncaughtException', (e) => { releaseLock(); console.error(e); process.exit(1) })
 
-const FAST = ['toc-halfbroken', 'host-hash-mismatch', 'after-restart-selfcheck', 'port-discovery', 'press-feedback', 'doc-health', 'meta', 'dock', 'smoke', 'host', 'robust', 'preview', 'jitter', 'audit', 'events', 'host-cancel', 'check-delivery-poison', 'log-tail-window', 'host-trash', 'host-archive']
+const FAST = ['toc-halfbroken', 'host-hash-mismatch', 'after-restart-selfcheck', 'port-discovery', 'press-feedback', 'doc-health', 'meta', 'dock', 'smoke', 'host', 'robust', 'preview', 'jitter', 'audit', 'events', 'host-cancel', 'check-delivery-poison', 'log-tail-window', 'host-trash', 'host-archive', 'statemap-fields', 'port-map']
 const SLOW = ['sparkline', 'sparkline-window', 'gray-dot', 'visibility-compact', 'collapsed-fail', 'kid-wait-age', 'kid-done-visible', 'pv-fail-slot', 'visual-readability', 'raildot-phase', 'kid-unknown-honest', 'dedup-by-id', 'title-fallback', 'focus-offset', 'rename', 'cyber', 'regression', 'visual-skins', 'acceptance', 'collapsed-rail', 'export-periods', 'search-prefix', 'skin-cycle', 'dock-reset', 'dock-toggle', 'key-nav', 'esc-priority', 'copy-title', 'review-fixes', 'events-ui', 'actions', 'visibility-scan', 'panel-opacity', 'chevron-ink', 'provider-icon', 'archive-trash', 'run-loader', 'run-speed']
 
 const rows = []
@@ -85,7 +85,18 @@ function run(name) {
       // 断言条数直接从各组输出里数 ✓ —— 可复现，不靠人记
       const pass = (text.match(/✓/g) || []).length
       const failN = (text.match(/✗/g) || []).length
-      rows.push({ name, ok, ms, pass, failN, tail: text.trim().split(/\r?\n/).slice(-2).join(' / ').slice(0, 110) })
+      let tail = text.trim().split(/\r?\n/).slice(-2).join(' / ').slice(0, 110)
+      // 红了的组要把完整输出落盘。以前只留末两行，而 Node 未捕获异常那两行
+      // 恰好是「空行 + Node.js v24.21.0」——真正的堆栈被扔了，只能靠猜。
+      // （2026-12-07 就这样被一个 run-loader 偶发红卡了一轮。）
+      if (!ok) {
+        const dump = path.join(ROOT, 'test', '.fail-' + name + '.log')
+        try {
+          writeFileSync(dump, text, 'utf8')
+          tail = tail + ' | 全文：test/.fail-' + name + '.log'
+        } catch (_) {}
+      }
+      rows.push({ name, ok, ms, pass, failN, tail })
       resolve()
     })
   })

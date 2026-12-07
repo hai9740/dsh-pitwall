@@ -227,6 +227,10 @@ const rootForAll = _rootEnv
       'tools/host-live-result.json',
       '.gitignore',   // 第 95 轮起就不进包（_scratch 也不进），这是有意的
     ])
+    // 第 157 轮：test-all 红过的组会把完整输出留在 test/.fail-<组名>.log（*.log 已进 .gitignore）。
+    // 那是排查用的现场，不是源码；但它是**跑出来的**，跑一次红再发版就会变成
+    // 「1 个树上文件没进包」——一条和交付无关的红，最容易被当成假红忽略。按前缀整类排除。
+    const SKIP_PREFIX = ['test/.fail-']
     let pkgFiles = []
     try {
       const pkg = JSON.parse(fs.readFileSync(path.join(rootForAll, 'package.json'), 'utf8'))
@@ -244,6 +248,7 @@ const rootForAll = _rootEnv
           walk(r)
         } else {
           if (SKIP_FILES.has(r)) continue
+          if (SKIP_PREFIX.some((p) => r.indexOf(p) === 0)) continue
           shouldPack.push(r)
         }
       }

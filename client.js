@@ -91,7 +91,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-12-07.10'
+    const BUILD = '2026-12-07.14'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -4674,7 +4674,10 @@ const PROVIDER_NAME = {
       if (a === null || a === undefined || b === null || b === undefined) return false
       if (a.size !== b.size) return false
       // 浅值比较：这些字段都是原始值或 null，直接比即可
-      const scalars = ['total', 'failed', 'endedAtSeq', 'turnOpen', 'lastStepKind', 'plan', 'cwd']
+      // title 是第 156 轮补进来的：DSH 自己的 useSessions 里 title 时有时无，
+      // 空会话 / 早期会话只能吃宿主 title 投影那一份；改名时其它字段一动不动，
+      // 不比它这一行就一直挂着旧名字（test/statemap-fields.mjs 钉着）。
+      const scalars = ['total', 'failed', 'endedAtSeq', 'turnOpen', 'lastStepKind', 'plan', 'cwd', 'title']
       for (const [id, av] of a) {
         const bv = b.get(id)
         if (bv === undefined) return false
@@ -4717,6 +4720,21 @@ const PROVIDER_NAME = {
         const aspd = av.spd, bspd = bv.spd
         if ((typeof aspd === 'number') !== (typeof bspd === 'number')) return false
         if (typeof aspd === 'number' && aspd !== bspd) return false
+        // 事件（第 156 轮）：右键「复制最近事件」读的就是这一份。工具事件多数时候
+        // 会顺带改变 tools/step，但「已排队 · 待批准」这类事件可以只追加、别的一动不动；
+        // 不比它就会复制到上一次的内容 —— 而这正是用户点「复制」想要的唯一东西。
+        // 只比长度和最后一条：事件是只追加的（宿主从日志尾部抽），
+        // 全量 JSON 比 200 多条会话是白花时间。
+        const aev = av.events, bev = bv.events
+        if ((aev === null) !== (bev === null)) return false
+        if (aev !== null && aev !== undefined && bev !== undefined) {
+          if (aev.length !== bev.length) return false
+          if (aev.length > 0) {
+            const al = aev[aev.length - 1], bl = bev[bev.length - 1]
+            if (al === null || bl === null || bl === undefined) return false
+            if (al.t !== bl.t || al.kind !== bl.kind || al.text !== bl.text) return false
+          }
+        }
       }
       return true
     }
@@ -4777,6 +4795,9 @@ const PROVIDER_NAME = {
       const SPEED_EMA_DOWN = 0.65
       const SPEED_MEM = new Map() // id → { total, at, rate }
       const SPEED_BOUNDS = [1.5, 8, 25, 70] // tok/s 分档线（0..4 共五档）
+      // 超过这么长的「一窗」不是一窗：面板的慢档是 60s（窗口不在前台），
+      // 留 2 倍抖动余量到 120s；再长就只可能是休眠 / 切走整晚 / 宿主卡死。
+      const SPEED_WINDOW_MAX_MS = 120000
       const SPEED_MULT = [2.6, 1.7, 1.0, 0.8, 0.58] // 倍率：调的是动画时长，>1 更慢
 
       // 指数平滑的吞吐估计。返回 tok/s（永不为负 —— 会话被压缩或回滚时 total 会变小，
@@ -4785,7 +4806,17 @@ const PROVIDER_NAME = {
         const rec = prev === null || prev === undefined ? null : prev
         const lastRate = rec !== null && typeof rec.rate === 'number' && Number.isFinite(rec.rate) ? rec.rate : null
         if (rec === null) return null // 第一次见：没有基准，不做判断
-        const dt = (now - rec.at) / 1000
+        // 一段「不是一窗」的间隔不许当测量窗口（第 156 轮）。
+        // 面板自己的节奏是 8s / 失焦 20s / 窗口不在前台 60s，量的是「最近一窗的均速」。
+        // 但机器休眠、切走整晚、宿主卡死之后再醒来的第一枪，间隔是几小时 ——
+        // 拿它除一下就是「用一个八小时的窗口冒充八秒的窗口」：
+        //   睡 3 小时期间吐了 5 万 token → 4.6 tok/s → 画成 1 档（可能只是刚才那一阵在猛码）
+        //   睡 8 小时一个 token 没吐     → 0 tok/s → 画成熄火（它其实刚刚才醒）
+        // 这两种都不是这个特性想说的意思，所以当「这一段没量到」处理：给常速，
+        // 并把记录推到此刻，下一窗就是正常窗口。上限取 120s = 失焦档 60s 的 2 倍抖动余量。
+        const dtMs = now - rec.at
+        if (dtMs > SPEED_WINDOW_MAX_MS) return null
+        const dt = dtMs / 1000
         if (!(dt > 0)) return lastRate
         const dTok = total - rec.total
         const inst = dTok > 0 ? dTok / dt : 0

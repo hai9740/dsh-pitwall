@@ -193,6 +193,57 @@ check('第一帧真数据之后基线就建好了，第二帧起按真实吞吐�
   afterSeed === 4, 'spd=' + afterSeed + '（100 tok/s 应为 4 档）')
 check('接线没丢：挂载时读种子必须带 noSpeed',
   /readStatePayload\(seed\.current,\s*\{\s*noSpeed:\s*true\s*\}\)/.test(code), '')
+
+/* ── B3 一段「不是一窗」的间隔，不许当测量窗口（第 156 轮） ─────────────
+   面板的节奏是 8s / 失焦 20s / 窗口不在前台 60s，量的是「最近一窗的均速」。
+   但机器休眠、切走整晚、宿主卡死之后再醒来的第一枪，间隔是几小时 ——
+   拿它除一下，等于用一个八小时的窗口冒充八秒的窗口。
+   两个方向都会说错话，而且和图省事无关，是纯粹的量错了东西：
+     睡 3 小时期间吐 5 万 token → 4.6 tok/s → 画成 1 档（可能只是刚才那一阵在猛码）
+     睡 8 小时一个 token 没吐   → 0 tok/s → 画成熄火（它其实刚刚才醒） */
+const LONG_MS = 3 * 3600 * 1000
+spdOf({ g1: 1000 }, 'g1')
+now += LONG_MS
+const gSleep = spdOf({ g1: 51000 }, 'g1')
+check('睡 3 小时期间吐了 5 万 token → 不拿 3 小时当一窗（不许画成慢档）',
+  gSleep === 2, 'spd=' + gSleep + '（若按 3 小时平均是 4.6 tok/s → 1 档）')
+
+spdOf({ g2: 500 }, 'g2')
+now += 8 * 3600 * 1000
+const gIdle = spdOf({ g2: 500 }, 'g2')
+check('睡 8 小时一个 token 没吐 → 不画熄火（它只是刚醒）',
+  gIdle === 2, 'spd=' + gIdle + '（若按 8 小时算增量会掉到 0 档）')
+
+const gWake = (() => {
+  spdOf({ g3: 500 }, 'g3')
+  now += 8 * 3600 * 1000
+  spdOf({ g3: 500 }, 'g3')          // 醒来第一枪：没吐字
+  now += 8000
+  return spdOf({ g3: 1300 }, 'g3')  // 第二枪：800 token / 8 秒 = 100 tok/s
+})()
+check('醒来之后第二窗就按真实吞吐算（不背历史包袱，直接进 4 档）',
+  gWake === 4, 'spd=' + gWake + '（EMA 若跨间隙平滑会拖成 3 档）')
+
+const dBlur = (() => {
+  spdOf({ g4: 100 }, 'g4')
+  now += 60 * 1000
+  return spdOf({ g4: 6100 }, 'g4')  // 失焦档 60 秒，100 tok/s
+})()
+check('失焦档 60 秒的窗口照常算数（别为了防大窗口误伤正常慢档）',
+  dBlur === 4, 'spd=' + dBlur + '（上限 120s = 60s × 2 倍抖动余量）')
+
+const justUnder = (() => {
+  spdOf({ g5: 100 }, 'g5')
+  now += 119 * 1000
+  return spdOf({ g5: 12000 }, 'g5')  // 119s，100 tok/s
+})()
+const justOver = (() => {
+  spdOf({ g6: 100 }, 'g6')
+  now += 121 * 1000
+  return spdOf({ g6: 12200 }, 'g6')  // 121s，同样 100 tok/s
+})()
+check('上限两侧：119 秒还算一窗、121 秒就不算了',
+  justUnder === 4 && justOver === 2, '119s→' + justUnder + ' 档 / 121s→' + justOver + ' 档')
 Date.now = realNow
 
 /* ── C 接线：档位 → CSS 变量 → 真实 animation-duration ────────────── */
@@ -398,6 +449,28 @@ check('掉档过程至少经过 3 个不同档位（total 一点没变，档位�
 check('每一档的实测时长都等于该档倍率 × 基准（档位与外观没脱节）',
   ladderLive.every((s) => Math.abs(s.dur - BASE_DUR * SPEED_MULT[s.spd]) < 0.02),
   ladderLive.map((s) => s.spd + ':' + s.dur + 's').join(' '))
+
+/* ── D2 一段几小时的「间隔」在真浏览器里也不许当一窗（第 156 轮） ──────
+   B3 那五条测的是 speedRateOf 自己 —— 上限规则就写在这个函数里，没有第二个
+   接线点要证。但「常量真的接在真链上」是另一回事（上一轮种子那次就吃过亏：
+   机制测全绿、产品没接上）。这里把页面的 Date.now 往前推 8 小时，再逼一次真轮询。 */
+await forcePoll()
+await page.waitForTimeout(300)
+const beforeSkew = await liveRead()
+const skewed = await page.evaluate((jump) => {
+  window.__realNow = window.__realNow || Date.now
+  window.__skew = (window.__skew || 0) + jump
+  Date.now = () => window.__realNow() + window.__skew
+  return window.__skew
+}, 8 * 3600 * 1000)
+sess.r1 = mk({ title: '在跑', total: (beforeSkew === null ? 0 : 0) + 400 + 49000 })
+await forcePoll()
+await page.waitForTimeout(700)
+const afterSkew = await liveRead()
+check('时钟跳过 8 小时后的一次轮询：不拿这 8 小时算均速（按没测过 → 2 档）',
+  afterSkew !== null && afterSkew.spd === 2,
+  'skew=' + Math.round(skewed / 3600000) + 'h / data-spd=' + (afterSkew === null ? '(没找到)' : afterSkew.spd))
+await page.evaluate(() => { if (window.__realNow) { Date.now = window.__realNow; window.__skew = 0 } })
 
 /* ── E 活的动画对象：不是 CSS 文本，是浏览器手里那几条动画 ───────────── */
 // 这条路我试错过了两次，记在这里免得下一个人再试一遍：

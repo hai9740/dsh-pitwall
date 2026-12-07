@@ -20,9 +20,14 @@ try {
   const { execFileSync } = await import('node:child_process')
   execFileSync(process.execPath, [SRC + 'tools/gen-test-table.mjs'], { stdio: 'ignore' })
   execFileSync(process.execPath, [SRC + 'tools/build-toc.mjs'], { stdio: 'ignore' })
+  // 第 157 轮：端口唯一性交给 test/port-map.mjs（唯一实现），这里只要拿到这个函数，
+  // 所以放进同一个 try —— 上面两条重生失败也不至于让端口检查变成「未定义」。
+  const portOut = execFileSync(process.execPath, [TEST + 'port-map.mjs'], { encoding: 'utf8' })
+  globalThis.__portMap = { ok: true, out: portOut }
 } catch (e) {
   // 重生失败不在这里崩：下面那几条断言会把「清单过期」如实报出来。
   console.log('（重生测试清单/目录失败，将按现状检查：' + String(e).slice(0, 80) + '）')
+  globalThis.__portMap = { ok: false, out: String((e && e.stdout) || '') + String((e && e.stderr) || ''), err: e }
 }
 
 const CN = { 一: 1, 二: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9, 零: 0 }
@@ -254,29 +259,29 @@ try {
 //   provider-icon 用的是 `await shoot(8960, ...)` 内联端口（一个文件里六个），
 //   于是它和 focus-offset/dock-toggle/archive-trash 各撞一对，检查却报「✅ 不撞车」。
 //   真机表现：全套跑 provider-icon 必红（30s 后 Node 崩），单跑三次全绿 —— 假红。
-//   现在改成扫**所有**有端口语义的调用点，一个文件多个端口也各算一个。
+//   那时改成扫**所有**有端口语义的调用点，一个文件多个端口也各算一个。
+//
+// ⚠ 第 157 轮：这一段**又漏了一次**，而且是漏在最要命的地方 ——
+//   run-loader 用 `const PORT = 8981` + `PORT + 12`，实际监听 8993，
+//   和 run-speed 的 8993 撞车。`PORT + N` 这种「常量加偏移」不在上面那条正则的眼里，
+//   于是检查报「53 个端口各有唯一归属」，实测却偶发 EADDRINUSE。
+//   教训不是「再加一条正则」，而是：**同一条规矩写两遍一定漂**。
+//   现在这里不再自己解析端口，直接跑 test/port-map.mjs（唯一实现，五类写法都认），
+//   拿它的退出码说话。工具之间要么调用，要么别重复。
 try {
-  const testFiles = fs.readdirSync(TEST).filter((f) => f.endsWith('.mjs'))
-  const byPort = new Map()
-  // 一个文件里可以出现多个端口：const PORT = 8975 / startServer(8976 / shoot(8950 / listen(8952
-  const PORT_RE = /(?:const\s+PORT\s*=\s*|startServer\(\s*|shoot\(\s*|listen\(\s*)(8[89]\d\d|9\d{3})\b/g
-  for (const f of testFiles) {
-    let c = ''
-    try { c = fs.readFileSync(TEST + f, 'utf8') } catch (e) { continue }
-    const seen = new Set()
-    for (const m of c.matchAll(PORT_RE)) {
-      const p = Number(m[1])
-      if (seen.has(p)) continue
-      seen.add(p)
-      if (!byPort.has(p)) byPort.set(p, [])
-      byPort.get(p).push(f.replace(/\.mjs$/, ''))
-    }
-  }
-  const clashes = []
-  for (const [p, names] of byPort) if (names.length > 1) clashes.push(p + '（' + names.join(' / ') + '）')
-  say(clashes.length === 0, '测试端口不撞车（' + byPort.size + ' 个端口各有唯一归属）' +
-    (clashes.length ? '（撞车：' + clashes.join('；') + ' —— 慢组并发 2 时必然有一组 EADDRINUSE，单跑却全绿）' : ''))
-} catch (e) { say(false, '端口唯一性检查失败：' + e.message) }
+  const pm = globalThis.__portMap
+  if (pm === undefined) throw new Error('端口检查没跑')
+  if (!pm.ok) throw pm.err === undefined ? new Error('port-map 报红') : pm.err
+  const m = pm.out.match(/共 (\d+) 个端口/)
+  say(true, '测试端口不撞车（交给 test/port-map.mjs：' + (m ? m[1] : '?') +
+    ' 个端口各有唯一归属，含「常量 + 偏移」写法）')
+} catch (e) {
+  const pm = globalThis.__portMap
+  const out = pm === undefined ? '' : String(pm.out || '')
+  const why = out.split(/\r?\n/).filter((l) => l.indexOf('✗') >= 0).join(' / ').slice(0, 300)
+  say(false, '测试端口撞车或漏网（test/port-map.mjs 报红）' +
+    (why === '' ? '：' + (e && e.message ? e.message : '未知') : '：' + why))
+}
 
 // 7. .ps1 必须是 UTF-8 **带 BOM**（第 141 轮）
 // ⚠ 这条是踩出来的：我用编辑工具改了 ship.ps1 里的三处中文，BOM 被顺手吃掉。

@@ -9,7 +9,10 @@
 // 差着 30 多个百分点；这次也一样，缩减层数/被别的规则覆盖都只会在像素上露出来。
 import { startServer, launch, openBoard } from './harness.mjs'
 
-const PORT = 8981
+// 端口区间 9010-9022（PORT+1/2 与 PORT+10/11/12）。原来 8981 起的 8981-8993 与
+// run-speed 的 8993 撞车——并行两路时 EADDRINUSE，表现为「22✓ 然后一行 Node.js v24.21.0」，
+// 单跑却全绿（2026-12-07 卡了两轮才拿到现场）。现在由 test/port-map.mjs 静态守着不许再撞。
+const PORT = 9010
 const mk = (o) => Object.assign({
   total: 400, failed: false, turnOpen: false, lastStepKind: '', step: null, tools: null,
   verify: null, events: null, git: null, cwd: 'D:/x', plan: false, goal: null,

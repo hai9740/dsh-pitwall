@@ -1,7 +1,7 @@
 {
-  "at": "2026-12-07T10:16:36.905Z",
-  "groups": 58,
-  "pass": 848,
+  "at": "2026-12-07T12:16:51.575Z",
+  "groups": 60,
+  "pass": 872,
   "perGroup": [
     {
       "name": "toc-halfbroken",
@@ -101,6 +101,16 @@
     {
       "name": "host-archive",
       "pass": 23,
+      "ok": true
+    },
+    {
+      "name": "statemap-fields",
+      "pass": 12,
+      "ok": true
+    },
+    {
+      "name": "port-map",
+      "pass": 6,
       "ok": true
     },
     {
@@ -290,7 +300,7 @@
     },
     {
       "name": "run-speed",
-      "pass": 49,
+      "pass": 55,
       "ok": true
     }
   ]
