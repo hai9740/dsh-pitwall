@@ -415,6 +415,29 @@ console.log('')
 check('**皮肤下也够炫**（±16px 窗口内墨迹 ≥ 250 CSS px²、峰值 ≥ 40%；半径由无皮肤那档负责）',
   bioInk >= 250 && bioAmp.stat.peak >= 0.4,
   bioInk.toFixed(1) + 'px² / ' + (bioAmp.stat.peak * 100).toFixed(0) + '%')
+
+/* ── 第 2b 段：赛博皮肤是**另一套语言**（方块），故意不跟 biotech 一样 ──
+   第 201 轮就是这么设计的：轨道弧 → 旋转方框、内圈虚环 → 方框扫描。
+   这里把它钉死，免得以后有人把「和别的皮肤不一样」当 bug「修」平。 */
+const server3 = await startServer(PORT + 2, payload)
+const c = await openBoard({
+  browser, port: PORT + 2, settle: 2400, hour: 14,
+  context: { viewport: { width: 900, height: 760 }, deviceScaleFactor: 2 },
+  beforeMount: (p) => setup(p, { skin: 'cyber', fx: null, ids: IDs, titles: ['在跑·当前', '在跑·非当前', '闲着'], running: ['r1', 'r2'], current: 'r1' }),
+})
+await c.page.waitForTimeout(1200)
+const cyberFx = await c.page.evaluate(ANIM_PROBE)
+console.log('=== full 档（skin=cyber）===')
+console.log('  ' + JSON.stringify(cyberFx))
+console.log('')
+check('**赛博皮肤用方块语言**（轨道弧 → bio-cyber-box、内圈 → bio-cyber-scan；这是设计，不是 bug）',
+  cyberFx.orbit === 'bio-cyber-box' && cyberFx.dash === 'bio-cyber-scan',
+  'orbit=' + cyberFx.orbit + ' / dash=' + cyberFx.dash)
+check('赛博皮肤下六层都在动（主环换成 bio-cyber-ring，但没有任何一层被停掉）',
+  slots.every((k) => cyberFx[k] !== 'none') && cyberFx.dot === 'bio-cyber-ring',
+  slots.map((k) => k + '=' + cyberFx[k]).join(' / '))
+await c.ctx.close()
+server3.close()
 await b.ctx.close()
 server.close()
 server2.close()
