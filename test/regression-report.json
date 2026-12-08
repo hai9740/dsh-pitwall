@@ -32,7 +32,7 @@
   {
     "name": "定位当前：按钮可用并高亮",
     "ok": true,
-    "detail": "{\"jump\":\"1\",\"scrollTop\":158}"
+    "detail": "{\"jump\":\"1\",\"scrollTop\":148}"
   },
   {
     "name": "滚动指示：底栏显示当前分组",

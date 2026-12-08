@@ -91,7 +91,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-12-08.07'
+    const BUILD = '2026-12-08.12'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -7408,6 +7408,21 @@ function WhaleMark(props) {
       const availH = Math.max(180, (typeof window !== "undefined" ? window.innerHeight : 800) - CARD_CHROME_H)
       const rowsByHeight = Math.max(3, Math.floor(availH / 44))
       const rowLimit = mode === 'compact' ? Math.min(compactRowLimit(allRows), rowsByHeight) : MAX_ROWS
+
+      // ── 第 163 轮：列表内容换了就回到顶部 ──
+      // body 从第 161 轮起是可滚动容器，于是多了一种新的「看不到」：
+      // 滚到半截再敲关键词（或换筛选/切全部↔本工作区），新结果往往少于一屏，
+      // 浏览器把 scrollTop 夹到新的 scrollHeight——停在列表尾巴上。
+      // 实测（40 条会话滚到底再搜「会话 3」，剩 11 行）：scrollTop 131 = max，
+      // 第一行的 top 是 -104px，视口里只剩最后几行，用户看到的就是「搜不到」。
+      // 所以这三类「换内容」的动作之后统一把滚动位置归零，顺手把底栏组名/回顶按钮复位。
+      React.useEffect(() => {
+        const box = bodyEl.current
+        if (box === null || box === undefined) return
+        box.scrollTop = 0
+        setAtGroup('')
+        setFarScrolled(false)
+      }, [search, filter, showAll, mode])
 
       // ── 位置：transform 由这里统一写，React 不管，免得和拖动直写打架 ──
       React.useLayoutEffect(() => {

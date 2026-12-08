@@ -1,4 +1,4 @@
-// 一把跑完所有测试：node tools/test-all.mjs
+﻿// 一把跑完所有测试：node tools/test-all.mjs
 // 纯 node 的几组顺序跑（本来就快）；需要 playwright/chromium 的三组**并行**跑
 // （它们各自起自己的浏览器与端口，互不干扰，串行纯属浪费）。
 import { spawn, execFileSync } from 'node:child_process'
@@ -66,7 +66,7 @@ process.on('SIGTERM', () => { releaseLock(); process.exit(143) })
 process.on('uncaughtException', (e) => { releaseLock(); console.error(e); process.exit(1) })
 
 const FAST = ['toc-halfbroken', 'host-hash-mismatch', 'after-restart-selfcheck', 'port-discovery', 'press-feedback', 'doc-health', 'meta', 'dock', 'smoke', 'host', 'robust', 'preview', 'jitter', 'audit', 'events', 'host-cancel', 'check-delivery-poison', 'log-tail-window', 'host-trash', 'host-archive', 'statemap-fields', 'port-map', 'live-verdict', 'two-tools-agree']
-const SLOW = ['sparkline', 'sparkline-window', 'gray-dot', 'visibility-compact', 'collapsed-fail', 'kid-wait-age', 'kid-done-visible', 'pv-fail-slot', 'visual-readability', 'raildot-phase', 'kid-unknown-honest', 'dedup-by-id', 'title-fallback', 'focus-offset', 'rename', 'cyber', 'regression', 'visual-skins', 'acceptance', 'collapsed-rail', 'export-periods', 'search-prefix', 'skin-cycle', 'dock-reset', 'dock-toggle', 'key-nav', 'esc-priority', 'copy-title', 'review-fixes', 'events-ui', 'actions', 'visibility-scan', 'panel-opacity', 'chevron-ink', 'provider-icon', 'archive-trash', 'run-loader', 'run-speed', 'scroll-body', 'pin-visible']
+const SLOW = ['sparkline', 'sparkline-window', 'gray-dot', 'visibility-compact', 'collapsed-fail', 'kid-wait-age', 'kid-done-visible', 'pv-fail-slot', 'visual-readability', 'raildot-phase', 'kid-unknown-honest', 'dedup-by-id', 'title-fallback', 'focus-offset', 'rename', 'cyber', 'regression', 'visual-skins', 'acceptance', 'collapsed-rail', 'export-periods', 'search-prefix', 'skin-cycle', 'dock-reset', 'dock-toggle', 'key-nav', 'esc-priority', 'copy-title', 'review-fixes', 'events-ui', 'actions', 'visibility-scan', 'panel-opacity', 'chevron-ink', 'provider-icon', 'archive-trash', 'run-loader', 'run-speed', 'scroll-body', 'pin-visible', 'scroll-reset']
 
 const rows = []
 let failed = 0
@@ -158,3 +158,4 @@ console.log('断言合计 ' + totalPass + ' 条')
 console.log('快组 ' + tFast + 'ms（顺序） / 慢组 ' + tSlow + 'ms（并行） / 合计 ' + total + 'ms')
 console.log(failed === 0 ? `全部 ${rows.length} 组通过 ✅` : `有 ${failed} 组失败 ❌`)
 process.exit(failed === 0 ? 0 : 1)
+

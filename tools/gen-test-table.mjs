@@ -1,4 +1,4 @@
-// 按 last-run.json 自动生成测试清单表，写进文档（替换 <!-- TESTTABLE --> 标记之间的内容）
+﻿// 按 last-run.json 自动生成测试清单表，写进文档（替换 <!-- TESTTABLE --> 标记之间的内容）
 import fs from 'node:fs'
 import { fileURLToPath } from 'node:url'
 // ⚠ fileURLToPath，不是 pathname（第 86 轮，工程八审）：
@@ -74,6 +74,7 @@ const PURPOSE = {
 'two-tools-agree': '两个「核对」工具不许各说各的：起假宿主、把 host-live-check 与 after-restart-check 都真跑一遍，比它们对同一台宿主给出的判定码是否一致；并钉死「宿主数据面空」不许冒充「源码没上屏」（旧版说 ❌ 有 2 项没到位 exit 1，现在 exit 3 且判定仍是 verified）（第 160 轮）',
   'run-speed': '在跑动画的速度跟着任务吞吐走：tok/s 怎么算（EMA 涨落不对称、不算负速度）、五档边界两侧逐条对、喂两帧 /state 看档位掉下来、档位→CSS 变量→六层真实 animation-duration、赛博皮肤也生效、换档不改布局、重开面板首屏不被 localStorage 旧快照污染、几小时的间隔不算一窗（第 152 轮后半 / 第 155·156 轮）',
   'scroll-body': '列表可滚动（第 161 轮）：满宽渲染 MAX_ROWS=14 行而不是一屏 6 行、body 真溢出、overflow-y:auto、flex:1 1 auto + min-height:0、滑条 ::-webkit-scrollbar 规则与主题变量、隐藏原生滑条时改查规则、设 scrollTop 与真滚轮都能滚、滚到底最后一行进视口、点「展开」追加后仍能滚到新底部、head/foot 不被挤缩、窄档仍按高度收',
+  'scroll-reset': '滚动位置复位（第 163 轮）：滚到半截再搜索/换筛选/切范围必须回到顶部（否则新结果少于一屏时停在尾巴上，看着像搜不到）、清空搜索也回顶部、轮询重渲染与点「展开」加载更多绝不许把人弹回顶部（只做前半句会写成每次重渲染都归零、更糟）',
   'pin-visible': '置顶显示（第 162 轮）：历史置顶的老会话必须被画进 ★置顶 组（不能因为排在第 14 行之外就消失）、置顶行不重复、展开只追加非置顶行、「另有 N」与非置顶行同口径、失效置顶不画空组、窄档不被置顶撑高、满 8 条再置顶要说出来（不许悄悄顶掉最早一条）',
 
   'review-fixes': '评审修复回归：keepAlive / 重命名失败提示 / 调宽档位',}
@@ -106,3 +107,4 @@ if (src.indexOf(begin) >= 0 && src.indexOf(end) > 0) {
 }
 fs.writeFileSync(DOC, out, 'utf8')
 console.log('已生成测试清单：' + last.perGroup.length + ' 组 / ' + last.pass + ' 条')
+

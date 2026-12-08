@@ -17,6 +17,25 @@ function check(ok, msg) {
 const browser = await launch()
 const server = await startServer(PORT)
 
+// 等一个页面内的数值稳定：连续两次取样相同（间隔 120ms），或超时。
+// 存在的理由：这台是 8 核弱机，慢组并行跑全量时十几个浏览器同时在跑，
+// 任何「睡 600ms 再读」都在赌调度。第 163 轮发版连红两次就是栽在这上面。
+async function waitStable(page, fn, timeout = 6000) {
+  const t0 = Date.now()
+  let prev = null
+  let same = 0
+  while (Date.now() - t0 < timeout) {
+    let v = null
+    try { v = await page.evaluate(fn) } catch (e) { v = null }
+    if (v !== null && v === prev) same += 1
+    else same = 0
+    if (same >= 2) return v
+    prev = v
+    await page.waitForTimeout(120)
+  }
+  return prev
+}
+
 try {
   // ── 断言 1：渲染守卫 —— 只有一条会话且 showAll=false 时，面板不该出现
   // （这条守卫历史上改坏过：改成「有隐藏会话就活着」时误伤了「真没会话」的情况）
@@ -209,6 +228,11 @@ try {
         },
       })
       await page.waitForTimeout(600)
+      // ⚠ 第 163 轮：卡宽是带 CSS 过渡的，弱机上（并行跑全量时同时开十几个浏览器）
+      // 600ms 可能还停在过渡中间 —— 实测读到 386 而不是 400。等它稳定下来（连续两次
+      // 取样相同），而不是赌一个固定毫秒。
+      await waitStable(page, () => document.querySelector('.dsh-pitwall-card')
+        ? Math.round(document.querySelector('.dsh-pitwall-card').getBoundingClientRect().width) : 0)
       const r = await page.evaluate(() => {
         const card = document.querySelector('.dsh-pitwall-card')
         const head = document.querySelector('.dsh-pitwall-head')
@@ -270,7 +294,16 @@ try {
       const w0 = await page.evaluate(() => Math.round(document.querySelector('.dsh-pitwall-card').getBoundingClientRect().width))
       await page.mouse.move(handle.x, handle.y)
       await page.mouse.down()
-      await page.mouse.move(handle.x + 60, handle.y, { steps: 4 })
+      // 同右停靠：慢机上指针事件可能晚到，重复发 move 直到被接住（出现 data-dragging）
+      for (let i = 0; i < 8; i += 1) {
+        await page.mouse.move(handle.x + 60, handle.y, { steps: 4 })
+        const caught = await page.evaluate(() => {
+          const card = document.querySelector('.dsh-pitwall-card')
+          return card !== null && card.hasAttribute('data-dragging')
+        })
+        if (caught) break
+        await page.waitForTimeout(150)
+      }
       await page.waitForTimeout(120)
 
       const during = await page.evaluate(() => {
@@ -373,7 +406,17 @@ try {
       // 右停靠的把手在左边缘，往左拖才是加宽
       // 单帧快速拖宽，**立刻**取样：之前等 200ms 才读，读到的是过渡跑完的稳态，
       // 而真实的「出窗」只存在于过渡的那 300ms 里 —— 那条断言因此是假绿。
-      await page.mouse.move(h.x - 116, h.y)
+      //
+      // ⚠ 第 163 轮补：慢机上（慢组并行跑全量）pointermove 可能比紧接着的 evaluate
+      // 晚到一两帧，读到的是拖动前的稳态 —— 发版时这条红过一次、单独跑又全绿，是竞态。
+      // 现在改成「拖着等它被接住」：重复发同样的 move，直到 node 出现 data-dragging。
+      // 不等到过渡结束，那条「不出窗口」要的正是过渡中的一瞬。
+      for (let i = 0; i < 8; i += 1) {
+        await page.mouse.move(h.x - 116, h.y, { steps: 2 })
+        const caught = await page.evaluate(() => document.querySelector('.dsh-pitwall-node[data-dragging]') !== null)
+        if (caught) break
+        await page.waitForTimeout(150)
+      }
       const r = await page.evaluate(() => {
         const c = document.querySelector('.dsh-pitwall-card').getBoundingClientRect()
         const closeBtn = document.querySelector('.dsh-pitwall-x')
