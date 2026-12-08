@@ -91,7 +91,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-12-08.05'
+    const BUILD = '2026-12-08.07'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -162,6 +162,8 @@ const BOOT_AT = Date.now()
         atGroupTip: '你现在滚动到的分组',
         undoHide: '已隐藏',
         undoPin: '已置顶',
+        // 置顶满 8 条时再置顶会顶掉最早的一条：这事必须说出来，不能悄悄丢
+        undoPinFull: '已置顶（满 8 条，最早一条已取消）',
         undoAction: '撤销',
         undoTip: '回到操作之前（4 秒内有效）',
         jumpCurrentTip: '滚到当前会话那一行并高亮一下',
@@ -387,6 +389,7 @@ const BOOT_AT = Date.now()
         atGroupTip: 'Group you are currently scrolled to',
         undoHide: 'Hidden',
         undoPin: 'Pinned',
+        undoPinFull: 'Pinned (max 8 — oldest unpinned)',
         undoAction: 'Undo',
         undoTip: 'Restore to before the action (4s)',
         jumpCurrentTip: 'Scroll to the current session and flash it',
@@ -7849,17 +7852,24 @@ function WhaleMark(props) {
       const baseLimit = search.trim() !== '' ? MAX_ROWS_MORE : rowLimit
       // 搜索命中的条数可能上百：展开到全部为止（projectBatchLimit 会自己封顶）。
       const limit = projectBatchLimit(baseLimit, moreStep, allRows.length, MORE_BATCH)
-      const rows = allRows.slice(0, limit)
       // 分组只在满宽时做：中间态/搜索时列表短，插标题反而占地方
       // 置顶：把这些行从原来的分组里摘出来，单独顶到最上面一组。
       // 只在「完整」视图里分组；其它视图本来就不分组，置顶没有意义。
+      //
+      // ⚠ 第 162 轮修的真 bug：置顶行必须从 **allRows** 里取，不能从 `rows`（已经被 limit
+      // 截成前 14 行）里取。会话按时间倒序排，历史置顶的老会话本来就落在 14 行之外，
+      // 从 rows 取等于「置顶存着、但一行都不画」—— 用户看到的就是「部分历史置顶丢失」。
+      // 置顶上限只有 PIN_MAX 条，全画出来撑不坏列表；非置顶行仍按 limit 分批展开。
       const pinnedSet = new Set(pinned)
+      const pinRows = mode === 'full' ? allRows.filter((row) => pinnedSet.has(row.id)) : []
+      const pinIdSet = new Set(pinRows.map((row) => row.id))
+      // 「另有 N · 展开」只管非置顶行：置顶行永远全在，不参与分批
+      const restRows = (mode === 'full' ? allRows.filter((row) => !pinIdSet.has(row.id)) : allRows).slice(0, limit)
+      const rows = pinRows.concat(restRows)
       let grouped
       if (mode !== 'full') {
         grouped = rows.map((row) => ({ kind: 'row', row }))
       } else {
-        const pinRows = rows.filter((row) => pinnedSet.has(row.id))
-        const restRows = rows.filter((row) => !pinnedSet.has(row.id))
         grouped = pinRows.length === 0
           ? groupRows(rows)
           : [{ kind: 'group', phase: 'pinned', count: pinRows.length }]
@@ -9457,7 +9467,9 @@ compactW: mode === 'compact',
                     undo.restore()
                     setUndo(null)
                   },
-                }, (undo.kind === 'pin' ? t('undoPin') : t('undoHide')) + ' · ' + t('undoAction')),
+                }, (undo.kind === 'pin'
+                  ? (undo.replaced ? t('undoPinFull') : t('undoPin'))
+                  : t('undoHide')) + ' · ' + t('undoAction')),
               // 滚过一屏后给「顶部」：滚到底想回第一行，不用一路往上滑
               farScrolled
                 ? h('button', {
@@ -9726,13 +9738,16 @@ compactW: mode === 'compact',
           'data-on': pinnedSet.has(menu.rowId) ? '1' : undefined,
           onClick: () => {
             const prev = pinned.slice()
-            const next = pinnedSet.has(menu.rowId)
+            const already = pinnedSet.has(menu.rowId)
+            // 满 8 条时再置顶会顶掉最早的一条 —— 记下来，让底栏那句话说出来
+            const replaced = !already && pinned.length >= PIN_MAX
+            const next = already
               ? pinned.filter((id) => id !== menu.rowId)
               : [menu.rowId].concat(pinned).slice(0, PIN_MAX)
             setPinned(next)
             writePinned(next)
             closeMenu()
-            armUndo({ kind: 'pin', restore: () => { setPinned(prev); writePinned(prev) } })
+            armUndo({ kind: 'pin', replaced, restore: () => { setPinned(prev); writePinned(prev) } })
           },
         }, pinnedSet.has(menu.rowId) ? t('menuUnpin') : t('menuPin')),
         h('div', { className: PREFIX + '-menu-sep', role: 'separator', 'aria-hidden': 'true' }),

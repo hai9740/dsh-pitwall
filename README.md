@@ -57,6 +57,8 @@ D:\Documents\deepseek-harness\default-workspace\dsh-pitwall-src
 | `docs/R160-TWO-TOOLS-AGREE.md` | 同一台宿主上两个工具的相反结论、两层判断混进一个计数器的根因、退出码四档，以及「统一了实现不等于统一了结论」 |
 | `test/scroll-body.mjs` | **列表可滚动**（第 161 轮）：40 条会话渲染 14 行而不是 6 行、body 真溢出、`overflow-y:auto` + `flex:1 1 auto` + `min-height:0`、滑条规则与主题变量、`scrollTop` 与真滚轮都滚得动、滚到底最后一行进视口、「展开」追加后仍能滚到新底部、head/foot 不被挤缩 |
 | `docs/R161-SCROLL.md` | 为什么「不能滚」的真因是 `overflow:hidden` 把展开出来的一批行裁掉、三处改动各自缺了会怎样、`background` 简写吞掉 `var()` 的坑、headless 隐藏滑条与合成 `WheelEvent` 两个量法坑，以及滚动容器的成本复测 |
+| `test/pin-visible.mjs` | **置顶显示**（第 162 轮）：历史置顶的老会话必须被画进 ★置顶 组（原来是从截过的前 14 行里筛，排在第 14 行之外就消失）、置顶行不重复、展开只追加非置顶行、失效置顶不画空组、窄档不被置顶撑高、满 8 条再置顶要说明白 |
+| `docs/R162-PIN-VISIBLE.md` | 「历史置顶丢失」真因：置顶行原来从 `rows`（已按 limit 截成前 14 行）里筛；为什么预算给了 `allRows`；满 8 条不许悄悄顶掉；变异验证与复现夹具 |
 | `tools/preview.mjs` | 从 `client.js` 抽 CSS 生成**静态预览页**：不用重启 DSH 就能看四种状态（改视觉时用它迭代，比真机截图快得多） |
 | `tools/skin-biotech.mjs` | 生成**生物科技皮肤样张**（`_shots/skin-biotech.html`）：令牌、四种状态形态、12 枚图标、动效、特效开关全在一页上；样式规范见 [docs/SKIN-BIOTECH.md](docs/SKIN-BIOTECH.md) |
 
