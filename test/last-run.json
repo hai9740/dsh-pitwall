@@ -1,7 +1,7 @@
 {
-  "at": "2026-12-07T14:42:10.454Z",
-  "groups": 61,
-  "pass": 902,
+  "at": "2026-12-08T02:51:48.489Z",
+  "groups": 62,
+  "pass": 924,
   "perGroup": [
     {
       "name": "toc-halfbroken",
@@ -116,6 +116,11 @@
     {
       "name": "live-verdict",
       "pass": 17,
+      "ok": true
+    },
+    {
+      "name": "two-tools-agree",
+      "pass": 22,
       "ok": true
     },
     {

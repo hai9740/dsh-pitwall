@@ -4,10 +4,12 @@
 // 也就是说那 27 轮的修正在先生屏幕上一条都没生效。
 // 重启之后必须**立刻**能回答「现在跑的是哪一版、改了的东西在不在」。
 //
-// 用法：node tools/after-restart-check.mjs
+// 用法：node tools/after-restart-check.mjs [--json]
 //   exit 0 = 全部到位
 //   exit 1 = 有东西没上屏（会逐条说哪个）
 //   exit 2 = 探不到宿主
+//   exit 3 = **代码已上屏，但宿主数据面异常**（features / sessions）——
+//            第 160 轮加：这一档以前混在 1 里，于是「代码没问题」被说成「代码没上屏」。
 import fs from 'node:fs'
 import path from 'node:path'
 import crypto from 'node:crypto'
@@ -19,12 +21,22 @@ import { fileURLToPath } from 'node:url'
 // 于是同一份 ship 输出里两条相邻检查结论相反：
 //   「⚠ 宿主与盘不一致（需重启）」 vs 「build null（探不到：fetch failed）」。
 // 根因不是「端口不对」，是「同一件事有三份实现，我只改了一份」。
+// ⚠ 第 160 轮：判定与 host-live-check.mjs 共用 tools/live-verdict.mjs。
+// 在这之前，两个工具对**同一台宿主**可以给出相反的结论：
+//   host-live-check（发版用）：「✅ 内存里跑的就是这份源码」exit 0
+//   本文件（交付 README 让人重启后跑的就是这个）：「❌ 有 2 项没到位」exit 1
+// 矛盾点在于**分层**：`features.cancel` 在不在、`sessions` 空不空，是宿主**数据面**的事，
+// 与「源码有没有上屏」无关。原来两层的计数混在一个 bad 里，于是数据面一有风吹草动，
+// 结论就变成「代码没上屏」—— 而 README 让人跑的是这个工具。
+// 现在：代码层用 verdict 判（和发版那套一模一样），数据面单独报，各占一个退出码。
 import { discoverPort } from './ds-port.mjs'
+import { verdictOf } from './live-verdict.mjs'
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url))
 const FOUND = await discoverPort()
 const PORT = FOUND.port
 const URL_STATE = PORT === null ? null : 'http://127.0.0.1:' + PORT + '/plugin/dsh-pitwall/state'
+const AS_JSON = process.argv.indexOf('--json') >= 0
 
 const pad = (s) => String(s === null || s === undefined ? '—' : s)
 let bad = 0
@@ -71,40 +83,93 @@ console.log('')
 if (live === null) {
   console.log('⚠ 探不到宿主 —— 这不等于不一致，是没法判断。')
   console.log('  检查：DSH 起来了吗？端口是 ' + PORT + ' 吗？')
+  if (AS_JSON) console.log(JSON.stringify({ verdict: verdictOf({ live: null, how: FOUND.how, port: PORT, error: err }), dataPlane: null, code: 2 }, null, 2))
   process.exit(2)
 }
 
+// 代码层：三样（版本串 / index.js 哈希 / client.js 哈希）。
+// 判据与 host-live-check.mjs 完全一致 —— 同一个 verdictOf，不是抄一遍。
+const buildSame = live.build === diskHost
+const hashSame = typeof live.codeHash === 'string' && live.codeHash === diskIdxHash
+const cliHashReported = typeof live.clientHash === 'string'
+const clientHashSame = cliHashReported && live.clientHash === diskCliHash
+const exact = typeof live.codeHash === 'string'
+const same = exact ? (hashSame && (cliHashReported ? clientHashSame : true)) : buildSame
+const probe = {
+  at: new Date().toISOString(),
+  port: PORT,
+  how: FOUND.how,
+  live: live.build,
+  disk: diskHost,
+  liveHash: exact ? live.codeHash : null,
+  diskHash: diskIdxHash,
+  hashSame,
+  buildSame,
+  same,
+  exact,
+  error: err,
+  clientHashSame,
+}
+const verdict = verdictOf(probe)
+
+// --json 的出口（第 160 轮）：JSON **最后**打，前面的人类可读行照旧。
+// 原来这行写在中途，于是 JSON 后面还跟着「❌ 源码没上屏」和「⚠ 源码已上屏」，
+// 消费方按「从第一个 { 到结尾」去解析必然失败 —— 我自己的测试第一次就是这么挂的。
+const finish = (code) => {
+  if (AS_JSON) console.log(JSON.stringify(Object.assign({}, out, { code }), null, 2))
+  process.exit(code)
+}
+
 // ① 版本串
-check('宿主的 HOST_BUILD 和盘上一致', live.build === diskHost, pad(live.build) + ' vs ' + pad(diskHost))
+check('宿主的 HOST_BUILD 和盘上一致', buildSame, pad(live.build) + ' vs ' + pad(diskHost))
 
 // ② index.js 哈希（第 126 轮加的）
-const idxHashOk = typeof live.codeHash === 'string' && live.codeHash === diskIdxHash
-check('**index.js 源码哈希一致**（改了代码没 bump 也能抓）', idxHashOk,
-  live.codeHash ? String(live.codeHash).slice(0, 16) + '… vs ' + String(diskIdxHash).slice(0, 16) + '…' : '宿主不报 codeHash')
+check('**index.js 源码哈希一致**（改了代码没 bump 也能抓）', hashSame,
+  exact ? String(live.codeHash).slice(0, 16) + '… vs ' + String(diskIdxHash).slice(0, 16) + '…' : '宿主不报 codeHash')
 
 // ③ client.js 哈希（第 134 轮加进宿主、第 135 轮工具才用）
 // ⚠ 老宿主不报 clientHash 时**不判红**（第 136 轮）。
 // 它不是错误，是「这个宿主版本还没这项能力」—— 判红会把「没能力」和「不一致」混成一件事。
 // 但要明说「没验」，不能让读者以为验过了。
-const cliHashReported = typeof live.clientHash === 'string'
-const cliHashOk = cliHashReported && live.clientHash === diskCliHash
 if (cliHashReported) {
-  check('**client.js 源码哈希一致**（客户端那一半）', cliHashOk,
+  check('**client.js 源码哈希一致**（客户端那一半）', clientHashSame,
     String(live.clientHash).slice(0, 16) + '… vs ' + String(diskCliHash).slice(0, 16) + '…')
 } else {
   console.log('· client.js 源码哈希：宿主不报 clientHash —— **客户端那一半没验**（不是不一致，是没这项能力）')
 }
 
-// ④ 能力位
-check('宿主报了 features.cancel', live.features !== undefined && live.features !== null && live.features.cancel !== undefined,
-  JSON.stringify(live.features))
+// 代码层的结论：由 verdict 说，和发版那一刻用的是同一句话。
+console.log('')
+console.log('  判定：' + verdict.code + ' —— ' + verdict.title)
+if (verdict.detail !== '') console.log('    ' + verdict.detail)
 
-// ⑤ /state 里有 sessions
+// ── 数据面（第 160 轮单独报）：与「源码上没上屏」无关，不许混进结论 ──
+console.log('')
+console.log('  数据面（与源码是否上屏无关，单列）：')
+const dataIssues = []
+if (!(live.features !== undefined && live.features !== null && live.features.cancel !== undefined)) {
+  dataIssues.push('features.cancel 不在（' + JSON.stringify(live.features) + '）')
+}
 const nSess = live.sessions !== null && live.sessions !== undefined ? Object.keys(live.sessions).length : 0
-check('/state 里有会话数据', nSess > 0, nSess + ' 个')
+if (!(nSess > 0)) dataIssues.push('/state 里没有会话数据（0 个）')
+if (dataIssues.length === 0) console.log('    ✓ features.cancel 在；sessions ' + nSess + ' 个')
+else for (const i of dataIssues) console.log('    · ' + i)
 
 console.log('')
-if (bad === 0) {
+const out = {
+  verdict,
+  dataPlane: { ok: dataIssues.length === 0, issues: dataIssues, sessions: nSess },
+}
+if (verdict.code !== 'verified') {
+  console.log('❌ 源码没上屏：' + verdict.title + (verdict.action !== '' ? '（' + verdict.action + '）' : ''))
+  finish(1)
+}
+if (dataIssues.length > 0) {
+  // 退出码 3 = 代码已上屏、数据面有异常。分两个码是为了让上游能区分「没重启」和「重启了但宿主数据不对」。
+  console.log('⚠ 源码已上屏（判定 verified），但宿主数据面有 ' + dataIssues.length + ' 处异常 —— 这不影响「代码是不是这份」的结论。')
+  finish(3)
+}
+{
   console.log('✅ 全部到位 —— 源码里这些修正已经上屏。')
   console.log('   接下来在真机上看一眼这几处（都是这几轮修的）：')
   console.log('   · 面板底色不透底（背后正文不该透上来）')
@@ -112,8 +177,5 @@ if (bad === 0) {
   console.log('   · 孩子在挂的行，副标题要有「1 败」')
   console.log('   · 孩子在等的行，副标题要有「等了 Xm」')
   console.log('   · 孩子都干完的行，副标题要有「N 成」；状态不明的要有「N ?」')
-  process.exit(0)
-} else {
-  console.log('❌ 有 ' + bad + ' 项没到位 —— 逐条看上面。')
-  process.exit(1)
+  finish(0)
 }

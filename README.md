@@ -53,6 +53,8 @@ D:\Documents\deepseek-harness\default-workspace\dsh-pitwall-src
 | `test/live-verdict.mjs` | **活宿主判定分五种状态**（第 159 轮）：只有「改了没 bump」会拦住发版，「宿主还没重启」判绿不报警，「探不到」说成没测；并核验发版脚本 / 交付 README / 探测工具三处用的是同一份实现 |
 | `tools/live-verdict.mjs` | 判定本身（纯函数 `verdictOf(probe)`）：`verified` / `changed-without-bump` / `needs-restart` / `unreachable` / `no-result`，每种都带 title、detail、下一步 |
 | `docs/R159-LIVE-VERDICT.md` | 为什么这条探测在发版流程里**永远不可能通过**（bump 跑在探测之前），以及把一句话拆成五种状态之后，谁该红、谁该绿 |
+| `test/two-tools-agree.mjs` | **两个核对工具不许各说各的**（第 160 轮）：起假宿主把 `host-live-check` 与 `after-restart-check` 都真跑一遍比判定码；钉死「宿主数据面空」不许冒充「源码没上屏」（旧版 `❌ 有 2 项没到位` exit 1 → 现在 exit 3 且判定仍 `verified`）|
+| `docs/R160-TWO-TOOLS-AGREE.md` | 同一台宿主上两个工具的相反结论、两层判断混进一个计数器的根因、退出码四档，以及「统一了实现不等于统一了结论」 |
 | `tools/preview.mjs` | 从 `client.js` 抽 CSS 生成**静态预览页**：不用重启 DSH 就能看四种状态（改视觉时用它迭代，比真机截图快得多） |
 | `tools/skin-biotech.mjs` | 生成**生物科技皮肤样张**（`_shots/skin-biotech.html`）：令牌、四种状态形态、12 枚图标、动效、特效开关全在一页上；样式规范见 [docs/SKIN-BIOTECH.md](docs/SKIN-BIOTECH.md) |
 

@@ -191,4 +191,8 @@ if (AS_JSON) {
   if (v.action !== '' && v.action !== '无需操作') console.log('    下一步：' + v.action)
 }
 
-process.exit(same ? 0 : (live === null ? 2 : 1))
+// 退出码也是「结论」的一部分（第 160 轮）：以前这里按 `same`（只看哈希）自己算一遍，
+// 于是「哈希一致但版本串不同」被判成 inconsistent（ok:false）却 exit 0 —— 同一个文件里
+// 两套结论各说各的。现在只信 verdict。
+const FINAL = out.verdict
+process.exit(FINAL.ok ? 0 : (FINAL.code === 'unreachable' ? 2 : 1))

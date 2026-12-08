@@ -39,15 +39,15 @@ const probe = (o) => Object.assign({
 /* ── ① 每个判定码都能被到达（且没有一个是孤儿） ─────────────────── */
 const fixtures = {
   verified: probe(),
-  // 版本串一致但宿主不报 codeHash：只能证明版本串
-  verified: probe(),
+  // 代码哈希一致、版本串不一致 = 自相矛盾（第 160 轮补的第六种）
+  inconsistent: probe({ buildSame: false, live: '2026-12-01.01' }),
   'changed-without-bump': probe({ same: false, hashSame: false, liveHash: 'BBBB', diskHash: 'AAAA' }),
   'needs-restart': probe({ same: false, hashSame: false, buildSame: false, live: '2026-12-07.08' }),
   unreachable: probe({ live: null, same: false, error: 'fetch failed' }),
   'no-result': null,
 }
 const got = new Set(Object.keys(fixtures).map((k) => verdictOf(fixtures[k]).code))
-check('五个判定码都能被到达（没有死分支）',
+check('六个判定码都能被到达（没有死分支）',
   VERDICT_CODES.every((c) => got.has(c)) && got.size === VERDICT_CODES.length,
   [...got].join(','))
 check('夹具的名字就是它该判出来的码（防止夹具写歪了还以为在测）',
@@ -111,6 +111,12 @@ check('交付 README 也从 live-verdict 取判定（不是自己再写一遍 if
   /from '\.\/live-verdict\.mjs'/.test(readme) && /verdictOf\(r\)/.test(readme), '')
 check('host-live-check 把 verdict 一起写进 --json（消费方才有得读）',
   /out\.verdict = verdictOf\(out\)/.test(hl), '')
+// 第 160 轮：退出码是第二个「结论」。它以前按 `same`（只看哈希）自己算一遍，
+// 于是「哈希一致、版本串不同」被判成 inconsistent（ok:false）却 exit 0 ——
+// 同一个文件里两套结论各说各的。现在只许听 verdict。
+check('host-live-check 的退出码也只信 verdict（不许再自己按 same 算一遍）',
+  /process\.exit\([A-Z]+\.ok \?/.test(hl) && !/process\.exit\(same \?/.test(hl),
+  (hl.match(/process\.exit\([^\n]*/) || [''])[0])
 
 console.log('')
 if (failed > 0) {

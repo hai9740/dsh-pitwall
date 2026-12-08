@@ -71,6 +71,7 @@ const PURPOSE = {
   'statemap-fields': 'stateMap 的每个字段要么进指纹、要么写明为什么不进：正则数 entry 字段与 sameStateMap 比对项、豁免表必须带理由且不许过期，再离线喂两份只差一个字段的载荷验证指纹真认得出（第 156 轮）',
   'port-map': '没有两组测试抢同一个端口：从 startServer/shoot/listen/port:/常量+偏移/env 默认值五类写法里数出每个文件实际监听的端口，两两求交集；再反过来查「起服务器却数不出端口」「占端口却没进套件」（第 157 轮）',
 'live-verdict': '活宿主探测的判定分成五种状态：只有「改了没 bump」会拦发版，「宿主还没重启」不报警，「探不到」说成没测；三个消费方（发版脚本 / 交付 README / 探测工具）共用一份实现（第 159 轮）',
+'two-tools-agree': '两个「核对」工具不许各说各的：起假宿主、把 host-live-check 与 after-restart-check 都真跑一遍，比它们对同一台宿主给出的判定码是否一致；并钉死「宿主数据面空」不许冒充「源码没上屏」（旧版说 ❌ 有 2 项没到位 exit 1，现在 exit 3 且判定仍是 verified）（第 160 轮）',
   'run-speed': '在跑动画的速度跟着任务吞吐走：tok/s 怎么算（EMA 涨落不对称、不算负速度）、五档边界两侧逐条对、喂两帧 /state 看档位掉下来、档位→CSS 变量→六层真实 animation-duration、赛博皮肤也生效、换档不改布局、重开面板首屏不被 localStorage 旧快照污染、几小时的间隔不算一窗（第 152 轮后半 / 第 155·156 轮）',
 
   'review-fixes': '评审修复回归：keepAlive / 重命名失败提示 / 调宽档位',}

@@ -17,7 +17,7 @@
 // 返回 { code, ok, blocksShip, title, detail, action }
 
 /** 所有可能的判定码。测试会遍历它，保证每种都有话说。 */
-export const VERDICT_CODES = ['verified', 'changed-without-bump', 'needs-restart', 'unreachable', 'no-result']
+export const VERDICT_CODES = ['verified', 'inconsistent', 'changed-without-bump', 'needs-restart', 'unreachable', 'no-result']
 
 const short = (h) => (typeof h === 'string' && h.length > 16 ? h.slice(0, 16) + '…' : String(h))
 
@@ -52,6 +52,22 @@ export function verdictOf(probe) {
 
   if (probe.same === true) {
     const exact = probe.exact === true
+    // ⚠ 自相矛盾（第 160 轮）：代码哈希对得上，版本串却对不上。
+    // 现实中造不出来（`bump-build.mjs` 同时改两个文件的版本串，哈希必然跟着变），
+    // 所以它一旦出现，说明宿主或盘上有一方被人动过手 —— 那正是最该报出来的时候。
+    // 原来这一支直接归进 verified：两个信号打架，工具却挑好听的说。
+    if (probe.buildSame === false) {
+      return {
+        code: 'inconsistent',
+        ok: false,
+        blocksShip: false,
+        title: '代码哈希一致，但版本串对不上 —— 自相矛盾',
+        detail: '宿主 build ' + String(probe.live) + '，盘上 ' + String(probe.disk)
+          + '；可两边 index.js 的哈希是相同的。正常流程造不出这个状态（bump 会同时改版本串和哈希），'
+          + '说明其中一方被人手动改过。',
+        action: '看一眼：是不是有人只改了 BUILD 字符串，或者宿主报的 build 是旧缓存',
+      }
+    }
     return {
       code: 'verified',
       ok: true,
