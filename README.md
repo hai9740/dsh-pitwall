@@ -1,4 +1,4 @@
-﻿# dsh-pitwall — 会话看板
+# dsh-pitwall — 会话看板
 
 DeepSeek Harness 插件：在会话栏右侧外的浮窗里盯住本工作区的会话，谁在跑、谁在等你、谁挂了、谁刚跑完、各自烧了多少 token、上下文快满了没，点一行切过去。
 浮窗可以拖，松手自动吸附到「会话栏右边 / 窗口右边」这两条线（左边那条贴着左侧会话栏的右边框，不压会话列表），靠近垂直中线会带动画回中；双击表头复位，右键表头出停靠菜单。
@@ -61,6 +61,8 @@ D:\Documents\deepseek-harness\default-workspace\dsh-pitwall-src
 | `docs/R162-PIN-VISIBLE.md` | 「历史置顶丢失」真因：置顶行原来从 `rows`（已按 limit 截成前 14 行）里筛；为什么预算给了 `allRows`；满 8 条不许悄悄顶掉；变异验证与复现夹具 |
 | `test/scroll-reset.mjs` | **滚动位置复位**（第 163 轮）：滚到半截再搜索 / 换筛选 / 切范围必须回到顶部（新结果少于一屏时浏览器把 scrollTop 夹到新的 scrollHeight，人停在列表尾巴上，看着像「搜不到」）；反向还守着「轮询重渲染与点『展开』加载更多绝不许把人弹回顶部」 |
 | `docs/R163-SCROLL-RESET.md` | 滚动容器带来的新坑：实测 scrollTop 131 = max、第一行 top = −104px 的复现；为什么复位要挂在 search/filter/showAll/mode 上而不是「每次重渲染」；变异验证（把 `box.scrollTop = 0` 改掉 → 4 条红，且「展开」两条仍绿） |
+| `test/scroll-anchor.mjs` | **滚动视野钉住**（第 164 轮）：同一内容里轮询来了新会话、且插在正在读的那一行上面时，那一行必须留在原地（scrollTop 按差值补回一行）；本来在顶部则不补；换内容仍必须回顶部；连续来多条、锚点行被挤出列表时不许崩 |
+| `docs/R164-SCROLL-ANCHOR.md` | 「看着看着跳一下」的真因：`overflow-anchor:none` 是为位移动画关的，关掉之后浏览器不再代我们钉住视野；为什么锚点要在 scroll 里记「id + 相对偏移」；为什么判「视野动没动」不能量「第一条可见行」（新行插在上面会露出半截） |
 | `tools/preview.mjs` | 从 `client.js` 抽 CSS 生成**静态预览页**：不用重启 DSH 就能看四种状态（改视觉时用它迭代，比真机截图快得多） |
 | `tools/skin-biotech.mjs` | 生成**生物科技皮肤样张**（`_shots/skin-biotech.html`）：令牌、四种状态形态、12 枚图标、动效、特效开关全在一页上；样式规范见 [docs/SKIN-BIOTECH.md](docs/SKIN-BIOTECH.md) |
 

@@ -1,7 +1,7 @@
 {
-  "at": "2026-12-08T12:29:50.562Z",
-  "groups": 65,
-  "pass": 977,
+  "at": "2026-12-08T15:23:06.578Z",
+  "groups": 66,
+  "pass": 991,
   "perGroup": [
     {
       "name": "toc-halfbroken",
@@ -326,6 +326,11 @@
     {
       "name": "scroll-reset",
       "pass": 12,
+      "ok": true
+    },
+    {
+      "name": "scroll-anchor",
+      "pass": 14,
       "ok": true
     }
   ]

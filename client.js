@@ -91,7 +91,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-12-08.12'
+    const BUILD = '2026-12-08.15'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -6561,6 +6561,9 @@ function WhaleMark(props) {
             if (typeof registerRow === 'function') registerRow(row.id, el)
           },
           'data-cur': row.isCurrent ? '1' : undefined,
+          // 第 164 轮：行的稳定身份。滚动时要把「视口顶部第一条可见行」记下来，
+          // 数据更新后按它把视野钉回原处（overflow-anchor:none 让浏览器不代劳）。
+          'data-rowid': row.id,
           // 状态色源：状态带 / 徽章 / 圆点 / 标题全从这个属性取色与取动画，
           // 一处改全行联动，不必在三处硬写同一个颜色。
           // ⚠ data-phase 必须和分组同源（第 80 轮，可观测八审）。
@@ -7128,14 +7131,45 @@ function WhaleMark(props) {
       // 快捷键速查：? 开/关（浮层只在展开态有意义）
       const [keysOpen, setKeysOpen] = React.useState(false)
       const bodyEl = React.useRef(null)
+      // 第 164 轮：滚动锚点。anchorRef 记「视口顶部第一条可见行」的 id 与相对偏移，
+      // 另两个 ref 只用来分辨「这次重渲染是换了内容还是同内容行集变了」。
+      const anchorRef = React.useRef(null)
+      const contentKeyRef = React.useRef('')
+      const rowsSigRef = React.useRef('')
+      // 记「视口顶部第一条可见行」的布局位置（offsetTop，不含 transform）。
+      // 单独抽出来两个理由：① scroll 和「每次提交后补记」两处都要用；
+      // ② 只靠 scroll 记会漏 —— 弱机主线程被占住时 scroll 事件迟迟不派发，
+      //    等新会话进来时锚点还是 null，就整段不补偿（实测压满六核时会这样）。
+      const recordAnchor = (box) => {
+        if (box === null || box === undefined) return
+        if (box.scrollTop <= 2) {
+          anchorRef.current = null
+          return
+        }
+        const boxTop = box.getBoundingClientRect().top
+        const rowList = box.querySelectorAll('.' + PREFIX + '-row')
+        for (let i = 0; i < rowList.length; i += 1) {
+          const rect = rowList[i].getBoundingClientRect()
+          if (rect.bottom <= boxTop + 2) continue
+          const idAttr = rowList[i].getAttribute('data-rowid')
+          // 记 offsetTop 而不是 getBoundingClientRect().top：行的重排是靠 transform 过渡做的
+          // （.row 的 transition 里有 transform），动画途中 rect 会把位移算进去，
+          // 实测机器一忙，量到的位移是 75px 而不是真实的 48px，补多了 27px。
+          // offsetTop 是布局位置、不含 transform，动画怎么飞都不影响。
+          anchorRef.current = idAttr === null ? null : { id: idAttr, top: rowList[i].offsetTop }
+          return
+        }
+      }
       const syncAtGroup = () => {
         const box = bodyEl.current
         if (box === null || box === undefined) return
         if (box.scrollTop <= 2) {
+          anchorRef.current = null
           setAtGroup('')
           return
         }
         const boxTop = box.getBoundingClientRect().top
+        recordAnchor(box)
         // 完整档有分组标题：最后一个「顶到视口上方」的标题就是当前组
         const groups = box.querySelectorAll('.' + PREFIX + '-group')
         let current = ''
@@ -7169,6 +7203,9 @@ function WhaleMark(props) {
         box.addEventListener('scroll', syncAtGroup, { passive: true })
         return () => box.removeEventListener('scroll', syncAtGroup)
       }, [])
+      // 每次提交后再补记一次锚点：scroll 事件在弱机上可能很晚才派发，漏记一次就等于不补偿。
+      // 这条没有依赖数组（每次都跑），代价只是一次 querySelector，比漏记便宜得多。
+      React.useEffect(() => { recordAnchor(bodyEl.current) })
       // 定位当前会话：滚到中间 + 高亮 1.2s。会话多了往下翻，回来找自己那条很费劲。
       // 右边缘拖拽调宽：只改自己的宽度偏好，不动布局。
       // 拖拽期间关掉过渡，松手才写 localStorage——每帧写盘会卡。
@@ -7409,20 +7446,9 @@ function WhaleMark(props) {
       const rowsByHeight = Math.max(3, Math.floor(availH / 44))
       const rowLimit = mode === 'compact' ? Math.min(compactRowLimit(allRows), rowsByHeight) : MAX_ROWS
 
-      // ── 第 163 轮：列表内容换了就回到顶部 ──
-      // body 从第 161 轮起是可滚动容器，于是多了一种新的「看不到」：
-      // 滚到半截再敲关键词（或换筛选/切全部↔本工作区），新结果往往少于一屏，
-      // 浏览器把 scrollTop 夹到新的 scrollHeight——停在列表尾巴上。
-      // 实测（40 条会话滚到底再搜「会话 3」，剩 11 行）：scrollTop 131 = max，
-      // 第一行的 top 是 -104px，视口里只剩最后几行，用户看到的就是「搜不到」。
-      // 所以这三类「换内容」的动作之后统一把滚动位置归零，顺手把底栏组名/回顶按钮复位。
-      React.useEffect(() => {
-        const box = bodyEl.current
-        if (box === null || box === undefined) return
-        box.scrollTop = 0
-        setAtGroup('')
-        setFarScrolled(false)
-      }, [search, filter, showAll, mode])
+      // ── 第 163/164 轮：滚动容器的两条纪律，挪到 rows 算完之后（见下面 useLayoutEffect）──
+      // 为什么不留在原位：要分辨「换了内容」和「同一内容里行集变了」得先有 rows 和 contentKey，
+      // 而依赖数组在渲染期求值，rows 声明在后面（TDZ），所以整段下移，口径不变。
 
       // ── 位置：transform 由这里统一写，React 不管，免得和拖动直写打架 ──
       React.useLayoutEffect(() => {
@@ -7881,6 +7907,43 @@ function WhaleMark(props) {
       // 「另有 N · 展开」只管非置顶行：置顶行永远全在，不参与分批
       const restRows = (mode === 'full' ? allRows.filter((row) => !pinIdSet.has(row.id)) : allRows).slice(0, limit)
       const rows = pinRows.concat(restRows)
+
+      // ── 第 163/164 轮：列表滚动的两条纪律 ──
+      // 第 161 轮把 .body 变成滚动容器之后，多出一种「看不到」和一种「被顶走」：
+      // ① 换了内容（搜索词 / 筛选 / 全部↔本工作区 / 形态）却停在半截：新结果往往不足一屏，
+      //    浏览器把 scrollTop 夹到新的 scrollHeight，看到的是列表尾巴。实测 40 条滚到底再搜
+      //    「会话 3」（剩 11 行）：scrollTop 131 = max，第一行 top −104px —— 表现就是「搜不到」。
+      // ② 同一内容里轮询来了新会话、插在最前：视野整块下移一行，正在读的那行跳走。实测
+      //    scrollTop 150 时看「会话 3」（在视口顶部），来一条新的，顶部变成「会话 2」。
+      //    浏览器本来会做滚动锚定，但第 46 轮的位移动画要求 overflow-anchor:none（CSS 段里），
+      //    于是锚点得自己记：scroll 时存「顶部第一条可见行的 id + 相对偏移」，行集变了按差值补回。
+      const contentKey = search + '\u0001' + filter + '\u0001' + (showAll ? '1' : '0') + '\u0001' + mode
+      const rowsSig = rows.map((row) => row.id).join(',')
+      React.useLayoutEffect(() => {
+        const box = bodyEl.current
+        if (box === null || box === undefined) return
+        const keyPrev = contentKeyRef.current
+        const sigPrev = rowsSigRef.current
+        contentKeyRef.current = contentKey
+        rowsSigRef.current = rowsSig
+        if (keyPrev !== contentKey) {
+          // ① 换了内容：回顶部，顺手把底栏组名 / 回顶按钮复位
+          box.scrollTop = 0
+          setAtGroup('')
+          setFarScrolled(false)
+          anchorRef.current = null
+          return
+        }
+        if (sigPrev === '' || sigPrev === rowsSig) return
+        // ② 同一内容、只有行集变了（轮询新增 / 有会话掉出列表）：把视野钉回原来那一行
+        const anchor = anchorRef.current
+        if (anchor === null || box.scrollTop <= 2) return
+        const el = rowEls.current.get(anchor.id)
+        if (el === null || el === undefined) return
+        // 同样用 offsetTop 比：与记录时的口径一致，且不受重排 transform 过渡影响
+        const drift = el.offsetTop - anchor.top
+        if (Math.abs(drift) >= 1) box.scrollTop = box.scrollTop + drift
+      }, [contentKey, rowsSig])
       let grouped
       if (mode !== 'full') {
         grouped = rows.map((row) => ({ kind: 'row', row }))
