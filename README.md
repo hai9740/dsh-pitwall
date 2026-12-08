@@ -55,6 +55,8 @@ D:\Documents\deepseek-harness\default-workspace\dsh-pitwall-src
 | `docs/R159-LIVE-VERDICT.md` | 为什么这条探测在发版流程里**永远不可能通过**（bump 跑在探测之前），以及把一句话拆成五种状态之后，谁该红、谁该绿 |
 | `test/two-tools-agree.mjs` | **两个核对工具不许各说各的**（第 160 轮）：起假宿主把 `host-live-check` 与 `after-restart-check` 都真跑一遍比判定码；钉死「宿主数据面空」不许冒充「源码没上屏」（旧版 `❌ 有 2 项没到位` exit 1 → 现在 exit 3 且判定仍 `verified`）|
 | `docs/R160-TWO-TOOLS-AGREE.md` | 同一台宿主上两个工具的相反结论、两层判断混进一个计数器的根因、退出码四档，以及「统一了实现不等于统一了结论」 |
+| `test/scroll-body.mjs` | **列表可滚动**（第 161 轮）：40 条会话渲染 14 行而不是 6 行、body 真溢出、`overflow-y:auto` + `flex:1 1 auto` + `min-height:0`、滑条规则与主题变量、`scrollTop` 与真滚轮都滚得动、滚到底最后一行进视口、「展开」追加后仍能滚到新底部、head/foot 不被挤缩 |
+| `docs/R161-SCROLL.md` | 为什么「不能滚」的真因是 `overflow:hidden` 把展开出来的一批行裁掉、三处改动各自缺了会怎样、`background` 简写吞掉 `var()` 的坑、headless 隐藏滑条与合成 `WheelEvent` 两个量法坑，以及滚动容器的成本复测 |
 | `tools/preview.mjs` | 从 `client.js` 抽 CSS 生成**静态预览页**：不用重启 DSH 就能看四种状态（改视觉时用它迭代，比真机截图快得多） |
 | `tools/skin-biotech.mjs` | 生成**生物科技皮肤样张**（`_shots/skin-biotech.html`）：令牌、四种状态形态、12 枚图标、动效、特效开关全在一页上；样式规范见 [docs/SKIN-BIOTECH.md](docs/SKIN-BIOTECH.md) |
 

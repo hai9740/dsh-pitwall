@@ -91,7 +91,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-12-08.03'
+    const BUILD = '2026-12-08.05'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -575,6 +575,10 @@ const BOOT_AT = Date.now()
   --pw-tint:color-mix(in srgb,var(--dsw-alias-brand-primary,#1476ff) 14%,transparent);
   --pw-tint-soft:color-mix(in srgb,var(--dsw-alias-brand-primary,#1476ff) 7%,transparent);
   --pw-tint-line:color-mix(in srgb,var(--dsw-alias-brand-primary,#1476ff) 28%,transparent);
+  /* 第 161 轮：列表滑条。颜色从二级文字色派生，深/浅主题都能自己适配；
+     不写死 rgba 白 —— 浅色主题下白拇指等于没有。 */
+  --pw-scroll-thumb:color-mix(in srgb,var(--dsw-alias-label-secondary,#8a8f98) 42%,transparent);
+  --pw-scroll-thumb-hover:color-mix(in srgb,var(--dsw-alias-label-secondary,#8a8f98) 68%,transparent);
   /* 皮肤变量的默认值：--bio-celebrate 原来只在三套皮肤块里定义，
      skin=none 时结算行的 color 取到 rgb(0,0,0)、text-shadow: none ——
      实测那套皮下「达成演出」是「白鲸 + 黑字」。这里给个中性金，皮肤块会覆盖它。 */
@@ -972,7 +976,7 @@ const BOOT_AT = Date.now()
 .${PREFIX}-badge i{display:block;width:7px;height:7px;border-radius:50%;margin-bottom:1px}
 .${PREFIX}-badge b{font-size:12px;font-weight:600;color:var(--dsw-alias-label-primary,#222);font-variant-numeric:tabular-nums}
 .${PREFIX}-chev{width:6px;height:6px;border-right:1.5px solid var(--dsw-alias-label-secondary,#8a8f98);border-bottom:1.5px solid var(--dsw-alias-label-secondary,#8a8f98);transform:rotate(135deg);margin-top:2px}
-.${PREFIX}-head{display:flex;align-items:center;gap:3px;padding:10px 8px 9px 7px;border-bottom:1px solid var(--dsw-alias-border-l2,var(--pw-tint-line));cursor:grab;touch-action:none;user-select:none;background:linear-gradient(180deg,var(--pw-tint-soft),transparent)}
+.${PREFIX}-head{flex:none;display:flex;align-items:center;gap:3px;padding:10px 8px 9px 7px;border-bottom:1px solid var(--dsw-alias-border-l2,var(--pw-tint-line));cursor:grab;touch-action:none;user-select:none;background:linear-gradient(180deg,var(--pw-tint-soft),transparent)}
 .${PREFIX}-head:active{cursor:grabbing}
 .${PREFIX}-grip{flex:none;width:10px;display:flex;flex-direction:column;gap:2px;align-items:center;opacity:.7;padding:2px 0}
 .${PREFIX}-grip span{display:block;width:3px;height:3px;border-radius:50%;background:var(--dsw-alias-brand-primary,#1476ff)}
@@ -1000,11 +1004,29 @@ const BOOT_AT = Date.now()
 /* 刷新键单独一个类名：原来和宽度键共用 -w，按类名取按钮会抓到刷新键（实测踩过） */
 .${PREFIX}-w,.${PREFIX}-rf,.${PREFIX}-dock{all:unset;cursor:pointer;width:24px;height:24px;flex:none;display:grid;place-items:center;border-radius:6px;color:var(--dsw-alias-label-secondary,#8a8f98);font-size:12px;line-height:1;transition:background var(--pw-dur-1) linear}
 .${PREFIX}-w:hover,.${PREFIX}-rf:hover,.${PREFIX}-dock:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.06));color:var(--dsw-alias-label-primary,#222)}
-.${PREFIX}-hint{padding:5px 10px 6px;font-size:10px;line-height:14px;color:var(--dsw-alias-label-secondary,#8a8f98);border-bottom:1px solid var(--dsw-alias-border-l2,rgba(0,0,0,.08));animation:${PREFIX}-in var(--pw-dur-3) var(--pw-ease-out)}
-.${PREFIX}-body{overflow:hidden;padding:6px;animation:${PREFIX}-in var(--pw-dur-3) var(--pw-ease-out);
+.${PREFIX}-hint{flex:none;padding:5px 10px 6px;font-size:10px;line-height:14px;color:var(--dsw-alias-label-secondary,#8a8f98);border-bottom:1px solid var(--dsw-alias-border-l2,rgba(0,0,0,.08));animation:${PREFIX}-in var(--pw-dur-3) var(--pw-ease-out)}
+.${PREFIX}-body{flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;padding:6px;
+  animation:${PREFIX}-in var(--pw-dur-3) var(--pw-ease-out);
   /* 宿主/浏览器默认开着滚动锚定：内容一变高就替你把 scrollTop 挪一下补偿。
      列表自己也在做位移动画，两套补偿叠加＝看着内容在往上/下飘，关掉它。 */
-  overflow-anchor:none}
+  overflow-anchor:none;
+  /* 第 161 轮：列表改成真能滚。原来是 overflow:hidden —— 那时行数按窗口高度砍，
+     所以「永不溢出」；可「另有 N · 展开」解出来的那一批比一屏多，就被卡片裁掉，
+     既看不见、也滚不到（用户的原始抱怨）。滚动交给 body 之后，
+     行数上限也不必再按高度砍（见 rowLimit 那行）。 */
+  scrollbar-width:thin;
+  scrollbar-color:var(--pw-scroll-thumb,rgba(140,150,160,.42)) transparent}
+/* 细滑条：宽 8、拇指圆角、轨道透明，跟面板同色系。border+background-clip
+   是为了让拇指比轨道窄 4px、两侧留白，不然贴着边框像一根棍。
+   ⚠ 这里必须用 background-color 单属性，不能写 background 简写：
+   简写里带 var() 时 Chromium 会把整条声明判成不可用、展开成一串空的
+   longhand（第 161 轮实测 cssText 里 background-image 等全空），
+   拇指就没颜色了。 */
+.${PREFIX}-body::-webkit-scrollbar{width:8px;height:8px}
+.${PREFIX}-body::-webkit-scrollbar-track{background:transparent}
+.${PREFIX}-body::-webkit-scrollbar-thumb{background-color:var(--pw-scroll-thumb,rgba(140,150,160,.42));border-radius:4px;border:2px solid transparent;background-clip:padding-box}
+.${PREFIX}-body::-webkit-scrollbar-thumb:hover{background-color:var(--pw-scroll-thumb-hover,rgba(140,150,160,.68));background-clip:padding-box}
+.${PREFIX}-body::-webkit-scrollbar-corner{background:transparent}
 .${PREFIX}-row{position:relative;display:flex;align-items:center;gap:8px;padding:8px 8px 9px 16px;margin-bottom:3px;border-radius:6px;cursor:pointer;min-width:0;background:var(--pw-tint-soft);border:1px solid var(--pw-tint);transition:background var(--pw-dur-1) linear,transform var(--pw-dur-2) var(--pw-ease-std)}
   /* 行入场：新挂载的行淡入并上移 3px 归位。React 按 key 复用元素，
      animation 只在首次挂载时播 —— 所以只有「新出现的行」会动，已有行不会每次刷新都闪。 */
@@ -1695,7 +1717,7 @@ const BOOT_AT = Date.now()
 /* 底栏里的 token：排到操作类之后并靠右。只作用在底栏，
    否则会把会话行里的 token 也推到最右（那会改变行的排布）。 */
 .${PREFIX}-foot .${PREFIX}-tok{order:7;margin-left:auto}
-.${PREFIX}-foot{padding:8px 10px 9px;font-size:10px;color:var(--dsw-alias-label-secondary,#8a8f98);border-top:1px solid var(--dsw-alias-border-l2,var(--pw-tint-line));display:flex;gap:6px;align-items:center;flex-wrap:wrap;background:var(--pw-tint-soft)}
+.${PREFIX}-foot{flex:none;padding:8px 10px 9px;font-size:10px;color:var(--dsw-alias-label-secondary,#8a8f98);border-top:1px solid var(--dsw-alias-border-l2,var(--pw-tint-line));display:flex;gap:6px;align-items:center;flex-wrap:wrap;background:var(--pw-tint-soft)}
 /* 快捷键速查：fixed 铺满视口居中，不参与卡片布局（放基础 CSS，三套皮肤通用） */
 .${PREFIX}-keys{position:fixed;inset:0;z-index:80;display:flex;align-items:center;justify-content:center;background:rgba(6,10,8,.62)}
 .${PREFIX}-keys-panel{min-width:230px;max-width:88%;padding:12px 14px 14px;border-radius:10px;background:rgba(16,24,20,.97);box-shadow:inset 0 0 0 1px rgba(127,217,180,.22),0 10px 30px rgba(0,0,0,.5)}
@@ -7372,11 +7394,17 @@ function WhaleMark(props) {
       }, [chipCounts.run, chipCounts.wait, chipCounts.fail])
       const mode = modeOf(expanded, vw, dock.side, sidebarEdge, widthPref, dragW)
       // 中间态：在跑/等我/失败的一个都不能少，剩余名额才补最近的空闲；满宽固定 10 条
-      // 行数按「可用高度」算：卡片封顶后如果还按固定 14 行，多出的行会被裁掉。
-// 注意别用 overflow:auto 去滚动补偿——实测滚动容器要多花约 15ms/帧（33ms vs 17ms）。
-const availH = Math.max(180, (typeof window !== "undefined" ? window.innerHeight : 800) - CARD_CHROME_H)
-const rowsByHeight = Math.max(3, Math.floor(availH / 44))
-const rowLimit = mode === 'compact' ? Math.min(compactRowLimit(allRows), rowsByHeight) : Math.min(MAX_ROWS, rowsByHeight)
+      // ── 第 161 轮改口径 ──
+      // 原来这里按「可用高度」砍行数，理由写在下面那句：卡片封顶后多出的行会被裁掉。
+      // 那句话的前提是 body overflow:hidden、滚不得。现在 body 能滚了（真机实测见
+      // docs/R161-SCROLL.md），前提消失，所以满宽/中间态不再按高度砍：铺到 MAX_ROWS，
+      // 一屏放不下的交给滚动条；超过 MAX_ROWS 的仍由「另有 N · 展开」每批 MORE_BATCH 追加。
+      // 窄档（compact，264px 竖条）保持原样：那里只有 3 条、不滚。
+      // 代价：滚动容器本身有合成开销（第 737x 行旧注释记的 15ms/帧是旧版实测）。
+      // 本轮重测的是「有滚动容器 vs 没有」的帧成本，数字写在 docs/R161-SCROLL.md 里。
+      const availH = Math.max(180, (typeof window !== "undefined" ? window.innerHeight : 800) - CARD_CHROME_H)
+      const rowsByHeight = Math.max(3, Math.floor(availH / 44))
+      const rowLimit = mode === 'compact' ? Math.min(compactRowLimit(allRows), rowsByHeight) : MAX_ROWS
 
       // ── 位置：transform 由这里统一写，React 不管，免得和拖动直写打架 ──
       React.useLayoutEffect(() => {
