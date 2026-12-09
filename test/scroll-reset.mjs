@@ -82,11 +82,21 @@ const bodyState = () => page.evaluate(() => {
   }
 })
 const scrollToBottom = async () => {
-  await page.evaluate(() => {
-    const b = document.querySelector('.dsh-pitwall-body')
-    if (b) b.scrollTop = b.scrollHeight
-  })
-  await page.waitForTimeout(220)
+  // 弱机上「到底」不是一次赋值就完事：字体/皮肤晚到会把 scrollHeight 再撑高 27px
+  // （第 165 轮滚动锚点踩过同一个坑），于是 top 读到 275、max 已经是 302。
+  // 循环到「连续两次 max 不变、且 top === max」才算真到底。
+  let prevMax = -1
+  for (let i = 0; i < 8; i += 1) {
+    const s = await page.evaluate(() => {
+      const b = document.querySelector('.dsh-pitwall-body')
+      if (!b) return { top: -1, max: -1 }
+      b.scrollTop = b.scrollHeight
+      return { top: Math.round(b.scrollTop), max: Math.round(b.scrollHeight - b.clientHeight) }
+    })
+    if (s.top === s.max && s.max === prevMax) return
+    prevMax = s.max
+    await page.waitForTimeout(160)
+  }
 }
 const search = async (text) => {
   await page.evaluate((v) => {

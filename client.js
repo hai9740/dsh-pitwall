@@ -91,9 +91,12 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-12-09.03'
+    const BUILD = '2026-12-09.06'
 
     const RAIL_W = 44
+    // 窄条一排最多画 10 个槽位（9 颗会话点 + 1 颗「＋N」）。槽位固定，超出时不许悄悄吞掉：
+    // 主数字说「要你管 12」，下面却只有 10 颗点，看的人会以为只剩 10 条。
+    const RAIL_MAX_DOTS = 10
     const CARD_MAX_W = 344
     // 中间态：没有需要你管的会话（在跑/待处理/失败都是 0）时用它。
     // 此时满宽 344 列 10 个 idle 会话收益很低，缩成半宽看最近几条就够。
@@ -308,6 +311,8 @@ const BOOT_AT = Date.now()
         filterAll: '全部',
         railFilterTip: '点数字切筛选',
         railExpandTip: '点数字展开面板',
+        railMoreTip: '还有几条没画出来，点开看全部',
+        railMoreAria: '还有几条没显示，点开看全部',
         markAll: '全',
         markWait: '管',
         markRun: '跑',
@@ -524,6 +529,8 @@ const BOOT_AT = Date.now()
         filterAll: 'All',
         railFilterTip: 'Click the number to switch filter',
         railExpandTip: 'Click the number to expand',
+        railMoreTip: 'More sessions not drawn — open the panel',
+        railMoreAria: 'more sessions not shown, open the panel',
         markAll: 'A',
         markWait: 'W',
         markRun: 'R',
@@ -823,6 +830,17 @@ const BOOT_AT = Date.now()
   position:absolute;left:5px;top:5px;width:6px;height:6px;border-radius:2px;
   background:var(--dsw-alias-label-secondary,#8a8f98);opacity:.45;
 }
+/* 「＋N」芯片：不是会话，是「还有 N 条没画出来」的告示。
+   虚框把它和实名方点分开——点它只展开面板，不切会话，长得像会话就会点错。
+   尺寸和方点一样（16px），整条窄带高度不因溢出而变。 */
+.${PREFIX}-railmore{
+  display:flex;align-items:center;justify-content:center;
+  border:1px dashed var(--dsw-alias-label-secondary,#8a8f98);border-radius:4px;
+  background:transparent;color:var(--dsw-alias-label-secondary,#8a8f98);
+  font-family:inherit;font-size:8.5px;font-weight:800;line-height:1;
+  letter-spacing:-.2px;opacity:.8;
+}
+.${PREFIX}-railmore:hover{opacity:1;border-color:var(--bio-mint,#7FD9B4);color:var(--bio-mint,#7FD9B4)}
 /* 阶段徽章：画在方块内右下角（不外扩），不依赖窄条底色，深/浅主题都不用换描边色 */
 .${PREFIX}-railbadge{
   position:absolute;right:0;bottom:0;width:7px;height:7px;border-radius:50%;
@@ -9031,7 +9049,13 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
                       const at = typeof r.at === "number" ? r.at : 0
                       if (at >= dayStart && !has(r) && rdPhase(r) !== "run") picked.push(r)
                     })
-                    return picked.slice(0, 10).map(function (r) {
+                    // 第 166 轮：一排最多 RAIL_MAX_DOTS 个槽位。超出时留最后一格做「＋N」，
+                    // 剩下的仍然进不去，但至少**说了出来**——原来 slice(0,10) 是把第 11 条起直接扔掉，
+                    // 主数字写着「要你管 12」而下面只有 10 颗点，看的人没法知道少了。
+                    const over = picked.length > RAIL_MAX_DOTS
+                    const shown = over ? picked.slice(0, RAIL_MAX_DOTS - 1) : picked
+                    const hidden = picked.length - shown.length
+                    const dots = shown.map(function (r) {
                       const isUnread = rdPhase(r) === 'done' && r.unread === true
                       const at = typeof r.at === "number" ? r.at : 0
                       const isToday = at >= dayStart
@@ -9071,6 +9095,25 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
                         h('i', { className: PREFIX + '-railbadge', 'aria-hidden': 'true' }),
                       )
                     })
+                    if (!over) return dots
+                    // 「＋N」不是会话，只说一件事：还有 N 条没画出来。点它展开面板看全部。
+                    // 和方点一样吃掉 Enter/Space，否则 node 级 onKeyDown 会把它变成「展开面板」+ 焦点丢失。
+                    dots.push(h('button', {
+                      key: 'rd-more',
+                      type: 'button',
+                      className: PREFIX + '-raildot ' + PREFIX + '-railmore',
+                      'data-dot': 'more',
+                      title: t('railMoreTip') + '（' + hidden + '）',
+                      'aria-label': t('railMoreAria') + '（' + hidden + '）',
+                      onClick: function (event) {
+                        event.stopPropagation()
+                        toggle()
+                      },
+                      onKeyDown: (e) => {
+                        if (e.key === 'Enter' || e.key === ' ' || e.key === 'Spacebar') e.stopPropagation()
+                      },
+                    }, '+' + hidden))
+                    return dots
                   })()),
             ),
             // 收起态的「还在动」提示：两套皮肤各用各的形态——
