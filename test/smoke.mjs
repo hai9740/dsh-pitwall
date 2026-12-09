@@ -288,7 +288,10 @@ if (fxNode.props['aria-expanded'] !== 'false') throw new Error('收起态 aria-e
 const liveRegion = findByClass(expanded, 'dsh-pitwall-sr')
 if (liveRegion === null || liveRegion.props['aria-live'] !== 'polite') throw new Error('缺少 aria-live 播报区')
 
-const ariaRow = clickables(expanded).find((el) => typeof el.props['aria-label'] === 'string' && el.props['aria-label'].includes('核对维修报账'))
+// 第 165 轮：窄条方点也带「来源 · 标题」的 aria-label 了，只看 aria-label 会先撞上方点
+// （方点没有 roving tabIndex，它是按钮不是行）。必须同时限定是行元素。
+const isRowEl = (el) => String(el.props.className || '').split(' ').includes('dsh-pitwall-row')
+const ariaRow = clickables(expanded).find((el) => isRowEl(el) && typeof el.props['aria-label'] === 'string' && el.props['aria-label'].includes('核对维修报账'))
 if (ariaRow === undefined) throw new Error('行缺少带标题的 aria-label')
 if (ariaRow.props.tabIndex !== 0 && ariaRow.props.tabIndex !== -1) throw new Error('行缺少 roving tabIndex')
 

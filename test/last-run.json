@@ -1,7 +1,7 @@
 {
-  "at": "2026-12-08T15:23:06.578Z",
-  "groups": 66,
-  "pass": 991,
+  "at": "2026-12-09T05:12:30.350Z",
+  "groups": 67,
+  "pass": 1012,
   "perGroup": [
     {
       "name": "toc-halfbroken",
@@ -331,6 +331,11 @@
     {
       "name": "scroll-anchor",
       "pass": 14,
+      "ok": true
+    },
+    {
+      "name": "rail-provider",
+      "pass": 21,
       "ok": true
     }
   ]

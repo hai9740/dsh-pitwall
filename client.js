@@ -91,7 +91,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-12-08.15'
+    const BUILD = '2026-12-09.03'
 
     const RAIL_W = 44
     const CARD_MAX_W = 344
@@ -800,9 +800,38 @@ const BOOT_AT = Date.now()
 .${PREFIX}-railnum{display:flex;align-items:center;gap:4px;font-size:11px;font-weight:600;line-height:1;color:var(--dsw-alias-label-secondary,#8a8f98);font-variant-numeric:tabular-nums}
 .${PREFIX}-railnum i{display:block;width:6px;height:6px;border-radius:0;background:var(--dsw-alias-state-success-primary,#12a150)}
 
-/* 小窗方点：未读完成 / 等我，一个点一条会话，可直接点开（不靠 hover）。 */
-.${PREFIX}-raildots{display:flex;flex-direction:column;align-items:center;gap:3px;margin-top:2px}
-.${PREFIX}-raildot{width:14px;height:14px;padding:0;border:0;border-radius:3px;cursor:pointer;background:var(--pw-state,#8a8f98);opacity:.92;transition:transform var(--pw-dur-2) var(--pw-ease-out)}
+/* 小窗方点：未读完成 / 等我，一个点一条会话，可直接点开（不靠 hover）。
+   第 165 轮：方点从「纯色阶段灯」升级为「来源图标 + 阶段徽章」——
+   收起态只剩这一列，一串同色方点根本认不出哪颗是哪条会话；
+   现在图标认来源（复用展开行同一张 PROVIDER_IMG / 同一套翻色规则），
+   右下 7px 小圆点认阶段（等我橙 / 失败红 / 未读金；今天与更早不挂徽章）。
+   阶段色没丢：主数字与色条仍按阶段汇总，徽章只是第二编码，不是唯一编码。 */
+.${PREFIX}-raildots{display:flex;flex-direction:column;align-items:center;gap:5px;margin-top:2px}
+.${PREFIX}-raildot{
+  position:relative;width:16px;height:16px;padding:0;border:0;border-radius:4px;
+  cursor:pointer;background:var(--pw-tint-soft,rgba(20,118,255,.07));opacity:.92;
+  transition:transform var(--pw-dur-2) var(--pw-ease-out);
+}
+/* 图标铺满 16px 方块：底色是同一层 7% 品牌淡色，白线稿/黑线稿都有可读的衬底 */
+.${PREFIX}-raildot .${PREFIX}-pico-rail{width:16px;height:16px;margin:0;border-radius:4px;opacity:1}
+.${PREFIX}-raildot .${PREFIX}-pmono-rail{
+  display:flex;align-items:center;justify-content:center;width:16px;height:16px;margin:0;
+  border-radius:4px;font-size:9px;line-height:1;background:transparent;
+}
+/* 认不出来源的会话（连 provider 都没有的空壳）：画中性小方块，不编一个假 logo */
+.${PREFIX}-railgen{
+  position:absolute;left:5px;top:5px;width:6px;height:6px;border-radius:2px;
+  background:var(--dsw-alias-label-secondary,#8a8f98);opacity:.45;
+}
+/* 阶段徽章：画在方块内右下角（不外扩），不依赖窄条底色，深/浅主题都不用换描边色 */
+.${PREFIX}-railbadge{
+  position:absolute;right:0;bottom:0;width:7px;height:7px;border-radius:50%;
+  box-shadow:0 0 0 1px rgba(0,0,0,.35);pointer-events:none;
+}
+.${PREFIX}-raildot[data-dot="today"] .${PREFIX}-railbadge,
+.${PREFIX}-raildot[data-dot="other"] .${PREFIX}-railbadge{display:none}
+/* 「更早」比「今天」再淡一档：没有徽章时，这是唯一区分 */
+.${PREFIX}-raildot[data-dot="other"]{opacity:.66}
 /* 当前会话：用 outline 而不是 box-shadow。
    ⚠ 一定要是 outline —— .raildot[data-dot="today"]（inset）和 [data-dot="unread"]（1px 琥珀）
    也写 box-shadow，同优先级、声明在后，会把我们的描边直接顶掉；
@@ -941,13 +970,12 @@ const BOOT_AT = Date.now()
      剩下的给 gap）。没有它两个 flex 子项会互相争空间、谁都不缩。 */
   flex:1 1 auto;min-width:0;max-width:38%;
 }
-.${PREFIX}-raildot[data-dot="wait"]{background:var(--dsw-alias-state-warn-primary,#f5a524)}
-.${PREFIX}-raildot[data-dot="fail"]{background:var(--dsw-alias-state-error-primary,#e5484d)}
-.${PREFIX}-raildot[data-dot="today"]{background:var(--pw-tint-line,rgba(150,210,185,.28));box-shadow:inset 0 0 0 1px rgba(150,210,185,.35)}
-.${PREFIX}-raildot[data-dot="unread"]{background:linear-gradient(150deg,#FFE9A8,#E8B93B);box-shadow:0 0 0 1px rgba(232,185,59,.55);animation:${PREFIX}-raildot-pulse 2.4s ease-in-out infinite}
+.${PREFIX}-raildot[data-dot="wait"] .${PREFIX}-railbadge{background:var(--dsw-alias-state-warn-primary,#f5a524)}
+.${PREFIX}-raildot[data-dot="fail"] .${PREFIX}-railbadge{background:var(--dsw-alias-state-error-primary,#e5484d)}
+.${PREFIX}-raildot[data-dot="unread"] .${PREFIX}-railbadge{background:linear-gradient(150deg,#FFE9A8,#E8B93B);animation:${PREFIX}-raildot-pulse 2.4s ease-in-out infinite}
 @keyframes ${PREFIX}-raildot-pulse{
   0%,100%{transform:scale(1);opacity:1}
-  50%{transform:scale(1.16);opacity:.82}
+  50%{transform:scale(1.3);opacity:.82}
 }/* 预览用「透明 padding 当桥」：卡片本体靠内层圆角块画，
    外层多留 10px 透明边，把窄条与卡片之间的缝补上——鼠标横穿时 hover 不断、预览不闪。 */
 .${PREFIX}-preview{position:absolute;top:-6px;padding:6px 10px;background:transparent;border:0;box-shadow:none;opacity:0;pointer-events:none;transition:opacity var(--pw-dur-2) var(--pw-ease-std),transform var(--pw-dur-2) var(--pw-ease-std);z-index:1}
@@ -4463,7 +4491,9 @@ const PROVIDER_NAME = {
       if (p === null || p === undefined) return null
       if (p.img !== '') {
         return h('img', {
-          className: PREFIX + '-pico',
+          // rail 变体：收起态方点用 —— 同一张图、同一套 data-inv/data-bright，
+          // 只换尺寸与边距（第 165 轮）。绝不复制一份图标表，否则两处会漂。
+          className: PREFIX + '-pico' + (props.rail === true ? ' ' + PREFIX + '-pico-rail' : ''),
           // qoder 是「透明底 + 黑线」，深色面板上原样等于隐形（实测墨迹为 0）→ 翻转
           'data-inv': p.key === 'qoder' ? '1' : undefined,
           // deepseek 的品牌蓝 #4D6BFE 在深底上只有 2.57，低于 WCAG 3:1 —— 提亮而不是换色，
@@ -4476,7 +4506,7 @@ const PROVIDER_NAME = {
           draggable: false,
         })
       }
-      if (p.mono !== '') return h('span', { className: PREFIX + '-pmono', title: p.name, 'aria-hidden': 'true' }, p.mono)
+      if (p.mono !== '') return h('span', { className: PREFIX + '-pmono' + (props.rail === true ? ' ' + PREFIX + '-pmono-rail' : ''), title: p.name, 'aria-hidden': 'true' }, p.mono)
       return null
     }
 
@@ -7131,45 +7161,36 @@ function WhaleMark(props) {
       // 快捷键速查：? 开/关（浮层只在展开态有意义）
       const [keysOpen, setKeysOpen] = React.useState(false)
       const bodyEl = React.useRef(null)
-      // 第 164 轮：滚动锚点。anchorRef 记「视口顶部第一条可见行」的 id 与相对偏移，
-      // 另两个 ref 只用来分辨「这次重渲染是换了内容还是同内容行集变了」。
-      const anchorRef = React.useRef(null)
+      // 第 164 轮：滚动锚点。不再靠 scroll 事件记「顶部第一条可见行」——弱机上 scroll
+      // 事件会迟到，迟到一次就等于不补偿（实测压满六核时 A4 红、单独跑绿）。
+      // 改成**每次提交都存一张行布局表**（id → offsetTop / offsetHeight）；行集变化时，
+      // 用「当前 scrollTop 落在上一张表的哪一行」反推锚点，再按新旧 offsetTop 差补回。
+      // 布局表是纯数据，不依赖任何事件，也就能在机器再忙时给出同一个答案。
+      const layoutRef = React.useRef(new Map())
       const contentKeyRef = React.useRef('')
       const rowsSigRef = React.useRef('')
-      // 记「视口顶部第一条可见行」的布局位置（offsetTop，不含 transform）。
-      // 单独抽出来两个理由：① scroll 和「每次提交后补记」两处都要用；
-      // ② 只靠 scroll 记会漏 —— 弱机主线程被占住时 scroll 事件迟迟不派发，
-      //    等新会话进来时锚点还是 null，就整段不补偿（实测压满六核时会这样）。
-      const recordAnchor = (box) => {
+      // 存一张「行 id → 布局位置 / 高度」的表。除了每次提交后存，**滚动时也重存一次**：
+      // 页面字体/皮肤动画晚到会改变行高，挂载那一刻存的表可能已经过期（实测差 27px）；
+      // 只靠提交时存，用户「滚过去再等新会话」就会按旧表补，补多或补少。
+      const snapshotLayout = (box) => {
         if (box === null || box === undefined) return
-        if (box.scrollTop <= 2) {
-          anchorRef.current = null
-          return
+        const table = new Map()
+        const list = box.querySelectorAll('.' + PREFIX + '-row')
+        for (let i = 0; i < list.length; i += 1) {
+          const idAttr = list[i].getAttribute('data-rowid')
+          if (idAttr !== null) table.set(idAttr, { top: list[i].offsetTop, h: list[i].offsetHeight })
         }
-        const boxTop = box.getBoundingClientRect().top
-        const rowList = box.querySelectorAll('.' + PREFIX + '-row')
-        for (let i = 0; i < rowList.length; i += 1) {
-          const rect = rowList[i].getBoundingClientRect()
-          if (rect.bottom <= boxTop + 2) continue
-          const idAttr = rowList[i].getAttribute('data-rowid')
-          // 记 offsetTop 而不是 getBoundingClientRect().top：行的重排是靠 transform 过渡做的
-          // （.row 的 transition 里有 transform），动画途中 rect 会把位移算进去，
-          // 实测机器一忙，量到的位移是 75px 而不是真实的 48px，补多了 27px。
-          // offsetTop 是布局位置、不含 transform，动画怎么飞都不影响。
-          anchorRef.current = idAttr === null ? null : { id: idAttr, top: rowList[i].offsetTop }
-          return
-        }
+        layoutRef.current = table
       }
       const syncAtGroup = () => {
         const box = bodyEl.current
         if (box === null || box === undefined) return
+        snapshotLayout(box)
         if (box.scrollTop <= 2) {
-          anchorRef.current = null
           setAtGroup('')
           return
         }
         const boxTop = box.getBoundingClientRect().top
-        recordAnchor(box)
         // 完整档有分组标题：最后一个「顶到视口上方」的标题就是当前组
         const groups = box.querySelectorAll('.' + PREFIX + '-group')
         let current = ''
@@ -7203,9 +7224,6 @@ function WhaleMark(props) {
         box.addEventListener('scroll', syncAtGroup, { passive: true })
         return () => box.removeEventListener('scroll', syncAtGroup)
       }, [])
-      // 每次提交后再补记一次锚点：scroll 事件在弱机上可能很晚才派发，漏记一次就等于不补偿。
-      // 这条没有依赖数组（每次都跑），代价只是一次 querySelector，比漏记便宜得多。
-      React.useEffect(() => { recordAnchor(bodyEl.current) })
       // 定位当前会话：滚到中间 + 高亮 1.2s。会话多了往下翻，回来找自己那条很费劲。
       // 右边缘拖拽调宽：只改自己的宽度偏好，不动布局。
       // 拖拽期间关掉过渡，松手才写 localStorage——每帧写盘会卡。
@@ -7916,7 +7934,7 @@ function WhaleMark(props) {
       // ② 同一内容里轮询来了新会话、插在最前：视野整块下移一行，正在读的那行跳走。实测
       //    scrollTop 150 时看「会话 3」（在视口顶部），来一条新的，顶部变成「会话 2」。
       //    浏览器本来会做滚动锚定，但第 46 轮的位移动画要求 overflow-anchor:none（CSS 段里），
-      //    于是锚点得自己记：scroll 时存「顶部第一条可见行的 id + 相对偏移」，行集变了按差值补回。
+      //    于是自己算：每次提交存一张行布局表，行集变了就按「上一张表里谁在顶部」补差。
       const contentKey = search + '\u0001' + filter + '\u0001' + (showAll ? '1' : '0') + '\u0001' + mode
       const rowsSig = rows.map((row) => row.id).join(',')
       React.useLayoutEffect(() => {
@@ -7931,18 +7949,30 @@ function WhaleMark(props) {
           box.scrollTop = 0
           setAtGroup('')
           setFarScrolled(false)
-          anchorRef.current = null
-          return
+          layoutRef.current = new Map()
+        } else if (sigPrev !== '' && sigPrev !== rowsSig && box.scrollTop > 2) {
+          // ② 同一内容、只有行集变了：用上一张布局表反推「滚到哪儿了」
+          const st = box.scrollTop
+          let anchorId = null
+          let anchorTop = 0
+          // 找「第一条还没被滚过去的行」= 满足 top + h > st 里 top 最小的那条。
+          // 不能用 st 落在 [top, top+h) 里来判：视口顶部可能落在两条行之间的分组标题上
+          // （实测 s3 的 top=198、scrollTop=180，正好卡在 18px 的分组标题里，
+          //  包含式判断会一条都找不到，于是整段不补偿）。
+          layoutRef.current.forEach(function (v, k) {
+            if (v.top + v.h <= st) return
+            if (anchorId === null || v.top < anchorTop) { anchorId = k; anchorTop = v.top }
+          })
+          if (anchorId !== null) {
+            const el = rowEls.current.get(anchorId)
+            if (el !== undefined && el !== null) {
+              const drift = el.offsetTop - anchorTop
+              if (Math.abs(drift) >= 1) box.scrollTop = st + drift
+            }
+          }
         }
-        if (sigPrev === '' || sigPrev === rowsSig) return
-        // ② 同一内容、只有行集变了（轮询新增 / 有会话掉出列表）：把视野钉回原来那一行
-        const anchor = anchorRef.current
-        if (anchor === null || box.scrollTop <= 2) return
-        const el = rowEls.current.get(anchor.id)
-        if (el === null || el === undefined) return
-        // 同样用 offsetTop 比：与记录时的口径一致，且不受重排 transform 过渡影响
-        const drift = el.offsetTop - anchor.top
-        if (Math.abs(drift) >= 1) box.scrollTop = box.scrollTop + drift
+        // 无论哪条分支，提交后都重存一张布局表，供下一次行集变化时反推
+        snapshotLayout(box)
       }, [contentKey, rowsSig])
       let grouped
       if (mode !== 'full') {
@@ -9006,6 +9036,9 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
                       const at = typeof r.at === "number" ? r.at : 0
                       const isToday = at >= dayStart
                       const kind = rdPhase(r) === 'wait' || rdPhase(r) === 'fail' ? rdPhase(r) : (isUnread ? 'unread' : (isToday ? 'today' : 'other'))
+                      // 第 165 轮：方点脸 = 来源图标。不认识来源就画中性小方块（不编 logo）。
+                      // 图标是 aria-hidden 的装饰，名字由下面的 aria-label 承载。
+                      const prov = providerOf(r.state)
                       return h('button', {
                         key: 'rd-' + r.id,
                         type: 'button',
@@ -9017,7 +9050,9 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
                         // 读屏也要能知道「当前在哪一条」：原来三颗方点的 aria-label/aria-current 全空，
                         // 只能靠 title 念个会话名，听不出哪个是当前。
                         'aria-current': r.id === currentId ? 'true' : undefined,
-                        title: r.title + (isUnread ? ' · ' + t('previewDone') : ''),
+                        title: (prov !== null && prov !== undefined ? prov.name + ' · ' : '') + r.title + (isUnread ? ' · ' + t('previewDone') : ''),
+                        // 读屏要能听到「哪家 · 哪条」；原来只有 title，图标本身 aria-hidden。
+                        'aria-label': (prov !== null && prov !== undefined ? prov.name + ' · ' : '') + r.title,
                         // 方点必须自己吃掉 Enter/Space：node 级 onKeyDown 会把它们
                         // preventDefault + toggle()，于是 Tab 到方点按 Enter 结果是「展开面板」
                         // 而不是「切到那条会话」，焦点还会掉回 body。
@@ -9029,7 +9064,12 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
                           event.stopPropagation()
                           openRow(r.id)
                         },
-                      })
+                      },
+                        prov !== null && prov !== undefined
+                          ? h(ProviderIcon, { provider: prov, rail: true })
+                          : h('i', { className: PREFIX + '-railgen', 'aria-hidden': 'true' }),
+                        h('i', { className: PREFIX + '-railbadge', 'aria-hidden': 'true' }),
+                      )
                     })
                   })()),
             ),
