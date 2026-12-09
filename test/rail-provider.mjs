@@ -349,9 +349,11 @@ console.log('  右下角实色 wait=' + JSON.stringify(pw.corner) + ' fail=' + J
 check('**等我徽章真是橙的（实色像素 ≈ #f5a524）**', near(pw.corner, 245, 165, 36, 90), JSON.stringify(pw.corner))
 check('**失败徽章真是红的（实色像素 ≈ #e5484d）**', near(pf.corner, 229, 72, 77, 90), JSON.stringify(pf.corner))
 check('**未读徽章真是暖金色（不是灰的）**', pu.corner.r > 150 && pu.corner.g > 110 && pu.corner.b < 130, JSON.stringify(pu.corner))
-check('**四颗点的 aria-label 都没把阶段说成来源**',
-  domB.every((d) => d.aria !== null && d.aria !== '' && !/等我|失败|未读/.test(d.aria.split(' · ')[0])),
-  domB.map((d) => (d.aria || '').split(' · ')[0]).join(','))
+// 第 167 轮起 aria-label 的第一段**故意**是阶段（等我/失败/已达成），来源在第二段。
+// 这条守的是另一件事：来源那一段绝不能被阶段词顶替——那说明 providerOf 把 phase 当成了 provider。
+check('**aria-label 的阶段与来源各就各位**',
+  domB.every((d) => d.aria !== null && d.aria.indexOf(' · ') > 0 && !/^(等我|失败|已达成)$/.test(d.aria.split(' · ')[1] || '')),
+  domB.map((d) => (d.aria || '')).join(' | '))
 
 console.log('')
 console.log(failed === 0

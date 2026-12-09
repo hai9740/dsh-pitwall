@@ -1,7 +1,7 @@
 {
-  "at": "2026-12-09T06:48:32.987Z",
-  "groups": 68,
-  "pass": 1025,
+  "at": "2026-12-09T09:03:13.310Z",
+  "groups": 69,
+  "pass": 1039,
   "perGroup": [
     {
       "name": "toc-halfbroken",
@@ -341,6 +341,11 @@
     {
       "name": "rail-overflow",
       "pass": 13,
+      "ok": true
+    },
+    {
+      "name": "rail-a11y",
+      "pass": 14,
       "ok": true
     }
   ]

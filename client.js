@@ -91,7 +91,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-12-09.06'
+    const BUILD = '2026-12-09.08'
 
     const RAIL_W = 44
     // 窄条一排最多画 10 个槽位（9 颗会话点 + 1 颗「＋N」）。槽位固定，超出时不许悄悄吞掉：
@@ -813,12 +813,18 @@ const BOOT_AT = Date.now()
    现在图标认来源（复用展开行同一张 PROVIDER_IMG / 同一套翻色规则），
    右下 7px 小圆点认阶段（等我橙 / 失败红 / 未读金；今天与更早不挂徽章）。
    阶段色没丢：主数字与色条仍按阶段汇总，徽章只是第二编码，不是唯一编码。 */
-.${PREFIX}-raildots{display:flex;flex-direction:column;align-items:center;gap:5px;margin-top:2px}
+/* 第 167 轮：间距 5 → 8。方点视觉仍是 16px，但相邻中心距凑到 24px ——
+   WCAG 2.5.8 的目标尺寸只有两条路：要么本体 24×24，要么「以目标为圆心画 24px 圆，不与邻目标相交」。
+   16px 本体做不到第一条，5px 间距（中心距 21）也做不到第二条；8px 让中心距正好 24。 */
+.${PREFIX}-raildots{display:flex;flex-direction:column;align-items:center;gap:8px;margin-top:2px}
 .${PREFIX}-raildot{
   position:relative;width:16px;height:16px;padding:0;border:0;border-radius:4px;
   cursor:pointer;background:var(--pw-tint-soft,rgba(20,118,255,.07));opacity:.92;
   transition:transform var(--pw-dur-2) var(--pw-ease-out);
 }
+/* 命中区 24×24：视觉还是 16px（图标已经够挤），但 ::before 向外扩 4px，
+   鼠标/触屏点在图标边缘外一点点也算中。间距 8px 保证两个 24px 命中矩刚好相接、不重叠。 */
+.${PREFIX}-raildot::before{content:'';position:absolute;inset:-4px;border-radius:8px}
 /* 图标铺满 16px 方块：底色是同一层 7% 品牌淡色，白线稿/黑线稿都有可读的衬底 */
 .${PREFIX}-raildot .${PREFIX}-pico-rail{width:16px;height:16px;margin:0;border-radius:4px;opacity:1}
 .${PREFIX}-raildot .${PREFIX}-pmono-rail{
@@ -837,8 +843,8 @@ const BOOT_AT = Date.now()
   display:flex;align-items:center;justify-content:center;
   border:1px dashed var(--dsw-alias-label-secondary,#8a8f98);border-radius:4px;
   background:transparent;color:var(--dsw-alias-label-secondary,#8a8f98);
-  font-family:inherit;font-size:8.5px;font-weight:800;line-height:1;
-  letter-spacing:-.2px;opacity:.8;
+  font-family:inherit;font-size:9px;font-weight:800;line-height:1;
+  letter-spacing:-.1px;opacity:.8;
 }
 .${PREFIX}-railmore:hover{opacity:1;border-color:var(--bio-mint,#7FD9B4);color:var(--bio-mint,#7FD9B4)}
 /* 阶段徽章：画在方块内右下角（不外扩），不依赖窄条底色，深/浅主题都不用换描边色 */
@@ -7200,6 +7206,24 @@ function WhaleMark(props) {
         }
         layoutRef.current = table
       }
+      // 第 167 轮补的第二个刷新点：字体/皮肤晚到会改行高（实测差 27px），挂载那一刻存的表
+      // 是「字体前的宇宙」；而 scroll 事件在弱机会迟到（第 164 轮就是因为这个改掉按事件记锚点）。
+      // 字体就绪与窗口尺寸变化各补存一次，把这张表从「事件驱动」彻底变成「状态驱动」。
+      React.useEffect(() => {
+        const box = bodyEl.current
+        if (box === null || box === undefined) return undefined
+        let alive = true
+        const refresh = () => { if (alive) snapshotLayout(box) }
+        if (document.fonts !== undefined && document.fonts !== null &&
+            document.fonts.ready !== undefined && typeof document.fonts.ready.then === 'function') {
+          document.fonts.ready.then(refresh).catch(function () {})
+        }
+        window.addEventListener('resize', refresh)
+        return function () {
+          alive = false
+          window.removeEventListener('resize', refresh)
+        }
+      }, [])
       const syncAtGroup = () => {
         const box = bodyEl.current
         if (box === null || box === undefined) return
@@ -9055,7 +9079,25 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
                     const over = picked.length > RAIL_MAX_DOTS
                     const shown = over ? picked.slice(0, RAIL_MAX_DOTS - 1) : picked
                     const hidden = picked.length - shown.length
-                    const dots = shown.map(function (r) {
+                    // 第 167 轮：键盘只需 Tab 一次进列表，之后用 ↑/↓ 走、Home/End 到首尾。
+                    // 做法是 roving tabindex：只有「当前会话」那一颗（或没有被选中的第一颗）是 0，其余 -1。
+                    const curAt = shown.findIndex(function (x) { return x.id === currentId })
+                    const tabAt = curAt >= 0 ? curAt : 0
+                    // 方向键在方点之间移动焦点，也把「＋N」算进同一条链（它是列表的最后一项）。
+                    const moveDot = function (e, i) {
+                      const k = e.key
+                      if (k !== 'ArrowDown' && k !== 'ArrowUp' && k !== 'Home' && k !== 'End') return
+                      e.preventDefault(); e.stopPropagation()
+                      const list = Array.prototype.slice.call(e.currentTarget.parentElement.querySelectorAll('button'))
+                      if (list.length === 0) return
+                      let n = i
+                      if (k === 'ArrowDown') n = (i + 1) % list.length
+                      else if (k === 'ArrowUp') n = (i - 1 + list.length) % list.length
+                      else if (k === 'Home') n = 0
+                      else n = list.length - 1
+                      list[n].focus()
+                    }
+                    const dots = shown.map(function (r, i) {
                       const isUnread = rdPhase(r) === 'done' && r.unread === true
                       const at = typeof r.at === "number" ? r.at : 0
                       const isToday = at >= dayStart
@@ -9075,14 +9117,22 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
                         // 只能靠 title 念个会话名，听不出哪个是当前。
                         'aria-current': r.id === currentId ? 'true' : undefined,
                         title: (prov !== null && prov !== undefined ? prov.name + ' · ' : '') + r.title + (isUnread ? ' · ' + t('previewDone') : ''),
-                        // 读屏要能听到「哪家 · 哪条」；原来只有 title，图标本身 aria-hidden。
-                        'aria-label': (prov !== null && prov !== undefined ? prov.name + ' · ' : '') + r.title,
+                        // 读屏要能听到「什么状态 · 哪家 · 哪一条 · 第几个」。
+                        // 第 167 轮补前半段：原来只说「哪家 · 哪条」，方点上的橙/红徽章
+                        // 在视觉上是「要不要我管」的全部信息，读屏用户却完全听不到。
+                        'aria-label': (kind === 'wait' ? t('filterWait') : kind === 'fail' ? t('fail') : kind === 'unread' ? t('previewDone') : '') +
+                          ((kind === 'wait' || kind === 'fail' || kind === 'unread') ? ' · ' : '') +
+                          (prov !== null && prov !== undefined ? prov.name + ' · ' : '') + r.title + '（' + (i + 1) + '/' + shown.length + '）',
+                        // 第 167 轮 roving tabindex：整条窄带只留一个 Tab 停靠点，
+                        // 否则 10 颗点要按 10 次 Tab 才走得出去；进列表后 ↑/↓/Home/End 移动。
+                        tabIndex: i === tabAt ? 0 : -1,
                         // 方点必须自己吃掉 Enter/Space：node 级 onKeyDown 会把它们
                         // preventDefault + toggle()，于是 Tab 到方点按 Enter 结果是「展开面板」
                         // 而不是「切到那条会话」，焦点还会掉回 body。
                         // 预览行早就用 tabIndex:-1 规避了同一个坑，方点没跟上。
                         onKeyDown: (e) => {
                           if (e.key === 'Enter' || e.key === ' ' || e.key === 'Spacebar') e.stopPropagation()
+                          moveDot(e, i)
                         },
                         onClick: function (event) {
                           event.stopPropagation()
@@ -9098,11 +9148,15 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
                     if (!over) return dots
                     // 「＋N」不是会话，只说一件事：还有 N 条没画出来。点它展开面板看全部。
                     // 和方点一样吃掉 Enter/Space，否则 node 级 onKeyDown 会把它变成「展开面板」+ 焦点丢失。
+                    // 上限由 MAX_ROWS（14）+ 置顶（8）决定：最多 22 条进 rows，所以 N 最多两位，
+                    // 9px 字号在 16px 里放得下 —— 不需要三位数封顶那套（那会是永远走不到的死分支）。
+                    const moreLabel = '+' + hidden
                     dots.push(h('button', {
                       key: 'rd-more',
                       type: 'button',
                       className: PREFIX + '-raildot ' + PREFIX + '-railmore',
                       'data-dot': 'more',
+                      tabIndex: -1,
                       title: t('railMoreTip') + '（' + hidden + '）',
                       'aria-label': t('railMoreAria') + '（' + hidden + '）',
                       onClick: function (event) {
@@ -9111,8 +9165,9 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
                       },
                       onKeyDown: (e) => {
                         if (e.key === 'Enter' || e.key === ' ' || e.key === 'Spacebar') e.stopPropagation()
+                        moveDot(e, shown.length)
                       },
-                    }, '+' + hidden))
+                    }, moreLabel))
                     return dots
                   })()),
             ),
