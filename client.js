@@ -101,7 +101,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-12-10.02'
+    const BUILD = '2026-12-10.04'
 
     const RAIL_W = 44
     // 窄条一排最多画 10 个槽位（9 颗会话点 + 1 颗「＋N」）。槽位固定，超出时不许悄悄吞掉：
@@ -312,6 +312,7 @@ const BOOT_AT = Date.now()
         menuPeriod: '周期标签',
         menuPeriodClear: '清除周期标签',
         periodViewOn: '按周期',
+    periodShort: '周期',
         periodViewOff: '按状态',
         periodViewOnHint: '按周期分组（每段前面标出周期）',
         periodViewOffHint: '关闭周期分组，回到按状态分组',
@@ -550,6 +551,7 @@ const BOOT_AT = Date.now()
         menuPeriod: 'Cycle tag',
         menuPeriodClear: 'Clear cycle tag',
         periodViewOn: 'By cycle',
+    periodShort: 'Cycle',
         periodViewOff: 'By state',
         periodViewOnHint: 'Group by cycle',
         periodViewOffHint: 'Back to grouping by state',
@@ -1070,6 +1072,24 @@ const BOOT_AT = Date.now()
    表头整块本来就能拖（cursor:grab），心电图纯装饰。省下来给标题。 */
 .${PREFIX}-card[data-mode="compact"] .${PREFIX}-ecg,
 .${PREFIX}-card[data-mode="compact"] .${PREFIX}-grip{display:none}
+/* 344 是默认宽度，但 full 档并不等于「宽」：表头固定项（分段 95 + 周期 24 + 四键 96）
+   加上心电图 42 和把手，正好把标题压到 0 —— 2026-12-10 真机截图里「会话看板」和
+   「本工作区」重叠。心电图是纯装饰、把手整块都能拖，宽度不够时都让位给标题。 */
+.${PREFIX}-card[data-tight="1"] .${PREFIX}-ecg{display:none}
+.${PREFIX}-card[data-tight="1"] .${PREFIX}-whale{display:none}
+.${PREFIX}-card[data-tight="1"] .${PREFIX}-h::before{display:none}
+.${PREFIX}-card[data-mode="compact"] .${PREFIX}-h::before,
+.${PREFIX}-card[data-mode="compact"] .${PREFIX}-whale{display:none}
+.${PREFIX}-card[data-mode="compact"] .${PREFIX}-seg{padding:1px 2px}
+.${PREFIX}-card[data-mode="compact"] .${PREFIX}-seg button{padding:2px 3px;font-size:9px}
+/* 窄版只留「看得见标题」的预算：四个角键收到 22px，标题允许缩到省略号。
+   标题 min-width:56 在 300 以下会把文字画到分段按钮上（第 168 轮真机重叠的根因）。 */
+.${PREFIX}-card[data-mode="compact"] .${PREFIX}-w,
+.${PREFIX}-card[data-mode="compact"] .${PREFIX}-rf,
+.${PREFIX}-card[data-mode="compact"] .${PREFIX}-dock,
+.${PREFIX}-card[data-mode="compact"] .${PREFIX}-pv,
+.${PREFIX}-card[data-mode="compact"] .${PREFIX}-x{width:21px;height:21px}
+.${PREFIX}-card[data-mode="compact"] .${PREFIX}-htxt{flex:1 1 auto;min-width:0;font-size:12px}
 .${PREFIX}-card{max-height:calc(100vh - 20px)}
 .${PREFIX}-card{display:flex;flex-direction:column;border-radius:8px;overflow:hidden;box-shadow:inset 0 0 0 1px var(--pw-tint-soft),0 14px 36px rgb(0 0 0 / .42)}
 .${PREFIX}-node[data-dragging] .${PREFIX}-rail,.${PREFIX}-node[data-dragging] .${PREFIX}-card{cursor:grabbing;box-shadow:inset 0 0 0 1px var(--pw-tint-line),0 24px 52px rgb(0 0 0 / .55)}
@@ -1092,7 +1112,7 @@ const BOOT_AT = Date.now()
      审查员实测英文档「Session board」需要 81px、实际只给 31px，显示成 "Ses…"，
      而中文「会话看板」是 51/51px，零余量 —— 同一套布局，中文勉强、英文崩。
      给它一个下限，让右边的分段按钮（seg）先收。 */
-.${PREFIX}-htxt{min-width:56px;flex:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.${PREFIX}-htxt{flex:none;min-width:56px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 /* 分段控件：选中态用荧光绿实心，像培养皿里被点亮的样本 */
 .${PREFIX}-seg{display:flex;flex-direction:row;gap:2px;flex:none;margin-right:2px;background:var(--pw-tint-soft);border:1px solid var(--pw-tint);border-radius:6px;padding:2px}
 .${PREFIX}-seg button{all:unset;cursor:pointer;font-size:10px;line-height:1;min-height:18px;padding:3px 5px;border-radius:4px;color:var(--dsw-alias-label-secondary,#8a8f98);transition:background var(--pw-dur-1) linear,color var(--pw-dur-1) linear}
@@ -1106,8 +1126,9 @@ const BOOT_AT = Date.now()
 /* 刷新键单独一个类名：原来和宽度键共用 -w，按类名取按钮会抓到刷新键（实测踩过） */
 .${PREFIX}-w,.${PREFIX}-rf,.${PREFIX}-dock{all:unset;cursor:pointer;width:24px;height:24px;flex:none;display:grid;place-items:center;border-radius:6px;color:var(--dsw-alias-label-secondary,#8a8f98);font-size:12px;line-height:1;transition:background var(--pw-dur-1) linear}
 .${PREFIX}-w:hover,.${PREFIX}-rf:hover,.${PREFIX}-dock:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.06));color:var(--dsw-alias-label-primary,#222)}
-/* 周期视图开关（第 168 轮）：比图标按钮矮一档，塞在标题行里不抢位置 */
-.${PREFIX}-pv{all:unset;cursor:pointer;height:18px;padding:0 4px;flex:none;display:inline-flex;align-items:center;border-radius:5px;font-size:9.5px;font-weight:700;letter-spacing:.02em;white-space:nowrap;color:var(--dsw-alias-label-secondary,#8a8f98);border:1px solid transparent;transition:background var(--pw-dur-1) linear,color var(--pw-dur-1) linear}
+/* 周期视图开关（第 168 轮）：跟刷新/停靠同档的 24px 方键，只写两字「周期」。
+   原来 39px 的「按周期」在 344 宽（默认面板）把标题挤成 0 —— 真机截图直接重叠。 */
+.${PREFIX}-pv{all:unset;cursor:pointer;width:24px;height:24px;flex:none;display:grid;place-items:center;border-radius:6px;font-size:8.5px;font-weight:700;line-height:1;white-space:nowrap;color:var(--dsw-alias-label-secondary,#8a8f98);border:1px solid transparent;transition:background var(--pw-dur-1) linear,color var(--pw-dur-1) linear}
 .${PREFIX}-pv:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.06));color:var(--dsw-alias-label-primary,#222)}
 .${PREFIX}-pv[data-on="1"]{color:#0b1512;background:#8FE3C0;border-color:#8FE3C0}
 .${PREFIX}-hint{flex:none;padding:5px 10px 6px;font-size:10px;line-height:14px;color:var(--dsw-alias-label-secondary,#8a8f98);border-bottom:1px solid var(--dsw-alias-border-l2,rgba(0,0,0,.08));animation:${PREFIX}-in var(--pw-dur-3) var(--pw-ease-out)}
@@ -5885,6 +5906,19 @@ function IconDock(props) {
   // 箭头：指向那条边（箭头尖和目标线之间留 2.8px 空隙，12px 下也不会粘连）
   h('path', { d: right ? 'M12.6 8H6.2M8.6 5.6L6 8l2.6 2.4' : 'M3.4 8H9.8M7.4 5.6L10 8l-2.6 2.4' }))
 }
+function IconPeriod() {
+  // 周期视图：日历框 + 两颗装订钉。12px 下靠外框和三根线认出「周期」，
+  // 比把「周期」两个字塞进 21px 方键强（那会折成上下两行）。
+  return h('svg', {
+    className: PREFIX + '-ico',
+    width: '12', height: '12', viewBox: '0 0 16 16',
+    fill: 'none', stroke: 'currentColor', strokeWidth: 1.5,
+    strokeLinecap: 'round', strokeLinejoin: 'round',
+    'aria-hidden': 'true',
+  },
+  h('rect', { x: 2, y: 3, width: 12, height: 11, rx: 2.2 }),
+  h('path', { d: 'M2 6.6h12M5.2 1.6v3M10.8 1.6v3' }))
+}
 function IconCaret() {
   // ⚠ 三角形要够大够粗（第 127 轮，产品对标十二审）。
   // 他的实测：
@@ -9495,7 +9529,7 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
           { className: PREFIX + '-shell' },
           h(
             'div',
-            { className: PREFIX + '-card', 'data-density': density, 'data-mode': mode, 'data-panel-flash': panelFlash ? '1' : undefined, 'data-dragging': resizing ? '1' : undefined, 'data-dock': dock.side, role: 'complementary', 'aria-label': t('title') },
+            { className: PREFIX + '-card', 'data-density': density, 'data-mode': mode, 'data-tight': cardW < 420 ? '1' : undefined, 'data-panel-flash': panelFlash ? '1' : undefined, 'data-dragging': resizing ? '1' : undefined, 'data-dock': dock.side, role: 'complementary', 'aria-label': t('title') },
             // 皮肤装饰层：HUD 四角 + 全息虹彩边 + 玻璃高光 + 极光 + 闪光层。
             // **只在生物仪表下渲染**：切回原版时这些节点根本不存在，
             // 不用靠 CSS 去藏（少一层 DOM，也就没有「切了还在」这类 bug）。
@@ -9552,8 +9586,9 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
               ),
               // 周期视图开关（第 168 轮）：按状态 ↔ 按周期。只在满宽模式下有意义，
               // 中间态/窄条本来就不分组；但按钮常驻，用户不用先切宽度再找入口。
-              // 文案固定写「按周期」（模式名），按下态由底色表达——写「按状态」会让人
-              // 以为当前就是按状态排的（第一版真机上就是这个歧义）。
+              // 文案固定写「周期」（模式名），按下态由底色表达——写「按状态」会让人
+              // 以为当前就是按状态排的（第一版真机上就是这个歧义）。宽度只有 24px，
+              // 写全「按周期」会把 344 宽面板的标题挤没（真机截图重叠）。
               h('button', {
                 type: 'button',
                 className: PREFIX + '-pv',
@@ -9567,7 +9602,7 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
                   writePeriodView(next)
                   setMoreStep(0)
                 },
-              }, t('periodViewOn')),
+              }, h(IconPeriod)),
               // 手动刷新：轮询是 8~20 秒一次，改完代码/操作完想立刻看状态时等不了。
               // 点一下立刻走一次 load；load 内部有 busy 守卫，连点不会并发。
               h('button', {

@@ -237,11 +237,15 @@ try {
         const card = document.querySelector('.dsh-pitwall-card')
         const head = document.querySelector('.dsh-pitwall-head')
         const htxt = document.querySelector('.dsh-pitwall-htxt')
+        const seg = document.querySelector('.dsh-pitwall-seg')
         return {
           w: card ? Math.round(card.getBoundingClientRect().width) : 0,
           mode: card ? card.getAttribute('data-mode') : null,
           overflow: head ? head.scrollWidth - head.clientWidth : 0,
           htxtW: htxt ? Math.round(htxt.getBoundingClientRect().width) : 0,
+          // 第 168 轮真机抓到：表头不溢出 ≠ 不重叠。标题的 min-width:56 在窄卡上
+          // 会把文字挤出自己的盒子、压在「本工作区/全部」上面。这里量两者的边距。
+          gap: htxt && seg ? Math.round(seg.getBoundingClientRect().left - htxt.getBoundingClientRect().right) : 0,
         }
       })
       check(r.w === c.wantW, 'dragW=' + c.dragW + ' → 卡宽 ' + r.w + '（期望 ' + c.wantW + '）')
@@ -251,6 +255,7 @@ try {
       // 但阈值也不能随便定 —— 原来写 >= 4，审查员把标题压成 5px，四个点全绿还打印「有可见宽度 ✓」。
       // 按档位表给下限（这套数字是实测量出来的，不是拍的）：容 1px 取整误差。
       check(r.htxtW >= c.wantTxt - 1, 'dragW=' + c.dragW + ' → 标题宽度达标（实测 ' + r.htxtW + 'px，下限 ' + (c.wantTxt - 1) + '）')
+      check(r.gap >= 0, 'dragW=' + c.dragW + ' → 标题不压到分段按钮（实测间距 ' + r.gap + 'px）')
       await ctx.close()
     }
   }
