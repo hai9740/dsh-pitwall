@@ -39,7 +39,7 @@ export const name = 'dsh-pitwall'
 export const inject = ['webServer']
 // 宿主构建标记：和 client.js 的 BUILD 一起更新。
 // 两边不一致 = 服务端是新的、浏览器还在用旧模块（缓存），排查时一眼可判。
-const HOST_BUILD = '2026-12-09.08'
+const HOST_BUILD = '2026-12-10.02'
 
 // ⚠ 模块加载时算一次 index.js 自己的 sha256（第 126 轮，产品对标十二审）。
 // 为什么需要它：HOST_BUILD 是**手写**的版本串，只在 bump-build 时变。
@@ -530,7 +530,7 @@ function decodeLog(buf, tailFrames) {
 function verifyFromLog(buf) {
   const starts = frameStarts(buf)
   if (starts.length === 0) {
-    return { verify: verifyOf(''), frames: 0, scope: 'whole', text: '', events: [] }
+    return { verify: verifyOf(''), frames: 0, scope: 'whole', text: '', events: [], period: null }
   }
   let text = ''
   let verify = verifyOf('')
@@ -555,7 +555,7 @@ function verifyFromLog(buf) {
   // 刚刚这一轮头上。新法只在尾部窗口里数，更接近「这轮怎么样」。
   // 「窗口」= 从最后往前解出来的连续帧；scope 告诉调用方这两个数管多宽。
   const scope = frames >= starts.length ? 'whole' : 'tail'
-  return { verify, frames, scope, text, events: eventsOf(text, 3) }
+  return { verify, frames, scope, text, events: eventsOf(text, 3), period: periodOf(text) }
 }
 
 // ── 第 151 轮：不再把整份日志读进内存 ────────────────────────────────
@@ -672,20 +672,42 @@ async function readTail(fh, size, wantFrames) {
   }
 }
 
+/** 读文件头部一小段（周期识别用）：会话最早的几句用户话都在这里。 */
+async function readHead(fh, size) {
+  const n = Math.min(size, TAIL_PROBE)
+  if (n <= 0) return { buf: Buffer.alloc(0), starts: [] }
+  const buf = Buffer.allocUnsafe(n)
+  const { bytesRead } = await fh.read(buf, 0, n, 0)
+  const view = buf.subarray(0, bytesRead)
+  return { buf: view, starts: startsIn(view) }
+}
+
 /**
  * 流式扫全文件：逐帧解压、逐帧累加，堆上只留一帧。
  * 行的跨界用 carry 接上，结论与「整份拼成一个字符串再 verifyOf」等价。
  */
-async function streamWhole(fh, size, tailText) {
+async function streamWhole(fh, size, tailText, headText) {
   const state = { lastEnd: '', toolErrors: 0, toolTotal: 0, lastToolError: '' }
   let frames = 0
   let carryLine = ''
+  // 周期识别只看 user/assistant 两类行，最多留 160 行 × 3000 字符（约 480KB 上限），
+  // 不把整份文本拼起来——这条路径存在的理由就是「堆上只留一帧」。
+  const periodic = []
   const feed = (text) => {
     if (text === '') return
     const s = carryLine + text
     const nl = s.lastIndexOf('\n')
     if (nl < 0) { carryLine = s; return }
-    verifyInto(state, s.slice(0, nl))
+    const body = s.slice(0, nl)
+    verifyInto(state, body)
+    if (periodic.length < 160) {
+      for (const line of body.split('\n')) {
+        if (line.indexOf('"user/message"') >= 0 || line.indexOf('"assistant/message"') >= 0) {
+          periodic.push(line.slice(0, 3000))
+          if (periodic.length >= 160) break
+        }
+      }
+    }
     carryLine = s.slice(nl + 1)
   }
 
@@ -748,9 +770,12 @@ async function streamWhole(fh, size, tailText) {
     pos += bytesRead
   }
   flushFrame()                        // 最后一帧
-  if (carryLine !== '') verifyInto(state, carryLine)
+  if (carryLine !== '') {
+    verifyInto(state, carryLine)
+    if (periodic.length < 160 && (carryLine.indexOf('"user/message"') >= 0 || carryLine.indexOf('"assistant/message"') >= 0)) periodic.push(carryLine.slice(0, 3000))
+  }
   // events 取尾部窗口那份（最近的事件），不回读全文
-  return { verify: state, frames, scope: 'whole', text: tailText, events: eventsOf(tailText, 3) }
+  return { verify: state, frames, scope: 'whole', text: tailText, events: eventsOf(tailText, 3), period: periodOf((headText || '') + '\n' + periodic.join('\n')) }
 }
 
 /**
@@ -760,9 +785,13 @@ async function streamWhole(fh, size, tailText) {
 async function verifyFromLogFile(fh, size) {
   const wanted = LOG_TAIL_TIERS[LOG_TAIL_TIERS.length - 1]
   const tail = await readTail(fh, size, wanted)
+  const head = await readHead(fh, size)
+  const headText = head.starts.length > 0
+    ? decodeFrames(head.buf, head.starts, 0, Math.min(head.starts.length, 40))
+    : ''
   const starts = tail.starts
   if (starts.length === 0) {
-    return { verify: verifyOf(''), frames: 0, scope: tail.atStart ? 'whole' : 'tail', text: '', events: [] }
+    return { verify: verifyOf(''), frames: 0, scope: tail.atStart ? 'whole' : 'tail', text: '', events: [], period: periodOf(headText) }
   }
   let text = ''
   let verify = verifyOf('')
@@ -776,7 +805,7 @@ async function verifyFromLogFile(fh, size) {
   }
   // 尾窗档位用尽仍没有结论：不许把「不知道」当结论 —— 走去全量，但不是整份读入
   if (verify.lastEnd === '' && !tail.atStart) {
-    return streamWhole(fh, size, text)
+    return streamWhole(fh, size, text, headText)
   }
   if (verify.lastEnd === '' && tail.atStart && frames < starts.length) {
     // 整份都在手里的那种小文件：直接全解（与旧行为逐字节一致）
@@ -785,7 +814,7 @@ async function verifyFromLogFile(fh, size) {
     frames = starts.length
   }
   const scope = tail.atStart && frames >= starts.length ? 'whole' : 'tail'
-  return { verify, frames, scope, text, events: eventsOf(text, 3) }
+  return { verify, frames, scope, text, events: eventsOf(text, 3), period: periodOf(headText + '\n' + text) }
 }
 
 /**
@@ -879,6 +908,118 @@ export function eventsOf(text, max) {
 	return out.slice(-limit)
 }
 
+// ── 第 168 轮：周期标签的自动识别 ──────────────────────────────────
+// 用户说「每天发一次」「每周五汇总」这类周期性任务时，会话自动带周期标签，
+// 不用再手动右键。只读**用户消息**与助手正文，不读 reasoning：
+// reasoning 里常有「我在想这是不是每天」这种自我讨论，拿它当证据会误标。
+//
+// 为什么不用模型再判一遍：宿主这一侧只能读日志，调模型要新开一次推理，
+// 每轮轮询都做一遍不现实。关键词 + 权重已经够用，而且**可解释**——
+// 返回里带 evidence 原文片段，用户能看出为什么被打上这个标签。
+const PERIOD_RULES = [
+  // custom 先判：每两周 / 每半月 / 每隔 3 天 / 每 2 小时
+  { key: 'custom', re: /(每(?:两|二|半)(?:个)?(?:周|星期|月)|双周|每(?:隔)?\s*\d+\s*(?:天|日|小时|周|个?月)|每隔[一二三]?[天周月])/ },
+  { key: 'day', re: /(每天|每日|天天|按日|日更|日报|每日一[次更]|daily|every\s*day)/i },
+  { key: 'week', re: /(每周|每星期|每礼拜|周报|按周|weekly|every\s*week)/i },
+  { key: 'month', re: /(每月|每个月|月度|月报|按月|monthly|every\s*month)/i },
+  { key: 'quarter', re: /(每季|每季度|季报|按季|quarterly)/i },
+  { key: 'year', re: /(每年|年度|年报|按年|yearly|annually)/i },
+]
+
+/** 从日志文本里取「用户说过什么」和「助手正文说过什么」（各自封顶，防大文本）。 */
+function messageTextOf(text) {
+  const out = { user: '', assistant: '' }
+  for (const line of text.split('\n')) {
+    if (line === '') continue
+    const isUser = line.indexOf('"user/message"') >= 0
+    const isAsst = line.indexOf('"assistant/message"') >= 0
+    if (!isUser && !isAsst) continue
+    let o
+    try { o = JSON.parse(line) } catch { continue }
+    const msg = o?.data?.message
+    if (msg === null || msg === undefined || typeof msg !== 'object') continue
+    const content = msg.content
+    let s = ''
+    if (typeof content === 'string') s = content
+    else if (Array.isArray(content)) {
+      for (const part of content) {
+        if (part === null || part === undefined || typeof part !== 'object') continue
+        if (part.type !== 'text' || typeof part.text !== 'string') continue
+        s += part.text + '\n'
+      }
+    }
+    if (s === '') continue
+    const key = isUser ? 'user' : 'assistant'
+    const room = (isUser ? 6000 : 4000) - out[key].length
+    if (room <= 0) continue
+    out[key] += (s.length > room ? s.slice(0, room) : s) + '\n'
+  }
+  return out
+}
+
+/** 一条规则在一段文本里命中几次、第一次在哪、命中的原文。 */
+function matchInfo(str, re) {
+  if (str === '') return { n: 0, idx: -1, hit: '' }
+  const flags = re.flags.indexOf('g') < 0 ? re.flags + 'g' : re.flags
+  const g = new RegExp(re.source, flags)
+  let n = 0
+  let idx = -1
+  let hit = ''
+  let m
+  while ((m = g.exec(str)) !== null) {
+    if (idx < 0) { idx = m.index; hit = m[0] }
+    n += 1
+    if (n >= 3) break
+    if (m[0] === '') g.lastIndex += 1
+  }
+  return { n, idx, hit }
+}
+
+/**
+ * 从会话日志文本判断周期标签。
+ * 用户消息命中记 2 分、助手正文记 1 分；≥2 分才采信（用户说一次就够，
+ * 助手得说两处，避免它复述用户问题被当成两次证据）。
+ * @returns {{key:string,label:string,source:'auto',score:number,evidence:string}|null}
+ */
+export function periodOf(text) {
+  if (typeof text !== 'string' || text === '') return null
+  const parts = messageTextOf(text)
+  let best = null
+  for (const rule of PERIOD_RULES) {
+    const u = matchInfo(parts.user, rule.re)
+    const a = matchInfo(parts.assistant, rule.re)
+    const score = u.n * 2 + a.n
+    // 用户必须自己说过周期：助手的话只作加证，不能单独贴标。
+    // 否则一段讨论「每周/每月」的代码或方案会被误认成周期性任务——实测本插件
+    // 自己的开发会话就被助手正文里的注释打上过「每周」。
+    if (u.n === 0) continue
+    if (score < 2) continue
+    // 同分取「更早被提到」的那档；再同就按规则顺序（custom → day → …）
+    const idx = u.idx >= 0 ? u.idx : a.idx
+    if (best === null || score > best.score || (score === best.score && idx >= 0 && idx < best.idx)) {
+      const src = u.idx >= 0 ? parts.user : parts.assistant
+      const at = u.idx >= 0 ? u.idx : a.idx
+      const len = u.idx >= 0 ? u.hit.length : a.hit.length
+      // 依据取「一整句」而不是固定 14+18 字：固定窗口会在句尾切出半截词
+      // （实测出现过「…汇总本周进展 再」这种尾巴，正是下一句的开头）。
+      let s0 = at
+      while (s0 > 0 && !/[。！？!?\n；;]/.test(src.charAt(s0 - 1))) s0 -= 1
+      let s1 = at + len
+      while (s1 < src.length && !/[。！？!?\n；;]/.test(src.charAt(s1))) s1 += 1
+      // 整句太长时只围绕命中处取 48 字，别把整段贴进 tooltip
+      if (s1 - s0 > 48) {
+        s0 = Math.max(s0, at - 12)
+        s1 = Math.min(s1, at + len + 24)
+      }
+      const evidence = at >= 0
+        ? src.slice(s0, s1).replace(/\s+/g, ' ').trim()
+        : ''
+      best = { key: rule.key, label: (u.hit || a.hit).slice(0, 12), source: 'auto', score, evidence }
+    }
+  }
+  return best
+}
+
 /**
  * 认一下这个工作目录是不是 git worktree，以及当前分支。
  *
@@ -966,11 +1107,12 @@ export function gitInfoOf(cwd, fsSync) {
       seen.add(file)
       const known = logMemo.get(file)
       if (known !== undefined && known.mtimeMs === info.mtimeMs && known.size === info.size) {
-        result[s.name] = { verify: known.verify, events: known.events }
+        result[s.name] = { verify: known.verify, events: known.events, period: known.period !== undefined ? known.period : null }
         continue
       }
       let verify
       let events = []
+      let period = null
       let fh = null
       try {
         // 第 151 轮：不再 readFile 整份（详见 verifyFromLogFile 上面的注释）。
@@ -979,13 +1121,14 @@ export function gitInfoOf(cwd, fsSync) {
         const got = await verifyFromLogFile(fh, info.size)
         verify = got.verify
         events = got.events !== undefined ? got.events : []
+        period = got.period !== undefined ? got.period : null
       } catch {
         continue
       } finally {
         if (fh !== null) { try { await fh.close() } catch {} }
       }
-      logMemo.set(file, { mtimeMs: info.mtimeMs, size: info.size, verify, events })
-      result[s.name] = { verify, events }
+      logMemo.set(file, { mtimeMs: info.mtimeMs, size: info.size, verify, events, period })
+      result[s.name] = { verify, events, period }
     }
   }
   for (const key of [...logMemo.keys()]) if (!seen.has(key)) logMemo.delete(key)
@@ -1143,6 +1286,8 @@ export function apply(ctx) {
 					const entry = sessions[id]
 					if (entry === undefined) continue
 					entry.verify = v.verify
+					// 周期标签（第 168 轮）：只读日志就能判断，客户端见到后持久化。
+					if (v.period !== undefined && v.period !== null) entry.period = v.period
 					// 最近几条会改变判断的事件（带毫秒时间戳），客户端在行里展开。
 					if (v.events !== undefined && v.events.length > 0) entry.events = v.events
 					hit += 1

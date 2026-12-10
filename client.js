@@ -79,6 +79,16 @@ function compactRowLimit(rows) {
     // 皮肤开关：默认开「生物仪表」，可在右键菜单切回原版
     const SKIN_KEY = 'dsh-pitwall:skin'
     const SEARCH_KEY = 'dsh-pitwall:search'
+    // 周期标签（第 168 轮）：会话 id -> { key, label, source:'manual'|'auto', at, evidence }
+    // key='none' 是墓碑：用户手动清掉后，别让自动识别下一轮又贴回来。
+    const PERIOD_TAGS_KEY = 'dsh-pitwall:period-tags'
+    const PERIOD_VIEW_KEY = 'dsh-pitwall:period-view'
+    const PERIOD_KEYS = ['day', 'week', 'month', 'quarter', 'year', 'custom']
+    const PERIOD_RANK = { day: 0, week: 1, month: 2, quarter: 3, year: 4, custom: 5, none: 6 }
+    const PERIOD_COLOR = {
+      day: '#2aa198', week: '#3b82f6', month: '#8b5cf6',
+      quarter: '#d97706', year: '#e11d48', custom: '#64748b', none: '#7b8a80',
+    }
     const FILTER_KEY = 'dsh-pitwall:filter'
     const SHOWMORE_KEY = 'dsh-pitwall:showmore'
     const HIDDEN_KEY = 'dsh-pitwall:hidden'
@@ -91,7 +101,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-12-09.08'
+    const BUILD = '2026-12-10.02'
 
     const RAIL_W = 44
     // 窄条一排最多画 10 个槽位（9 颗会话点 + 1 颗「＋N」）。槽位固定，超出时不许悄悄吞掉：
@@ -291,6 +301,25 @@ const BOOT_AT = Date.now()
         menuPin: '置顶这条',
         menuUnpin: '取消置顶',
         groupIdle: '更早',
+        // 周期标签（第 168 轮）
+        periodDay: '每天',
+        periodWeek: '每周',
+        periodMonth: '每月',
+        periodQuarter: '每季',
+        periodYear: '每年',
+        periodCustom: '自定义',
+        periodNone: '未标注',
+        menuPeriod: '周期标签',
+        menuPeriodClear: '清除周期标签',
+        periodViewOn: '按周期',
+        periodViewOff: '按状态',
+        periodViewOnHint: '按周期分组（每段前面标出周期）',
+        periodViewOffHint: '关闭周期分组，回到按状态分组',
+        periodTagged: '已打周期标签',
+        periodCleared: '已清除周期标签',
+        periodAutoHint: '自动识别',
+        periodEvidence: '依据',
+        periodGroupAll: '按周期分组',
         staleBadge: '需刷新',
         staleHint: '服务端已更新，本页还在用旧模块，刷新或重启 DSH 后生效',
         ctxLabel: '上下文占用',
@@ -511,6 +540,24 @@ const BOOT_AT = Date.now()
         menuPin: 'Pin this session',
         menuUnpin: 'Unpin',
         groupIdle: 'Earlier',
+        periodDay: 'Daily',
+        periodWeek: 'Weekly',
+        periodMonth: 'Monthly',
+        periodQuarter: 'Quarterly',
+        periodYear: 'Yearly',
+        periodCustom: 'Custom',
+        periodNone: 'No cycle',
+        menuPeriod: 'Cycle tag',
+        menuPeriodClear: 'Clear cycle tag',
+        periodViewOn: 'By cycle',
+        periodViewOff: 'By state',
+        periodViewOnHint: 'Group by cycle',
+        periodViewOffHint: 'Back to grouping by state',
+        periodTagged: 'Cycle tag set',
+        periodCleared: 'Cycle tag cleared',
+        periodAutoHint: 'auto-detected',
+        periodEvidence: 'evidence',
+        periodGroupAll: 'Group by cycle',
         staleBadge: 'Reload',
         staleHint: 'Server updated; this page still runs the old module. Refresh or restart DSH.',
         ctxLabel: 'Context used',
@@ -1059,6 +1106,10 @@ const BOOT_AT = Date.now()
 /* 刷新键单独一个类名：原来和宽度键共用 -w，按类名取按钮会抓到刷新键（实测踩过） */
 .${PREFIX}-w,.${PREFIX}-rf,.${PREFIX}-dock{all:unset;cursor:pointer;width:24px;height:24px;flex:none;display:grid;place-items:center;border-radius:6px;color:var(--dsw-alias-label-secondary,#8a8f98);font-size:12px;line-height:1;transition:background var(--pw-dur-1) linear}
 .${PREFIX}-w:hover,.${PREFIX}-rf:hover,.${PREFIX}-dock:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.06));color:var(--dsw-alias-label-primary,#222)}
+/* 周期视图开关（第 168 轮）：比图标按钮矮一档，塞在标题行里不抢位置 */
+.${PREFIX}-pv{all:unset;cursor:pointer;height:18px;padding:0 4px;flex:none;display:inline-flex;align-items:center;border-radius:5px;font-size:9.5px;font-weight:700;letter-spacing:.02em;white-space:nowrap;color:var(--dsw-alias-label-secondary,#8a8f98);border:1px solid transparent;transition:background var(--pw-dur-1) linear,color var(--pw-dur-1) linear}
+.${PREFIX}-pv:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.06));color:var(--dsw-alias-label-primary,#222)}
+.${PREFIX}-pv[data-on="1"]{color:#0b1512;background:#8FE3C0;border-color:#8FE3C0}
 .${PREFIX}-hint{flex:none;padding:5px 10px 6px;font-size:10px;line-height:14px;color:var(--dsw-alias-label-secondary,#8a8f98);border-bottom:1px solid var(--dsw-alias-border-l2,rgba(0,0,0,.08));animation:${PREFIX}-in var(--pw-dur-3) var(--pw-ease-out)}
 .${PREFIX}-body{flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;padding:6px;
   animation:${PREFIX}-in var(--pw-dur-3) var(--pw-ease-out);
@@ -1444,6 +1495,23 @@ const BOOT_AT = Date.now()
 /* 文字变色统一用最短那档（120ms）：seg / filters / 标题都该一样灵敏，
    之前标题单独用了 180ms，同类反馈两套节奏，hover 时会有「慢半拍」的错觉。 */
 .${PREFIX}-ttl{font-size:13px;line-height:18px;font-weight:600;letter-spacing:-.01em;color:var(--dsw-alias-label-primary,#222);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:color var(--pw-dur-1) linear}
+/* ── 周期标签（第 168 轮）──
+   胶囊 14px 高，塞进 18px 的标题行里，**不改行高**（先生明确要求过）。
+   颜色走 --pw-pc 变量：同一个胶囊在日/周/月/季/年五档各有一个色相，
+   底色只取 15% 透明，既区分得开，又不会在深色面板上糊成一块。 */
+.${PREFIX}-ttlrow{display:flex;align-items:center;gap:4px;min-width:0}
+.${PREFIX}-ttlrow > .${PREFIX}-ttl{flex:1;min-width:0}
+.${PREFIX}-ptag{flex:none;display:inline-flex;align-items:center;height:13px;padding:0 4px;border-radius:6.5px;font-size:8.5px;line-height:1;font-weight:700;letter-spacing:.02em;white-space:nowrap;color:var(--pw-pc,#64748b);background:color-mix(in srgb,var(--pw-pc,#64748b) 15%,transparent);border:1px solid color-mix(in srgb,var(--pw-pc,#64748b) 34%,transparent);pointer-events:none;user-select:none}
+.${PREFIX}-ptag[data-src="auto"]{border-style:dashed}
+.${PREFIX}-row[data-compact="1"] .${PREFIX}-ptag{display:none}
+.${PREFIX}-group .${PREFIX}-ptag{height:15px;padding:0 5px;font-size:10px}
+/* 右键菜单里的六宫格：每个格子本身就是一个小胶囊，点一下即打标 */
+.${PREFIX}-pmenu{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;padding:2px 8px 6px}
+.${PREFIX}-pbtn{display:inline-flex;align-items:center;justify-content:center;height:22px;padding:0 4px;border-radius:6px;border:1px solid color-mix(in srgb,var(--pw-pc,#64748b) 34%,transparent);background:color-mix(in srgb,var(--pw-pc,#64748b) 12%,transparent);color:var(--pw-pc,#64748b);font-size:10.5px;font-weight:700;cursor:pointer;white-space:nowrap}
+.${PREFIX}-pbtn:hover{background:color-mix(in srgb,var(--pw-pc,#64748b) 24%,transparent)}
+.${PREFIX}-pbtn[data-on="1"]{background:var(--pw-pc,#64748b);color:#0b1512;border-color:var(--pw-pc,#64748b)}
+.${PREFIX}-pmenu-foot{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:0 8px 4px}
+.${PREFIX}-pmenu-note{font-size:9.5px;color:var(--dsw-alias-label-secondary,#8a8f98);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 /* 当前会话：最重，一眼认出「我在这儿」 */
 .${PREFIX}-row[data-cur] .${PREFIX}-ttl{font-weight:700}
 /* 等我：标题转橙——这行在等你，必须第一眼看到 */
@@ -1750,6 +1818,8 @@ const BOOT_AT = Date.now()
 }
 /* 状态分组标题：让 10 条会话读成「3 类」，而不是 10 个独立项 */
 .${PREFIX}-group{display:flex;align-items:center;gap:5px;padding:8px 8px 3px;font-size:10px;font-weight:600;letter-spacing:.4px;color:var(--dsw-alias-label-tertiary,#9aa0a8)}
+/* 周期分组的组名：用周期色写字，不再画一枚和行内一样的胶囊（同一个词出现两次太吵） */
+.${PREFIX}-pglabel{color:var(--pw-pc,#7b8a80);font-weight:800;font-size:10px;letter-spacing:.3px}
 .${PREFIX}-group u{display:block;width:5px;height:5px;border-radius:0;flex:none}
 /* 组头竖条的色必须走皮肤令牌（JSX 里是内联 DOT[phase]，写的是宿主色）。
    视觉审查员实测：空闲组的小方块是 200,204,212，比「已达成」的 143,185,201
@@ -3693,6 +3763,55 @@ h2 em{font-style:normal;color:var(--bio-ink-3);text-transform:none;letter-spacin
       } catch (_) {}
     }
 
+    // ── 周期标签（第 168 轮）────────────────────────────────────
+    function readPeriodTags() {
+      try {
+        const raw = window.localStorage.getItem(PERIOD_TAGS_KEY)
+        if (raw === null || raw === '') return {}
+        const obj = JSON.parse(raw)
+        if (obj === null || typeof obj !== 'object' || Array.isArray(obj)) return {}
+        const out = {}
+        for (const id of Object.keys(obj)) {
+          const v = obj[id]
+          if (v === null || v === undefined || typeof v !== 'object') continue
+          if (typeof v.key !== 'string') continue
+          if (v.key !== 'none' && PERIOD_KEYS.indexOf(v.key) < 0) continue
+          out[id] = {
+            key: v.key,
+            label: typeof v.label === 'string' ? v.label.slice(0, 20) : '',
+            source: v.source === 'auto' ? 'auto' : 'manual',
+            at: typeof v.at === 'number' ? v.at : 0,
+            evidence: typeof v.evidence === 'string' ? v.evidence.slice(0, 120) : '',
+          }
+        }
+        return out
+      } catch (_) {
+        return {}
+      }
+    }
+
+    function writePeriodTags(map) {
+      try {
+        window.localStorage.setItem(PERIOD_TAGS_KEY, JSON.stringify(map))
+      } catch (_) {}
+    }
+
+    function readPeriodView() {
+      try { return window.localStorage.getItem(PERIOD_VIEW_KEY) === '1' } catch (_) { return false }
+    }
+
+    function writePeriodView(on) {
+      try { window.localStorage.setItem(PERIOD_VIEW_KEY, on ? '1' : '0') } catch (_) {}
+    }
+
+    /** 周期标签的显示名：标准档用词条，自定义档用当时命中的原词（如「每两周」）。 */
+    function periodName(tag, t) {
+      if (tag === null || tag === undefined || tag.key === 'none') return ''
+      if (tag.key === 'custom') return tag.label !== '' ? tag.label : t('periodCustom')
+      const key = 'period' + tag.key.charAt(0).toUpperCase() + tag.key.slice(1)
+      return t(key)
+    }
+
     function readPinned() {
       try {
         const raw = window.localStorage.getItem(PIN_KEY)
@@ -4835,6 +4954,12 @@ const PROVIDER_NAME = {
             if (al.t !== bl.t || al.kind !== bl.kind || al.text !== bl.text) return false
           }
         }
+        // 周期标签（第 168 轮）：行上的胶囊直接读它。宿主只在最近 2 小时日志里认，
+        // 首次出现/被更正都会让 key 变，不比就会停在上一次的标签。
+        const apd = av.period, bpd = bv.period
+        if ((apd === null) !== (bpd === null)) return false
+        if (apd !== null && apd !== undefined && bpd !== null && bpd !== undefined
+          && (apd.key !== bpd.key || apd.label !== bpd.label)) return false
       }
       return true
     }
@@ -5009,6 +5134,16 @@ const PROVIDER_NAME = {
             // （空会话、早期会话是 null），宿主现在从独立的 title 投影取了标题
             // 一起报过来。summary.title 有就用 summary 的，没有再吃这一份。
             title: typeof raw.title === 'string' && raw.title.trim() !== '' ? raw.title.trim() : '',
+            // 周期标签（第 168 轮）：宿主从日志里认出来的周期性任务。
+            // 客户端首次见到就落到 localStorage，宿主只在最近 2 小时的日志里报。
+            period: raw.period !== null && raw.period !== undefined && typeof raw.period === 'object'
+              && typeof raw.period.key === 'string'
+              ? {
+                key: raw.period.key,
+                label: typeof raw.period.label === 'string' ? raw.period.label : '',
+                evidence: typeof raw.period.evidence === 'string' ? raw.period.evidence : '',
+              }
+              : null,
             plan: raw.plan === true,
             goal: raw.goal !== null && typeof raw.goal === 'object' ? raw.goal : null,
             todos: raw.todos !== null && typeof raw.todos === 'object' ? raw.todos : null,
@@ -5523,6 +5658,39 @@ const PROVIDER_NAME = {
           for (let k = i; k < rows.length && gpOf(rows[k]) === gp; k += 1) count += 1
           out.push({ kind: 'group', phase: gp, count })
           last = gp
+        }
+        out.push({ kind: 'row', row })
+      }
+      return out
+    }
+
+    /**
+     * 按周期分组（第 168 轮）：日 → 周 → 月 → 季 → 年 → 自定义 → 未标注。
+     * 行对象上带 periodTag（见 buildRows 之后的挂载），没标的归「未标注」。
+     * 组内保持原顺序（sort 稳定），不另排——周期组的价值是「同一节奏的放一起」，
+     * 组内谁先谁后仍按原来的状态/时间规则。
+     */
+    function periodGroups(rows) {
+      const rankOfRow = (r) => {
+        if (r.periodTag === null || r.periodTag === undefined) return PERIOD_RANK.none
+        const k = PERIOD_RANK[r.periodTag.key]
+        return typeof k === 'number' ? k : PERIOD_RANK.custom
+      }
+      const sorted = rows.slice().sort((a, b) => rankOfRow(a) - rankOfRow(b))
+      const out = []
+      let last = null
+      for (let i = 0; i < sorted.length; i += 1) {
+        const row = sorted[i]
+        const key = row.periodTag === null || row.periodTag === undefined ? 'none' : row.periodTag.key
+        if (key !== last) {
+          let count = 0
+          for (let k = i; k < sorted.length; k += 1) {
+            const kk = sorted[k].periodTag === null || sorted[k].periodTag === undefined ? 'none' : sorted[k].periodTag.key
+            if (kk !== key) break
+            count += 1
+          }
+          out.push({ kind: 'group', period: key, count })
+          last = key
         }
         out.push({ kind: 'row', row })
       }
@@ -6769,9 +6937,27 @@ function WhaleMark(props) {
         h(
           'span',
           { className: PREFIX + '-txt' },
-          // 搜索命中词高亮：只包一层 span（inline，不动行高），
-          // 否则搜完还得自己在标题里找那两个字在哪
-          h('span', { className: PREFIX + '-ttl' }, highlightTitle(row.title, row.hlKey, PREFIX)),
+          // 周期标签 + 标题同一行：标签只有 14px 高，不参与行高计算。
+          h(
+            'span',
+            { className: PREFIX + '-ttlrow' },
+            // 搜索命中词高亮：只包一层 span（inline，不动行高），
+            // 否则搜完还得自己在标题里找那两个字在哪
+            h('span', { className: PREFIX + '-ttl' }, highlightTitle(row.title, row.hlKey, PREFIX)),
+            // 周期标签放在标题之后（第 168 轮）：放前面会和来源图标抢视线，
+            // 读起来像「每天 日报台账」；放后面是「日报台账 [每天]」，符合标签的从属感。
+            row.periodTag !== null && row.periodTag !== undefined
+              ? h('span', {
+                className: PREFIX + '-ptag',
+                'data-k': row.periodTag.key,
+                'data-src': row.periodTag.source === 'auto' ? 'auto' : 'manual',
+                style: { '--pw-pc': PERIOD_COLOR[row.periodTag.key] || PERIOD_COLOR.custom },
+                title: periodName(row.periodTag, t)
+                  + (row.periodTag.source === 'auto' ? ' · ' + t('periodAutoHint') : '')
+                  + (row.periodTag.evidence !== '' ? '\n' + t('periodEvidence') + '：' + row.periodTag.evidence : ''),
+              }, periodName(row.periodTag, t))
+              : null,
+          ),
           sub === '' ? null : h('span', { className: PREFIX + '-sub', title: subTitle }, subNodes),
         ),
         total > 0
@@ -7121,6 +7307,9 @@ function WhaleMark(props) {
       const [filter, setFilter] = React.useState(readFilter)
       // 置顶的会话 id（最多 8 条）：存在 localStorage，跨会话保留
       const [pinned, setPinned] = React.useState(readPinned)
+      // 周期标签 / 周期视图（第 168 轮）
+      const [periodTags, setPeriodTags] = React.useState(readPeriodTags)
+      const [periodView, setPeriodView] = React.useState(readPeriodView)
       // 底栏统计周期（今日/本周/本月），一个位置循环切换
       const [period, setPeriod] = React.useState(readPeriod)
       // 搜索词存 localStorage：刷新后不用重输；清空即恢复全部。也方便离线测试注入。
@@ -7477,6 +7666,34 @@ function WhaleMark(props) {
       // 非空时合并一次也就是几条 Set.add，比给假 React（测试桩）多造一个 hook 面更划算。
       const skipIds = skipIdsOf(hiddenIds, archivedIds, trashedNow)
       const allRows = buildRows(list, statusMap, showAll, currentId, t, stateMap, filter, demoFail, search, skipIds, doneAck, orderIds.current)
+      // 周期标签挂到行上（第 168 轮）：手动优先；手动 clear 的墓碑（key='none'）不显示也不被自动覆盖。
+      for (let pi = 0; pi < allRows.length; pi += 1) {
+        const tg = periodTags[allRows[pi].id]
+        if (tg !== undefined && tg !== null && tg.key !== 'none') allRows[pi].periodTag = tg
+      }
+      // 自动识别（宿主读日志给的 entry.period）第一次见到就落盘：宿主只报 2 小时内的日志，
+      // 不落盘的话，会话一过新鲜窗口标签就丢了。
+      React.useEffect(() => {
+        if (stateMap === null || stateMap === undefined || typeof stateMap.forEach !== 'function') return
+        const cur = readPeriodTags()
+        let changed = false
+        stateMap.forEach((v, id) => {
+          if (v === null || v === undefined || v.period === null || v.period === undefined) return
+          if (cur[id] !== undefined) return
+          const p = v.period
+          if (p === null || typeof p !== 'object' || typeof p.key !== 'string') return
+          if (PERIOD_KEYS.indexOf(p.key) < 0) return
+          cur[id] = {
+            key: p.key,
+            label: typeof p.label === 'string' ? p.label.slice(0, 20) : '',
+            source: 'auto',
+            at: Date.now(),
+            evidence: typeof p.evidence === 'string' ? p.evidence.slice(0, 120) : '',
+          }
+          changed = true
+        })
+        if (changed) { writePeriodTags(cur); setPeriodTags(cur) }
+      }, [stateMap])
       const counts = countsOf(allRows)
       const chipCounts = allRows.tally !== undefined ? allRows.tally : counts
       // 记住这一屏的行序：下一次渲染按它「粘住」档位内的先后（见 buildRows 的 rankOf）。
@@ -8019,6 +8236,10 @@ function WhaleMark(props) {
       let grouped
       if (mode !== 'full') {
         grouped = rows.map((row) => ({ kind: 'row', row }))
+      } else if (periodView) {
+        // 周期视图：不再单独插「置顶」组——置顶行按自己的周期归组，
+        // 否则同一周的会话被拆成「置顶」和「每周」两段，读起来反而乱。
+        grouped = periodGroups(rows)
       } else {
         grouped = pinRows.length === 0
           ? groupRows(rows)
@@ -9329,6 +9550,24 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
                 h('button', { type: 'button', 'data-on': showAll ? undefined : '1', onClick: () => scopeTo('workspace') }, t('scopeWorkspace')),
                 h('button', { type: 'button', 'data-on': showAll ? '1' : undefined, onClick: () => scopeTo('all') }, t('scopeAll')),
               ),
+              // 周期视图开关（第 168 轮）：按状态 ↔ 按周期。只在满宽模式下有意义，
+              // 中间态/窄条本来就不分组；但按钮常驻，用户不用先切宽度再找入口。
+              // 文案固定写「按周期」（模式名），按下态由底色表达——写「按状态」会让人
+              // 以为当前就是按状态排的（第一版真机上就是这个歧义）。
+              h('button', {
+                type: 'button',
+                className: PREFIX + '-pv',
+                'data-on': periodView ? '1' : undefined,
+                'aria-pressed': periodView ? 'true' : 'false',
+                title: periodView ? t('periodViewOffHint') : t('periodViewOnHint'),
+                'aria-label': t('periodViewOn'),
+                onClick: () => {
+                  const next = !periodView
+                  setPeriodView(next)
+                  writePeriodView(next)
+                  setMoreStep(0)
+                },
+              }, t('periodViewOn')),
               // 手动刷新：轮询是 8~20 秒一次，改完代码/操作完想立刻看状态时等不了。
               // 点一下立刻走一次 load；load 内部有 busy 守卫，连点不会并发。
               h('button', {
@@ -9536,9 +9775,21 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
                 grouped.map((item, index) => (item.kind === 'group'
                   ? h(
                     'div',
-                    { key: 'g-' + item.phase + '-' + index, className: PREFIX + '-group', 'data-phase': item.phase, role: 'presentation', style: { '--row-i': String(index) } },
-                    h('u', { style: { background: item.phase === 'pinned' ? DOT.wait : (DOT[item.phase] || 'transparent') } }),
-                    t('group' + item.phase.charAt(0).toUpperCase() + item.phase.slice(1)),
+                    {
+                      key: 'g-' + (item.period !== undefined ? 'p-' + item.period : item.phase) + '-' + index,
+                      className: PREFIX + '-group',
+                      'data-phase': item.period === undefined ? item.phase : undefined,
+                      'data-period': item.period,
+                      role: 'presentation',
+                      style: {
+                        '--row-i': String(index),
+                        '--pw-pc': item.period !== undefined ? (PERIOD_COLOR[item.period] || PERIOD_COLOR.none) : undefined,
+                      },
+                    },
+                    h('u', { style: { background: item.period !== undefined ? (PERIOD_COLOR[item.period] || PERIOD_COLOR.none) : (item.phase === 'pinned' ? DOT.wait : (DOT[item.phase] || 'transparent')) } }),
+                    item.period !== undefined
+                      ? h('span', { className: PREFIX + '-pglabel', 'data-k': item.period }, item.period === 'none' ? t('periodNone') : periodName({ key: item.period, label: '' }, t))
+                      : t('group' + item.phase.charAt(0).toUpperCase() + item.phase.slice(1)),
                     h('b', null, String(item.count)),
                   )
                   : item.kind === 'kid'
@@ -9885,6 +10136,9 @@ compactW: mode === 'compact',
       )
 
       // 右键某一行弹的是「这一条会话」的菜单：打开 / 复制 / 隐藏，和表头的全局设置分开。
+      // 当前右键这行的周期标签（给菜单里的「已选」态与依据行用）
+      const curPeriod = menu !== null && menu.kind === 'row' && periodTags[menu.rowId] !== undefined
+        && periodTags[menu.rowId].key !== 'none' ? periodTags[menu.rowId] : null
       const rowMenuNode = menu === null || menu.kind !== 'row' ? null : h(
         'div',
         {
@@ -9904,6 +10158,50 @@ compactW: mode === 'compact',
           },
         }, t('menuOpen')),
         h('div', { className: PREFIX + '-menu-sep', role: 'separator', 'aria-hidden': 'true' }),
+        // ── 周期标签（第 168 轮）──
+        // 放在「打开」之后、「复制」之前：它是这个会话的属性，不是复制/管理动作。
+        h('div', { className: PREFIX + '-menu-label', 'aria-hidden': 'true' }, t('menuPeriod')),
+        h('div', { className: PREFIX + '-pmenu', role: 'group', 'aria-label': t('menuPeriod') },
+          PERIOD_KEYS.map((k) => h('button', {
+            key: 'pk-' + k,
+            type: 'button',
+            role: 'menuitem',
+            className: PREFIX + '-pbtn',
+            'data-k': k,
+            'data-on': curPeriod !== null && curPeriod.key === k ? '1' : undefined,
+            style: { '--pw-pc': PERIOD_COLOR[k] || PERIOD_COLOR.custom },
+            onClick: () => {
+              const next = readPeriodTags()
+              next[menu.rowId] = { key: k, label: '', source: 'manual', at: Date.now(), evidence: '' }
+              writePeriodTags(next)
+              setPeriodTags(next)
+              closeMenu()
+              showFlash(t('periodTagged') + ' · ' + periodName({ key: k, label: '' }, t))
+            },
+          }, periodName({ key: k, label: '' }, t)))),
+        h('div', { className: PREFIX + '-pmenu-foot' },
+          h('span', { className: PREFIX + '-pmenu-note', title: curPeriod !== null && curPeriod.evidence !== '' ? curPeriod.evidence : undefined },
+            curPeriod === null
+              ? ''
+              : (curPeriod.source === 'auto' ? t('periodAutoHint') : '')
+                + (curPeriod.evidence !== '' ? (curPeriod.source === 'auto' ? ' · ' : '') + curPeriod.evidence : '')),
+          curPeriod === null
+            ? null
+            : h('button', {
+              type: 'button',
+              role: 'menuitem',
+              className: PREFIX + '-pbtn',
+              style: { '--pw-pc': PERIOD_COLOR.none },
+              onClick: () => {
+                const next = readPeriodTags()
+                // 墓碑：用户明确不要这个标签，自动识别以后也不许再贴回来
+                next[menu.rowId] = { key: 'none', label: '', source: 'manual', at: Date.now(), evidence: '' }
+                writePeriodTags(next)
+                setPeriodTags(next)
+                closeMenu()
+                showFlash(t('periodCleared'))
+              },
+            }, t('menuPeriodClear'))),
         h('div', { className: PREFIX + '-menu-label', 'aria-hidden': 'true' }, t('menuGroupCopy')),
         h('button', {
           type: 'button',
