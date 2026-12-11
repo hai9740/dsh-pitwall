@@ -116,7 +116,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-12-11.10'
+    const BUILD = '2026-12-11.12'
 
     const RAIL_W = 44
     // 窄条一排最多画 10 个槽位（9 颗会话点 + 1 颗「＋N」）。槽位固定，超出时不许悄悄吞掉：
@@ -1925,7 +1925,7 @@ const BOOT_AT = Date.now()
 .${PREFIX}-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .${PREFIX}-snap{position:fixed;top:0;bottom:0;width:3px;border-radius:2px;background:var(--dsw-alias-brand-primary,#1476ff);opacity:0;pointer-events:none;z-index:59;transition:opacity var(--pw-dur-2) var(--pw-ease-std)}
 .${PREFIX}-snap[data-on="1"]{opacity:.6}
-.${PREFIX}-menu{position:fixed;z-index:70;min-width:132px;padding:4px;border-radius:10px;background:var(--dsw-alias-card-fill,#fff);border:1px solid var(--dsw-alias-border-l2,rgba(0,0,0,.12));box-shadow:0 12px 30px rgb(0 0 0 / .22);animation:${PREFIX}-in var(--pw-dur-2) var(--pw-ease-out)}
+.${PREFIX}-menu{position:fixed;z-index:70;min-width:132px;max-height:calc(100vh - 16px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:4px;border-radius:10px;background:var(--dsw-alias-card-fill,#fff);border:1px solid var(--dsw-alias-border-l2,rgba(0,0,0,.12));box-shadow:0 12px 30px rgb(0 0 0 / .22);animation:${PREFIX}-in var(--pw-dur-2) var(--pw-ease-out)}
 .${PREFIX}-menu button{all:unset;display:block;width:100%;box-sizing:border-box;cursor:pointer;font-size:11px;line-height:1;padding:7px 9px;border-radius:7px;color:var(--dsw-alias-label-primary,#222)}
 .${PREFIX}-menu button:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.06))}
 .${PREFIX}-menu button[data-on]{color:var(--dsw-alias-state-error-primary,#d33);font-weight:600}
@@ -7542,6 +7542,29 @@ function WhaleMark(props) {
       // 两个形态各自量一次高度：垂直居中要用「自己」的高度，不能用另一态的高度
       const [sizes, setSizes] = React.useState({ rail: 0, card: 0 })
       const [menu, setMenu] = React.useState(null)
+      const menuRef = React.useRef(null)
+      // 第173轮：右键菜单会随功能变长（周期标签 + 复制 + 管理 + 归档），
+      // 在 1132 高的窗口里从行中间弹出来会超出屏幕底部。这里在提交前量一次：
+      // 先按视口限高（CSS 也有兜底 max-height），再往上挪到能完整放下；
+      // 窗口矮到实在放不下时菜单自己滚动，绝不把「管理/归档」丢掉。
+      React.useLayoutEffect(() => {
+        const el = menuRef.current
+        if (menu === null || el === null || el === undefined) return
+        const vw = Number(window.innerWidth) || 1200
+        const vh = Number(window.innerHeight) || 800
+        const margin = 8
+        const maxH = Math.max(180, vh - margin * 2)
+        el.style.maxHeight = maxH + 'px'
+        const hgt = el.offsetHeight
+        let top = menu.y
+        if (top + hgt > vh - margin) top = Math.max(margin, vh - hgt - margin)
+        if (top < margin) top = margin
+        el.style.top = top + 'px'
+        const wid = el.offsetWidth
+        let left = menu.x
+        if (left + wid > vw - margin) left = Math.max(margin, vw - wid - margin)
+        el.style.left = left + 'px'
+      }, [menu])
       // 重命名：{ id, value }；null 表示没在改
       const [renaming, setRenaming] = React.useState(null)
 
@@ -10399,6 +10422,7 @@ compactW: mode === 'compact',
         'div',
         {
           className: PREFIX + '-menu',
+          ref: menuRef,
           // 菜单要自己带 data-skin：它挂在卡片外面，拿不到卡片上的皮肤祖先
           'data-skin': skin === 'none' ? undefined : skin,
           'data-hour': hourKind() || undefined,
@@ -10618,6 +10642,7 @@ compactW: mode === 'compact',
         'div',
         {
           className: PREFIX + '-menu',
+          ref: menuRef,
           // 菜单要自己带 data-skin：它挂在卡片外面，拿不到卡片上的皮肤祖先
           'data-skin': skin === 'none' ? undefined : skin,
           'data-hour': hourKind() || undefined,
