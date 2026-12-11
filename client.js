@@ -83,6 +83,9 @@ function compactRowLimit(rows) {
     // key='none' 是墓碑：用户手动清掉后，别让自动识别下一轮又贴回来。
     const PERIOD_TAGS_KEY = 'dsh-pitwall:period-tags'
     const PERIOD_VIEW_KEY = 'dsh-pitwall:period-view'
+    // 周期任务分组（第 170 轮）：默认展开，收起状态跨刷新记住。
+    // 只存一个布尔：目前只有一个总分组，不是每个周期各一个。
+    const PERIOD_GROUP_KEY = 'dsh-pitwall:period-group'
     const PERIOD_KEYS = ['day', 'week', 'month', 'quarter', 'year', 'custom']
     const PERIOD_RANK = { day: 0, week: 1, month: 2, quarter: 3, year: 4, custom: 5, none: 6 }
     const PERIOD_COLOR = {
@@ -101,7 +104,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-12-11.02'
+    const BUILD = '2026-12-11.04'
 
     const RAIL_W = 44
     // 窄条一排最多画 10 个槽位（9 颗会话点 + 1 颗「＋N」）。槽位固定，超出时不许悄悄吞掉：
@@ -301,6 +304,10 @@ const BOOT_AT = Date.now()
         menuPin: '置顶这条',
         menuUnpin: '取消置顶',
         groupIdle: '更早',
+        // 周期任务单独成组（第 170 轮）：组头可点，收起后只留一行组名
+        groupPeriodic: '周期任务',
+        groupPeriodicFold: '收起周期任务',
+        groupPeriodicUnfold: '展开周期任务',
         // 周期标签（第 168 轮）
         periodDay: '每天',
         periodWeek: '每周',
@@ -541,6 +548,9 @@ const BOOT_AT = Date.now()
         menuPin: 'Pin this session',
         menuUnpin: 'Unpin',
         groupIdle: 'Earlier',
+        groupPeriodic: 'Cycle tasks',
+        groupPeriodicFold: 'Collapse cycle tasks',
+        groupPeriodicUnfold: 'Expand cycle tasks',
         periodDay: 'Daily',
         periodWeek: 'Weekly',
         periodMonth: 'Monthly',
@@ -1856,6 +1866,14 @@ const BOOT_AT = Date.now()
 [data-skin]:not([data-skin="none"]) .${PREFIX}-group[data-phase="pinned"] u{background:var(--bio-ink-3)!important}
 .${PREFIX}-group b{font-weight:600;color:var(--dsw-alias-label-secondary,#8a8f98);font-variant-numeric:tabular-nums}
 .${PREFIX}-group:first-child{padding-top:2px}
+/* 周期任务组头（第 170 轮）：整行可点折叠。只加 cursor / 焦点环 / 箭头，
+   不额外增高层高——组头的 padding 与普通组头完全一致。 */
+.${PREFIX}-group[data-fold="1"]{cursor:pointer;user-select:none;border-radius:4px;transition:background var(--pw-dur-1) linear}
+.${PREFIX}-group[data-fold="1"]:hover{background:var(--pw-tint-soft,rgba(255,255,255,.06))}
+.${PREFIX}-group[data-fold="1"]:focus-visible{outline:2px solid var(--dsw-alias-brand-primary,#1476ff);outline-offset:var(--pw-focus-offset-tight)}
+.${PREFIX}-gchev{display:flex;align-items:center;justify-content:center;width:12px;height:12px;flex:none;margin-left:-2px;color:var(--dsw-alias-label-tertiary,#9aa0a8);transition:transform .12s linear}
+.${PREFIX}-group[data-collapsed="1"] .${PREFIX}-gchev{transform:rotate(-90deg)}
+.${PREFIX}-gchev .${PREFIX}-ico{width:12px;height:12px}
 .${PREFIX}-emptyact{all:unset;cursor:pointer;display:inline-block;margin-top:8px;padding:4px 10px;border-radius:999px;font-size:10px;line-height:1;color:var(--dsw-alias-brand-primary,#1476ff);background:var(--dsw-alias-bg-multi-select,rgba(20,118,255,.12));transition:background var(--pw-dur-1) linear}
 .${PREFIX}-emptyact:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.06))}
 /* 「需刷新」提示：服务端已更新但本页还是旧模块时出现 */
@@ -7346,6 +7364,8 @@ function WhaleMark(props) {
       // 周期标签 / 周期视图（第 168 轮）
       const [periodTags, setPeriodTags] = React.useState(readPeriodTags)
       const [periodView, setPeriodView] = React.useState(readPeriodView)
+      // 周期任务组是展开还是收起（第 170 轮）：默认展开，用户点一次记住
+      const [periodGroupCollapsed, setPeriodGroupCollapsed] = React.useState(() => readFlag(PERIOD_GROUP_KEY, false))
       // 底栏统计周期（今日/本周/本月），一个位置循环切换
       const [period, setPeriod] = React.useState(readPeriod)
       // 搜索词存 localStorage：刷新后不用重输；清空即恢复全部。也方便离线测试注入。
@@ -8217,9 +8237,24 @@ function WhaleMark(props) {
       const pinnedSet = new Set(pinned)
       const pinRows = mode === 'full' ? allRows.filter((row) => pinnedSet.has(row.id)) : []
       const pinIdSet = new Set(pinRows.map((row) => row.id))
-      // 「另有 N · 展开」只管非置顶行：置顶行永远全在，不参与分批
-      const restRows = (mode === 'full' ? allRows.filter((row) => !pinIdSet.has(row.id)) : allRows).slice(0, limit)
-      const rows = pinRows.concat(restRows)
+      // 周期任务单独成组（第 170 轮）：从 allRows 里取，不受「另有 N」的 limit 截断——
+      // 周期任务往往是旧会话，按状态排会沉到「更早」的十几行之外，从 restRows 取等于
+      // 「标签打了但分组里一条都没有」。置顶行例外：它已经在上面的置顶组里，不能再出现一次。
+      const isPeriodicRow = (row) => row.periodTag !== null && row.periodTag !== undefined && row.periodTag.key !== 'none'
+      const periodRows = mode === 'full'
+        ? allRows.filter((row) => !pinIdSet.has(row.id) && isPeriodicRow(row)).slice()
+          .sort((a, b) => {
+            const rankOf = (r) => {
+              const k = PERIOD_RANK[r.periodTag.key]
+              return typeof k === 'number' ? k : PERIOD_RANK.custom
+            }
+            return rankOf(a) - rankOf(b)
+          })
+        : []
+      const periodIdSet = new Set(periodRows.map((row) => row.id))
+      // 「另有 N · 展开」只管非置顶、非周期行：置顶和周期行永远全在，不参与分批
+      const restRows = (mode === 'full' ? allRows.filter((row) => !pinIdSet.has(row.id) && !periodIdSet.has(row.id)) : allRows).slice(0, limit)
+      const rows = pinRows.concat(periodRows).concat(restRows)
 
       // ── 第 163/164 轮：列表滚动的两条纪律 ──
       // 第 161 轮把 .body 变成滚动容器之后，多出一种「看不到」和一种「被顶走」：
@@ -8277,11 +8312,23 @@ function WhaleMark(props) {
         // 否则同一周的会话被拆成「置顶」和「每周」两段，读起来反而乱。
         grouped = periodGroups(rows)
       } else {
-        grouped = pinRows.length === 0
-          ? groupRows(rows)
-          : [{ kind: 'group', phase: 'pinned', count: pinRows.length }]
-            .concat(pinRows.map((row) => ({ kind: 'row', row })))
-            .concat(groupRows(restRows))
+        const parts = []
+        if (pinRows.length > 0) {
+          parts.push({ kind: 'group', phase: 'pinned', count: pinRows.length })
+          for (const row of pinRows) parts.push({ kind: 'row', row })
+        }
+        // 周期任务单独一组：可折叠，默认展开。组内按 日→周→月→季→年→自定义 排，
+        // 同一档内保持原来的状态/时间顺序（sort 是稳定的）。
+        if (periodRows.length > 0) {
+          parts.push({
+            kind: 'group', phase: 'periodic', count: periodRows.length,
+            collapsible: true, collapsed: periodGroupCollapsed,
+          })
+          if (!periodGroupCollapsed) for (const row of periodRows) parts.push({ kind: 'row', row })
+        }
+        const phaseGroups = groupRows(restRows)
+        for (const item of phaseGroups) parts.push(item)
+        grouped = parts
       }
       // 面板闪光：只要「刚完成（90 秒内）」的行**新出现**一条就触发一次。
       // 用 id 集合做键——同一行反复重渲染不会重复闪。
@@ -9817,13 +9864,38 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
                       className: PREFIX + '-group',
                       'data-phase': item.period === undefined ? item.phase : undefined,
                       'data-period': item.period,
-                      role: 'presentation',
+                      'data-fold': item.collapsible ? '1' : undefined,
+                      'data-collapsed': item.collapsible && item.collapsed ? '1' : undefined,
+                      role: item.collapsible ? 'button' : 'presentation',
+                      tabIndex: item.collapsible ? 0 : undefined,
+                      'aria-expanded': item.collapsible ? (item.collapsed ? 'false' : 'true') : undefined,
+                      'aria-label': item.collapsible ? (t('groupPeriodic') + ' ' + item.count + ' · ' + t(item.collapsed ? 'groupPeriodicUnfold' : 'groupPeriodicFold')) : undefined,
+                      onClick: item.collapsible
+                        ? (e) => {
+                          e.preventDefault()
+                          e.stopPropagation()
+                          const next = !periodGroupCollapsed
+                          setPeriodGroupCollapsed(next)
+                          writeFlag(PERIOD_GROUP_KEY, next)
+                        }
+                        : undefined,
+                      onKeyDown: item.collapsible
+                        ? (e) => {
+                          if (e.key !== 'Enter' && e.key !== ' ') return
+                          e.preventDefault()
+                          e.stopPropagation()
+                          const next = !periodGroupCollapsed
+                          setPeriodGroupCollapsed(next)
+                          writeFlag(PERIOD_GROUP_KEY, next)
+                        }
+                        : undefined,
                       style: {
                         '--row-i': String(index),
                         '--pw-pc': item.period !== undefined ? (PERIOD_COLOR[item.period] || PERIOD_COLOR.none) : undefined,
                       },
                     },
-                    h('u', { style: { background: item.period !== undefined ? (PERIOD_COLOR[item.period] || PERIOD_COLOR.none) : (item.phase === 'pinned' ? DOT.wait : (DOT[item.phase] || 'transparent')) } }),
+                    item.collapsible ? h('span', { className: PREFIX + '-gchev', 'aria-hidden': 'true' }, h(IconCaret)) : null,
+                    h('u', { style: { background: item.period !== undefined ? (PERIOD_COLOR[item.period] || PERIOD_COLOR.none) : (item.phase === 'pinned' ? DOT.wait : (item.phase === 'periodic' ? PERIOD_COLOR.month : (DOT[item.phase] || 'transparent'))) } }),
                     item.period !== undefined
                       ? h('span', { className: PREFIX + '-pglabel', 'data-k': item.period }, item.period === 'none' ? t('periodNone') : periodName({ key: item.period, label: '' }, t))
                       : t('group' + item.phase.charAt(0).toUpperCase() + item.phase.slice(1)),

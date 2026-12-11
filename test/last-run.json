@@ -1,7 +1,7 @@
 {
-  "at": "2026-12-11T02:50:53.645Z",
-  "groups": 71,
-  "pass": 1080,
+  "at": "2026-12-11T05:11:19.807Z",
+  "groups": 72,
+  "pass": 1097,
   "perGroup": [
     {
       "name": "toc-halfbroken",
@@ -356,6 +356,11 @@
     {
       "name": "period-compact",
       "pass": 8,
+      "ok": true
+    },
+    {
+      "name": "period-fold",
+      "pass": 17,
       "ok": true
     }
   ]

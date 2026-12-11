@@ -98,11 +98,28 @@ const posOf = async (id) => page.evaluate((rid) => {
   if (b === null || b === undefined || r === null || r === undefined) return null
   return Math.round(r.offsetTop - b.scrollTop)
 }, id)
+// 等滚动真的停下来：全量测试并行时机器很忙，固定 800ms 有时会量在
+// 「React 已经提交、但滚动补偿还没写完」的中间态（第 170 轮全量里 A4/A6 偶发红，
+// 单跑三次全绿）。判据不是「等够久」，而是「连续两次采样 top/rows/max 都不变」。
+const settleScroll = async () => {
+  let prev = ''
+  for (let i = 0; i < 40; i += 1) {
+    const s = await page.evaluate(() => {
+      const b = document.querySelector('.dsh-pitwall-body')
+      if (b === null || b === undefined) return 'none'
+      return Math.round(b.scrollTop) + '/' + Math.round(b.scrollHeight) + '/' + document.querySelectorAll('.dsh-pitwall-row').length
+    })
+    if (s === prev) return
+    prev = s
+    await page.waitForTimeout(120)
+  }
+}
 const setTop = async (v) => {  await page.evaluate((t) => {
     const b = document.querySelector('.dsh-pitwall-body')
     if (b) b.scrollTop = t
   }, v)
   await page.waitForTimeout(320)
+  await settleScroll()
 }
 // 往列表里插新会话（模拟轮询发现「刚到的」）：新会话时间最新 → 排最前
 const live = []
@@ -124,6 +141,7 @@ const push = async (extra) => {
     window.__set(all, byId, new Map())
   }, { ids, titles, live, now: Date.now() })
   await page.waitForTimeout(800)
+  await settleScroll()
 }
 const search = async (text) => {
   await page.evaluate((v) => {
