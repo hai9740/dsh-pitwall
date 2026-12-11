@@ -1,7 +1,7 @@
 {
-  "at": "2026-12-10T11:05:25.665Z",
-  "groups": 70,
-  "pass": 1072,
+  "at": "2026-12-11T02:50:53.645Z",
+  "groups": 71,
+  "pass": 1080,
   "perGroup": [
     {
       "name": "toc-halfbroken",
@@ -351,6 +351,11 @@
     {
       "name": "period-tag",
       "pass": 30,
+      "ok": true
+    },
+    {
+      "name": "period-compact",
+      "pass": 8,
       "ok": true
     }
   ]

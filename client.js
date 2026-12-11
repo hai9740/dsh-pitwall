@@ -101,7 +101,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-12-10.04'
+    const BUILD = '2026-12-11.02'
 
     const RAIL_W = 44
     // 窄条一排最多画 10 个槽位（9 颗会话点 + 1 颗「＋N」）。槽位固定，超出时不许悄悄吞掉：
@@ -1524,7 +1524,9 @@ const BOOT_AT = Date.now()
 .${PREFIX}-ttlrow > .${PREFIX}-ttl{flex:1;min-width:0}
 .${PREFIX}-ptag{flex:none;display:inline-flex;align-items:center;height:13px;padding:0 4px;border-radius:6.5px;font-size:8.5px;line-height:1;font-weight:700;letter-spacing:.02em;white-space:nowrap;color:var(--pw-pc,#64748b);background:color-mix(in srgb,var(--pw-pc,#64748b) 15%,transparent);border:1px solid color-mix(in srgb,var(--pw-pc,#64748b) 34%,transparent);pointer-events:none;user-select:none}
 .${PREFIX}-ptag[data-src="auto"]{border-style:dashed}
-.${PREFIX}-row[data-compact="1"] .${PREFIX}-ptag{display:none}
+/* 紧凑行（非今天的旧会话）也必须显示周期标签：先生给旧会话打标后看不见，
+   等于标签功能对「历史会话」整段失效（第 169 轮真机反馈）。只缩小，不隐藏。 */
+.${PREFIX}-row[data-compact="1"] .${PREFIX}-ptag{height:12px;padding:0 3px;border-radius:6px;font-size:8.5px;opacity:.92}
 .${PREFIX}-group .${PREFIX}-ptag{height:15px;padding:0 5px;font-size:10px}
 /* 右键菜单里的六宫格：每个格子本身就是一个小胶囊，点一下即打标 */
 .${PREFIX}-pmenu{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;padding:2px 8px 6px}
