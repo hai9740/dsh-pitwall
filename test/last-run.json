@@ -1,7 +1,7 @@
 {
-  "at": "2026-12-11T05:11:19.807Z",
+  "at": "2026-12-11T06:16:30.729Z",
   "groups": 72,
-  "pass": 1097,
+  "pass": 1098,
   "perGroup": [
     {
       "name": "toc-halfbroken",
@@ -280,7 +280,7 @@
     },
     {
       "name": "visibility-scan",
-      "pass": 8,
+      "pass": 9,
       "ok": true
     },
     {

@@ -104,7 +104,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-12-11.04'
+    const BUILD = '2026-12-11.06'
 
     const RAIL_W = 44
     // 窄条一排最多画 10 个槽位（9 颗会话点 + 1 颗「＋N」）。槽位固定，超出时不许悄悄吞掉：
@@ -158,7 +158,6 @@ const BOOT_AT = Date.now()
         rejectOnceHint: '拒绝 —— 这次工具调用失败，会话继续（不会中止整轮）',
         stopTurn: '停止这一轮',
         stopTurnHint: '停止 —— 只中止这一轮，队列还在；停止不可撤销，只能重新发一句',
-    goToSession: '进入这个会话（日志和产出都在里面）',
         stopping: '停止中…',
         rejectOnce: '拒绝',
         answerFailed: '没答上，去会话里处理',
@@ -414,7 +413,6 @@ const BOOT_AT = Date.now()
         rejectOnceHint: 'Reject — this tool call fails, the turn continues (not aborted)',
         stopTurn: 'Stop this turn',
         stopTurnHint: 'Stop — aborts this turn only, the queue stays; cannot be undone',
-    goToSession: 'Open this session (logs and output are inside)',
         stopping: 'Stopping…',
         rejectOnce: 'Reject',
         answerFailed: 'Could not answer',
@@ -963,17 +961,7 @@ const BOOT_AT = Date.now()
 }
 .${PREFIX}-stopb[data-busy="1"]{opacity:.6;cursor:progress}
 .${PREFIX}-stopb:focus-visible{outline:2px solid var(--bio-mint,#7FD9B4);outline-offset:var(--pw-focus-offset-tight)}
-/* 行级入口（第 36 轮）：尺寸和停止按钮一致，但用 mint 而不是 rose ——
-   「进入」不是危险动作，不该染成红色。 */
-.${PREFIX}-go{
-  width:18px;height:18px;padding:0;border:1px solid var(--dsw-alias-border-l2,rgba(0,0,0,.12));
-  border-radius:5px;background:transparent;cursor:pointer;line-height:1;
-  font-size:10px;color:var(--dsw-alias-label-secondary,#8a8f98);
-  transition:background var(--pw-dur-2) var(--pw-ease-out),color var(--pw-dur-2) var(--pw-ease-out);
-}
-.${PREFIX}-go:hover{background:rgba(127,217,180,.16);color:var(--bio-mint,#7FD9B4);border-color:var(--bio-mint,#7FD9B4)}
-.${PREFIX}-go:focus-visible{outline:2px solid var(--bio-mint,#7FD9B4);outline-offset:var(--pw-focus-offset-tight)}
-/* 子会话展开按钮（第 52 轮）：比 ↗ 略宽（要放下「8 ▾」），但同样 18px 高，
+/* 子会话展开按钮（第 52 轮）：比停止按钮略宽（要放下「8 ▾」），但同样 18px 高，
    这样它不会把行撑高。默认折叠 = 一行都不占，先生说的「太占空间」根治在这。 */
 .${PREFIX}-kidbtn{
   min-width:16px;height:18px;padding:0 1px;margin-right:2px;
@@ -7136,18 +7124,11 @@ function WhaleMark(props) {
         avatar === true && row.phase === 'wait'
           ? h('span', { className: PREFIX + '-avatar', key: 'sk-avatar', title: '在等你' }, h(WhaleGirlMark))
           : null,
-        // 行级入口（第 36 轮）。
-        // 可观测性评审判定【不达标】的那一刀正是这个：「现在 0 个 a[href]，
-        // 唯一动作是切会话。四家参考产品都能从『看到一个 agent』走到『它的日志』；
-        // 这一条不过，看板就只是记分牌。」
-        //
-        // 查证过 DSH 的契约：没有 openLog / revealFile 这类 API；
-        // 日志在会话内部，所以「打开会话」就是「走到日志」的唯一正路（openSession）。
-        // 原来只能靠「点整行」，那是一个看不见的 affordance ——
-        // 这轮给它一个看得见的按钮（↗）。
-        // ⚠ 不要用 narrow 做条件：narrow = (mode !== 'rail')，满宽时也是 true，
-        // 判断 narrow !== true 的话按钮永远不显示（我第一版就这么错了）。
-        // 18px 宽，歌档也放得下，无条件显示。
+        // 行级入口（第 36 轮）与它的删除（第 171 轮）。
+        // 第 36 轮的可观测评审判定「只能点整行 = 看不见的 affordance」，于是加了一枚 ↗。
+        // 第 171 轮先生原话：「进入这个会话的按钮是多余的。」——整行本来就是 role=button、
+        // 鼠标 hover 有底色、键盘 Enter/Space 都能进；再放一枚 18px 按钮既重复又挤标题。
+        // 所以删掉可见按钮，只保留「整行可点」这一条路（别再把它加回来）。
         // 子会话展开按钮（第 52 轮）。
         // 先生原话：「你把子代理在会话展开太占空间了」——
         // 第 38 轮默认展开 8 条 = 208px。现在默认折叠，点这个才展开。
@@ -7183,14 +7164,6 @@ function WhaleMark(props) {
             className: PREFIX + '-kidmore-ico' + (kidsOpen === true ? ' is-open' : ''),
           }, h(IconCaret, null)))
           : null,
-        h('button', {
-          type: 'button',
-          className: PREFIX + '-go',
-          key: 'sk-go',
-          title: t('goToSession'),
-          'aria-label': t('goToSession'),
-          onClick: (e) => { e.stopPropagation(); onOpen(row.id) },
-        }, '↗'),
         // 只在 phase==='run' 的行出现；点下去变成「停止中…」并禁用，
         // 直到下一轮轮询把这一行从 run 改掉才复位 —— 见上面 askStop 的注释。
         canStop === true

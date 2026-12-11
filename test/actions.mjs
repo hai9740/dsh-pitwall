@@ -413,12 +413,13 @@ try {
     const r = await w.page.evaluate(() => ({
       stop: document.querySelectorAll('.dsh-pitwall-stopb').length,
       go: document.querySelectorAll('.dsh-pitwall-go').length,
+      rows: document.querySelectorAll('.dsh-pitwall-row[role="button"]').length,
     }))
     console.log('features.cancel=false 时: ' + JSON.stringify(r))
     check('⑤b features.cancel=false → 停止按钮不出现（不给假 affordance）',
       r.stop === 0, '找到 ' + r.stop + ' 个停止按钮')
-    check('⑤b features.cancel=false 时，进入按钮仍在（那是客户端自己的能力）',
-      r.go >= 1, '找到 ' + r.go + ' 个进入按钮')
+    check('⑤b 不再有单独的「进入」按钮（第 171 轮：整行就是入口，不重复画）',
+      r.go === 0 && r.rows >= 1, '进入按钮 ' + r.go + ' 个 / 可点整行 ' + r.rows + ' 条')
     await w.ctx.close()
   } finally {
     m.close()
