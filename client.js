@@ -76,8 +76,20 @@ function compactRowLimit(rows) {
     const PERIOD_KEY = 'dsh-pitwall:period'
     const PIN_KEY = 'dsh-pitwall:pinned'
     const PIN_MAX = 8
-    // 皮肤开关：默认开「生物仪表」，可在右键菜单切回原版
+    // 皮肤开关：默认开「生物仪表」，可在右键菜单直选任意一套（第172轮）
     const SKIN_KEY = 'dsh-pitwall:skin'
+    // 皮肤目录：顺序=菜单里的 4×2 网格顺序。labelKey 走 i18n，dot 是菜单色点。
+    // 前四套是原有皮肤，后四套是第172轮为先生新增的「气质皮肤」。
+    const SKIN_LIST = [
+      { key: 'none', labelKey: 'skinNone', dot: '#9aa79e' },
+      { key: 'biotech', labelKey: 'skinBiotech', dot: '#7FD9B4' },
+      { key: 'jade', labelKey: 'skinJade', dot: '#2F7F5A' },
+      { key: 'cyber', labelKey: 'skinCyber', dot: '#6FD3F2' },
+      { key: 'safety', labelKey: 'skinSafety', dot: '#C9E265' },
+      { key: 'patina', labelKey: 'skinPatina', dot: '#6FBFA8' },
+      { key: 'night', labelKey: 'skinNight', dot: '#E6B86B' },
+      { key: 'indigo', labelKey: 'skinIndigo', dot: '#8FB4F0' },
+    ]
     const SEARCH_KEY = 'dsh-pitwall:search'
     // 周期标签（第 168 轮）：会话 id -> { key, label, source:'manual'|'auto', at, evidence }
     // key='none' 是墓碑：用户手动清掉后，别让自动识别下一轮又贴回来。
@@ -104,7 +116,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-12-11.06'
+    const BUILD = '2026-12-11.10'
 
     const RAIL_W = 44
     // 窄条一排最多画 10 个槽位（9 颗会话点 + 1 颗「＋N」）。槽位固定，超出时不许悄悄吞掉：
@@ -223,6 +235,15 @@ const BOOT_AT = Date.now()
         menuCenter: '垂直居中',
         menuReset: '复位位置',
         menuDensity: '紧凑密度',
+        menuSkin: '主题皮肤',
+        skinNone: '原版',
+        skinBiotech: '薄荷',
+        skinJade: '深绿',
+        skinCyber: '赛博',
+        skinSafety: '安全',
+        skinPatina: '铜绿',
+        skinNight: '夜巡',
+        skinIndigo: '靛蓝',
         menuFx: '动效',
         fxFull: '完整',
         fxLite: '轻量',
@@ -471,6 +492,15 @@ const BOOT_AT = Date.now()
         menuCenter: 'Center vertically',
         menuReset: 'Reset position',
         menuDensity: 'Compact density',
+        menuSkin: 'Theme',
+        skinNone: 'Original',
+        skinBiotech: 'Mint',
+        skinJade: 'Deep green',
+        skinCyber: 'Cyber',
+        skinSafety: 'Safety',
+        skinPatina: 'Patina',
+        skinNight: 'Night',
+        skinIndigo: 'Indigo',
         menuFx: 'Effects',
         fxFull: 'full',
         fxLite: 'lite',
@@ -1531,6 +1561,14 @@ const BOOT_AT = Date.now()
 .${PREFIX}-pbtn{display:inline-flex;align-items:center;justify-content:center;height:22px;padding:0 4px;border-radius:6px;border:1px solid color-mix(in srgb,var(--pw-pc,#64748b) 34%,transparent);background:color-mix(in srgb,var(--pw-pc,#64748b) 12%,transparent);color:var(--pw-pc,#64748b);font-size:10.5px;font-weight:700;cursor:pointer;white-space:nowrap}
 .${PREFIX}-pbtn:hover{background:color-mix(in srgb,var(--pw-pc,#64748b) 24%,transparent)}
 .${PREFIX}-pbtn[data-on="1"]{background:var(--pw-pc,#64748b);color:#0b1512;border-color:var(--pw-pc,#64748b)}
+/* 主题皮肤：4×2 色卡直选（第172轮）。色点先说话，名字只两字，不靠长文案 */
+.${PREFIX}-skingrid{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;padding:2px 8px 6px}
+.${PREFIX}-skinbtn{all:unset;box-sizing:border-box;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;width:100%;height:36px;border-radius:7px;border:1px solid var(--bio-hair,rgba(255,255,255,.10));background:rgba(255,255,255,.025);cursor:pointer}
+.${PREFIX}-skinbtn:hover{background:rgba(255,255,255,.07)}
+.${PREFIX}-skinbtn[data-on="1"]{border-color:var(--bio-mint-line,rgba(127,217,180,.4));background:var(--bio-mint-soft,rgba(127,217,180,.12));box-shadow:inset 0 0 0 1px var(--bio-mint-line,rgba(127,217,180,.24))}
+.${PREFIX}-skindot{display:block;width:9px;height:9px;border-radius:50%;box-shadow:inset 0 0 0 1px rgba(255,255,255,.22)}
+.${PREFIX}-skinname{font-size:9.5px;line-height:1;color:var(--bio-ink-2,#8a8f98);white-space:nowrap}
+.${PREFIX}-skinbtn[data-on="1"] .${PREFIX}-skinname{color:var(--bio-mint-2,#a6e8ca);font-weight:700}
 .${PREFIX}-pmenu-foot{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:0 8px 4px}
 .${PREFIX}-pmenu-note{font-size:9.5px;color:var(--dsw-alias-label-secondary,#8a8f98);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 /* 当前会话：最重，一眼认出「我在这儿」 */
@@ -3735,6 +3773,131 @@ h2 em{font-style:normal;color:var(--bio-ink-3);text-transform:none;letter-spacin
 .beats li b{flex:none;width:58px;font-size:10.5px;color:var(--bio-cyan);font-weight:600;font-variant-numeric:tabular-nums}
 .beats li span{flex:1;font-size:11px;color:var(--bio-ink-2)}
 .beats li em{flex:none;font-style:normal;font-size:9.5px;color:var(--bio-ink-3);font-family:ui-monospace,Consolas,monospace}.footnote{margin-top:40px;padding-top:18px;border-top:1px solid var(--bio-hair);font-size:10.5px;color:var(--bio-ink-3);line-height:1.9}
+
+/* ══════════ 第172轮：四套「气质皮肤」 ══════════
+   先生原话：「帮我给会话看板多设计几个符合我气质的主题皮肤。」
+   四套都不改结构、不改行高、不加逐帧动画，只换令牌 + 一张静态光。
+   各自的识别点（缺一条就算没做出来）：
+     安全绿 safety = 石墨橄榄底 + 荧光黄绿顶边 + 更方的 10px 角
+     铜绿 patina = 深褐铜锈底 + 左边一线铜 + 温润铜绿字
+     夜巡 night  = 午夜蓝底 + 车灯暖金 + 底部冷光地平线
+     靛蓝 indigo = 藏青纸底 + 天青蓝 + 一道斜切纸光
+   为什么写在 SKIN:END 前：卡片底色是硬编码在 2236 的绿渐变，
+   同特异性必须后写才盖得住；这里写在整段最后，顺序就是保证。 */
+[data-skin="safety"]:not([data-skin="none"]){
+  --bio-void:#070A08;
+  --bio-surface:rgba(24,31,24,.88);
+  --bio-surface-2:rgba(16,22,17,.84);
+  --bio-well:rgba(9,13,10,.66);
+  --bio-row:rgba(201,226,101,.045);
+  --bio-row-hover:rgba(201,226,101,.085);
+  --bio-hair:rgba(196,214,160,.10);
+  --bio-hair-2:rgba(196,214,160,.20);
+  --bio-ink:#EDF2E2; --bio-ink-2:#A7B29A; --bio-ink-3:#6C7663;
+  --bio-mint:#C9E265; --bio-mint-2:#E2F39C;
+  --bio-mint-soft:rgba(201,226,101,.13); --bio-mint-line:rgba(201,226,101,.30);
+  --bio-mint-ring:rgba(201,226,101,.34);
+  --bio-amber:#DFAE5C; --bio-rose:#D98A8F; --bio-cyan:#8FC9E8;
+  --bio-amber-ring:rgba(223,174,92,.32); --bio-rose-ring:rgba(217,138,143,.32);
+  --bio-cyan-ring:rgba(143,201,232,.32);
+  --bio-r-lg:10px; --bio-r-md:7px; --bio-r-sm:5px;
+  --bio-celebrate:201,226,101;
+}
+[data-skin="patina"]:not([data-skin="none"]){
+  --bio-void:#0B0906;
+  --bio-surface:rgba(38,31,24,.88);
+  --bio-surface-2:rgba(26,21,16,.84);
+  --bio-well:rgba(14,11,8,.66);
+  --bio-row:rgba(205,160,120,.05);
+  --bio-row-hover:rgba(205,160,120,.09);
+  --bio-hair:rgba(205,170,135,.12);
+  --bio-hair-2:rgba(205,170,135,.22);
+  --bio-ink:#EFE7DA; --bio-ink-2:#AC9F8E; --bio-ink-3:#75695A;
+  --bio-mint:#6FBFA8; --bio-mint-2:#9BDCC7;
+  --bio-mint-soft:rgba(111,191,168,.12); --bio-mint-line:rgba(111,191,168,.28);
+  --bio-mint-ring:rgba(111,191,168,.34);
+  --bio-amber:#D6A562; --bio-rose:#C98A8F; --bio-cyan:#8FB9C9;
+  --bio-amber-ring:rgba(214,165,98,.32); --bio-rose-ring:rgba(201,138,143,.32);
+  --bio-cyan-ring:rgba(143,185,201,.32);
+  --bio-r-lg:12px; --bio-r-md:8px; --bio-r-sm:6px;
+  --bio-celebrate:111,191,168;
+}
+[data-skin="night"]:not([data-skin="none"]){
+  --bio-void:#05070C;
+  --bio-surface:rgba(19,26,40,.88);
+  --bio-surface-2:rgba(12,17,28,.84);
+  --bio-well:rgba(7,10,17,.66);
+  --bio-row:rgba(230,184,107,.04);
+  --bio-row-hover:rgba(230,184,107,.082);
+  --bio-hair:rgba(160,180,215,.10);
+  --bio-hair-2:rgba(160,180,215,.19);
+  --bio-ink:#E8EEF8; --bio-ink-2:#9FADC4; --bio-ink-3:#64718A;
+  --bio-mint:#E6B86B; --bio-mint-2:#F4D79E;
+  --bio-mint-soft:rgba(230,184,107,.12); --bio-mint-line:rgba(230,184,107,.30);
+  --bio-mint-ring:rgba(230,184,107,.34);
+  --bio-amber:#E08A4F; --bio-rose:#D98A9C; --bio-cyan:#8FC9E8;
+  --bio-amber-ring:rgba(224,138,79,.32); --bio-rose-ring:rgba(217,138,156,.32);
+  --bio-cyan-ring:rgba(143,201,232,.32);
+  --bio-r-lg:14px; --bio-r-md:10px; --bio-r-sm:7px;
+  --bio-celebrate:230,184,107;
+}
+[data-skin="indigo"]:not([data-skin="none"]){
+  --bio-void:#070A12;
+  --bio-surface:rgba(22,30,48,.88);
+  --bio-surface-2:rgba(14,20,35,.84);
+  --bio-well:rgba(8,12,22,.66);
+  --bio-row:rgba(143,180,240,.045);
+  --bio-row-hover:rgba(143,180,240,.085);
+  --bio-hair:rgba(150,175,220,.10);
+  --bio-hair-2:rgba(150,175,220,.19);
+  --bio-ink:#E8EEFA; --bio-ink-2:#9CAAC6; --bio-ink-3:#626F8C;
+  --bio-mint:#8FB4F0; --bio-mint-2:#B9D2FA;
+  --bio-mint-soft:rgba(143,180,240,.12); --bio-mint-line:rgba(143,180,240,.28);
+  --bio-mint-ring:rgba(143,180,240,.32);
+  --bio-amber:#D9AE6A; --bio-rose:#D98A9C; --bio-cyan:#8FC9E8;
+  --bio-amber-ring:rgba(217,174,106,.32); --bio-rose-ring:rgba(217,138,156,.32);
+  --bio-cyan-ring:rgba(143,201,232,.32);
+  --bio-r-lg:12px; --bio-r-md:9px; --bio-r-sm:6px;
+  --bio-celebrate:143,180,240;
+}
+/* 四张卡面：底色 + 一条静态光。卡和窄条都要，不然收起后像换了个插件 */
+[data-skin="safety"]:not([data-skin="none"]) .dsh-pitwall-card,[data-skin="safety"]:not([data-skin="none"]) .dsh-pitwall-rail{
+  background:linear-gradient(180deg,rgb(38,46,37) 0%,rgb(24,30,24) 44%,rgb(14,18,15) 100%);
+  box-shadow:inset 0 2px 0 rgba(201,226,101,.55),inset 0 1px 0 rgba(255,255,255,.08),0 26px 70px -34px rgba(0,0,0,.88);
+}
+[data-skin="patina"]:not([data-skin="none"]) .dsh-pitwall-card,[data-skin="patina"]:not([data-skin="none"]) .dsh-pitwall-rail{
+  background:linear-gradient(180deg,rgb(48,41,33) 0%,rgb(28,24,19) 46%,rgb(15,13,11) 100%);
+  box-shadow:inset 0 0 0 1px rgba(184,115,51,.24),inset 0 1px 0 rgba(255,214,170,.10),0 26px 70px -34px rgba(0,0,0,.90);
+}
+[data-skin="night"]:not([data-skin="none"]) .dsh-pitwall-card,[data-skin="night"]:not([data-skin="none"]) .dsh-pitwall-rail{
+  background:linear-gradient(180deg,rgb(21,29,46) 0%,rgb(12,17,29) 48%,rgb(7,10,17) 100%);
+  box-shadow:inset 0 1px 0 rgba(255,230,190,.08),inset 0 0 0 1px rgba(160,180,215,.06),0 26px 70px -34px rgba(0,0,0,.92);
+}
+[data-skin="indigo"]:not([data-skin="none"]) .dsh-pitwall-card,[data-skin="indigo"]:not([data-skin="none"]) .dsh-pitwall-rail{
+  background:linear-gradient(180deg,rgb(25,34,55) 0%,rgb(14,20,35) 48%,rgb(8,12,21) 100%);
+  box-shadow:inset 0 0 0 1px rgba(143,180,240,.10),inset 0 1px 0 rgba(200,220,255,.08),0 26px 70px -34px rgba(0,0,0,.90);
+}
+/* 静态光：只画一次，不参与动画 */
+[data-skin="safety"]:not([data-skin="none"]) .dsh-pitwall-card::before,[data-skin="safety"]:not([data-skin="none"]) .dsh-pitwall-rail::before{
+  content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:0;
+  background:linear-gradient(90deg,transparent 0%,rgba(201,226,101,.10) 50%,transparent 100%) top/100% 1px no-repeat,
+             radial-gradient(120% 55% at 50% 0%,rgba(201,226,101,.07),transparent 62%);
+}
+[data-skin="patina"]:not([data-skin="none"]) .dsh-pitwall-card::before,[data-skin="patina"]:not([data-skin="none"]) .dsh-pitwall-rail::before{
+  content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:0;
+  background:linear-gradient(180deg,transparent 0%,rgba(184,115,51,.30) 32%,rgba(111,191,168,.24) 72%,transparent 100%) left/1px 100% no-repeat,
+             radial-gradient(90% 52% at 0% 0%,rgba(184,115,51,.14),transparent 62%);
+}
+[data-skin="night"]:not([data-skin="none"]) .dsh-pitwall-card::before,[data-skin="night"]:not([data-skin="none"]) .dsh-pitwall-rail::before{
+  content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:0;
+  background:radial-gradient(100% 44% at 50% 0%,rgba(230,184,107,.10),transparent 64%),
+             linear-gradient(90deg,transparent 0%,rgba(143,185,232,.20) 50%,transparent 100%) bottom/100% 1px no-repeat;
+}
+[data-skin="indigo"]:not([data-skin="none"]) .dsh-pitwall-card::before,[data-skin="indigo"]:not([data-skin="none"]) .dsh-pitwall-rail::before{
+  content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:0;
+  background:linear-gradient(115deg,rgba(185,210,250,.075) 0%,transparent 38%),
+             radial-gradient(90% 50% at 100% 0%,rgba(143,180,240,.08),transparent 60%);
+}
 /* ══════ SKIN:END ══════ */
 
 /* 深夜覆盖：比上面那组多一个 [data-hour="night"]，特异性更高，能盖住。
@@ -3862,7 +4025,11 @@ h2 em{font-style:normal;color:var(--bio-ink-3);text-transform:none;letter-spacin
     function readSkin() {
       try {
         const raw = window.localStorage.getItem(SKIN_KEY)
-        if (raw === 'none' || raw === 'cyber' || raw === 'jade') return raw
+        // 认的皮肤 = 菜单里那 8 套（第172轮起不再写死三套；写死的旧实现在这里
+        // 会把新皮肤悄悄回落成 biotech，切了跟没切一样）
+        for (let i = 0; i < SKIN_LIST.length; i += 1) {
+          if (raw === SKIN_LIST[i].key) return raw
+        }
       } catch (_) {}
       return 'biotech'
     }
@@ -7436,9 +7603,16 @@ function WhaleMark(props) {
             document.fonts.ready !== undefined && typeof document.fonts.ready.then === 'function') {
           document.fonts.ready.then(refresh).catch(function () {})
         }
+        // 第172轮补：`document.fonts.ready` 只保证字体文件就绪，不保证这一帧已经用新字体重排。
+        // 弱机全量压测时实测布局表仍停在字体前的宇宙（s3 top 171 vs 实际 198，差 27px），
+        // 新会话一来就按旧表补 75px（应为 48px），视野反而跳走。两个延时快照兜住晚到的重排。
+        const late1 = window.setTimeout(refresh, 350)
+        const late2 = window.setTimeout(refresh, 1200)
         window.addEventListener('resize', refresh)
         return function () {
           alive = false
+          window.clearTimeout(late1)
+          window.clearTimeout(late2)
           window.removeEventListener('resize', refresh)
         }
       }, [])
@@ -10532,18 +10706,32 @@ compactW: mode === 'compact',
             closeMenu()
           },
         }, t('menuFx') + '：' + (fx === 'full' ? t('fxFull') : fx === 'lite' ? t('fxLite') : t('fxOff'))),
-        // 皮肤开关：三态循环（生物仪表 → 赛博仪表 → 原版），切完立即生效，不用刷新
-        h('button', {
-          type: 'button',
-          role: 'menuitem',
-          onClick: () => {
-            // 三档轮换：生物仪表 → 深绿 → 赛博 → 原版 → 生物仪表
-        const next = skin === 'biotech' ? 'jade' : skin === 'jade' ? 'cyber' : skin === 'cyber' ? 'none' : 'biotech'
-            setSkin(next)
-            try { window.localStorage.setItem(SKIN_KEY, next) } catch (_) {}
-            closeMenu()
+        // 主题皮肤：8 套直选（第172轮。旧版是三态循环，加到第 4 套就回不去了）
+        h('div', { className: PREFIX + '-menu-label', 'aria-hidden': 'true' }, t('menuSkin')),
+        h('div', { className: PREFIX + '-skingrid', role: 'group', 'aria-label': t('menuSkin') },
+          SKIN_LIST.map((it) => h('button', {
+            key: 'sk-' + it.key,
+            type: 'button',
+            role: 'menuitemradio',
+            className: PREFIX + '-skinbtn',
+            'data-on': skin === it.key ? '1' : undefined,
+            'aria-checked': skin === it.key ? 'true' : 'false',
+            title: t(it.labelKey),
+            // 每格带自己主题色的极淡底和描边：不点开也知道哪格是什么颜色
+            style: {
+              background: skin === it.key ? undefined : it.dot + '14',
+              borderColor: it.dot + '3d',
+            },
+            onClick: () => {
+              setSkin(it.key)
+              try { window.localStorage.setItem(SKIN_KEY, it.key) } catch (_) {}
+              closeMenu()
+            },
           },
-        }, '皮肤：' + (skin === 'biotech' ? '生物仪表' : skin === 'jade' ? '深绿' : skin === 'cyber' ? '赛博仪表' : '原版') + '（点一下切换）'),
+          h('span', { className: PREFIX + '-skindot', style: { background: it.dot }, 'aria-hidden': 'true' }),
+          h('span', { className: PREFIX + '-skinname' }, t(it.labelKey))
+          ))
+        ),
         // 三档演示共用一个构造器：点已选中的那档就是关掉（互斥，同时只能演一档）
         demoMenuItem('wait', t('menuDemoWait')),
         demoMenuItem('fail', t('menuDemoFail')),
