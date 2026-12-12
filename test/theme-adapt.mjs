@@ -1,4 +1,4 @@
-﻿// 第179轮（兼容性评审）：DSH 明暗主题适配。
+// 第179轮（兼容性评审）：DSH 明暗主题适配。
 // 判据不是「声明了浅色变量」，而是真挂载后量字体颜色、卡片底色、强调色：
 //   1) 浅色下标题必须是深墨（相对亮度 < .35），深色下必须是亮墨（> .55）；
 //   2) 浅色下标题对白底的对比度 >= 4.5（WCAG AA 正文门槛）；
@@ -69,18 +69,53 @@ const probe = async (skin, dark) => {
       return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05)
     }
     const ink = parse(ts.color)
+    const group = document.querySelector('.dsh-pitwall-group')
+    const gs = group ? getComputedStyle(group) : null
+    const filter = document.querySelector('.dsh-pitwall-filters button[data-on]')
+    const fs2 = filter ? getComputedStyle(filter) : null
+    const gc = gs ? parse(gs.color) : null
+    const fc = fs2 ? parse(fs2.color) : null
     return {
       ink: ts.color,
       inkLum: ink ? lum(ink) : -1,
       inkContrastWhite: ink ? contrast(ink, { r: 255, g: 255, b: 255 }) : 0,
+      groupContrastWhite: gc ? contrast(gc, { r: 255, g: 255, b: 255 }) : 0,
+      filterContrastWhite: fc ? contrast(fc, { r: 255, g: 255, b: 255 }) : 0,
       bg: cs.backgroundImage,
       border: cs.boxShadow,
       mint: cs.getPropertyValue('--bio-mint').trim(),
       mintLum: (() => { const c = parse(cs.getPropertyValue('--bio-mint')); return c ? lum(c) : -1 })(),
     }
   })
+  const menu = await page.evaluate(async () => {
+    const row = document.querySelector('.dsh-pitwall-row')
+    if (!row) return null
+    const r = row.getBoundingClientRect()
+    row.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: Math.round(r.left + 40), clientY: Math.round(r.top + 10) }))
+    await new Promise((resolve) => setTimeout(resolve, 350))
+    const el = document.querySelector('.dsh-pitwall-menu')
+    if (!el) return null
+    const cs = getComputedStyle(el)
+    const btn = el.querySelector('button') || el
+    const bs = getComputedStyle(btn)
+    const parse = (raw) => {
+      const m = String(raw).match(/rgba?\(([^)]+)\)/)
+      if (m) { const p = m[1].split(',').map((x) => parseFloat(x)); return { r: p[0], g: p[1], b: p[2], a: p.length > 3 ? p[3] : 1 } }
+      const h = String(raw).trim().match(/^#([0-9a-f]{6})$/i)
+      if (h) { const n = parseInt(h[1], 16); return { r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255, a: 1 } }
+      return null
+    }
+    const lin = (v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4) }
+    const lum = (c) => 0.2126 * lin(c.r) + 0.7152 * lin(c.g) + 0.0722 * lin(c.b)
+    const over = (c, bg) => c && bg ? { r: c.r * c.a + bg.r * (1 - c.a), g: c.g * c.a + bg.g * (1 - c.a), b: c.b * c.a + bg.b * (1 - c.a) } : c
+    const white = { r: 255, g: 255, b: 255 }
+    const bg = over(parse(cs.backgroundColor) || white, white)
+    const ink = over(parse(bs.color) || { r: 0, g: 0, b: 0, a: 1 }, bg)
+    const contrast = (a, b) => (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05)
+    return { bg: cs.backgroundColor, color: bs.color, contrast: ink && bg ? contrast(ink, bg) : 0 }
+  })
   await ctx.close()
-  return out
+  return { ...out, menu }
 }
 
 for (const s of SKINS) {
@@ -90,6 +125,9 @@ for (const s of SKINS) {
   check(`${s}：浅色标题对白底 >= 4.5`, !!light && light.inkContrastWhite >= 4.5, light ? light.inkContrastWhite.toFixed(2) : 'no title')
   check(`${s}：卡片底色由深转浅`, !!light && !!dark && light.bg !== dark.bg && light.bg.indexOf('255, 255, 255') >= 0, light ? light.bg.slice(0, 36) : 'no card')
   check(`${s}：强调色浅色下更深`, !!light && !!dark && light.mintLum >= 0 && dark.mintLum >= 0 && light.mintLum < dark.mintLum, light && dark ? `${light.mint}/${dark.mint}` : 'no mint')
+  check(`${s}：浅色组标题对白底 >= 4.5`, !!light && light.groupContrastWhite >= 4.5, light ? light.groupContrastWhite.toFixed(2) : 'no group')
+  check(`${s}：浅色选中筛选对白底 >= 4.5`, !!light && light.filterContrastWhite >= 4.5, light ? light.filterContrastWhite.toFixed(2) : 'no filter')
+  check(`${s}：浅色右键菜单字对底 >= 4.5`, !!light && !!light.menu && light.menu.contrast >= 4.5, light && light.menu ? `${light.menu.color} on ${light.menu.bg} = ${light.menu.contrast.toFixed(2)}` : 'no menu')
 }
 
 await browser.close()

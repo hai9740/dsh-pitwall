@@ -119,7 +119,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-12-12.12'
+    const BUILD = '2026-12-13.02'
 
     const RAIL_W = 44
     // 窄条一排最多画 10 个槽位（9 颗会话点 + 1 颗「＋N」）。槽位固定，超出时不许悄悄吞掉：
@@ -219,7 +219,7 @@ const BOOT_AT = Date.now()
         speedUnit: 'tok/s',
         speedTip: '吞吐',
         speedLevel: '档位',
-        hint: '可拖动 · / 搜索 · Esc 收起 · 右键表头：导出 / 换肤',
+        hint: '可拖动 · / 搜索 · Esc 收起 · 右键表头：导出 / 换肤 · 右键会话行：周期标签',
         previewTitle: '要你管的',
         previewRunning: '在跑',
         previewDone: '已达成',
@@ -481,7 +481,7 @@ const BOOT_AT = Date.now()
         speedUnit: 'tok/s',
         speedTip: 'Throughput',
         speedLevel: 'level',
-        hint: 'Drag · / search · Esc collapse · right-click header: export / theme',
+        hint: 'Drag · / search · Esc collapse · right-click header: export / theme · right-click a row: period tag',
         previewTitle: 'Needs you',
         previewRunning: 'Running',
         previewDone: 'Done',
@@ -905,7 +905,7 @@ const BOOT_AT = Date.now()
 }
 [data-skin]:not([data-skin="none"]) .${PREFIX}-row[data-narrow="1"][data-compact="1"]{padding-top:1px;padding-bottom:1px;min-height:0}
 .${PREFIX}-row[data-compact="1"] .${PREFIX}-sub{display:none}
-.${PREFIX}-row[data-compact="1"] .${PREFIX}-ttl{font-size:11.5px;line-height:1.25;opacity:.66}
+.${PREFIX}-row[data-compact="1"] .${PREFIX}-ttl{font-size:11.5px;line-height:1.25;opacity:.92}
 .${PREFIX}-row[data-compact="1"]:hover .${PREFIX}-ttl{opacity:1}
 .${PREFIX}-row[data-compact="1"] .${PREFIX}-dot{transform:scale(.78)}
 .${PREFIX}-railstat{display:flex;flex-direction:column;align-items:center;gap:2px;line-height:1}
@@ -1030,6 +1030,12 @@ const BOOT_AT = Date.now()
   font-variant-numeric:tabular-nums;
   transition:background var(--pw-dur-2) var(--pw-ease-out),color var(--pw-dur-2) var(--pw-ease-out);
   display:inline-flex;align-items:center;gap:1px;
+}
+/* 18px 的视觉尺寸保持不动（不能让 20px 的缩略行被撑高），
+   但用透明伪元素把可点区域扩到 24×24，满足 WCAG 2.5.8 的最小目标。 */
+.${PREFIX}-ans button,.${PREFIX}-stopb,.${PREFIX}-kidbtn{position:relative}
+.${PREFIX}-ans button::before,.${PREFIX}-stopb::before,.${PREFIX}-kidbtn::before{
+  content:"";position:absolute;inset:-3px;border-radius:inherit;
 }
 /* ⚠ 三角形改成 SVG 之后要给它一个**够大的实际尺寸**（第 127 轮）。
    IconCaret 的 width/height 是 1em，而按钮 font-size 只有 9px —— 直接用就只有 9px 见方，
@@ -1586,11 +1592,11 @@ const BOOT_AT = Date.now()
    底色只取 15% 透明，既区分得开，又不会在深色面板上糊成一块。 */
 .${PREFIX}-ttlrow{display:flex;align-items:center;gap:4px;min-width:0}
 .${PREFIX}-ttlrow > .${PREFIX}-ttl{flex:1;min-width:0}
-.${PREFIX}-ptag{flex:none;display:inline-flex;align-items:center;height:13px;padding:0 4px;border-radius:6.5px;font-size:8.5px;line-height:1;font-weight:700;letter-spacing:.02em;white-space:nowrap;color:var(--pw-pc,#64748b);background:color-mix(in srgb,var(--pw-pc,#64748b) 15%,transparent);border:1px solid color-mix(in srgb,var(--pw-pc,#64748b) 34%,transparent);pointer-events:none;user-select:none}
+.${PREFIX}-ptag{flex:none;display:inline-flex;align-items:center;height:14px;padding:0 4px;border-radius:7px;font-size:9px;line-height:1;font-weight:700;letter-spacing:.02em;white-space:nowrap;color:var(--bio-ink,#16213A);background:color-mix(in srgb,var(--pw-pc,#64748b) 20%,transparent);border:1px solid color-mix(in srgb,var(--pw-pc,#64748b) 52%,transparent);box-shadow:inset 3px 0 0 var(--pw-pc,#64748b);pointer-events:none;user-select:none}
 .${PREFIX}-ptag[data-src="auto"]{border-style:dashed}
 /* 紧凑行（非今天的旧会话）也必须显示周期标签：先生给旧会话打标后看不见，
    等于标签功能对「历史会话」整段失效（第 169 轮真机反馈）。只缩小，不隐藏。 */
-.${PREFIX}-row[data-compact="1"] .${PREFIX}-ptag{height:12px;padding:0 3px;border-radius:6px;font-size:8.5px;opacity:.92}
+.${PREFIX}-row[data-compact="1"] .${PREFIX}-ptag{height:13px;padding:0 3px;border-radius:6.5px;font-size:9px;opacity:1}
 .${PREFIX}-group .${PREFIX}-ptag{height:15px;padding:0 5px;font-size:10px}
 /* 右键菜单里的六宫格：每个格子本身就是一个小胶囊，点一下即打标 */
 .${PREFIX}-pmenu{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;padding:2px 8px 6px}
@@ -3522,9 +3528,26 @@ const BOOT_AT = Date.now()
 [data-skin]:not([data-skin="none"]) .dsh-pitwall-fold,
 [data-skin]:not([data-skin="none"]) .dsh-pitwall-top,
 [data-skin]:not([data-skin="none"]) .dsh-pitwall-jump,
-[data-skin]:not([data-skin="none"]) .dsh-pitwall-undo{
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-undo,
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-skin{
   order:6;
-}[data-skin]:not([data-skin="none"]) .dsh-pitwall-atgroup{
+}
+/* 底栏常驻换肤：18px 描边小方块，和「展开/顶部/定位」同一条操作行。
+   2026-12-12 视觉评审实测：这个按钮此前没有任何 CSS，UA 默认底把近白块铺在深色面板上。 */
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-skin{
+  flex:none;width:18px;height:18px;padding:0;border-radius:5px;cursor:pointer;
+  border:1px solid var(--bio-mint-line,rgba(127,217,180,.28));
+  background:var(--bio-mint-soft,rgba(127,217,180,.10));
+  color:var(--bio-mint,#7FD9B4);font-size:11px;line-height:1;
+  transition:background var(--pw-dur-2) var(--pw-ease-out),color var(--pw-dur-2) var(--pw-ease-out);
+}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-skin:hover{
+  background:var(--bio-mint-soft,rgba(127,217,180,.18));color:var(--bio-mint-2,#A8E8CA);
+}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-skin:focus-visible{
+  outline:2px solid var(--bio-mint,#7FD9B4);outline-offset:var(--pw-focus-offset-tight);
+}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-atgroup{
   color:var(--bio-mint);opacity:.62;font-size:9.5px;letter-spacing:.02em;
 }
 [data-skin]:not([data-skin="none"]) .dsh-pitwall-todaybtn{
@@ -4073,6 +4096,15 @@ h2 em{font-style:normal;color:var(--bio-ink-3);text-transform:none;letter-spacin
     linear-gradient(115deg,rgba(185,210,250,.09) 0%,transparent 38%),
     radial-gradient(90% 50% at 100% 0%,rgba(143,180,240,.09),transparent 60%);
 }
+/* 旧宿主回退（兼容性评审）：0.2.2-rc.1 的主题包没有 --dsw-alias-card-fill，
+   菜单 fallback 会落到 #fff，暗色宿主上就是白底白字（实测 1.05:1）。
+   皮肤自己知道底色，菜单直接跟皮肤走。浅色主题由下面更高特异性的白底覆盖。 */
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-menu{
+  background:var(--bio-surface-2);color:var(--bio-ink);border-color:var(--bio-hair)
+}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-menu button{color:var(--bio-ink)}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-menu .dsh-pitwall-menu-label{color:var(--bio-ink-3)}
+
 /* ══════ SKIN:END ══════ */
 
 /* 深夜覆盖：比上面那组多一个 [data-hour="night"]，特异性更高，能盖住。
@@ -4094,7 +4126,7 @@ h2 em{font-style:normal;color:var(--bio-ink-3);text-transform:none;letter-spacin
    八套皮肤原本都是深色底，浅色主题下会浮出一块黑卡。
    这里不改结构，只把「面/线/字」换成浅色令牌；强调色按皮肤各自压深一档，
    保证白底上仍有身份，也过 4.5:1。 */
-body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin]:not([data-skin="none"]) {
+html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin]:not([data-skin="none"]) {
   --bio-void:#FFFFFF;
   --bio-surface:rgba(255,255,255,.96);
   --bio-surface-2:rgba(247,250,255,.97);
@@ -4112,58 +4144,96 @@ body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin]:not([data-skin="none
   --bio-amber-ring:rgba(138,90,24,.24); --bio-rose-ring:rgba(156,63,83,.24); --bio-cyan-ring:rgba(43,100,128,.24);
   --bio-celebrate:31,95,208;
 }
-body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin="biotech"]:not([data-skin="none"]) {
+html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin="biotech"]:not([data-skin="none"]) {
   --bio-mint:#16765C; --bio-mint-2:#2A8A6C;
   --bio-mint-soft:rgba(22,118,92,.10); --bio-mint-line:rgba(22,118,92,.28);
   --bio-celebrate:22,118,92;
 }
-body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin="jade"]:not([data-skin="none"]) {
+html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin="jade"]:not([data-skin="none"]) {
   --bio-mint:#0E7A63; --bio-mint-2:#2A9478;
   --bio-mint-soft:rgba(14,122,99,.10); --bio-mint-line:rgba(14,122,99,.28);
   --bio-celebrate:14,122,99;
 }
-body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin="cyber"]:not([data-skin="none"]) {
+html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin="cyber"]:not([data-skin="none"]) {
   --bio-mint:#0B6E97; --bio-mint-2:#2A88B0;
   --bio-mint-soft:rgba(11,110,151,.10); --bio-mint-line:rgba(11,110,151,.28);
   --bio-celebrate:11,110,151;
 }
-body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin="deepseek"]:not([data-skin="none"]) {
+html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin="deepseek"]:not([data-skin="none"]) {
   --bio-mint:#2F4FD8; --bio-mint-2:#4F6BE8;
   --bio-mint-soft:rgba(47,79,216,.10); --bio-mint-line:rgba(47,79,216,.28);
   --bio-celebrate:47,79,216;
 }
-body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin="safety"]:not([data-skin="none"]) {
+html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin="safety"]:not([data-skin="none"]) {
   --bio-mint:#5B7208; --bio-mint-2:#7A8E22;
   --bio-mint-soft:rgba(91,114,8,.10); --bio-mint-line:rgba(91,114,8,.28);
   --bio-celebrate:91,114,8;
 }
-body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin="patina"]:not([data-skin="none"]) {
+html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin="patina"]:not([data-skin="none"]) {
   --bio-mint:#8A4E1A; --bio-mint-2:#A86A30;
   --bio-mint-soft:rgba(138,78,26,.10); --bio-mint-line:rgba(138,78,26,.28);
   --bio-celebrate:138,78,26;
 }
-body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin="night"]:not([data-skin="none"]) {
+html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin="night"]:not([data-skin="none"]) {
   --bio-mint:#7A5410; --bio-mint-2:#9A701E;
   --bio-mint-soft:rgba(122,84,16,.10); --bio-mint-line:rgba(122,84,16,.28);
   --bio-celebrate:122,84,16;
 }
-body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin="indigo"]:not([data-skin="none"]) {
+html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin="indigo"]:not([data-skin="none"]) {
   --bio-mint:#345EA8; --bio-mint-2:#5278BC;
   --bio-mint-soft:rgba(52,94,168,.10); --bio-mint-line:rgba(52,94,168,.28);
   --bio-celebrate:52,94,168;
 }
-body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin]:not([data-skin="none"]) .dsh-pitwall-card,
-body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin]:not([data-skin="none"]) .dsh-pitwall-rail{
+html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin]:not([data-skin="none"]) .dsh-pitwall-card,
+html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin]:not([data-skin="none"]) .dsh-pitwall-rail{
   background:linear-gradient(160deg,#FFFFFF 0%,#F7FAFF 46%,#EDF3FC 100%);
   box-shadow:inset 0 1px 0 rgba(255,255,255,.92),inset 0 0 0 1px rgba(31,70,140,.12),0 20px 55px -34px rgba(20,35,70,.34);
 }
-body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin]:not([data-skin="none"]) .dsh-pitwall-card::before,
-body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin]:not([data-skin="none"]) .dsh-pitwall-rail::before{
+html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin]:not([data-skin="none"]) .dsh-pitwall-card::before,
+html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin]:not([data-skin="none"]) .dsh-pitwall-rail::before{
   opacity:.22;
 }
-body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin]:not([data-skin="none"]) .dsh-pitwall-ttl{color:var(--bio-ink)}
-body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin]:not([data-skin="none"]) .dsh-pitwall-meta,
-body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin]:not([data-skin="none"]) .dsh-pitwall-sub{color:var(--bio-ink-2)}
+html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin]:not([data-skin="none"]) .dsh-pitwall-ttl{color:var(--bio-ink)}
+html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin]:not([data-skin="none"]) .dsh-pitwall-meta,
+html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin]:not([data-skin="none"]) .dsh-pitwall-sub{color:var(--bio-ink-2)}
+/* 深海鲸鱼是浅蓝线稿，放在白底上等于消失。浅色主题压成极淡墨色，保留「深海里有一头鲸」的身份。 */
+html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin="deepseek"]:not([data-skin="none"]) .dsh-pitwall-card::before,
+html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin="deepseek"]:not([data-skin="none"]) .dsh-pitwall-rail::before{
+  filter:brightness(0);opacity:.10;
+}
+html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin="deepseek"]:not([data-skin="none"]) .bio-brand::after{
+  border-color:rgba(47,79,216,.34);box-shadow:0 0 0 4px rgba(47,79,216,.06);
+}
+/* 浅色对比度（兼容性评审 2026-12-12 实测：组标题 3.32、选中筛选 3.29~4.09、失败红 4.03）。
+   全部改用皮肤自己的深墨/深强调色，不读宿主 tertiary token。 */
+html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin]:not([data-skin="none"]) .dsh-pitwall-group{color:var(--bio-ink-2)}
+html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin]:not([data-skin="none"]) .dsh-pitwall-filters button[data-on]{color:var(--bio-mint)}
+html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin]:not([data-skin="none"]) .dsh-pitwall-sub b[data-tone="bad"]{color:var(--bio-rose)}
+
+/* 浮层不在 .dsh-pitwall-node 里：右键菜单自己带 data-skin，快捷键面板在卡片内但用固定深底。
+   2026-12-12 视觉评审：浅色主题下这两块仍是黑底，菜单文字 2.1:1。 */
+html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitwall-menu[data-skin]:not([data-skin="none"]){
+  /* 2026-12-13 对抗性评审 P0：菜单是 portal，不在 .dsh-pitwall-node 里，上面那组浅色变量
+     挂不到它；--bio-ink 仍是深色皮肤的 #EAF0FF → 白底浅字约 1.1:1。令牌就地补齐。 */
+  --bio-ink:#16213A;--bio-ink-2:#3C4A66;--bio-ink-3:#5A6884;
+  --bio-mint:#1F5FD0;--bio-mint-2:#1748A0;--bio-mint-soft:rgba(31,95,208,.12);
+  --bio-hair:rgba(31,70,140,.18);--bio-surface-2:#FFFFFF;
+  background:rgba(255,255,255,.985);color:var(--bio-ink);
+  border-color:rgba(31,70,140,.22);
+  box-shadow:0 18px 44px rgba(20,35,70,.22),inset 0 0 0 1px rgba(255,255,255,.72);
+}
+html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitwall-menu[data-skin]:not([data-skin="none"]) button{color:var(--bio-ink)}
+html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitwall-menu[data-skin]:not([data-skin="none"]) .dsh-pitwall-menu-label{color:var(--bio-ink-3);opacity:.82}
+html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin]:not([data-skin="none"]) .dsh-pitwall-keys-panel{
+  background:rgba(255,255,255,.985);color:var(--bio-ink);
+  box-shadow:inset 0 0 0 1px rgba(31,70,140,.18),0 14px 36px rgba(20,35,70,.18);
+}
+html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin]:not([data-skin="none"]) .dsh-pitwall-keys-head,
+html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin]:not([data-skin="none"]) .dsh-pitwall-keys-x{color:var(--bio-ink)}
+html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin]:not([data-skin="none"]) .dsh-pitwall-keys-row{color:var(--bio-ink-2)}
+html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin]:not([data-skin="none"]) .dsh-pitwall-keys-k{
+  background:rgba(31,95,208,.10);color:var(--bio-mint);border:1px solid rgba(31,95,208,.18);
+}
 `
 
     const zh = DICT.zh
@@ -7314,6 +7384,9 @@ function WhaleMark(props) {
             if (typeof onMenu === 'function') onMenu(row, event, detailText)
           },
           onKeyDown: (event) => {
+            // 键盘事件从子按钮冒上来时不能当成「整行回车」：子按钮自己会处理。
+            // 2026-12-12 无障碍评审实测：焦点在「展开子会话」上按 Enter，父会话被打开了。
+            if (event.target !== event.currentTarget) return
             if (event.key === 'Enter' || event.key === ' ') {
               event.preventDefault()
               onOpen(row.id)
@@ -8175,8 +8248,9 @@ function WhaleMark(props) {
         }
         setMenu(null)
         menuWasOpen.current = false
-        // R177：Esc/Tab 关闭时把焦点还给打开菜单的那一行/表头；点菜单项执行动作时不抢。
-        if (restoreFocus === true) {
+        // 2026-12-12 交互评审：菜单项执行完动作也必须把焦点还给打开者；
+        // 显式传 false 的只有「点外面 / 滚动 / 窗口失焦」这类不该抢焦点的情况。
+        if (restoreFocus !== false) {
           const op = menuOpenerRef.current
           if (op !== null && op !== undefined && op.isConnected === true && typeof op.focus === 'function') {
             try { op.focus() } catch (_) {}
@@ -8669,7 +8743,23 @@ function WhaleMark(props) {
           const target = event !== null && event !== undefined ? event.target : null
           if (target !== null && target !== undefined && typeof target.closest === 'function'
             && target.closest('.' + PREFIX + '-menu') !== null) return
-          closeMenu()
+          // 点菜单外面只关菜单，这一下不能继续落到下面的行/按钮上。
+          // 2026-12-12 交互评审实测：点第二行空白处，菜单关掉的同时那一行也被打开了。
+          if (event !== null && event !== undefined) {
+            event.preventDefault()
+            event.stopPropagation()
+            // pointerdown 之后浏览器还会补一个 click，必须只吞这一次，
+            // 否则「点外面关菜单」会顺带把下面的行打开。
+            // 只有左键会补 click；右键（用来在别处开新菜单）不补，
+            // 若也给右键挂一次性吞点击，下一次左键点菜单会被静默吃掉。
+            if (event.button === undefined || event.button === 0) {
+              document.addEventListener('click', (clickEvent) => {
+                clickEvent.preventDefault()
+                clickEvent.stopPropagation()
+              }, { capture: true, once: true })
+            }
+          }
+          closeMenu(false)
         }
         const timer = window.setTimeout(() => {
           document.addEventListener('pointerdown', close)
@@ -8681,6 +8771,34 @@ function WhaleMark(props) {
           window.removeEventListener('blur', close)
         }
       }, [menu])
+
+      // 菜单是 absolute + 打开瞬间算的 left/top：列表一滚、窗口一变，它就悬在别的行上。
+      // 2026-12-12 交互评审：滚 304px 后菜单还在原地，点下去会操作错行。这里直接关掉。
+      React.useEffect(() => {
+        if (menu === null) return undefined
+        const onScroll = (event) => {
+          const el = menuRef.current
+          const target = event !== null && event !== undefined ? event.target : null
+          // 菜单自己内部滚动不算
+          if (el !== null && el !== undefined && target !== null && target !== undefined
+            && typeof el.contains === 'function' && el.contains(target)) return
+          // 菜单刚打开时 focus 会触发一次文档级 scroll（target 是 document/window），
+          // 那不是「列表滚了」，不能因此把菜单关掉——否则菜单项永远点不到。
+          if (target !== null && target !== undefined && target.nodeType !== 1) return
+          closeMenu(false)
+        }
+        const onResize = () => closeMenu(false)
+        // 延迟挂：打开瞬间的 focus/scrollIntoView 不应算作用户滚动。
+        const timer = window.setTimeout(() => {
+          window.addEventListener('scroll', onScroll, true)
+          window.addEventListener('resize', onResize)
+        }, 220)
+        return () => {
+          window.clearTimeout(timer)
+          window.removeEventListener('scroll', onScroll, true)
+          window.removeEventListener('resize', onResize)
+        }
+      }, [menu, closeMenu])
 
       // 时间滴答：相对时间只在渲染时算，没有定时重渲染的话
       // 「2 小时前」会冻住不走。30 秒一次足够（标签精度到分钟），页面藏起来就停。
@@ -9018,7 +9136,11 @@ if (item.row.phase === 'wait' && avatarCount < 3) {
         if (entry === undefined) continue
         tokenSum += entry.total
       }
-      const hiddenCount = Math.max(0, allRows.length - rows.length)
+      // 2026-12-13 对抗性评审 P1：周期组折叠时 periodRows 一律不画，但底栏的「另有 N」
+      // 曾把整组周期行算进去 —— 点「展开」只会加 moreStep，hiddenCount 最低仍等于周期组
+      // 条数，按钮永远消不掉。折叠的周期组由自己的组头开合，不占「另有」的账。
+      const hiddenPeriodCount = periodView && !periodExpanded ? periodAll.length : 0
+      const hiddenCount = Math.max(0, allRows.length - rows.length - hiddenPeriodCount)
       // 本工作区之外的会话数：总数 - 当前列出 - 已隐藏。够用即可，不必为它再跑一遍 buildRows。
       const otherScopeCount = showAll ? 0
         : Math.max(0, (list !== null && list !== undefined && Array.isArray(list.ids) ? list.ids.length : 0) - allRows.length - hiddenIds.size)
@@ -9680,7 +9802,9 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
       for (let i = 0; i < allRows.length; i += 1) {
         if (!allRows[i].isCurrent) others += 1
       }
-      if (others === 0 && !keepAlive) return null
+      // 产品评审实测：只剩 1 个会话且它在等我 / 挂了时，整块看板消失，连告警都看不到。
+      // 「不占地方」只适用于唯一会话且它没事——有待处理的必须留窄条。
+      if (others === 0 && !keepAlive && chipCounts.wait + chipCounts.fail === 0) return null
 
       const cardW = cardWOf(mode, vw, dragW, dock.side, sidebarEdge)
       const focusIndex = navRows.findIndex((row) => row.id === focusId)
@@ -9794,7 +9918,10 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
 
       // 展开态也要能被「极窄窗口」打回窄条（第179轮兼容性评审）：
       // 只看 expanded 会让 mode='rail' 时卡片和窄条同时挂 data-active=1，两套外壳叠在一起。
-      const cardVisible = expanded && mode !== 'rail'
+      // 产品评审：首装 expanded 默认 false，空态卡被藏成 44px 窄条，用户不知道有看板。
+      // 真实零会话（不是搜索/筛选空）时自动亮卡；窄屏仍守 rail。
+      const autoEmpty = allRows.length === 0 && !searching && !filtering && mode !== 'rail'
+      const cardVisible = (expanded || autoEmpty) && mode !== 'rail'
       const railNode = h(
         'div',
         Object.assign({
@@ -9846,6 +9973,7 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
               // 第178轮：真正的窄带容器是这一层（外层 wrap 只是定位），
               // 语义放这里，读屏才能看到一个「包含若干会话条目」的组。
               role: 'group',
+              'aria-label': t('title'),
             },
             // 收缩态主数字：要你管的总数（等我 + 失败）。颜色即状态，不用弧长编码。
             // 没有待办时数字转灰、不加色条——「0」不该比下面的在跑数抢眼。
@@ -9876,6 +10004,14 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
                 onClick: (event) => {
                   event.stopPropagation()
                   if (suppressClick.current) { suppressClick.current = false; return }
+                  toggle()
+                },
+                // 收起态的「展开面板」是键盘入口，必须能 Enter/Space 触发。
+                // 2026-12-12 无障碍评审实测：role=button+tabIndex 都有，但按 Enter 没反应。
+                onKeyDown: (event) => {
+                  if (event.key !== 'Enter' && event.key !== ' ') return
+                  event.preventDefault()
+                  event.stopPropagation()
                   toggle()
                 },
               },
@@ -10265,7 +10401,14 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
                 className: PREFIX + '-x',
                 title: t('collapse'),
                 'aria-label': t('collapse'),
-                onClick: toggle,
+                // 收起后把焦点交给窄条上的「展开面板」，不能掉回 BODY。
+                onClick: () => {
+                  toggle()
+                  window.setTimeout(() => {
+                    const el = document.querySelector('.' + PREFIX + '-railstat')
+                    if (el !== null && el !== undefined && typeof el.focus === 'function') { try { el.focus() } catch (_) {} }
+                  }, 30)
+                },
               }, h(IconClose)),
             ),
             expanded && !hinted ? h('div', { className: PREFIX + '-hint' }, t('hint')) : null,
@@ -10849,10 +10992,12 @@ compactW: mode === 'compact',
           PERIOD_KEYS.map((k) => h('button', {
             key: 'pk-' + k,
             type: 'button',
-            role: 'menuitem',
+            role: 'menuitemradio',
             className: PREFIX + '-pbtn',
             'data-k': k,
             'data-on': curPeriod !== null && curPeriod.key === k ? '1' : undefined,
+            // 多选一地告诉读屏哪一档是当前值，而不是让六个字都读成普通菜单项。
+            'aria-checked': curPeriod !== null && curPeriod.key === k ? 'true' : 'false',
             style: { '--pw-pc': PERIOD_COLOR[k] || PERIOD_COLOR.custom },
             onClick: () => {
               const next = readPeriodTags()

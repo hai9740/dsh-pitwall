@@ -51,9 +51,9 @@ if (!fs.existsSync(readmePath)) {
   console.log('（README 不存在，跳过文件数检查：' + DIR + '）')
 } else {
   readme = fs.readFileSync(readmePath, 'utf8')
-const mFiles = /文件总表（(\d+) 个文件/.exec(readme)
+const mFiles = /文件总表（(\d+) 个文件|本目录共 (\d+) 个文件/.exec(readme)
 if (mFiles) {
-  const claimed = Number(mFiles[1])
+  const claimed = Number(mFiles[1] || mFiles[2])
   // 交付目录里用户会自己往里加文件，所以只要求「声明不超过实际」；
   // 要求相等的话，每加一个文件就要改一次 README，这检查会变成噪音。
   say(claimed <= actual, 'README 文件数 ' + claimed + ' ≤ 实际 ' + actual)

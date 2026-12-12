@@ -65,8 +65,8 @@ process.on('SIGINT', () => { releaseLock(); process.exit(130) })
 process.on('SIGTERM', () => { releaseLock(); process.exit(143) })
 process.on('uncaughtException', (e) => { releaseLock(); console.error(e); process.exit(1) })
 
-const FAST = ['toc-halfbroken', 'host-hash-mismatch', 'after-restart-selfcheck', 'port-discovery', 'press-feedback', 'doc-health', 'meta', 'dock', 'smoke', 'host', 'robust', 'preview', 'jitter', 'audit', 'events', 'host-cancel', 'check-delivery-poison', 'log-tail-window', 'host-trash', 'host-archive', 'statemap-fields', 'r177-hardening', 'port-map', 'live-verdict', 'two-tools-agree']
-const SLOW = ['sparkline', 'sparkline-window', 'gray-dot', 'visibility-compact', 'collapsed-fail', 'kid-wait-age', 'kid-done-visible', 'pv-fail-slot', 'visual-readability', 'raildot-phase', 'kid-unknown-honest', 'dedup-by-id', 'title-fallback', 'focus-offset', 'rename', 'cyber', 'regression', 'visual-skins', 'acceptance', 'collapsed-rail', 'export-periods', 'search-prefix', 'skin-cycle', 'skin-contrast', 'dock-reset', 'dock-toggle', 'key-nav', 'esc-priority', 'copy-title', 'review-fixes', 'events-ui', 'actions', 'visibility-scan', 'panel-opacity', 'chevron-ink', 'provider-icon', 'archive-trash', 'run-loader', 'run-speed', 'scroll-body', 'pin-visible', 'scroll-reset', 'scroll-anchor', 'rail-provider', 'rail-overflow', 'rail-a11y', 'period-tag', 'period-compact', 'period-fold', 'period-cap', 'empty-state', 'menu-fit', 'menu-keyboard', 'a11y-semantics', 'perf-r178', 'theme-adapt', 'compat-fallback']
+const FAST = ['toc-halfbroken', 'host-hash-mismatch', 'after-restart-selfcheck', 'port-discovery', 'press-feedback', 'doc-health', 'meta', 'dock', 'smoke', 'host', 'robust', 'preview', 'jitter', 'audit', 'events', 'host-cancel', 'check-delivery-poison', 'log-tail-window', 'host-trash', 'host-archive', 'statemap-fields', 'r177-hardening', 'port-map', 'live-verdict', 'two-tools-agree', 'scan-budget']
+const SLOW = ['sparkline', 'sparkline-window', 'gray-dot', 'visibility-compact', 'collapsed-fail', 'kid-wait-age', 'kid-done-visible', 'pv-fail-slot', 'visual-readability', 'raildot-phase', 'kid-unknown-honest', 'dedup-by-id', 'title-fallback', 'focus-offset', 'rename', 'cyber', 'regression', 'visual-skins', 'acceptance', 'collapsed-rail', 'export-periods', 'search-prefix', 'skin-cycle', 'skin-contrast', 'dock-reset', 'dock-toggle', 'key-nav', 'esc-priority', 'copy-title', 'review-fixes', 'events-ui', 'actions', 'visibility-scan', 'panel-opacity', 'chevron-ink', 'provider-icon', 'archive-trash', 'run-loader', 'run-speed', 'scroll-body', 'pin-visible', 'scroll-reset', 'scroll-anchor', 'rail-provider', 'rail-overflow', 'rail-a11y', 'period-tag', 'period-compact', 'period-count', 'period-fold', 'period-cap', 'empty-state', 'menu-fit', 'menu-keyboard', 'a11y-semantics', 'perf-r178', 'theme-adapt', 'compat-fallback', 'menu-a11y', 'only-session-alert']
 
 const rows = []
 let failed = 0
@@ -80,12 +80,18 @@ function run(name) {
     child.stderr.on('data', (d) => { text += d.toString() })
     child.on('close', (code) => {
       const ms = Date.now() - started
-      const ok = code === 0
-      if (!ok) failed += 1
+      let ok = code === 0
       // 断言条数直接从各组输出里数 ✓ —— 可复现，不靠人记
       const pass = (text.match(/✓/g) || []).length
       const failN = (text.match(/✗/g) || []).length
       let tail = text.trim().split(/\r?\n/).slice(-2).join(' / ').slice(0, 110)
+      // 工程评审（第 180 轮）：光看退出码 = 空测试也能绿。最低限度是 0 条断言判红；
+      // 有的组（如 preview）确实只有 1 条「整页生成」验收，不能一刀切要求 2 条。
+      if (ok && pass < 1) {
+        ok = false
+        tail = '断言只有 0 条 | ' + tail
+      }
+      if (!ok) failed += 1
       // 红了的组要把完整输出落盘。以前只留末两行，而 Node 未捕获异常那两行
       // 恰好是「空行 + Node.js v24.21.0」——真正的堆栈被扔了，只能靠猜。
       // （2026-12-07 就这样被一个 run-loader 偶发红卡了一轮。）

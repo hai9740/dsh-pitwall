@@ -14,13 +14,15 @@ const CASES = [
   { id: 'S0', title: '正在写的会话', model: 'deepseek/deepseek-v4.1' },
   { id: 'S1', title: '空闲的会话', model: 'workbuddy/deepseek-v4.1-flash' },
   { id: 'S2', title: '百炼的会话', model: 'bailian-token-plan/deepseek-v4.1-flash' },
+  // 非今天的空闲行会走紧凑行（20px、标题 opacity 更低），必须单独量。
+  { id: 'S3', title: '前天的会话', model: 'workbuddy/deepseek-v4.1-flash', age: 3 * 86400000 },
 ]
 const sessions = {}, byId = {}, ids = []
 const now = Date.now()
 CASES.forEach((c, i) => {
   ids.push(c.id)
   sessions[c.id] = mk({ total: 1000, model: { provider: 'magpie', model: c.model } })
-  byId[c.id] = { id: c.id, title: c.title, cwd: 'D:/x', updatedAt: now - (i + 1) * 60000, blank: false, origin: 'user' }
+  byId[c.id] = { id: c.id, title: c.title, cwd: 'D:/x', updatedAt: now - (c.age || (i + 1) * 60000), blank: false, origin: 'user' }
 })
 
 let failed = 0
@@ -29,6 +31,8 @@ const lin = (v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0
 const lumRGB = (r, g, b) => 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)
 const crRGB = (a, b) => { const x = lumRGB(a[0], a[1], a[2]), y = lumRGB(b[0], b[1], b[2]); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05) }
 const parseColor = (s) => { const m = String(s).match(/rgba?\(([^)]+)\)/); if (!m) return null; const p = m[1].split(',').map(Number); return [p[0], p[1], p[2]] }
+// opacity 是独立合成的：只算 color 会把 .84 的紧凑行算成满亮度。
+const composite = (fg, bg, op) => fg.map((v, i) => Math.round(v * (op === undefined ? 1 : op) + bg[i] * (1 - (op === undefined ? 1 : op))))
 
 async function pixelAt(page, x, y) {
   const buf = await page.screenshot({ clip: { x: Math.round(x), y: Math.round(y), width: 1, height: 1 } })
@@ -57,6 +61,7 @@ async function measureRow(page, selector) {
       row: { left: rd.left, top: rd.top, right: rd.right, bottom: rd.bottom, width: rd.width, height: rd.height },
       ttl: { left: td.left, top: td.top, right: td.right, bottom: td.bottom },
       color: getComputedStyle(ttl).color,
+      opacity: Number(getComputedStyle(ttl).opacity),
       token: tok ? getComputedStyle(tok).color : '',
     }
   }, selector)
@@ -76,6 +81,7 @@ for (const skin of SKINS) {
       localStorage.clear()
       for (const [k, v] of Object.entries({ expanded: '1', hinted: '1', width: 'full', skin, filter: 'all', showall: '1' })) localStorage.setItem('dsh-pitwall:' + k, v)
       localStorage.setItem('dsh-pitwall:dock', JSON.stringify({ side: 'left', center: false, top: 8 }))
+      localStorage.setItem('dsh-pitwall:period-tags', JSON.stringify({ S1: { key: 'month', label: '', source: 'manual', at: Date.now(), evidence: '' } }))
       window.__current = 'S0'; window.__set(ids, byId, new Map())
     }, { ids, byId, skin }),
   })
@@ -90,11 +96,12 @@ for (const skin of SKINS) {
   const name = skin
   if (idle) {
     const fg = parseColor(idle.box.color)
-    const ratio = fg ? crRGB(fg, idle.bg) : 0
-    check(name + ' 空闲行标题对真实底色 ≥ 4.5:1', ratio >= 4.5, `${idle.box.color} on rgb(${idle.bg.join(',')}) = ${ratio.toFixed(2)}:1`)
+    const eff = fg ? composite(fg, idle.bg, idle.box.opacity) : null
+    const ratio = eff ? crRGB(eff, idle.bg) : 0
+    check(name + ' 空闲行标题对真实底色 ≥ 4.5:1', ratio >= 4.5, `${idle.box.color} opacity=${idle.box.opacity} on rgb(${idle.bg.join(',')}) = ${ratio.toFixed(2)}:1`)
     const tf = parseColor(idle.box.token)
     if (tf) {
-      const tr = crRGB(tf, idle.bg)
+      const tr = crRGB(composite(tf, idle.bg, idle.box.opacity), idle.bg)
       check(name + ' 空闲行 token ≥ 4.5:1', tr >= 4.5, `${idle.box.token} = ${tr.toFixed(2)}:1`)
     }
   } else {
@@ -102,10 +109,34 @@ for (const skin of SKINS) {
   }
   if (cur) {
     const fg = parseColor(cur.box.color)
-    const ratio = fg ? crRGB(fg, cur.bg) : 0
+    const eff = fg ? composite(fg, cur.bg, cur.box.opacity) : null
+    const ratio = eff ? crRGB(eff, cur.bg) : 0
     check(name + ' 选中行标题对真实底色 ≥ 4.5:1', ratio >= 4.5, `${cur.box.color} on rgb(${cur.bg.join(',')}) = ${ratio.toFixed(2)}:1`)
   } else {
     check(name + ' 找到选中行', false, 'no current row')
+  }
+  // 紧凑行：非今天的空闲会话，20px 行 + 低透明度标题，单独量一次。
+  const compact = await measureRow(page, '.dsh-pitwall-row[data-compact="1"]')
+  if (compact) {
+    const fg = parseColor(compact.box.color)
+    const eff = fg ? composite(fg, compact.bg, compact.box.opacity) : null
+    const ratio = eff ? crRGB(eff, compact.bg) : 0
+    check(name + ' 紧凑行标题对真实底色 ≥ 4.5:1', ratio >= 4.5, `${compact.box.color} opacity=${compact.box.opacity} = ${ratio.toFixed(2)}:1`)
+  }
+  // 周期标签：文字是 --bio-ink，底色是同色 20% 淡染，量真实像素而不是读变量。
+  const pill = await page.evaluate(() => {
+    const el = Array.from(document.querySelectorAll('.dsh-pitwall-row')).map((r) => r.querySelector('.dsh-pitwall-ptag')).find(Boolean)
+    if (!el) return null
+    const r = el.getBoundingClientRect()
+    return { color: getComputedStyle(el).color, x: r.right - 2, y: r.top + r.height / 2 }
+  })
+  if (pill) {
+    const bg = await pixelAt(page, pill.x, pill.y)
+    const fg = parseColor(pill.color)
+    const ratio = fg ? crRGB(fg, bg) : 0
+    check(name + ' 周期标签对真实底色 ≥ 4.5:1', ratio >= 4.5, `${pill.color} on rgb(${bg.join(',')}) = ${ratio.toFixed(2)}:1`)
+  } else {
+    check(name + ' 找到周期标签', false, 'no ptag')
   }
   await ctx.close()
 }

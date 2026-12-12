@@ -18,7 +18,7 @@ DeepSeek Harness 插件：在会话栏右侧外的浮窗里盯住本工作区的
 D:\Documents\deepseek-harness\default-workspace\dsh-pitwall-src
 ```
 
-装上后需在插件页启用；本目录是 `link:` 挂载，**client.js 改动刷新界面即生效，index.js（host 路由）改动把插件停用→启用一次即可**，不用重启进程。
+装上后需在插件页启用；本目录是 `link:` 挂载，**client.js 改动刷新界面即生效；index.js（host 路由）改动必须整体重启 DSH**，停用→启用只重载客户端，不换宿主模块。
 
 ## 结构
 

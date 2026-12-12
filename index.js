@@ -39,7 +39,7 @@ export const name = 'dsh-pitwall'
 export const inject = ['webServer']
 // 宿主构建标记：和 client.js 的 BUILD 一起更新。
 // 两边不一致 = 服务端是新的、浏览器还在用旧模块（缓存），排查时一眼可判。
-const HOST_BUILD = '2026-12-12.12'
+const HOST_BUILD = '2026-12-13.02'
 
 // ⚠ 模块加载时算一次 index.js 自己的 sha256（第 126 轮，产品对标十二审）。
 // 为什么需要它：HOST_BUILD 是**手写**的版本串，只在 bump-build 时变。
@@ -472,6 +472,10 @@ const LOG_FRESH_MS = 2 * 60 * 60 * 1000
 // session 日志（本机 780 个文件 / 862MB，只有 12 个是两小时内动过的）。CACHE_TTL
 // 是 21 秒，扫描本身不必跟得一样勤：30 秒一次足够，周期标签最多晚半分钟。
 const LOG_SCAN_MIN_MS = 30000
+// 单次全文扫描的硬预算：84MB 日志实测 10.4 秒、RSS +194MB；超过预算就退回尾窗结论。
+const STREAM_BUDGET_MS = 1500
+// 冷启动一次最多读这么多份投影，剩下的下一轮继续，避免 66MB/805 文件卡 3.4 秒。
+const SCAN_FILES_READ_BUDGET = 80
 // 分支会切换，git 缓存不能永久有效
 const GIT_TTL_MS = 60000
 // 日志只解尾部若干帧：长会话全解要 1.8 秒，而我们只要最近这轮的结果。
@@ -693,6 +697,8 @@ async function readHead(fh, size) {
 async function streamWhole(fh, size, tailText, headText) {
   const state = { lastEnd: '', toolErrors: 0, toolTotal: 0, lastToolError: '' }
   let frames = 0
+  let aborted = false
+  const startedAt = Date.now()
   let carryLine = ''
   // 周期识别只看 user/assistant 两类行，最多留 160 行 × 3000 字符（约 480KB 上限），
   // 不把整份文本拼起来——这条路径存在的理由就是「堆上只留一帧」。
@@ -772,6 +778,11 @@ async function streamWhole(fh, size, tailText, headText) {
       ? Buffer.from(body.subarray(body.length - (LOG_MAGIC.length - 1)))
       : Buffer.from(body)
     pos += bytesRead
+    if (Date.now() - startedAt > STREAM_BUDGET_MS) { aborted = true; break }
+  }
+  if (aborted) {
+    // 超预算：不返回半份 verify（会给出假的 lastEnd），退回尾窗的结论并明说 scope=tail。
+    return { verify: verifyOf(tailText), frames, scope: 'tail', text: tailText, events: eventsOf(tailText, 3), period: periodOf(headText || '') }
   }
   flushFrame()                        // 最后一帧
   if (carryLine !== '') {
@@ -1077,7 +1088,7 @@ export function gitInfoOf(cwd, fsSync) {
   }
 }
 
-/** 扫描最近改过的会话日志，返回 { [sessionId]: 验证信号 }。 */async function scanLogs(homeDir, logMemo) {
+/** 扫描最近改过的会话日志，返回 { [sessionId]: 验证信号 }。 */async function scanLogs(homeDir, logMemo, only) {
   const root = join(homeDir, 'sessions')
   const result = {}
   const now = Date.now()
@@ -1099,6 +1110,8 @@ export function gitInfoOf(cwd, fsSync) {
     }
     for (const s of sessions) {
       if (!s.isDirectory()) continue
+      // 只给当前会话表里的 id 做 stat：历史 800 个目录里绝大多数早已定局。
+      if (only !== undefined && only !== null && only[s.name] === undefined) continue
       const file = join(groupPath, s.name, 'session.v4.jsonl.zstd')
       let info
       try {
@@ -1172,6 +1185,69 @@ async function collectFromServices(ctx) {
 
 export const __internals = { bucketsOf, totalOf, entryOf, collectFromServices, verifyOf, verifyInto, gitInfoOf, KEYS, verifyFromLog, verifyFromLogFile, streamWhole, readTail, frameStarts, eventsOf, LOG_TAIL_TIERS }
 
+/**
+ * 扫描投影缓存目录，按 mtime 新→旧读，单次最多读 `budget` 份**未缓存**的文件。
+ * memo 跨调用保存：第二次调用会跳过第一次已读的，继续读下一批。
+ * 这是第180轮对抗性评审「第81个以后永不读」的反证：逐轮推进，不是永久截断。
+ * 单独抽出来是为了能在 test/scan-budget.mjs 里用真函数验证这一点。
+ */
+export async function scanCacheDir(dir, memo, budget = SCAN_FILES_READ_BUDGET) {
+	let names
+	try {
+		names = await readdir(dir)
+	} catch {
+		return {}
+	}
+	const seen = new Set()
+	const result = {}
+	const rowsBuf = []
+	for (const fileName of names) {
+		if (!fileName.endsWith('.json')) continue
+		const path = join(dir, fileName)
+		let info
+		try {
+			info = await stat(path)
+		} catch {
+			continue
+		}
+		rowsBuf.push({ fileName, path, info })
+	}
+	rowsBuf.sort((a, b) => b.info.mtimeMs - a.info.mtimeMs)
+	let reads = 0
+	for (const it of rowsBuf) {
+		const fileName = it.fileName
+		const info = it.info
+		seen.add(fileName)
+		const known = memo.get(fileName)
+		let entry = known !== undefined && known.mtimeMs === info.mtimeMs && known.size === info.size
+			? known.entry
+			: null
+		if (entry === null && reads < budget) {
+			reads += 1
+			try {
+				const doc = JSON.parse(await readFile(it.path, 'utf8'))
+				const rows = doc?.record?.rows
+				const values = {}
+				if (rows !== null && typeof rows === 'object') {
+					for (const key of KEYS) {
+						const row = rows[key]
+						if (row !== null && typeof row === 'object' && 'val' in row) values[key] = row.val
+					}
+				}
+				entry = entryOf(values)
+			} catch {
+				entry = known?.entry ?? {}
+			}
+		}
+		if (entry === null) entry = known?.entry ?? null
+		if (entry === null) continue
+		memo.set(fileName, { mtimeMs: info.mtimeMs, size: info.size, entry })
+		if (Object.keys(entry).length > 0) result[fileName.slice(0, -'.json'.length)] = entry
+	}
+	for (const fileName of [...memo.keys()]) if (!seen.has(fileName)) memo.delete(fileName)
+	return result
+}
+
 export function apply(ctx) {
 	const dir = join(home(), 'storages', 'session_projcache', 'sessions')
 	const memo = new Map()
@@ -1187,49 +1263,7 @@ export function apply(ctx) {
 	let logScanResult = {}
 
 	async function scanFiles() {
-		let names
-		try {
-			names = await readdir(dir)
-		} catch {
-			return {}
-		}
-		const seen = new Set()
-		const result = {}
-		for (const fileName of names) {
-			if (!fileName.endsWith('.json')) continue
-			const path = join(dir, fileName)
-			let info
-			try {
-				info = await stat(path)
-			} catch {
-				continue
-			}
-			seen.add(fileName)
-			const known = memo.get(fileName)
-			let entry = known !== undefined && known.mtimeMs === info.mtimeMs && known.size === info.size
-				? known.entry
-				: null
-			if (entry === null) {
-				try {
-					const doc = JSON.parse(await readFile(path, 'utf8'))
-					const rows = doc?.record?.rows
-					const values = {}
-					if (rows !== null && typeof rows === 'object') {
-						for (const key of KEYS) {
-							const row = rows[key]
-							if (row !== null && typeof row === 'object' && 'val' in row) values[key] = row.val
-						}
-					}
-					entry = entryOf(values)
-				} catch {
-					entry = known?.entry ?? {}
-				}
-			}
-			memo.set(fileName, { mtimeMs: info.mtimeMs, size: info.size, entry })
-			if (Object.keys(entry).length > 0) result[fileName.slice(0, -'.json'.length)] = entry
-		}
-		for (const fileName of [...memo.keys()]) if (!seen.has(fileName)) memo.delete(fileName)
-		return result
+		return scanCacheDir(dir, memo, SCAN_FILES_READ_BUDGET)
 	}
 
 	async function collect(forceFresh) {
@@ -1286,12 +1320,15 @@ export function apply(ctx) {
 			// 水位到线就整段跳过（见 LOG_SCAN_HEAP_GUARD_MB）：上一轮的 verify/events
 			// 已经在 logMemo 里，这里不写就意味着这一轮沿用旧值，不是「数据丢了」。
 			try {
-				if (underPressure) throw new Error('heap-guard')
 				const scanNow = Date.now()
-				const verified = (scanNow - logScanAt >= LOG_SCAN_MIN_MS)
-					? await scanLogs(home(), logMemo)
-					: logScanResult
-				if (scanNow - logScanAt >= LOG_SCAN_MIN_MS) {
+				// 水位高时不重新扫盘，但仍把上一轮的 verify/events/period 合并回 sessions：
+				// 原来直接 throw，catch 吞掉，堆一高所有会话的失败灯和事件就一起消失。
+				const verified = underPressure
+					? logScanResult
+					: (scanNow - logScanAt >= LOG_SCAN_MIN_MS
+						? await scanLogs(home(), logMemo, sessions)
+						: logScanResult)
+				if (!underPressure && scanNow - logScanAt >= LOG_SCAN_MIN_MS) {
 					logScanAt = scanNow
 					logScanResult = verified
 				}
