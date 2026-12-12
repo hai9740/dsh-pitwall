@@ -119,7 +119,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-12-12.10'
+    const BUILD = '2026-12-12.12'
 
     const RAIL_W = 44
     // 窄条一排最多画 10 个槽位（9 颗会话点 + 1 颗「＋N」）。槽位固定，超出时不许悄悄吞掉：
@@ -677,12 +677,21 @@ const BOOT_AT = Date.now()
    状态色（等我橙/失败红/在跑绿/完成蓝/空闲灰）语义不变。
    ═══════════════════════════════════════════════════════════════ */
 .${PREFIX}-node{
-  /* 从主题 brand 派生描边/底色；不支持 color-mix 时退化为 transparent，不影响可读 */
+  /* 从主题 brand 派生描边/底色。
+     第179轮（兼容性评审）：先给静态 rgba 兜底，再用 color-mix 覆盖。
+     Chromium <111 不认识 color-mix，会整条丢掉，兜底值留下；认识的后写值赢。
+     原先注释写「退化为 transparent 不影响可读」是错的——行底/焦点环会一起消失。 */
+  --pw-tint:rgba(20,118,255,.14);
+  --pw-tint-soft:rgba(20,118,255,.07);
+  --pw-tint-line:rgba(20,118,255,.28);
   --pw-tint:color-mix(in srgb,var(--dsw-alias-brand-primary,#1476ff) 14%,transparent);
   --pw-tint-soft:color-mix(in srgb,var(--dsw-alias-brand-primary,#1476ff) 7%,transparent);
   --pw-tint-line:color-mix(in srgb,var(--dsw-alias-brand-primary,#1476ff) 28%,transparent);
   /* 第 161 轮：列表滑条。颜色从二级文字色派生，深/浅主题都能自己适配；
-     不写死 rgba 白 —— 浅色主题下白拇指等于没有。 */
+     不写死 rgba 白 —— 浅色主题下白拇指等于没有。
+     第179轮：同样先给静态兜底，避免 Chromium <111 不认识 color-mix 时滑条消失。 */
+  --pw-scroll-thumb:rgba(138,143,152,.42);
+  --pw-scroll-thumb-hover:rgba(138,143,152,.68);
   --pw-scroll-thumb:color-mix(in srgb,var(--dsw-alias-label-secondary,#8a8f98) 42%,transparent);
   --pw-scroll-thumb-hover:color-mix(in srgb,var(--dsw-alias-label-secondary,#8a8f98) 68%,transparent);
   /* 皮肤变量的默认值：--bio-celebrate 原来只在三套皮肤块里定义，
@@ -4078,6 +4087,83 @@ h2 em{font-style:normal;color:var(--bio-ink-3);text-transform:none;letter-spacin
   --bio-hair:rgba(160,198,182,.07);
   --bio-hair-2:rgba(160,198,182,.12);
 }
+
+/* ══════ 浅色主题适配（第179轮，兼容性评审）══════
+   DSH 只在深色主题时给 body 加 data-ds-dark-theme（app.asar 实测：
+   if (scheme === 'dark') body.setAttribute('data-ds-dark-theme','') else removeAttribute）。
+   八套皮肤原本都是深色底，浅色主题下会浮出一块黑卡。
+   这里不改结构，只把「面/线/字」换成浅色令牌；强调色按皮肤各自压深一档，
+   保证白底上仍有身份，也过 4.5:1。 */
+body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin]:not([data-skin="none"]) {
+  --bio-void:#FFFFFF;
+  --bio-surface:rgba(255,255,255,.96);
+  --bio-surface-2:rgba(247,250,255,.97);
+  --bio-well:rgba(236,242,252,.96);
+  --bio-row:rgba(24,45,90,.035);
+  --bio-row-hover:rgba(24,45,90,.07);
+  --bio-hair:rgba(24,45,90,.12);
+  --bio-hair-2:rgba(24,45,90,.20);
+  --bio-ink:#16213A;
+  --bio-ink-2:#3E4C66;
+  --bio-ink-3:#56657F;
+  --bio-mint:#1F5FD0; --bio-mint-2:#3B79E6;
+  --bio-mint-soft:rgba(31,95,208,.10); --bio-mint-line:rgba(31,95,208,.28); --bio-mint-ring:rgba(31,95,208,.26);
+  --bio-amber:#8A5A18; --bio-rose:#9C3F53; --bio-cyan:#2B6480;
+  --bio-amber-ring:rgba(138,90,24,.24); --bio-rose-ring:rgba(156,63,83,.24); --bio-cyan-ring:rgba(43,100,128,.24);
+  --bio-celebrate:31,95,208;
+}
+body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin="biotech"]:not([data-skin="none"]) {
+  --bio-mint:#16765C; --bio-mint-2:#2A8A6C;
+  --bio-mint-soft:rgba(22,118,92,.10); --bio-mint-line:rgba(22,118,92,.28);
+  --bio-celebrate:22,118,92;
+}
+body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin="jade"]:not([data-skin="none"]) {
+  --bio-mint:#0E7A63; --bio-mint-2:#2A9478;
+  --bio-mint-soft:rgba(14,122,99,.10); --bio-mint-line:rgba(14,122,99,.28);
+  --bio-celebrate:14,122,99;
+}
+body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin="cyber"]:not([data-skin="none"]) {
+  --bio-mint:#0B6E97; --bio-mint-2:#2A88B0;
+  --bio-mint-soft:rgba(11,110,151,.10); --bio-mint-line:rgba(11,110,151,.28);
+  --bio-celebrate:11,110,151;
+}
+body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin="deepseek"]:not([data-skin="none"]) {
+  --bio-mint:#2F4FD8; --bio-mint-2:#4F6BE8;
+  --bio-mint-soft:rgba(47,79,216,.10); --bio-mint-line:rgba(47,79,216,.28);
+  --bio-celebrate:47,79,216;
+}
+body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin="safety"]:not([data-skin="none"]) {
+  --bio-mint:#5B7208; --bio-mint-2:#7A8E22;
+  --bio-mint-soft:rgba(91,114,8,.10); --bio-mint-line:rgba(91,114,8,.28);
+  --bio-celebrate:91,114,8;
+}
+body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin="patina"]:not([data-skin="none"]) {
+  --bio-mint:#8A4E1A; --bio-mint-2:#A86A30;
+  --bio-mint-soft:rgba(138,78,26,.10); --bio-mint-line:rgba(138,78,26,.28);
+  --bio-celebrate:138,78,26;
+}
+body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin="night"]:not([data-skin="none"]) {
+  --bio-mint:#7A5410; --bio-mint-2:#9A701E;
+  --bio-mint-soft:rgba(122,84,16,.10); --bio-mint-line:rgba(122,84,16,.28);
+  --bio-celebrate:122,84,16;
+}
+body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin="indigo"]:not([data-skin="none"]) {
+  --bio-mint:#345EA8; --bio-mint-2:#5278BC;
+  --bio-mint-soft:rgba(52,94,168,.10); --bio-mint-line:rgba(52,94,168,.28);
+  --bio-celebrate:52,94,168;
+}
+body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin]:not([data-skin="none"]) .dsh-pitwall-card,
+body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin]:not([data-skin="none"]) .dsh-pitwall-rail{
+  background:linear-gradient(160deg,#FFFFFF 0%,#F7FAFF 46%,#EDF3FC 100%);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.92),inset 0 0 0 1px rgba(31,70,140,.12),0 20px 55px -34px rgba(20,35,70,.34);
+}
+body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin]:not([data-skin="none"]) .dsh-pitwall-card::before,
+body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin]:not([data-skin="none"]) .dsh-pitwall-rail::before{
+  opacity:.22;
+}
+body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin]:not([data-skin="none"]) .dsh-pitwall-ttl{color:var(--bio-ink)}
+body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin]:not([data-skin="none"]) .dsh-pitwall-meta,
+body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin]:not([data-skin="none"]) .dsh-pitwall-sub{color:var(--bio-ink-2)}
 `
 
     const zh = DICT.zh
@@ -4567,33 +4653,29 @@ const tok = r.state !== null && r.state !== undefined && r.state.total > 0 ? Str
      */
     function modeOf(expanded, vw, dockSide, sidebarRight, widthPref, dragW) {
       if (!expanded) return 'rail'
+      // 可用宽度和 cardWidthOf 用同一套算法：贴左时左边是会话栏，贴右时都是窗口边。
+      const available = dockSide === 'right'
+        ? vw - EDGE * 2
+        : vw - (sidebarRight > 0 ? sidebarRight + EDGE : EDGE) - EDGE
+      // 第179轮（兼容性评审）：窗口窄到连卡片最小宽度都放不下时，不画一张 80px 的
+      // 残卡（表头固定项约 250px，会被裁成一条），直接回窄条；否则卡片声明
+      // CARD_MIN_W=200 却返回 80，和「不比窗口宽、不被裁」的承诺直接矛盾。
+      if (available < CARD_MIN_W) return 'rail'
       // 手动指定宽度时优先听用户的：auto 才按空间自动判断
       // 用户拖过宽度就听用户的：不再让 compact 档把宽度卡在 264（拖了没反应），
       // 也不再让 mode 与 dragW 各说各话。宽度统一由 cardWOf 收。
       // 拖出来的宽度决定档位：< 满宽就用窄版表头（隐藏心电图、缩短标题区），
       // 否则表头按满版布局挤在 240px 里——标题变 0 宽、关闭键被 overflow 裁掉。
-      // 用「夹紧到可用空间之后」的宽度定档：
-  // 否则老 dragW=460 + 窄窗口（vw=300）会得到 280 的卡宽却走满版表头，标题被压成 0。
-  if (dragW > 0) {
-    const room = Math.max(80, dockSide === 'right'
-      ? vw - EDGE * 2
-      : vw - (sidebarRight > 0 ? sidebarRight + EDGE : EDGE) - EDGE)
-    return Math.min(dragW, room) >= CARD_MAX_W ? 'full' : 'compact'
-  }
-    // 手动指定宽度（菜单里的「宽版/窄版」）：auto 才按空间算。
-    // 这两条上一轮被整块替换删掉了，导致宽度按钮成了死控件——点「窄版」写进了 localStorage，
-    // 卡宽却一直是 344；重启也回不来。补回来。
-    // widthPref=full 也要夹紧：原来直接 return full，窄窗口下满版表头挤在 280 里，
-    // 标题被压成 0 宽（实测 vw=280/300 时 .htxt = 0px）。夹紧后放不下就回落 compact。
-    const roomPref = Math.max(80, dockSide === 'right'
-      ? vw - EDGE * 2
-      : vw - (sidebarRight > 0 ? sidebarRight + EDGE : EDGE) - EDGE)
-    if (widthPref === 'full') return Math.min(CARD_MAX_W, roomPref) >= CARD_MAX_W ? 'full' : 'compact'
-    if (widthPref === 'compact') return 'compact'
-      // 卡片实际能占多宽：贴左时右边是窗口边，贴右时左边是会话栏
-      const available = dockSide === 'right'
-        ? vw - EDGE * 2
-        : vw - (sidebarRight > 0 ? sidebarRight + EDGE : EDGE) - EDGE
+      if (dragW > 0) {
+        return Math.min(dragW, Math.max(80, available)) >= CARD_MAX_W ? 'full' : 'compact'
+      }
+      // 手动指定宽度（菜单里的「宽版/窄版」）：auto 才按空间算。
+      // 这两条上一轮被整块替换删掉了，导致宽度按钮成了死控件——点「窄版」写进了 localStorage，
+      // 卡宽却一直是 344；重启也回不来。补回来。
+      // widthPref=full 也要夹紧：原来直接 return full，窄窗口下满版表头挤在 280 里，
+      // 标题被压成 0 宽（实测 vw=280/300 时 .htxt = 0px）。夹紧后放不下就回落 compact。
+      if (widthPref === 'full') return Math.min(CARD_MAX_W, Math.max(80, available)) >= CARD_MAX_W ? 'full' : 'compact'
+      if (widthPref === 'compact') return 'compact'
       // 放得下满宽就满宽；放不下就缩成中间态（再窄的话 cardWidthOf 会继续收）
       return available >= CARD_MAX_W ? 'full' : 'compact'
     }
@@ -9544,7 +9626,7 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
       // ⚠ 还必须带 allRows.length === 0：这是「一行都还没有」的占位，不是「行有了但 token 还没到」。
       // 后者原本就该显示行 + pxload 环（真机上种子里有行时就是这条路），
       // 抢过来会把已有会话藏掉，smoke 报『展开态缺少会话行』就是这么来的。
-      const booting = !tokenReady && !keepAlive && expanded && allRows.length === 0
+      const booting = !tokenReady && !keepAlive && expanded && mode !== 'rail' && allRows.length === 0
       if (booting) {
         const bootInner = h(
           'div',
@@ -9710,6 +9792,9 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
         return null
       })()
 
+      // 展开态也要能被「极窄窗口」打回窄条（第179轮兼容性评审）：
+      // 只看 expanded 会让 mode='rail' 时卡片和窄条同时挂 data-active=1，两套外壳叠在一起。
+      const cardVisible = expanded && mode !== 'rail'
       const railNode = h(
         'div',
         Object.assign({
@@ -9719,12 +9804,12 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
           'data-skin': skin === 'none' ? undefined : skin,
           'data-hour': hourKind() || undefined,
           ref: railRef,
-          'data-active': expanded ? '0' : '1',
+          'data-active': cardVisible ? '0' : '1',
           // 拖拽调宽中：CSS 用它关掉 transition（否则每个 pointermove 都会被过渡重新定向，表现为拖尾）
           'data-dragging': resizing ? '1' : undefined,
           'data-fx': fx,
-          'aria-hidden': expanded ? 'true' : undefined,
-          inert: expanded ? '' : undefined,
+          'aria-hidden': cardVisible ? 'true' : undefined,
+          inert: cardVisible ? '' : undefined,
           // 第178轮：原来整条窄带是 role=button，里面又套着方点按钮和主数字按钮——
           // 三层按钮嵌套，读屏只认最外层，里面 10 颗方点全被当装饰。
           // 现在外层只是容器（group），真正的「展开」入口是主数字那颗按钮（tabIndex 0），
@@ -10030,12 +10115,12 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
           // 真正带 transition:transform 320ms 的是这个 node，于是拖动中每帧都被过渡重新定向，
           // 卡片右缘冲出窗口约 300ms（实测右缘 1106 > 窗口 1000，关闭键在窗外）。
           'data-dragging': resizing ? '1' : undefined, // 承载宽度的这个 node
-          'data-active': expanded ? '1' : '0',
+          'data-active': cardVisible ? '1' : '0',
           // 构建标记：DSH 会缓存客户端模块，界面没变时靠它确认「加载的到底是哪一版」
           'data-build': BUILD,
           'data-fx': fx,
-          'aria-hidden': expanded ? undefined : 'true',
-          inert: expanded ? undefined : '',
+          'aria-hidden': cardVisible ? undefined : 'true',
+          inert: cardVisible ? undefined : '',
         }, nodeHandlers),
         h(
           'div',

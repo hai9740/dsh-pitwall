@@ -1,0 +1,98 @@
+﻿// 第179轮（兼容性评审）：DSH 明暗主题适配。
+// 判据不是「声明了浅色变量」，而是真挂载后量字体颜色、卡片底色、强调色：
+//   1) 浅色下标题必须是深墨（相对亮度 < .35），深色下必须是亮墨（> .55）；
+//   2) 浅色下标题对白底的对比度 >= 4.5（WCAG AA 正文门槛）；
+//   3) 8 套皮肤在浅色下的强调色必须比深色下更深（不是把深色值原样搬过来）。
+import { startServer, launch, openBoard, chromium } from './harness.mjs'
+
+const PORT = 8994
+const SKINS = ['deepseek', 'biotech', 'jade', 'cyber', 'safety', 'patina', 'night', 'indigo']
+
+if (chromium === undefined || chromium === null) {
+  console.log('跳过：本机没有 playwright-core')
+  process.exit(1)
+}
+
+const server = await startServer(PORT)
+const browser = await launch()
+
+let failed = 0
+const check = (name, ok, detail) => {
+  if (!ok) failed += 1
+  console.log((ok ? '✓' : '✗') + ' ' + name + (detail ? ' — ' + detail : ''))
+}
+
+const probe = async (skin, dark) => {
+  const { ctx, page } = await openBoard({
+    browser,
+    port: PORT,
+    settle: 1100,
+    context: { viewport: { width: 760, height: 640 } },
+    beforeMount: async (p) => {
+      await p.evaluate(({ sk, isDark }) => {
+        localStorage.clear()
+        localStorage.setItem('dsh-pitwall:expanded', '1')
+        localStorage.setItem('dsh-pitwall:skin', sk)
+        localStorage.setItem('dsh-pitwall:demo', 'off')
+        localStorage.setItem('dsh-pitwall:fx', 'off')
+        localStorage.setItem('dsh-pitwall:dock', JSON.stringify({ side: 'left', center: false, top: 0 }))
+        if (isDark) document.body.setAttribute('data-ds-dark-theme', '')
+        else document.body.removeAttribute('data-ds-dark-theme')
+        const now = Date.now()
+        window.__set(['r1'], { r1: { id: 'r1', title: '浅色主题测试', cwd: 'Documents/车辆管理工作', updatedAt: now - 60000, blank: false, origin: 'user' } }, new Map())
+      }, { sk: skin, isDark: dark })
+    },
+  })
+  const out = await page.evaluate(() => {
+    const card = document.querySelector('.dsh-pitwall-card')
+    const title = document.querySelector('.dsh-pitwall-ttl')
+    if (!card || !title) return null
+    const cs = getComputedStyle(card)
+    const ts = getComputedStyle(title)
+    const parse = (raw) => {
+      const m = String(raw).match(/rgba?\(([^)]+)\)/)
+      if (m) {
+        const p = m[1].split(',').map((x) => parseFloat(x))
+        return { r: p[0], g: p[1], b: p[2] }
+      }
+      const h = String(raw).trim().match(/^#([0-9a-f]{6})$/i)
+      if (h) {
+        const n = parseInt(h[1], 16)
+        return { r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255 }
+      }
+      return null
+    }
+    const lin = (v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4) }
+    const lum = (c) => 0.2126 * lin(c.r) + 0.7152 * lin(c.g) + 0.0722 * lin(c.b)
+    const contrast = (a, b) => {
+      const la = lum(a); const lb = lum(b)
+      return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05)
+    }
+    const ink = parse(ts.color)
+    return {
+      ink: ts.color,
+      inkLum: ink ? lum(ink) : -1,
+      inkContrastWhite: ink ? contrast(ink, { r: 255, g: 255, b: 255 }) : 0,
+      bg: cs.backgroundImage,
+      border: cs.boxShadow,
+      mint: cs.getPropertyValue('--bio-mint').trim(),
+      mintLum: (() => { const c = parse(cs.getPropertyValue('--bio-mint')); return c ? lum(c) : -1 })(),
+    }
+  })
+  await ctx.close()
+  return out
+}
+
+for (const s of SKINS) {
+  const dark = await probe(s, true)
+  const light = await probe(s, false)
+  check(`${s}：浅色标题是深墨`, !!light && light.inkLum >= 0 && light.inkLum < 0.35, light ? light.ink : 'no title')
+  check(`${s}：浅色标题对白底 >= 4.5`, !!light && light.inkContrastWhite >= 4.5, light ? light.inkContrastWhite.toFixed(2) : 'no title')
+  check(`${s}：卡片底色由深转浅`, !!light && !!dark && light.bg !== dark.bg && light.bg.indexOf('255, 255, 255') >= 0, light ? light.bg.slice(0, 36) : 'no card')
+  check(`${s}：强调色浅色下更深`, !!light && !!dark && light.mintLum >= 0 && dark.mintLum >= 0 && light.mintLum < dark.mintLum, light && dark ? `${light.mint}/${dark.mint}` : 'no mint')
+}
+
+await browser.close()
+server.close()
+console.log(failed === 0 ? '\n明暗主题 8 套皮肤全部适配 ✅' : `\n有 ${failed} 项不适配`)
+process.exit(failed === 0 ? 0 : 1)

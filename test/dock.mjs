@@ -137,8 +137,9 @@ modeCase('贴右·宽窗 → 满宽', true, 1728, 'right', 280, 'full', '贴右�
 modeCase('贴左·宽窗 → 满宽', true, 1728, 'left', 280, 'full', '1728-290-10=1428，放得下 344')
 modeCase('贴左·中等窗 → 满宽', true, 700, 'left', 280, 'full', '700-290-10=400 ≥ 344')
 modeCase('贴左·侧栏挤占 → 中间态', true, 620, 'left', 280, 'compact', '620-290-10=320 < 344，缩半宽')
-modeCase('贴左·侧栏很宽 → 中间态', true, 560, 'left', 400, 'compact', '560-410-10=140，缩半宽避免盖正文')
-modeCase('贴左·极窄 → 中间态', true, 300, 'left', 280, 'compact', '几乎没空间，进一步交给 cardWidthOf 收')
+modeCase('贴左·侧栏很宽 → 窄条（放不下 200px 卡）', true, 560, 'left', 400, 'rail', '560-410-10=140 < 200，不画残卡')
+modeCase('贴左·刚好够 200 → 中间态', true, 570, 'left', 350, 'compact', '570-360-10=200，正好放得下最小卡')
+modeCase('贴左·极窄 → 窄条', true, 300, 'left', 280, 'rail', '300-290-10=0，回窄条')
 
 // 尺寸关系要合理：中间态必须介于窄条与满宽之间，行数也要少
 if (!(COMPACT_W < 344)) throw new Error('中间态宽度应小于满宽 344: ' + COMPACT_W)

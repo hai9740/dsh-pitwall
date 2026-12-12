@@ -1,7 +1,7 @@
 {
-  "at": "2026-12-12T11:53:23.445Z",
-  "groups": 80,
-  "pass": 1233,
+  "at": "2026-12-12T13:17:00.824Z",
+  "groups": 82,
+  "pass": 1276,
   "perGroup": [
     {
       "name": "toc-halfbroken",
@@ -40,7 +40,7 @@
     },
     {
       "name": "dock",
-      "pass": 72,
+      "pass": 73,
       "ok": true
     },
     {
@@ -401,6 +401,16 @@
     {
       "name": "perf-r178",
       "pass": 7,
+      "ok": true
+    },
+    {
+      "name": "theme-adapt",
+      "pass": 32,
+      "ok": true
+    },
+    {
+      "name": "compat-fallback",
+      "pass": 10,
       "ok": true
     }
   ]

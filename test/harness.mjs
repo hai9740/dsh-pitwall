@@ -86,6 +86,9 @@ export async function openBoard(opts) {
     Date.prototype.getHours = function () { return h }
   }, fixedHour)
   await page.goto('http://127.0.0.1:' + port + '/')
+  // 第179轮：DSH 深色主题的真实状态是 body[data-ds-dark-theme]（浅色时该属性不存在）。
+  // 测试默认按深色跑，否则新增的浅色规则会让全部老组悄悄换主题；要测浅色由用例自己移除。
+  await page.evaluate(() => document.body.setAttribute('data-ds-dark-theme', ''))
   if (opts.paintVars !== false) {
     await page.addStyleTag({ content: ':root{--dsw-alias-card-fill:#1e1e21;--dsw-alias-border-l2:rgba(255,255,255,.12);--dsw-alias-label-secondary:#9aa0a6;--dsw-alias-label-primary:#e6e6e6}' })
   }
