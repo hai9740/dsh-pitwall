@@ -27,6 +27,26 @@ const sessions = {
     title: '车辆维修台账', model: { provider: 'magpie', model: 'workbuddy/deepseek-v4.1-flash' }, cwd: 'D:/x',
     period: { key: 'month', label: '', evidence: '每月整理维修台账' },
   },
+  P_DAY: {
+    total: 760, failed: false, plan: false, ctx: null, todos: null, events: null,
+    title: '每天巡检提醒', model: { provider: 'magpie', model: 'workbuddy/deepseek-v4.1-flash' }, cwd: 'D:/x',
+    period: { key: 'day', label: '', evidence: '每天提醒我巡检' },
+  },
+  P_QUARTER: {
+    total: 740, failed: false, plan: false, ctx: null, todos: null, events: null,
+    title: '每季对账', model: { provider: 'magpie', model: 'workbuddy/deepseek-v4.1-flash' }, cwd: 'D:/x',
+    period: { key: 'quarter', label: '', evidence: '每季度对账' },
+  },
+  P_YEAR: {
+    total: 720, failed: false, plan: false, ctx: null, todos: null, events: null,
+    title: '每年归档', model: { provider: 'magpie', model: 'workbuddy/deepseek-v4.1-flash' }, cwd: 'D:/x',
+    period: { key: 'year', label: '', evidence: '每年归档一次' },
+  },
+  P_CUSTOM: {
+    total: 710, failed: false, plan: false, ctx: null, todos: null, events: null,
+    title: '双周例会', model: { provider: 'magpie', model: 'workbuddy/deepseek-v4.1-flash' }, cwd: 'D:/x',
+    period: { key: 'custom', label: '双周', evidence: '每两周开一次例会' },
+  },
   P_PIN: {
     total: 700, failed: false, plan: false, ctx: null, todos: null, events: null,
     title: '置顶的月报', model: { provider: 'magpie', model: 'workbuddy/deepseek-v4.1-flash' }, cwd: 'D:/x',
@@ -40,6 +60,10 @@ const sessions = {
 const byId = {
   P_WEEK: { id: 'P_WEEK', title: '每周五周报', cwd: 'D:/x', updatedAt: now - 20 * 60e3, blank: false, origin: 'user' },
   P_MONTH: { id: 'P_MONTH', title: '车辆维修台账', cwd: 'D:/x', updatedAt: now - 26 * 3600e3, blank: false, origin: 'user' },
+  P_DAY: { id: 'P_DAY', title: '每天巡检提醒', cwd: 'D:/x', updatedAt: now - 30 * 60e3, blank: false, origin: 'user' },
+  P_QUARTER: { id: 'P_QUARTER', title: '每季对账', cwd: 'D:/x', updatedAt: now - 28 * 3600e3, blank: false, origin: 'user' },
+  P_YEAR: { id: 'P_YEAR', title: '每年归档', cwd: 'D:/x', updatedAt: now - 29 * 3600e3, blank: false, origin: 'user' },
+  P_CUSTOM: { id: 'P_CUSTOM', title: '双周例会', cwd: 'D:/x', updatedAt: now - 31 * 3600e3, blank: false, origin: 'user' },
   P_PIN: { id: 'P_PIN', title: '置顶的月报', cwd: 'D:/x', updatedAt: now - 27 * 3600e3, blank: false, origin: 'user' },
   PLAIN: { id: 'PLAIN', title: '今天的普通会话', cwd: 'D:/x', updatedAt: now - 5 * 60e3, blank: false, origin: 'user' },
 }
@@ -68,6 +92,7 @@ const snapshot = () => page.evaluate(() => {
   const groups = Array.from(document.querySelectorAll('.dsh-pitwall-group')).map((g) => ({
     phase: g.getAttribute('data-phase'),
     period: g.getAttribute('data-period'),
+    count: g.getAttribute('data-count'),
     text: g.textContent,
     fold: g.getAttribute('data-fold'),
     collapsed: g.getAttribute('data-collapsed'),
@@ -84,6 +109,11 @@ const snapshot = () => page.evaluate(() => {
     groups,
     rows,
     stored: localStorage.getItem('dsh-pitwall:period-group'),
+    activeTitle: (() => {
+      const a = document.activeElement
+      const t = a && a.querySelector ? a.querySelector('.dsh-pitwall-ttl') : null
+      return t ? t.textContent : ''
+    })(),
   }
 })
 
@@ -102,10 +132,10 @@ const rowsInGroup = (phase) => {
 const periodicRows = rowsInGroup('periodic')
 
 check('默认视图出现「周期任务」组', pg !== undefined && /周期任务/.test(pg.text), pg ? pg.text : 'NOGROUP')
-check('周期组计数是 2（置顶那条不重复算）', pg !== undefined && /2/.test(pg.text), pg ? pg.text : 'NOGROUP')
+check('周期组计数是 6（置顶那条不重复算）', pg !== undefined && pg.count === '6', pg ? `data-count=${pg.count} text=${pg.text}` : 'NOGROUP')
 check('周期组是可折叠控件', pg !== undefined && pg.fold === '1' && pg.ariaExpanded === 'true', pg ? `fold=${pg.fold} aria=${pg.ariaExpanded}` : 'NOGROUP')
-check('组头读屏名带条数', pg !== undefined && /周期任务/.test(pg.ariaLabel || '') && /2/.test(pg.ariaLabel || ''), pg ? pg.ariaLabel : 'NOGROUP')
-check('周期行都在这个组里', periodicRows.includes('每周五周报') && periodicRows.includes('车辆维修台账'), periodicRows.join(' / ') || 'EMPTY')
+check('组头读屏名带条数', pg !== undefined && /周期任务 6 ·/.test(pg.ariaLabel || ''), pg ? pg.ariaLabel : 'NOGROUP')
+check('周期行都在这个组里', ['每周五周报', '车辆维修台账', '每天巡检提醒', '每季对账', '每年归档', '双周例会'].every((x) => periodicRows.includes(x)), periodicRows.join(' / ') || 'EMPTY')
 check('普通会话不在周期组里', !periodicRows.includes('今天的普通会话'), periodicRows.join(' / ') || 'EMPTY')
 check('置顶的周期行只出现在置顶组', pinnedGroup !== undefined && rowsInGroup('pinned').includes('置顶的月报') && !periodicRows.includes('置顶的月报'), pinnedGroup ? rowsInGroup('pinned').join(' / ') : 'NOGROUP')
 check('组头顺序：置顶在周期任务之前', pinnedGroup !== undefined && pg !== undefined && pinnedGroup.top < pg.top, pinnedGroup && pg ? `${Math.round(pinnedGroup.top)} < ${Math.round(pg.top)}` : 'NA')
@@ -116,8 +146,8 @@ await page.waitForTimeout(260)
 const folded = await snapshot()
 const pg2 = folded.groups.find((g) => g.phase === 'periodic')
 const foldedTitles = folded.rows.map((r) => r.title)
-check('点击后收起：两条周期行不再画', pg2 !== undefined && !foldedTitles.includes('每周五周报') && !foldedTitles.includes('车辆维修台账'), foldedTitles.join(' / ') || 'EMPTY')
-check('收起后组头还在、计数仍是 2', pg2 !== undefined && /周期任务/.test(pg2.text) && /2/.test(pg2.text), pg2 ? pg2.text : 'NOGROUP')
+check('点击后收起：六条周期行不再画', pg2 !== undefined && !['每周五周报', '车辆维修台账', '每天巡检提醒', '每季对账', '每年归档', '双周例会'].some((x) => foldedTitles.includes(x)), foldedTitles.join(' / ') || 'EMPTY')
+check('收起后组头还在、计数仍是 6', pg2 !== undefined && /周期任务/.test(pg2.text) && pg2.count === '6', pg2 ? `data-count=${pg2.count} text=${pg2.text}` : 'NOGROUP')
 check('收起后 aria-expanded=false', pg2 !== undefined && pg2.ariaExpanded === 'false' && pg2.collapsed === '1', pg2 ? `aria=${pg2.ariaExpanded} data=${pg2.collapsed}` : 'NOGROUP')
 check('收起状态写入 localStorage', folded.stored === '1', String(folded.stored))
 
@@ -127,7 +157,7 @@ await page.waitForTimeout(260)
 const unfolded = await snapshot()
 const pg3 = unfolded.groups.find((g) => g.phase === 'periodic')
 const unfoldedTitles = unfolded.rows.map((r) => r.title)
-check('再点展开：周期行回来', pg3 !== undefined && unfoldedTitles.includes('每周五周报') && unfoldedTitles.includes('车辆维修台账'), unfoldedTitles.join(' / ') || 'EMPTY')
+check('再点展开：周期行回来', pg3 !== undefined && ['每周五周报', '车辆维修台账', '每天巡检提醒', '每季对账', '每年归档', '双周例会'].every((x) => unfoldedTitles.includes(x)), unfoldedTitles.join(' / ') || 'EMPTY')
 check('展开状态写回 0', unfolded.stored === '0', String(unfolded.stored))
 
 // 键盘：聚焦组头按 Enter 也能收
@@ -137,16 +167,37 @@ await page.waitForTimeout(260)
 const kb = await snapshot()
 check('键盘 Enter 也能折叠', kb.groups.find((g) => g.phase === 'periodic') !== undefined && kb.groups.find((g) => g.phase === 'periodic').ariaExpanded === 'false', 'aria=' + (kb.groups.find((g) => g.phase === 'periodic') || {}).ariaExpanded)
 
+// 搜索命中周期行：即使组是收起的，也必须临时展开，不许把搜索结果吞掉
+await page.locator('.dsh-pitwall-search input').fill('车辆维修')
+await page.waitForTimeout(450)
+const searched = await snapshot()
+const pgSearch = searched.groups.find((g) => g.phase === 'periodic')
+check('搜索命中被折叠组里的行时，组临时展开', pgSearch !== undefined && pgSearch.ariaExpanded === 'true' && searched.rows.some((r) => r.title === '车辆维修台账'), pgSearch ? `aria=${pgSearch.ariaExpanded} rows=${searched.rows.map((r) => r.title).join('/')}` : 'NOGROUP')
+
+// 清空搜索 → 回到用户手动收起的折叠状态
+await page.locator('.dsh-pitwall-search input').fill('')
+await page.waitForTimeout(450)
+const afterSearch = await snapshot()
+const pgAfter = afterSearch.groups.find((g) => g.phase === 'periodic')
+check('清空搜索后回到手动折叠', pgAfter !== undefined && pgAfter.ariaExpanded === 'false' && !afterSearch.rows.some((r) => r.title === '车辆维修台账'), pgAfter ? `aria=${pgAfter.ariaExpanded}` : 'NOGROUP')
+
+// 键盘 End：导航只能落在画出来的行上，不能穿进被折叠的周期行
+await page.locator('.dsh-pitwall-row').first().focus()
+await page.keyboard.press('End')
+await page.waitForTimeout(220)
+const kbEnd = await snapshot()
+check('折叠后 End 落在最后一条可见行，不穿隐藏行', kbEnd.activeTitle === '今天的普通会话', `active=${kbEnd.activeTitle || 'NONE'}`)
+
 // 切「按周期」视图：应回到六段周期分组，不出现总组
 await page.locator('.dsh-pitwall-pv').click()
 await page.waitForTimeout(500)
 const pv = await snapshot()
 const pvPeriods = pv.groups.filter((g) => g.period !== null).map((g) => g.period)
 check('按周期视图没有「周期任务」总组', !pv.groups.some((g) => g.phase === 'periodic'), JSON.stringify(pv.groups.map((g) => g.phase || g.period)))
-check('按周期视图仍是周期段', pvPeriods.length >= 2 && pvPeriods.includes('week') && pvPeriods.includes('month'), pvPeriods.join(',') || 'NONE')
+check('按周期视图仍是六段周期', ['day', 'week', 'month', 'quarter', 'year', 'custom'].every((x) => pvPeriods.includes(x)), pvPeriods.join(',') || 'NONE')
 
 await ctx.close()
 await browser.close()
 server.close()
-console.log(failed === 0 ? '\n周期任务分组折叠 17 条全过 ✅' : `\n有 ${failed} 项不对`)
+console.log(failed === 0 ? '\n周期任务分组折叠 20 条全过 ✅' : `\n有 ${failed} 项不对`)
 process.exit(failed === 0 ? 0 : 1)

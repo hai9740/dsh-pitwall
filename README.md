@@ -65,6 +65,7 @@ D:\Documents\deepseek-harness\default-workspace\dsh-pitwall-src
 | `docs/R164-SCROLL-ANCHOR.md` | 「看着看着跳一下」的真因：`overflow-anchor:none` 是为位移动画关的，关掉之后浏览器不再代我们钉住视野；为什么锚点要在 scroll 里记「id + 相对偏移」；为什么判「视野动没动」不能量「第一条可见行」（新行插在上面会露出半截） |
 | `tools/preview.mjs` | 从 `client.js` 抽 CSS 生成**静态预览页**：不用重启 DSH 就能看四种状态（改视觉时用它迭代，比真机截图快得多） |
 | `tools/skin-biotech.mjs` | 生成**生物科技皮肤样张**（`_shots/skin-biotech.html`）：令牌、四种状态形态、12 枚图标、动效、特效开关全在一页上；样式规范见 [docs/SKIN-BIOTECH.md](docs/SKIN-BIOTECH.md) |
+| `icon.svg` | 插件图标 |
 
 跑法（在插件目录下）：
 
@@ -88,7 +89,6 @@ node tools/preview.mjs        # 生成 _shots/pitwall-preview.html
 
 > 那台机器换不掉客户端模块缓存，真机截图永远滞后一版；**预览页是唯一能立刻看到效果的途径**。
 > 所以它自己也有自检（`test/preview.mjs`）——它坏了会直接报红，不会让人拿着错的预览页调设计。
-| `icon.svg` | 插件图标 |
 
 ## 依赖的外部接口
 

@@ -95,7 +95,7 @@ lines.push('')
 //    而 gen-delivery-readme 第 80 行只是把**命令**写进 README，不写结果；
 //    而且 ④b 生成 README 在 ④d 探测**之前**，就算写结果也是上一版。
 //    这和你第 100 轮修的『自检读到上一版 README』是同一类错，隔了一层。」
-// 现在探测跑在 README 之前，结果落在 tools/host-live-result.json，这里读它。
+// 现在探测跑在 README 之前，结果落在 %TEMP%/pitwall-host-live-result.json，这里读它。
 ;(function () {
   // ⚠ 结果放 %TEMP%（第 128 轮）：它是**一次性的产物**，
   // 放在 tools/ 会被「包 == 树」判成「树上文件没进包」—— 那条检查刚上线就抓到了这个。
@@ -109,7 +109,7 @@ lines.push('')
   lines.push('### 本次发版时的实际探测结果')
   lines.push('')
   if (r === null) {
-    lines.push('**没读到 `tools/host-live-result.json`** —— 说明这次发版没跑探测，或者探测崩了。')
+    lines.push('**没读到 `%TEMP%/pitwall-host-live-result.json`** —— 说明这次发版没跑探测，或者探测崩了。')
     lines.push('这不是「一致」，是「没测」。')
   } else {
     // ⚠ 第 159 轮：判定走 tools/live-verdict.mjs，与发版脚本、host-live-check 同一份实现。

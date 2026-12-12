@@ -119,7 +119,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-12-12.06'
+    const BUILD = '2026-12-12.08'
 
     const RAIL_W = 44
     // 窄条一排最多画 10 个槽位（9 颗会话点 + 1 颗「＋N」）。槽位固定，超出时不许悄悄吞掉：
@@ -219,7 +219,7 @@ const BOOT_AT = Date.now()
         speedUnit: 'tok/s',
         speedTip: '吞吐',
         speedLevel: '档位',
-        hint: '可拖动 · / 搜索 · Esc 收起 · 表头右键导出',
+        hint: '可拖动 · / 搜索 · Esc 收起 · 右键表头：导出 / 换肤',
         previewTitle: '要你管的',
         previewRunning: '在跑',
         previewDone: '已达成',
@@ -239,6 +239,7 @@ const BOOT_AT = Date.now()
         menuReset: '复位位置',
         menuDensity: '紧凑密度',
         menuSkin: '主题皮肤',
+        menuLabel: '操作菜单',
         skinNone: '原版',
         skinDeepseek: '深海',
         skinBiotech: '薄荷',
@@ -347,6 +348,7 @@ const BOOT_AT = Date.now()
         periodViewOff: '按状态',
         periodViewOnHint: '按周期分组（每段前面标出周期）',
         periodViewOffHint: '关闭周期分组，回到按状态分组',
+  periodViewNeedsFull: '展开成全宽后才能按周期分组',
         periodTagged: '已打周期标签',
         periodCleared: '已清除周期标签',
         periodAutoHint: '自动识别',
@@ -479,7 +481,7 @@ const BOOT_AT = Date.now()
         speedUnit: 'tok/s',
         speedTip: 'Throughput',
         speedLevel: 'level',
-        hint: 'Drag · / search · Esc collapse · right-click header to export',
+        hint: 'Drag · / search · Esc collapse · right-click header: export / theme',
         previewTitle: 'Needs you',
         previewRunning: 'Running',
         previewDone: 'Done',
@@ -497,6 +499,7 @@ const BOOT_AT = Date.now()
         menuReset: 'Reset position',
         menuDensity: 'Compact density',
         menuSkin: 'Theme',
+        menuLabel: 'Actions',
         skinNone: 'Original',
         skinDeepseek: 'Deep sea',
         skinBiotech: 'Mint',
@@ -598,6 +601,7 @@ const BOOT_AT = Date.now()
         periodViewOff: 'By state',
         periodViewOnHint: 'Group by cycle',
         periodViewOffHint: 'Back to grouping by state',
+  periodViewNeedsFull: 'Expand to full width to group by cycle',
         periodTagged: 'Cycle tag set',
         periodCleared: 'Cycle tag cleared',
         periodAutoHint: 'auto-detected',
@@ -693,7 +697,18 @@ const BOOT_AT = Date.now()
   --bio-cyan:#8FB9C9;
   --bio-mint:#7FD9B4;
   --bio-ink-2:#9AA9A4;
-  --bio-ink-3:#67746F;
+  --bio-ink-3:#87948D;
+}
+/* 老 Chromium（<111）没有 color-mix：变量会变成 guaranteed-invalid，行底色/描边全透明。
+   这里给同一批变量一组实色兜底，支持的浏览器会继续用上面的 color-mix 版本。 */
+@supports not (color: color-mix(in srgb, red, blue)) {
+  .${PREFIX}-node{
+    --pw-tint:rgba(20,118,255,.14);
+    --pw-tint-soft:rgba(20,118,255,.07);
+    --pw-tint-line:rgba(20,118,255,.28);
+    --pw-scroll-thumb:rgba(138,143,152,.42);
+    --pw-scroll-thumb-hover:rgba(138,143,152,.68);
+  }
 }
 .${PREFIX}-node{
   --pw-dur-1:120ms;--pw-dur-enter:230ms;--pw-dur-leave:130ms;--pw-dur-2:180ms;--pw-dur-3:260ms;--pw-dur-4:320ms;
@@ -1111,6 +1126,12 @@ const BOOT_AT = Date.now()
 .${PREFIX}-card[data-tight="1"] .${PREFIX}-ecg{display:none}
 .${PREFIX}-card[data-tight="1"] .${PREFIX}-whale{display:none}
 .${PREFIX}-card[data-tight="1"] .${PREFIX}-h::before{display:none}
+/* 极窄（<260）：分段器（本工作区/全部，95px）和拖拽把手让位，否则表头固定项
+   加标题最小宽度会超过卡片本身，标题被推到卡外。宽度仍由 cardWidthOf 决定，
+   这里只保证 200~259 这段不会画崩。 */
+.${PREFIX}-card[data-narrow="1"] .${PREFIX}-seg,
+.${PREFIX}-card[data-narrow="1"] .${PREFIX}-grip{display:none}
+.${PREFIX}-card[data-narrow="1"] .${PREFIX}-htxt{flex:1 1 auto;min-width:0}
 .${PREFIX}-card[data-mode="compact"] .${PREFIX}-h::before,
 .${PREFIX}-card[data-mode="compact"] .${PREFIX}-whale{display:none}
 .${PREFIX}-card[data-mode="compact"] .${PREFIX}-seg{padding:1px 2px}
@@ -1163,6 +1184,7 @@ const BOOT_AT = Date.now()
    原来 39px 的「按周期」在 344 宽（默认面板）把标题挤成 0 —— 真机截图直接重叠。 */
 .${PREFIX}-pv{all:unset;cursor:pointer;width:24px;height:24px;flex:none;display:grid;place-items:center;border-radius:6px;font-size:8.5px;font-weight:700;line-height:1;white-space:nowrap;color:var(--dsw-alias-label-secondary,#8a8f98);border:1px solid transparent;transition:background var(--pw-dur-1) linear,color var(--pw-dur-1) linear}
 .${PREFIX}-pv:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.06));color:var(--dsw-alias-label-primary,#222)}
+.${PREFIX}-pv:disabled{opacity:.42;cursor:not-allowed;background:none;color:var(--dsw-alias-label-tertiary,#9aa0a8)}
 .${PREFIX}-pv[data-on="1"]{color:#0b1512;background:#8FE3C0;border-color:#8FE3C0}
 .${PREFIX}-hint{flex:none;padding:5px 10px 6px;font-size:10px;line-height:14px;color:var(--dsw-alias-label-secondary,#8a8f98);border-bottom:1px solid var(--dsw-alias-border-l2,rgba(0,0,0,.08));animation:${PREFIX}-in var(--pw-dur-3) var(--pw-ease-out)}
 .${PREFIX}-body{flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;padding:6px;
@@ -2157,7 +2179,7 @@ const BOOT_AT = Date.now()
   --bio-hair:rgba(160,198,182,.10);
   --bio-hair-2:rgba(160,198,182,.18);
   /* 字 */
-  --bio-ink:#E7EFEB;  --bio-ink-2:#9AA9A4;  --bio-ink-3:#67746F;
+  --bio-ink:#E7EFEB;  --bio-ink-2:#9AA9A4;  --bio-ink-3:#87948D;
   /* 唯一强调：低饱和薄荷（偏青绿，不是荧光绿） */
   --bio-mint:#7FD9B4;
   --bio-mint-2:#A6E8CA;
@@ -2192,9 +2214,11 @@ const BOOT_AT = Date.now()
   --bio-well:rgba(6,16,12,.52);
   --bio-row:rgba(138,226,186,.048);
   --bio-row-hover:rgba(138,226,186,.085);
-  --bio-mint:#7FE3B4;
-  --bio-ink-2:rgba(214,242,229,.62);
-  --bio-celebrate:141,240,196;
+  --bio-mint:#4FD0B0;
+  --bio-mint-2:#8BE8CE;
+  --bio-ink-2:#AFC6BA;
+  --bio-ink-3:#87948D;
+  --bio-celebrate:79,208,176;
 }
 /* 深绿的独有识别：完成行换「翡翠底 + 细金边」（其余两套没有）。
    静态 box-shadow —— meta 测试禁止关键帧动阴影，这里不涉及动画。 */
@@ -2225,7 +2249,7 @@ const BOOT_AT = Date.now()
    因为所有规则都写在 [data-skin]:not([data-skin="none"]) 下，切皮肤等于换一组变量，不重写结构。 */
 [data-skin="cyber"]:not([data-skin="biotech"]){
   --bio-void:#05070C;
-  --bio-ink:#E4ECF6; --bio-ink-2:#94A6BC; --bio-ink-3:#5E6E85;
+  --bio-ink:#E4ECF6; --bio-ink-2:#94A6BC; --bio-ink-3:#8496B8;
   --bio-mint:#6FD3F2; --bio-mint-2:#A7E8FF;
   --bio-amber:#C9B36C; --bio-rose:#D98A9C; --bio-cyan:#8FC9E8;
   --bio-mint-ring:rgba(111,211,242,.34);
@@ -3385,7 +3409,7 @@ const BOOT_AT = Date.now()
 [data-skin]:not([data-skin="none"]) .dsh-pitwall-railmode-dot[data-mode="run"]{background:var(--bio-mint)}
 [data-skin]:not([data-skin="none"]) .dsh-pitwall-railmode-dot[data-mode="fail"]{background:var(--bio-rose)}[data-skin]:not([data-skin="none"]) .dsh-pitwall-railmode{
   display:block;margin-top:2px;font-size:8px;line-height:1;font-style:normal;
-  letter-spacing:.04em;opacity:.55;color:var(--bio-ink-2);
+  letter-spacing:.04em;opacity:1;color:var(--bio-ink-2);
 }
 [data-skin]:not([data-skin="none"]) .dsh-pitwall-railstat:hover .dsh-pitwall-railmode{opacity:.9}
 /* ⑲ 底栏「今日完成」是按钮：点一下只看今天完成的，再点回来。 */
@@ -3839,6 +3863,10 @@ h2 em{font-style:normal;color:var(--bio-ink-3);text-transform:none;letter-spacin
   box-shadow:inset 2px 0 0 var(--bio-mint),0 0 22px -12px rgba(77,107,254,.72);
   border-color:rgba(77,107,254,.52);
 }
+/* R177：选中行底色是品牌蓝半透明，标题若仍用三级墨会被压到 4.15:1。
+   选中即焦点，标题必须回到一级墨、次级信息回到二级墨。 */
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-row[data-cur="1"] .dsh-pitwall-ttl{color:var(--bio-ink)}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-row[data-cur="1"] .dsh-pitwall-tok{color:var(--bio-ink-2)}
 [data-skin="deepseek"]:not([data-skin="none"]) .dsh-pitwall-body{
   --pw-scroll-thumb:rgba(77,107,254,.34);--pw-scroll-thumb-hover:rgba(77,107,254,.62);
 }
@@ -3898,7 +3926,7 @@ h2 em{font-style:normal;color:var(--bio-ink-3);text-transform:none;letter-spacin
   --bio-row-hover:rgba(201,226,101,.085);
   --bio-hair:rgba(196,214,160,.10);
   --bio-hair-2:rgba(196,214,160,.20);
-  --bio-ink:#EDF2E2; --bio-ink-2:#A7B29A; --bio-ink-3:#6C7663;
+  --bio-ink:#EDF2E2; --bio-ink-2:#A7B29A; --bio-ink-3:#8F9A83;
   --bio-mint:#C9E265; --bio-mint-2:#E2F39C;
   --bio-mint-soft:rgba(201,226,101,.13); --bio-mint-line:rgba(201,226,101,.30);
   --bio-mint-ring:rgba(201,226,101,.34);
@@ -3917,7 +3945,7 @@ h2 em{font-style:normal;color:var(--bio-ink-3);text-transform:none;letter-spacin
   --bio-row-hover:rgba(205,160,120,.09);
   --bio-hair:rgba(205,170,135,.12);
   --bio-hair-2:rgba(205,170,135,.22);
-  --bio-ink:#EFE7DA; --bio-ink-2:#AC9F8E; --bio-ink-3:#75695A;
+  --bio-ink:#EFE7DA; --bio-ink-2:#AC9F8E; --bio-ink-3:#A09281;
   --bio-mint:#6FBFA8; --bio-mint-2:#9BDCC7;
   --bio-mint-soft:rgba(111,191,168,.12); --bio-mint-line:rgba(111,191,168,.28);
   --bio-mint-ring:rgba(111,191,168,.34);
@@ -3936,7 +3964,7 @@ h2 em{font-style:normal;color:var(--bio-ink-3);text-transform:none;letter-spacin
   --bio-row-hover:rgba(230,184,107,.082);
   --bio-hair:rgba(160,180,215,.10);
   --bio-hair-2:rgba(160,180,215,.19);
-  --bio-ink:#E8EEF8; --bio-ink-2:#9FADC4; --bio-ink-3:#64718A;
+  --bio-ink:#E8EEF8; --bio-ink-2:#9FADC4; --bio-ink-3:#8A9CC0;
   --bio-mint:#E6B86B; --bio-mint-2:#F4D79E;
   --bio-mint-soft:rgba(230,184,107,.12); --bio-mint-line:rgba(230,184,107,.30);
   --bio-mint-ring:rgba(230,184,107,.34);
@@ -3955,7 +3983,7 @@ h2 em{font-style:normal;color:var(--bio-ink-3);text-transform:none;letter-spacin
   --bio-row-hover:rgba(143,180,240,.085);
   --bio-hair:rgba(150,175,220,.10);
   --bio-hair-2:rgba(150,175,220,.19);
-  --bio-ink:#E8EEFA; --bio-ink-2:#9CAAC6; --bio-ink-3:#626F8C;
+  --bio-ink:#E8EEFA; --bio-ink-2:#9CAAC6; --bio-ink-3:#8A9CC0;
   --bio-mint:#8FB4F0; --bio-mint-2:#B9D2FA;
   --bio-mint-soft:rgba(143,180,240,.12); --bio-mint-line:rgba(143,180,240,.28);
   --bio-mint-ring:rgba(143,180,240,.32);
@@ -4287,8 +4315,11 @@ h2 em{font-style:normal;color:var(--bio-ink-3);text-transform:none;letter-spacin
     }
 
     function csvEscape(value) {
-      const s = value === null || value === undefined ? '' : String(value)
-      if (/[",\n]/.test(s)) return '"' + s.split('"').join('""') + '"'
+      let s = value === null || value === undefined ? '' : String(value)
+      // 公式注入：标题/目录来自会话名，可能是 =HYPERLINK(...) / +cmd / @SUM。
+      // CSV 用 Excel/WPS 打开会执行，导出前加一个前导单引号（Excel 视为文本，不显示引号）。
+      if (/^[=+\-@\t\r]/.test(s)) s = "'" + s
+      if (/[",\n\r]/.test(s)) return '"' + s.split('"').join('""') + '"'
       return s
     }
 
@@ -4879,7 +4910,7 @@ const tok = r.state !== null && r.state !== undefined && r.state.total > 0 ? Str
       wait: 'var(--dsw-alias-state-warn-primary,#f5a524)',
       fail: 'var(--dsw-alias-state-error-primary,#e5484d)',
       run: 'var(--dsw-alias-state-success-primary,#12a150)',
-      done: 'var(--dsw-alias-brand-primary,#1476ff)',
+      done: 'var(--bio-mint,#1476ff)',
       idle: 'var(--dsw-alias-border-l3,#c8ccd4)',
     }
 // ══════════ PROVIDER: 提供商图标（第 143 轮）══════════
@@ -5243,7 +5274,15 @@ const PROVIDER_NAME = {
         if (at !== null && (at.done !== bt.done || at.total !== bt.total || at.current !== bt.current)) return false
         const ax = av.verify, bx = bv.verify
         if ((ax === null) !== (bx === null)) return false
-        if (ax !== null && (ax.code !== bx.code || ax.kind !== bx.kind)) return false
+        // 宿主的 verify 是 { lastEnd, toolErrors, toolTotal, lastToolError }，
+        // 旧版/测试桩曾用 { code, kind }。两种键都要比：只比 code/kind 时
+        // 「这轮 error 结束 / 最后工具报错」会在 total 不变的情况下被当成没变，
+        // 行不重渲染，看板把 idle 显示成 clean —— 这是对抗性评审实测出的谎。
+        if (ax !== null) {
+          for (const k of ['code', 'kind', 'lastEnd', 'toolErrors', 'toolTotal', 'lastToolError']) {
+            if (ax[k] !== bx[k]) return false
+          }
+        }
         const ag = av.git, bg = bv.git
         if ((ag === null) !== (bg === null)) return false
         if (ag !== null && (ag.branch !== bg.branch || ag.worktree !== bg.worktree)) return false
@@ -7686,6 +7725,10 @@ function WhaleMark(props) {
       const [sizes, setSizes] = React.useState({ rail: 0, card: 0 })
       const [menu, setMenu] = React.useState(null)
       const menuRef = React.useRef(null)
+      // R177：菜单是 role=menu，键盘用户从 Shift+F10 打开后必须能 Tab 进来、
+      // 用方向键走。记下打开它的那个元素，Esc 关闭时把焦点还回去。
+      const menuOpenerRef = React.useRef(null)
+      const menuWasOpen = React.useRef(false)
       // 第173轮：右键菜单会随功能变长（周期标签 + 复制 + 管理 + 归档），
       // 在 1132 高的窗口里从行中间弹出来会超出屏幕底部。这里在提交前量一次：
       // 先按视口限高（CSS 也有兜底 max-height），再往上挪到能完整放下；
@@ -7707,6 +7750,13 @@ function WhaleMark(props) {
         let left = menu.x
         if (left + wid > vw - margin) left = Math.max(margin, vw - wid - margin)
         el.style.left = left + 'px'
+        // R177：菜单第一次出现时把焦点送进第一个菜单项；只在「从无到有」这一次做，
+        // 后续确认态重渲染不抢焦点。
+        if (!menuWasOpen.current) {
+          const first = el.querySelector('[role="menuitem"],[role="menuitemradio"]')
+          if (first !== null && first !== undefined && typeof first.focus === 'function') first.focus()
+        }
+        menuWasOpen.current = true
       }, [menu])
       // 重命名：{ id, value }；null 表示没在改
       const [renaming, setRenaming] = React.useState(null)
@@ -8006,7 +8056,7 @@ function WhaleMark(props) {
       const titleStash = React.useRef(null)
 
       /** 关菜单的统一出口：顺手把右键时摘掉的 title 补回去。 */
-      const closeMenu = React.useCallback(() => {
+      const closeMenu = React.useCallback((restoreFocus) => {
         setConfirmAct('')
         const stash = titleStash.current
         if (stash !== null && stash !== undefined) {
@@ -8018,9 +8068,43 @@ function WhaleMark(props) {
           titleStash.current = null
         }
         setMenu(null)
+        menuWasOpen.current = false
+        // R177：Esc/Tab 关闭时把焦点还给打开菜单的那一行/表头；点菜单项执行动作时不抢。
+        if (restoreFocus === true) {
+          const op = menuOpenerRef.current
+          if (op !== null && op !== undefined && op.isConnected === true && typeof op.focus === 'function') {
+            try { op.focus() } catch (_) {}
+          }
+        }
         // 关菜单就把「等你确认」的状态清掉：下次打开不该还停在确认态
         setConfirmAct('')
       }, [])
+
+      // R177：菜单键盘导航。role=menu 里所有项都是 button，方向键在项间移动，
+      // Home/End 到首尾，Esc/Tab 关闭并把焦点还给打开者。
+      const onMenuKeyDown = (event) => {
+        const root = menuRef.current
+        if (root === null || root === undefined) return
+        const items = Array.prototype.slice.call(root.querySelectorAll('[role="menuitem"],[role="menuitemradio"]'))
+          .filter((x) => x.offsetParent !== null && !x.disabled)
+        if (items.length === 0) return
+        const active = document.activeElement
+        const idx = items.indexOf(active)
+        if (event.key === 'ArrowDown' || event.key === 'ArrowUp' || event.key === 'Home' || event.key === 'End') {
+          event.preventDefault()
+          event.stopPropagation()
+          let next = idx
+          if (event.key === 'ArrowDown') next = idx < 0 ? 0 : (idx + 1) % items.length
+          else if (event.key === 'ArrowUp') next = idx < 0 ? items.length - 1 : (idx - 1 + items.length) % items.length
+          else if (event.key === 'Home') next = 0
+          else if (event.key === 'End') next = items.length - 1
+          items[next].focus()
+        } else if (event.key === 'Escape' || event.key === 'Tab') {
+          event.preventDefault()
+          event.stopPropagation()
+          closeMenu(true)
+        }
+      }
 
       React.useEffect(() => {
         const onResize = () => setViewport(viewport())
@@ -8531,6 +8615,20 @@ function WhaleMark(props) {
         if (rafRef.current !== 0) window.cancelAnimationFrame(rafRef.current)
       }, [])
 
+      // R177（对抗性评审）：置顶/隐藏/周期标签都存 localStorage，但只在挂载时读一次。
+      // 多窗口同时开着看板时，A 窗口的修改不会通知 B；B 下一次写回会用旧集合覆盖 A，
+      // 用户看到的是「刚置顶的又没了」。storage 事件只在其它窗口触发，正好用来同步。
+      React.useEffect(() => {
+        const onStorage = (e) => {
+          if (e === null || e.key === null) return
+          if (e.key === PIN_KEY) setPinned(readPinned())
+          else if (e.key === HIDDEN_KEY) setHiddenIds(readHidden())
+          else if (e.key === PERIOD_KEY) setPeriodTags(readPeriodTags())
+        }
+        window.addEventListener('storage', onStorage)
+        return () => window.removeEventListener('storage', onStorage)
+      }, [])
+
       // 搜索时直接放到 40 行：找特定会话时只显示 10 行会让人以为没搜到
       // 分批展开：搜索时全放（要看全部命中）；否则每次多放 MORE_BATCH 条，封顶 MAX_ROWS_MORE
       // 搜索时基础给 40（找特定会话要一次看够），不搜索按窗口高度算。
@@ -8554,7 +8652,10 @@ function WhaleMark(props) {
       // 周期任务往往是旧会话，按状态排会沉到「更早」的十几行之外，从 restRows 取等于
       // 「标签打了但分组里一条都没有」。置顶行例外：它已经在上面的置顶组里，不能再出现一次。
       const isPeriodicRow = (row) => row.periodTag !== null && row.periodTag !== undefined && row.periodTag.key !== 'none'
-      const periodRows = mode === 'full'
+      // R177：搜索/筛选期间周期组必须强制展开。否则命中项被折叠组整组吞掉，
+      // 屏幕上只剩「周期任务 1」的组头，用户看到的是「搜了却没有」。
+      const periodFilterActive = search.trim() !== '' || (filter !== undefined && filter !== null && filter !== 'all')
+      const periodAll = mode === 'full'
         ? allRows.filter((row) => !pinIdSet.has(row.id) && isPeriodicRow(row)).slice()
           .sort((a, b) => {
             const rankOf = (r) => {
@@ -8564,10 +8665,25 @@ function WhaleMark(props) {
             return rankOf(a) - rankOf(b)
           })
         : []
-      const periodIdSet = new Set(periodRows.map((row) => row.id))
-      // 「另有 N · 展开」只管非置顶、非周期行：置顶和周期行永远全在，不参与分批
-      const restRows = (mode === 'full' ? allRows.filter((row) => !pinIdSet.has(row.id) && !periodIdSet.has(row.id)) : allRows).slice(0, limit)
+      // R177（对抗性评审）：周期行以前从 allRows 全量取、全量画，绕过 limit/projectBatchLimit。
+      // 1000+ 会话 + 大量自动标签时会把弱机卡死。现在周期行也吃同一份 limit 预算：
+      // 置顶先占，剩下的按预算截断；「另有 N」底栏仍能继续展开。折叠时周期行不画，不占预算。
+      const periodExpanded = !periodGroupCollapsed || periodFilterActive
+      const periodRows = periodView
+        ? periodAll
+        : (periodExpanded ? periodAll.slice(0, Math.max(0, limit)) : [])
+      // 所有周期行都归周期组（哪怕这次被预算截断没画），绝不能混进「更早」里重复出现
+      const periodAllIdSet = new Set(periodAll.map((row) => row.id))
+      // 「另有 N · 展开」只管非置顶、非周期行；置顶和周期行永远全在，不参与分批
+      const restRows = (mode === 'full'
+        ? allRows.filter((row) => !pinIdSet.has(row.id) && !periodAllIdSet.has(row.id))
+        : allRows).slice(0, Math.max(0, limit - periodRows.length))
       const rows = pinRows.concat(periodRows).concat(restRows)
+      // 键盘巡览只走「真的画出来」的行：周期组折叠时 periodRows 仍在 rows 里，
+      // 但它们没有 DOM，focusId 会停在一个看不见的行上，之后 Tab 进不了列表。
+      const navRows = mode === 'full' && !periodView && periodGroupCollapsed && !periodFilterActive
+        ? rows.filter((row) => !isPeriodicRow(row))
+        : rows
 
       // ── 第 163/164 轮：列表滚动的两条纪律 ──
       // 第 161 轮把 .body 变成滚动容器之后，多出一种「看不到」和一种「被顶走」：
@@ -8632,12 +8748,12 @@ function WhaleMark(props) {
         }
         // 周期任务单独一组：可折叠，默认展开。组内按 日→周→月→季→年→自定义 排，
         // 同一档内保持原来的状态/时间顺序（sort 是稳定的）。
-        if (periodRows.length > 0) {
+        if (periodAll.length > 0) {
           parts.push({
-            kind: 'group', phase: 'periodic', count: periodRows.length,
-            collapsible: true, collapsed: periodGroupCollapsed,
+            kind: 'group', phase: 'periodic', count: periodAll.length,
+            collapsible: true, collapsed: periodGroupCollapsed && !periodFilterActive,
           })
-          if (!periodGroupCollapsed) for (const row of periodRows) parts.push({ kind: 'row', row })
+          if (!periodGroupCollapsed || periodFilterActive) for (const row of periodRows) parts.push({ kind: 'row', row })
         }
         const phaseGroups = groupRows(restRows)
         for (const item of phaseGroups) parts.push(item)
@@ -9076,6 +9192,7 @@ if (item.row.phase === 'wait' && avatarCount < 3) {
 
       const onHeadMenu = (event) => {
         event.preventDefault()
+        menuOpenerRef.current = event.currentTarget || null
         setMenu({ kind: 'head', x: Math.min(event.clientX, vw - 150), y: Math.min(event.clientY, vh - 170) })
       }
 
@@ -9107,6 +9224,7 @@ if (item.row.phase === 'wait' && avatarCount < 3) {
         // 手动摘掉 title 属性就能挡住它——React 只在 title prop 值变化时才重设，
         // 值没变就一直空着，不会自己长回来。菜单关闭时再按原值补回。
         const el = event !== null && event !== undefined ? event.currentTarget : null
+        menuOpenerRef.current = el
         if (el !== null && el !== undefined && typeof el.getAttribute === 'function') {
           const prev = el.getAttribute('title')
           if (typeof prev === 'string' && prev !== '') {
@@ -9364,16 +9482,16 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
       }
 
       const onListKeyDown = (event) => {
-        if (rows.length === 0) return
-        const index = rows.findIndex((row) => row.id === focusId)
+        if (navRows.length === 0) return
+        const index = navRows.findIndex((row) => row.id === focusId)
         let next = index
-        if (event.key === 'ArrowDown') next = index < 0 ? 0 : Math.min(rows.length - 1, index + 1)
+        if (event.key === 'ArrowDown') next = index < 0 ? 0 : Math.min(navRows.length - 1, index + 1)
         else if (event.key === 'ArrowUp') next = index < 0 ? 0 : Math.max(0, index - 1)
         else if (event.key === 'Home') next = 0
-        else if (event.key === 'End') next = rows.length - 1
+        else if (event.key === 'End') next = navRows.length - 1
         else return
         event.preventDefault()
-        const id = rows[next].id
+        const id = navRows[next].id
         setFocusId(id)
         const el = rowEls.current.get(id)
         if (el !== null && el !== undefined) el.focus()
@@ -9388,6 +9506,9 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
       // 面板一旦退回 null，用户就再也点不到它了（实测把会话全藏起来后面板整个消失）。
       const keepAlive = searching || filtering || hiddenIds.size > 0
         || archivedIds.size > 0 || trashIds.length > 0
+        // R177（产品评审）：首次安装一个会话都没有时，以前直接 return null，
+        // 用户看不到任何「这里有块看板」的痕迹。给空态留一张卡（tokenReady 后 still 0 行）。
+        || allRows.length === 0
       // 冷启动全屏加载态（第 160 轮）：**必须放在两个 return null 之前**。
       // 冷启动时 allRows 本来就是空的（数据还没到），原来会走到下一行直接 return null，
       // 面板整块不渲染 —— 加载态画得再炫也没人看得见。
@@ -9456,7 +9577,7 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
       if (others === 0 && !keepAlive) return null
 
       const cardW = cardWOf(mode, vw, dragW, dock.side, sidebarEdge)
-      const focusIndex = rows.findIndex((row) => row.id === focusId)
+      const focusIndex = navRows.findIndex((row) => row.id === focusId)
 
       // 收缩态要「一眼看出 + 伸手可及」：
       //   状态环（等我 / 失败占比）→ 中间数字是要你管的个数 → 悬停向左/右弹出前 3 条，
@@ -9891,7 +10012,7 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
           { className: PREFIX + '-shell' },
           h(
             'div',
-            { className: PREFIX + '-card', 'data-density': density, 'data-mode': mode, 'data-tight': cardW < 420 ? '1' : undefined, 'data-panel-flash': panelFlash ? '1' : undefined, 'data-dragging': resizing ? '1' : undefined, 'data-dock': dock.side, role: 'complementary', 'aria-label': t('title') },
+            { className: PREFIX + '-card', 'data-density': density, 'data-mode': mode, 'data-tight': cardW < 420 ? '1' : undefined, 'data-narrow': cardW < 260 ? '1' : undefined, 'data-panel-flash': panelFlash ? '1' : undefined, 'data-dragging': resizing ? '1' : undefined, 'data-dock': dock.side, role: 'complementary', 'aria-label': t('title') },
             // 皮肤装饰层：HUD 四角 + 全息虹彩边 + 玻璃高光 + 极光 + 闪光层。
             // **只在生物仪表下渲染**：切回原版时这些节点根本不存在，
             // 不用靠 CSS 去藏（少一层 DOM，也就没有「切了还在」这类 bug）。
@@ -9956,7 +10077,8 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
                 className: PREFIX + '-pv',
                 'data-on': periodView ? '1' : undefined,
                 'aria-pressed': periodView ? 'true' : 'false',
-                title: periodView ? t('periodViewOffHint') : t('periodViewOnHint'),
+                disabled: mode !== 'full',
+                title: mode !== 'full' ? t('periodViewNeedsFull') : (periodView ? t('periodViewOffHint') : t('periodViewOnHint')),
                 'aria-label': t('periodViewOn'),
                 onClick: () => {
                   const next = !periodView
@@ -10177,6 +10299,7 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
                       className: PREFIX + '-group',
                       'data-phase': item.period === undefined ? item.phase : undefined,
                       'data-period': item.period,
+                      'data-count': item.count,
                       'data-fold': item.collapsible ? '1' : undefined,
                       'data-collapsed': item.collapsible && item.collapsed ? '1' : undefined,
                       role: item.collapsible ? 'button' : 'presentation',
@@ -10451,6 +10574,24 @@ compactW: mode === 'compact',
                 : null,
               // 强制换行点：统计类留在第一行，操作类（展开 / 顶部 / 定位当前 / 撤销）压到第二行
               h('i', { className: PREFIX + '-foot-break', 'aria-hidden': 'true' }),
+              // 常驻换肤入口（第177轮产品评审）：8 套皮肤原来只藏在表头右键菜单里，
+              // 首用提示 6 秒就消失，主界面没有任何可发现的入口。底栏放一个 ◐，
+              // 点一下按 SKIN_LIST 顺序切下一套；完整选择仍在表头右键菜单里。
+              h('button', {
+                type: 'button',
+                className: PREFIX + '-skin',
+                title: t('menuSkin') + ' · ' + (() => {
+                  const cur = SKIN_LIST.find((x) => x.key === skin)
+                  return cur === undefined ? skin : t(cur.labelKey)
+                })(),
+                'aria-label': t('menuSkin'),
+                onClick: () => {
+                  const idx = SKIN_LIST.findIndex((x) => x.key === skin)
+                  const next = SKIN_LIST[(idx + 1) % SKIN_LIST.length]
+                  setSkin(next.key)
+                  try { window.localStorage.setItem(SKIN_KEY, next.key) } catch (_) {}
+                },
+              }, '◐'),
               // 其他工作区还有会话：给个入口，点一下看全部。
               !showAll && otherScopeCount > 0
               ? h('button', {
@@ -10515,7 +10656,7 @@ compactW: mode === 'compact',
                   writeFilter(next)
                 },
               },
-              h('i', { style: { background: DOT.done, marginBottom: 0 } }),
+              h('i', { style: { background: DOT.done, marginBottom: 0, opacity: periodCount === 0 ? 0.35 : 1 } }),
               h('b', { style: { fontWeight: 500 } }, (period === 'week' ? t('weekDone') : period === 'month' ? t('monthDone') : t('todayDone')) + ' ' + String(periodCount))),
               h('button', {
                 type: 'button',
@@ -10571,6 +10712,9 @@ compactW: mode === 'compact',
           'data-hour': hourKind() || undefined,
           style: { left: menu.x, top: menu.y },
           role: 'menu',
+          tabIndex: -1,
+          'aria-label': t('menuLabel'),
+          onKeyDown: onMenuKeyDown,
         },
         h('button', {
           type: 'button',
@@ -10791,6 +10935,9 @@ compactW: mode === 'compact',
           'data-hour': hourKind() || undefined,
           style: { left: menu.x, top: menu.y },
           role: 'menu',
+          tabIndex: -1,
+          'aria-label': t('menuLabel'),
+          onKeyDown: onMenuKeyDown,
         },
         // 导出：会上汇报 / 存档用，比截图好搜好算。两个范围分开，避免让人以为导了全部
         h('button', {
@@ -10970,7 +11117,7 @@ compactW: mode === 'compact',
       // 省掉「第一次点改名时服务还没起」的时序问题。少写它功能也能用，写了更稳。
       inject: ['slots', 'locale', 'sessions'],
       // 测试钩子：纯计算函数，生产环境没人调用，便于离线验证贴边四种边界
-      __test: { shouldCompactRow,  computeSidebarRight, cardWidthOf, PHASE_ORDER, makeLocalizer, DICT, waitLabel, shouldRetryPrimary, ROUTE_RETRY_MS, buildRows, modeOf, COMPACT_W, COMPACT_ROWS, compactRowLimit, groupRows, activityOf, STALL_MS, verdictOf, ctxRatio, readHidden, writeHidden, copyText, HIDDEN_KEY, Row, writeRouteUrl, postJson, getJson, sameIdSet, sameStateMap, ACTIVE_ARCHIVED, ARCHIVE_AVAILABLE, runSpeedLevel, speedRateOf, readStatePayload, SPEED_BOUNDS, SPEED_MULT, tokenTip, makeLocalizer },
+      __test: { shouldCompactRow,  computeSidebarRight, cardWidthOf, PHASE_ORDER, makeLocalizer, DICT, waitLabel, shouldRetryPrimary, ROUTE_RETRY_MS, buildRows, modeOf, COMPACT_W, COMPACT_ROWS, compactRowLimit, groupRows, activityOf, STALL_MS, verdictOf, ctxRatio, readHidden, writeHidden, copyText, csvEscape, HIDDEN_KEY, Row, writeRouteUrl, postJson, getJson, sameIdSet, sameStateMap, ACTIVE_ARCHIVED, ARCHIVE_AVAILABLE, runSpeedLevel, speedRateOf, readStatePayload, SPEED_BOUNDS, SPEED_MULT, tokenTip, makeLocalizer },
 
       apply(ctx) {
         let fallback = zh

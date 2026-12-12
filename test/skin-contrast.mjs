@@ -1,16 +1,19 @@
-// 深海主题的可读性与窄条适配（第176轮）
+// 八套皮肤的可读性与窄条适配（第176轮建，第177轮扩到八套）
 // 判据不是「看起来还行」，而是：
-//   ① 三级墨色在深海卡面最亮/最暗两端都过 WCAG 4.5:1（正文小字门槛）；
-//   ② 窄条 44px 上不再出现 210px 鲸鱼被裁成一团的情况（::before 里不许有 data:image）。
+//   ① 每套皮肤的真实空闲行标题（DOM computed color）与其身后真实像素底色 ≥ 4.5:1；
+//   ② 选中行（品牌色底）标题同样 ≥ 4.5:1；
+//   ③ 窄条宽度精确 44px，且不出现 210px 鲸鱼被裁成一团（::before 里不许有 data:image）。
+// 第177轮把「读变量 + 硬编码底色」改成「读真实文本 + 截图像素」，因为前者
+// 皮肤声明了变量却用别的颜色画字也会过。
 import { startServer, launch, openBoard } from './harness.mjs'
 
 const PORT = 8996
+const SKINS = ['deepseek', 'biotech', 'jade', 'cyber', 'safety', 'patina', 'night', 'indigo']
 const mk = (o) => Object.assign({ total: 400, failed: false, turnOpen: false, lastStepKind: '', step: null, tools: null, verify: null, events: null, git: null, cwd: 'D:/x', plan: false, goal: null, todos: null, model: null, ctx: null }, o || {})
 const CASES = [
   { id: 'S0', title: '正在写的会话', model: 'deepseek/deepseek-v4.1' },
   { id: 'S1', title: '空闲的会话', model: 'workbuddy/deepseek-v4.1-flash' },
   { id: 'S2', title: '百炼的会话', model: 'bailian-token-plan/deepseek-v4.1-flash' },
-  { id: 'S3', title: 'Qoder 的会话', model: 'qoder-cn/qwen3-coder' },
 ]
 const sessions = {}, byId = {}, ids = []
 const now = Date.now()
@@ -23,45 +26,91 @@ CASES.forEach((c, i) => {
 let failed = 0
 const check = (name, ok, detail) => { if (!ok) failed += 1; console.log((ok ? '✓' : '✗') + ' ' + name + (detail ? '  — ' + detail : '')) }
 const lin = (v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4) }
-const lum = (hex) => { const n = parseInt(hex.slice(1), 16); return 0.2126 * lin(n >> 16 & 255) + 0.7152 * lin(n >> 8 & 255) + 0.0722 * lin(n & 255) }
-const cr = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05) }
-const rgb = (hex) => { const n = parseInt(hex.slice(1), 16); return `rgb(${n >> 16 & 255}, ${n >> 8 & 255}, ${n & 255})` }
+const lumRGB = (r, g, b) => 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)
+const crRGB = (a, b) => { const x = lumRGB(a[0], a[1], a[2]), y = lumRGB(b[0], b[1], b[2]); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05) }
+const parseColor = (s) => { const m = String(s).match(/rgba?\(([^)]+)\)/); if (!m) return null; const p = m[1].split(',').map(Number); return [p[0], p[1], p[2]] }
+
+async function pixelAt(page, x, y) {
+  const buf = await page.screenshot({ clip: { x: Math.round(x), y: Math.round(y), width: 1, height: 1 } })
+  const b64 = buf.toString('base64')
+  return await page.evaluate(async (data) => {
+    const res = await fetch('data:image/png;base64,' + data)
+    const blob = await res.blob()
+    const bmp = await createImageBitmap(blob)
+    const c = document.createElement('canvas'); c.width = 1; c.height = 1
+    const g = c.getContext('2d'); g.drawImage(bmp, 0, 0)
+    const d = g.getImageData(0, 0, 1, 1).data
+    return [d[0], d[1], d[2]]
+  }, b64)
+}
+
+async function measureRow(page, selector) {
+  const box = await page.evaluate((sel) => {
+    const row = document.querySelector(sel)
+    if (!row) return null
+    const ttl = row.querySelector('.dsh-pitwall-ttl')
+    const tok = row.querySelector('.dsh-pitwall-tok')
+    if (!ttl) return null
+    const rd = row.getBoundingClientRect()
+    const td = ttl.getBoundingClientRect()
+    return {
+      row: { left: rd.left, top: rd.top, right: rd.right, bottom: rd.bottom, width: rd.width, height: rd.height },
+      ttl: { left: td.left, top: td.top, right: td.right, bottom: td.bottom },
+      color: getComputedStyle(ttl).color,
+      token: tok ? getComputedStyle(tok).color : '',
+    }
+  }, selector)
+  if (!box) return null
+  // 取行内最右侧一条空带（标题/徽章都在左侧），这里看到的才是真实合成后的底色
+  const bg = await pixelAt(page, box.row.right - 3, box.row.top + box.row.height / 2)
+  return { box, bg }
+}
 
 const browser = await launch()
 const server = await startServer(PORT, { sessions })
 
-// ① 展开态：量变量 + 真实空闲行颜色
-{
+for (const skin of SKINS) {
   const { ctx, page } = await openBoard({
-    browser, port: PORT, settle: 1600, context: { viewport: { width: 760, height: 900 }, deviceScaleFactor: 2 },
-    beforeMount: async (p) => p.evaluate(({ ids, byId }) => {
+    browser, port: PORT, settle: 1200, context: { viewport: { width: 760, height: 900 }, deviceScaleFactor: 2 },
+    beforeMount: async (p) => p.evaluate(({ ids, byId, skin }) => {
       localStorage.clear()
-      for (const [k, v] of Object.entries({ expanded: '1', hinted: '1', width: 'full', skin: 'deepseek', filter: 'all', showall: '1' })) localStorage.setItem('dsh-pitwall:' + k, v)
+      for (const [k, v] of Object.entries({ expanded: '1', hinted: '1', width: 'full', skin, filter: 'all', showall: '1' })) localStorage.setItem('dsh-pitwall:' + k, v)
       localStorage.setItem('dsh-pitwall:dock', JSON.stringify({ side: 'left', center: false, top: 8 }))
       window.__current = 'S0'; window.__set(ids, byId, new Map())
-    }, { ids, byId }),
+    }, { ids, byId, skin }),
   })
-  await page.waitForTimeout(900)
-  const v = await page.evaluate(() => {
-    const el = document.querySelector('[data-skin="deepseek"]')
-    const s = getComputedStyle(el)
-    const row = document.querySelector('.dsh-pitwall-row:not([data-cur])')
-    return {
-      ink: s.getPropertyValue('--bio-ink').trim(), ink2: s.getPropertyValue('--bio-ink-2').trim(), ink3: s.getPropertyValue('--bio-ink-3').trim(),
-      idle: row ? getComputedStyle(row.querySelector('.dsh-pitwall-ttl')).color : '',
+  await page.waitForTimeout(800)
+  const attr = await page.evaluate(() => {
+    const el = document.querySelector('[data-skin]')
+    return el ? el.getAttribute('data-skin') : ''
+  })
+  check(skin + ' 皮肤真的切到了', attr === skin, `data-skin=${attr}`)
+  const idle = await measureRow(page, '.dsh-pitwall-row:not([data-cur])')
+  const cur = await measureRow(page, '.dsh-pitwall-row[data-cur="1"]')
+  const name = skin
+  if (idle) {
+    const fg = parseColor(idle.box.color)
+    const ratio = fg ? crRGB(fg, idle.bg) : 0
+    check(name + ' 空闲行标题对真实底色 ≥ 4.5:1', ratio >= 4.5, `${idle.box.color} on rgb(${idle.bg.join(',')}) = ${ratio.toFixed(2)}:1`)
+    const tf = parseColor(idle.box.token)
+    if (tf) {
+      const tr = crRGB(tf, idle.bg)
+      check(name + ' 空闲行 token ≥ 4.5:1', tr >= 4.5, `${idle.box.token} = ${tr.toFixed(2)}:1`)
     }
-  })
-  const c1 = cr(v.ink, '#03060F').toFixed(2), c2 = cr(v.ink2, '#03060F').toFixed(2), c3 = cr(v.ink3, '#03060F').toFixed(2), c4 = cr(v.ink3, '#0F172C').toFixed(2)
-  check('深海一级墨色 ≥ 7:1', cr(v.ink, '#03060F') >= 7, `${v.ink} ${c1}:1`)
-  check('深海二级墨色 ≥ 7:1', cr(v.ink2, '#03060F') >= 7, `${v.ink2} ${c2}:1`)
-  check('深海三级墨色 ≥ 4.5:1（最暗端）', cr(v.ink3, '#03060F') >= 4.5, `${v.ink3} ${c3}:1`)
-  check('深海三级墨色 ≥ 4.5:1（最亮端）', cr(v.ink3, '#0F172C') >= 4.5, `${v.ink3} ${c4}:1`)
-  check('空闲行真的用了三级墨色', v.idle === rgb(v.ink3), `${v.idle} vs ${rgb(v.ink3)}`)
-  check('旧色 #5C6A88 没有回潮', v.ink3.toLowerCase() !== '#5c6a88', v.ink3)
+  } else {
+    check(name + ' 找到空闲行', false, 'no idle row')
+  }
+  if (cur) {
+    const fg = parseColor(cur.box.color)
+    const ratio = fg ? crRGB(fg, cur.bg) : 0
+    check(name + ' 选中行标题对真实底色 ≥ 4.5:1', ratio >= 4.5, `${cur.box.color} on rgb(${cur.bg.join(',')}) = ${ratio.toFixed(2)}:1`)
+  } else {
+    check(name + ' 找到选中行', false, 'no current row')
+  }
   await ctx.close()
 }
 
-// ② 窄条态：鲸鱼/声呐环不能上 44px 窄条
+// 窄条态：鲸鱼/声呐环不能上 44px 窄条
 {
   const { ctx, page } = await openBoard({
     browser, port: PORT, settle: 1600, context: { viewport: { width: 320, height: 720 }, deviceScaleFactor: 4 },
@@ -78,12 +127,12 @@ const server = await startServer(PORT, { sessions })
     const s = getComputedStyle(rail, '::before')
     return { bg: s.backgroundImage, w: rail.getBoundingClientRect().width }
   })
-  check('窄条 44px 宽度未变', r.w <= 50, `${r.w}px`)
+  check('窄条宽度精确 44px', Math.abs(r.w - 44) <= 0.5, `${r.w}px`)
   check('窄条不再裁 210px 鲸鱼', r.bg.indexOf('data:image') < 0, r.bg.slice(0, 80))
   check('窄条仍有蓝色渐变底', r.bg.indexOf('gradient') >= 0, r.bg.slice(0, 80))
   await ctx.close()
 }
 
 await browser.close(); server.close()
-console.log(failed ? `\n${failed} 条失败` : '\n深海可读性与窄条适配全部通过 ✅')
+console.log(failed ? `\n${failed} 条失败` : '\n八套皮肤可读性与窄条适配全部通过 ✅')
 process.exit(failed ? 1 : 0)

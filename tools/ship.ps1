@@ -87,7 +87,7 @@ $global:LASTEXITCODE = 0
 # —— 而 gen-delivery-readme 第 80 行只是把**命令**写进 README，不写结果；
 # 而且 ④b 生成 README 在 ④d 探测**之前**，就算写结果也是上一版。
 # 这和你第 100 轮修的『自检读到上一版 README』是同一类错，隔了一层。」
-# 修：探测挪到最前面，结果写进 tools/host-live-result.json，README 读它。
+# 修：探测挪到最前面，结果写进 %TEMP%/pitwall-host-live-result.json，README 读它。
 Write-Host ''
 Write-Host '  ▶ 活宿主探测（README 之前）' -ForegroundColor Cyan
 $probeFile = Join-Path $env:TEMP 'pitwall-host-live-result.json'

@@ -11,7 +11,7 @@
 ## 启用（把 pitwall 加回加载）
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File "D:\Documents\deepseek-harness\default-workspace\dsh-pitwall-src\tools\enable-pitwall.ps1"
+powershell -NoProfile -ExecutionPolicy Bypass -File "D:\Documents\deepseek-harness\default-workspace\dsh-pitwall-src\tools\enable-rollback.ps1" -Action enable
 ```
 
 脚本做三件事：备份 package.json → 把 `dsh-pitwall` 插回 bundles（位置与崩溃前一致）→ 打印结果。
@@ -20,7 +20,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "D:\Documents\deepseek-harne
 ## 回退（认为它还是有问题时）
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File "D:\Documents\deepseek-harness\default-workspace\dsh-pitwall-src\tools\disable-pitwall.ps1"
+powershell -NoProfile -ExecutionPolicy Bypass -File "D:\Documents\deepseek-harness\default-workspace\dsh-pitwall-src\tools\enable-rollback.ps1" -Action disable
 ```
 
 从 bundles 里摘掉 `dsh-pitwall`，dependencies 一行不动（源码还在，随时能加回来）。

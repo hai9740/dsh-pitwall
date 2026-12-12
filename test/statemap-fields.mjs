@@ -122,6 +122,22 @@ check('只追加一条事件（total 一点没动）→ 必须算变了，否则
 check('事件多了一条但要能分清「是新的」与「只是重排」——最后一条变了就算变',
   sameStateMap(mapOf({ events: [{ t: 1, kind: 'x', text: 'a' }] }),
     mapOf({ events: [{ t: 1, kind: 'x', text: 'a' }, { t: 2, kind: 'y', text: 'b' }] })) === false, '')
+
+/* ── ⑦ 宿主真实的 verify 键必须进指纹（第 177 轮对抗性评审实测的谎） ──
+   verify 是 { lastEnd, toolErrors, toolTotal, lastToolError }，只比 code/kind 时
+   「这轮出错但 token 没动」会被判没变，行不重渲染，看板把 errored 显示成 clean。 */
+for (const k of ['lastEnd', 'toolErrors', 'toolTotal', 'lastToolError']) {
+  check('`verify.' + k + '` 在指纹的比较键里', ssSrc.indexOf("'" + k + "'") >= 0, '')
+}
+check('只改 verify.lastEnd（total 不动）→ 必须算变了',
+  sameStateMap(mapOf({ verify: { lastEnd: 'end', toolErrors: 0 } }),
+    mapOf({ verify: { lastEnd: 'error', toolErrors: 0 } })) === false, '')
+check('只改 verify.toolErrors（total 不动）→ 必须算变了',
+  sameStateMap(mapOf({ verify: { lastEnd: 'end', toolErrors: 0 } }),
+    mapOf({ verify: { lastEnd: 'end', toolErrors: 2 } })) === false, '')
+check('verify 完全一样 → 不许无谓重渲染',
+  sameStateMap(mapOf({ verify: { lastEnd: 'end', toolErrors: 0 } }),
+    mapOf({ verify: { lastEnd: 'end', toolErrors: 0 } })) === true, '')
 Date.now = realNow
 
 console.log(failed === 0 ? '\nstateMap 字段与指纹对得上：没有一个字段是「忘了比」的 ✅' : '\n有 ' + failed + ' 条没过')

@@ -44,7 +44,7 @@ const { ctx, page } = await openBoard({
   beforeMount: async (p) => {
     await p.evaluate(() => {
       localStorage.clear()
-      for (const [k, v] of Object.entries({ expanded: '1', hinted: '1', width: 'full', skin: 'neutral', filter: 'all', showall: '1' })) {
+      for (const [k, v] of Object.entries({ expanded: '1', hinted: '1', width: 'full', dragw: '300', skin: 'neutral', filter: 'all', showall: '1' })) {
         localStorage.setItem('dsh-pitwall:' + k, v)
       }
       localStorage.setItem('dsh-pitwall:dock', JSON.stringify({ side: 'left', center: false, top: 8 }))
@@ -68,6 +68,15 @@ const look = await page.evaluate(() => {
   }
   return {
     card: card ? box(card) : null,
+    // 第177轮产品评审：紧凑/窄条下「按周期」按钮不能是可点却无操作的空按钮
+    pv: (() => {
+      const b = document.querySelector('.dsh-pitwall-pv')
+      return b ? { disabled: b.disabled === true, title: b.title || '' } : null
+    })(),
+    skinBtn: (() => {
+      const b = document.querySelector('.dsh-pitwall-skin')
+      return b ? { text: b.textContent || '', title: b.title || '' } : null
+    })(),
     rows: rows.map((row) => {
       const ttl = row.querySelector('.dsh-pitwall-ttl')
       const pill = row.querySelector('.dsh-pitwall-ptag')
@@ -101,8 +110,10 @@ check('标签不把紧凑行撑高', old !== undefined && old.row.h <= 26, old ?
 check('紧凑行没有横向溢出', old !== undefined && old.overflow <= 1, old ? `overflow=${old.overflow}` : 'NOROW')
 check('今天的正常行不受影响', today !== undefined && today.compact === null && today.row.h >= 40, today ? `compact=${today.compact} h=${Math.round(today.row.h)}` : 'NOROW')
 
+check('紧凑/窄条下「周期」按钮置灰并说明原因', look.pv !== null && look.pv.disabled === true && /全宽/.test(look.pv.title), look.pv ? 'disabled=' + look.pv.disabled + ' title=' + look.pv.title : 'NOBTN')
+check('底栏有常驻换肤入口 ◐', look.skinBtn !== null && look.skinBtn.text === '◐' && look.skinBtn.title.length > 0, look.skinBtn ? look.skinBtn.text + ' / ' + look.skinBtn.title : 'NOBTN')
 await ctx.close()
 await browser.close()
 server.close()
-console.log(failed === 0 ? '\n紧凑行周期标签 8 条全过 ✅' : `\n有 ${failed} 项不对`)
+console.log(failed === 0 ? '\n紧凑行周期标签 10 条全过 ✅' : `\n有 ${failed} 项不对`)
 process.exit(failed === 0 ? 0 : 1)
