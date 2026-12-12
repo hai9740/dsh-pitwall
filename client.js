@@ -119,7 +119,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-12-12.02'
+    const BUILD = '2026-12-12.04'
 
     const RAIL_W = 44
     // 窄条一排最多画 10 个槽位（9 颗会话点 + 1 颗「＋N」）。槽位固定，超出时不许悄悄吞掉：
@@ -3813,9 +3813,34 @@ h2 em{font-style:normal;color:var(--bio-ink-3);text-transform:none;letter-spacin
 [data-skin="deepseek"]:not([data-skin="none"]) .dsh-pitwall-rail::before{
   content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:0;
   background:
+    url("data:image/svg+xml;base64,PHN2ZyBmaWxsPScjOEZBM0ZGJyBmaWxsLW9wYWNpdHk9Jy4xMCcgdmlld0JveD0iMCAwIDI0IDI0IiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciPjxwYXRoIGQ9Ik0yMy43NDggNC40ODJjLS4yNTQtLjEyNC0uMzY0LjExMy0uNTEyLjIzNC0uMDUxLjAzOS0uMDk0LjA5LS4xMzcuMTM2LS4zNzIuMzk3LS44MDYuNjU3LTEuMzczLjYyNi0uODI5LS4wNDYtMS41MzcuMjE0LTIuMTYzLjg0OC0uMTMzLS43ODItLjU3NS0xLjI0OC0xLjI0Ny0xLjU0OC0uMzUyLS4xNTYtLjcwOC0uMzExLS45NTUtLjY1LS4xNzItLjI0MS0uMjE5LS41MS0uMzA1LS43NzQtLjA1NS0uMTYtLjExLS4zMjMtLjI5My0uMzUtLjItLjAzMS0uMjc4LjEzNi0uMzU2LjI3Ni0uMzEzLjU3Mi0uNDM0IDEuMjAyLS40MjIgMS44NC4wMjcgMS40MzYuNjMzIDIuNTggMS44MzggMy4zOTMuMTM3LjA5My4xNzIuMTg3LjEyOS4zMjMtLjA4Mi4yOC0uMTguNTUyLS4yNjYuODMzLS4wNTUuMTc5LS4xMzcuMjE3LS4zMjkuMTRhNS41MjYgNS41MjYgMCAwMS0xLjczNi0xLjE4Yy0uODU3LS44MjgtMS42MzEtMS43NDItMi41OTctMi40NThhMTEuMzY1IDExLjM2NSAwIDAwLS42ODktLjQ3MWMtLjk4NS0uOTU3LjEzLTEuNzQzLjM4OC0xLjgzNi4yNy0uMDk4LjA5My0uNDMyLS43NzktLjQyOC0uODcyLjAwNC0xLjY3LjI5NS0yLjY4Ny42ODRhMy4wNTUgMy4wNTUgMCAwMS0uNDY1LjEzNyA5LjU5NyA5LjU5NyAwIDAwLTIuODgzLS4xMDJjLTEuODg1LjIxLTMuMzkgMS4xMDItNC40OTcgMi42MjNDLjA4MiA4LjYwNi0uMjMxIDEwLjY4NC4xNTIgMTIuODVjLjQwMyAyLjI4NCAxLjU2OSA0LjE3NSAzLjM2IDUuNjUzIDEuODU4IDEuNTMzIDMuOTk3IDIuMjg0IDYuNDM4IDIuMTQgMS40ODItLjA4NSAzLjEzMy0uMjg0IDQuOTk0LTEuODYuNDcuMjM0Ljk2Mi4zMjcgMS43OC4zOTcuNjMuMDU5IDEuMjM2LS4wMyAxLjcwNS0uMTI4LjczNS0uMTU2LjY4NC0uODM3LjQxOS0uOTYxLTIuMTU1LTEuMDA0LTEuNjgyLS41OTUtMi4xMTMtLjkyNiAxLjA5Ni0xLjI5NiAyLjc0Ni0yLjY0MiAzLjM5Mi03LjAwMy4wNS0uMzQ3LjAwNy0uNTY1IDAtLjg0NS0uMDA0LS4xNy4wMzUtLjIzNy4yMy0uMjU2YTQuMTczIDQuMTczIDAgMDAxLjU0NS0uNDc1YzEuMzk2LS43NjMgMS45Ni0yLjAxNSAyLjA5My0zLjUxNy4wMi0uMjMtLjAwNC0uNDY3LS4yNDctLjU4OHpNMTEuNTgxIDE4Yy0yLjA4OS0xLjY0Mi0zLjEwMi0yLjE4My0zLjUyLTIuMTYtLjM5Mi4wMjQtLjMyMS40NzEtLjIzNS43NjMuMDkuMjg4LjIwNy40ODYuMzcxLjczOS4xMTQuMTY3LjE5Mi40MTYtLjExMy42MDMtLjY3My40MTYtMS44NDItLjE0LTEuODk3LS4xNjctMS4zNjEtLjgwMi0yLjUtMS44Ni0zLjMwMS0zLjMwNy0uNzc0LTEuMzkzLTEuMjI0LTIuODg3LTEuMjk4LTQuNDgyLS4wMi0uMzg2LjA5My0uNTIyLjQ3Ny0uNTkyYTQuNjk2IDQuNjk2IDAgMDExLjUyOS0uMDM5YzIuMTMyLjMxMiAzLjk0NiAxLjI2NSA1LjQ2OCAyLjc3NC44NjguODYgMS41MjUgMS44ODcgMi4yMDIgMi44OTEuNzIgMS4wNjYgMS40OTQgMi4wODIgMi40OCAyLjkxNC4zNDguMjkyLjYyNS41MTQuODkxLjY3Ny0uODAyLjA5LTIuMTQuMTEtMy4wNTQtLjYxNHptMS02LjQ0YS4zMDYuMzA2IDAgMDEuNDE1LS4yODcuMzAyLjMwMiAwIDAxLjIuMjg4LjMwNi4zMDYgMCAwMS0uMzEuMzA3LjMwMy4zMDMgMCAwMS0uMzA0LS4zMDh6bTMuMTEgMS41OTZjLS4yLjA4MS0uMzk5LjE1MS0uNTkuMTZhMS4yNDUgMS4yNDUgMCAwMS0uNzk4LS4yNTRjLS4yNzQtLjIzLS40Ny0uMzU4LS41NTItLjc1OGExLjczIDEuNzMgMCAwMS4wMTYtLjU4OGMuMDctLjMyNy0uMDA4LS41MzctLjIzOS0uNzI3LS4xODctLjE1Ni0uNDI2LS4xOTktLjY4OC0uMTk5YS41NTkuNTU5IDAgMDEtLjI1NC0uMDc4Yy0uMTEtLjA1NC0uMi0uMTktLjExNC0uMzU4LjAyOC0uMDU0LjE2LS4xODYuMTkyLS4yMS4zNTYtLjIwMi43NjctLjEzNiAxLjE0Ni4wMTYuMzUyLjE0NC42MTguNDA4IDEuMDAxLjc4Mi4zOTEuNDUxLjQ2Mi41NzYuNjg1LjkxNC4xNzYuMjY1LjMzNi41MzcuNDQ1Ljg0OC4wNjcuMTk1LS4wMTkuMzU0LS4yNS40NTJ6IiBmaWxsPSIjOEZBM0ZGIj48L3BhdGg+PC9zdmc+") right -26px bottom -18px/210px 210px no-repeat,
+    linear-gradient(112deg,transparent 0 22%,rgba(77,107,254,.055) 22% 25.5%,transparent 25.5% 40%,rgba(77,107,254,.035) 40% 43%,transparent 43% 58%,rgba(77,107,254,.022) 58% 61%,transparent 61%),
     radial-gradient(92% 58% at 12% -8%,rgba(77,107,254,.22),transparent 62%),
     repeating-radial-gradient(circle at 88% 112%,rgba(101,130,255,.10) 0 1px,transparent 1px 34px),
     linear-gradient(90deg,transparent 0%,rgba(143,163,255,.26) 50%,transparent 100%) bottom/100% 1px no-repeat;
+}
+/* 第174轮·打磨：声呐环外再压一头极淡的鲸鱼，只在深海皮出现；
+   选中的行加一条 2px 品牌蓝左轨 + 很轻的外发光；滚动条也换成品牌蓝。 */
+[data-skin="deepseek"]:not([data-skin="none"]) .bio-brand{position:relative}
+[data-skin="deepseek"]:not([data-skin="none"]) .bio-brand::after{
+  content:"";position:absolute;left:50%;top:50%;width:24px;height:24px;margin:-12px 0 0 -12px;
+  border:1px solid rgba(143,163,255,.24);border-radius:50%;box-shadow:0 0 0 4px rgba(77,107,254,.055);
+  pointer-events:none;
+}
+[data-skin="deepseek"]:not([data-skin="none"]) .dsh-pitwall-row[data-cur="1"]{
+  background:linear-gradient(90deg,rgba(77,107,254,.26),rgba(77,107,254,.05) 46%,rgba(255,255,255,.022));
+  box-shadow:inset 2px 0 0 var(--bio-mint),0 0 22px -12px rgba(77,107,254,.72);
+  border-color:rgba(77,107,254,.52);
+}
+[data-skin="deepseek"]:not([data-skin="none"]) .dsh-pitwall-body{
+  --pw-scroll-thumb:rgba(77,107,254,.34);--pw-scroll-thumb-hover:rgba(77,107,254,.62);
+}
+[data-skin="deepseek"]:not([data-skin="none"]) .dsh-pitwall-card ::selection{
+  background:rgba(77,107,254,.38);color:#fff;
+}
+[data-skin="deepseek"]:not([data-skin="none"]) .dsh-pitwall-menu{
+  background:rgba(6,11,24,.97);border-color:rgba(77,107,254,.32);
+  box-shadow:0 16px 40px rgba(0,0,0,.55),inset 0 0 0 1px rgba(143,163,255,.06);
 }
 [data-skin="deepseek"]:not([data-skin="none"]) .dsh-pitwall-head{
   border-bottom-color:rgba(77,107,254,.24);

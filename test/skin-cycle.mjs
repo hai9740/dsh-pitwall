@@ -20,6 +20,7 @@ const { ctx, page } = await openBoard({
       localStorage.setItem('dsh-pitwall:demo', 'off')
       localStorage.setItem('dsh-pitwall:fx', 'off')
       localStorage.setItem('dsh-pitwall:dock', JSON.stringify({ side: 'left', center: false, top: 8 }))
+      window.__current = 'a1'
       const now = Date.now()
       window.__set(['a1', 'a2'], {
         a1: { id: 'a1', title: '会话一', cwd: 'Documents/车辆管理工作', updatedAt: now - 60000, blank: false, origin: 'user' },
@@ -128,18 +129,25 @@ const ds = await page.evaluate(() => {
   const node = document.querySelector('[data-skin]')
   const cs = getComputedStyle(card)
   const before = getComputedStyle(card, '::before')
+  const cur = document.querySelector('.dsh-pitwall-row[data-cur="1"]')
+  const curcs = cur ? getComputedStyle(cur) : null
   return {
     skin: node ? node.getAttribute('data-skin') : null,
     bg: cs.backgroundImage || 'none',
     accent: cs.getPropertyValue('--bio-mint').trim(),
     before: before.backgroundImage || 'none',
     radius: parseFloat(cs.borderTopLeftRadius || '0'),
+    curShadow: curcs ? curcs.boxShadow : 'none',
+    curBg: curcs ? curcs.backgroundImage : 'none',
   }
 })
 check('深海：data-skin=deepseek', ds.skin === 'deepseek', String(ds.skin))
 check('深海：深海蓝黑渐变（不是原版灰底）', ds.bg.indexOf('15, 23, 44') >= 0 && ds.bg.indexOf('3, 6, 14') >= 0, ds.bg.slice(0, 80))
 check('深海：品牌蓝 #4D6BFE', ds.accent.toUpperCase() === '#4D6BFE', ds.accent)
 check('深海：卡面有静态声呐环', ds.before.indexOf('repeating-radial-gradient') >= 0, ds.before.slice(0, 70))
+check('深海：卡面压着一头极淡的品牌鲸鱼', ds.before.indexOf('data:image/svg+xml;base64,') >= 0 && ds.before.indexOf('url(') >= 0, ds.before.slice(0, 70))
+check('深海：选中行有 2px 品牌蓝左轨', ds.curShadow.indexOf('inset') >= 0 && ds.curShadow.indexOf('2px 0px 0px') >= 0 && ds.curShadow.indexOf('77, 107, 254') >= 0, ds.curShadow.slice(0, 100))
+check('深海：选中行底色是品牌蓝渐变', ds.curBg.indexOf('77, 107, 254') >= 0, ds.curBg.slice(0, 90))
 check('深海：12px 圆角', ds.radius === 12, String(ds.radius))
 
 await ctx.close()
