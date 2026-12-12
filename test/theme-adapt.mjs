@@ -118,17 +118,27 @@ const probe = async (skin, dark) => {
   return { ...out, menu }
 }
 
+const firstRGB = (s) => {
+  const m = String(s).match(/rgb\((\d+),\s*(\d+),\s*(\d+)\)/)
+  return m ? { r: Number(m[1]), g: Number(m[2]), b: Number(m[3]) } : null
+}
+const lightBgs = new Set()
 for (const s of SKINS) {
   const dark = await probe(s, true)
   const light = await probe(s, false)
+  if (light) lightBgs.add(light.bg)
   check(`${s}：浅色标题是深墨`, !!light && light.inkLum >= 0 && light.inkLum < 0.35, light ? light.ink : 'no title')
   check(`${s}：浅色标题对白底 >= 4.5`, !!light && light.inkContrastWhite >= 4.5, light ? light.inkContrastWhite.toFixed(2) : 'no title')
-  check(`${s}：卡片底色由深转浅`, !!light && !!dark && light.bg !== dark.bg && light.bg.indexOf('255, 255, 255') >= 0, light ? light.bg.slice(0, 36) : 'no card')
+  const lb = light ? firstRGB(light.bg) : null
+  check(`${s}：卡片底色由深转浅（首段是浅色，不是同一张白底）`, !!light && !!dark && light.bg !== dark.bg && !!lb && (lb.r + lb.g + lb.b) / 3 >= 235, light ? light.bg.slice(0, 42) : 'no card')
   check(`${s}：强调色浅色下更深`, !!light && !!dark && light.mintLum >= 0 && dark.mintLum >= 0 && light.mintLum < dark.mintLum, light && dark ? `${light.mint}/${dark.mint}` : 'no mint')
   check(`${s}：浅色组标题对白底 >= 4.5`, !!light && light.groupContrastWhite >= 4.5, light ? light.groupContrastWhite.toFixed(2) : 'no group')
   check(`${s}：浅色选中筛选对白底 >= 4.5`, !!light && light.filterContrastWhite >= 4.5, light ? light.filterContrastWhite.toFixed(2) : 'no filter')
   check(`${s}：浅色右键菜单字对底 >= 4.5`, !!light && !!light.menu && light.menu.contrast >= 4.5, light && light.menu ? `${light.menu.color} on ${light.menu.bg} = ${light.menu.contrast.toFixed(2)}` : 'no menu')
 }
+
+// 第184轮·视觉 11-2：八套皮浅色不能共用同一张白底。
+check('八套皮肤浅色卡片底色各不相同', lightBgs.size === 8, `unique=${lightBgs.size}`)
 
 await browser.close()
 server.close()

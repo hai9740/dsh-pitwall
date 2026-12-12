@@ -121,7 +121,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-12-13.06'
+    const BUILD = '2026-12-13.08'
 
     const RAIL_W = 44
     // 窄条一排最多画 10 个槽位（9 颗会话点 + 1 颗「＋N」）。槽位固定，超出时不许悄悄吞掉：
@@ -1603,14 +1603,14 @@ const BOOT_AT = Date.now()
    等于标签功能对「历史会话」整段失效（第 169 轮真机反馈）。只缩小，不隐藏。 */
 .${PREFIX}-row[data-compact="1"] .${PREFIX}-ptag{height:13px;padding:0 3px;border-radius:6.5px;font-size:9px;opacity:1}
 .${PREFIX}-group .${PREFIX}-ptag{height:15px;padding:0 5px;font-size:10px}
-/* 右键菜单里的六宫格：每个格子本身就是一个小胶囊，点一下即打标 */
-.${PREFIX}-pmenu{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;padding:2px 8px 6px}
-.${PREFIX}-pbtn{display:inline-flex;align-items:center;justify-content:center;height:22px;padding:0 4px;border-radius:6px;border:1px solid color-mix(in srgb,var(--pw-pc,#64748b) 34%,transparent);background:color-mix(in srgb,var(--pw-pc,#64748b) 12%,transparent);color:var(--pw-pc,#64748b);font-size:10.5px;font-weight:700;cursor:pointer;white-space:nowrap}
+/* 右键菜单里的六宫格：每个格子本身就是一个小胶囊，点一下即打标（第184轮压紧：22→19px） */
+.${PREFIX}-pmenu{display:grid;grid-template-columns:repeat(3,1fr);gap:3px;padding:1px 7px 4px}
+.${PREFIX}-pbtn{display:inline-flex;align-items:center;justify-content:center;height:19px;padding:0 3px;border-radius:5px;border:1px solid color-mix(in srgb,var(--pw-pc,#64748b) 34%,transparent);background:color-mix(in srgb,var(--pw-pc,#64748b) 12%,transparent);color:var(--pw-pc,#64748b);font-size:10px;font-weight:700;cursor:pointer;white-space:nowrap}
 .${PREFIX}-pbtn:hover{background:color-mix(in srgb,var(--pw-pc,#64748b) 24%,transparent)}
 .${PREFIX}-pbtn[data-on="1"]{background:var(--pw-pc,#64748b);color:#0b1512;border-color:var(--pw-pc,#64748b)}
-/* 主题皮肤：4×2 色卡直选（第172轮）。色点先说话，名字只两字，不靠长文案 */
-.${PREFIX}-skingrid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;padding:2px 8px 8px}
-.${PREFIX}-skinbtn{all:unset;box-sizing:border-box;position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;width:100%;height:46px;border-radius:8px;border:1px solid var(--bio-hair,rgba(255,255,255,.10));background:rgba(255,255,255,.025);cursor:pointer}
+/* 第184轮·视觉 11-7：八套皮用 4×2 满格（8 个正好两行），不再有落单的第九格 */
+.${PREFIX}-skingrid{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;padding:1px 7px 6px}
+.${PREFIX}-skinbtn{all:unset;box-sizing:border-box;position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;width:100%;height:44px;border-radius:8px;border:1px solid var(--bio-hair,rgba(255,255,255,.10));background:rgba(255,255,255,.025);cursor:pointer}
 .${PREFIX}-skinbtn:hover{background:rgba(255,255,255,.07)}
 .${PREFIX}-skinbtn[data-on="1"]{border-color:var(--bio-mint-line,rgba(127,217,180,.4));background:var(--bio-mint-soft,rgba(127,217,180,.12));box-shadow:inset 0 0 0 1px var(--bio-mint-line,rgba(127,217,180,.24))}
 .${PREFIX}-skinbtn[data-on="1"]::after{content:"✓";position:absolute;top:3px;right:4px;font-size:9px;line-height:1;font-weight:800;color:var(--bio-mint-2,#a6e8ca)}
@@ -1622,10 +1622,10 @@ const BOOT_AT = Date.now()
 .${PREFIX}-pmenu-note{font-size:9.5px;color:var(--dsw-alias-label-secondary,#8a8f98);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 /* 当前会话：最重，一眼认出「我在这儿」 */
 .${PREFIX}-row[data-cur] .${PREFIX}-ttl{font-weight:700}
-/* 等我：标题转橙——这行在等你，必须第一眼看到 */
-.${PREFIX}-row[data-phase="wait"] .${PREFIX}-ttl{color:var(--dsw-alias-state-warn-primary,#b06a00)}
-/* 失败：标题转红，最刺眼的一档 */
-.${PREFIX}-row[data-phase="fail"] .${PREFIX}-ttl{color:var(--dsw-alias-state-error-primary,#d33)}
+/* 第184轮·视觉 11-4：标题只做「名字」，状态交给左侧 dot + 右侧状态词。
+   原来 wait/fail 直接把标题染成琥珀/玫红，会话名不再是第一视觉层；
+   失败行改由 2px 左内阴影承担警示（不影响布局和行高）。 */
+.${PREFIX}-row[data-phase="fail"]{box-shadow:inset 2px 0 0 var(--dsw-alias-state-error-primary,#d33)}
 /* 已达成：翻篇了，压一档 */
 .${PREFIX}-row[data-phase="done"] .${PREFIX}-ttl{opacity:.9}
 /* 空闲：退到次要，不抢在跑/等我的风头 */
@@ -1765,6 +1765,13 @@ const BOOT_AT = Date.now()
    ✅ 好处：右侧不再占 ~60px，标题能显示更长。
    ⚠ 读屏 aria-label 仍带完整状态文字，信息平权不打折。 */
 .${PREFIX}-empty{padding:18px 12px;text-align:center;font-size:11px;color:var(--dsw-alias-label-secondary,#8a8f98)}
+/* 第184轮·视觉 11-5：空态不再只有一行灰字。三颗呼吸点组成一个「静默信号」，
+   下面才是主文案，最后是清筛选/搜索的出口。 */
+.${PREFIX}-emptyart{width:42px;height:42px;margin:0 auto 9px;border-radius:50%;display:flex;align-items:center;justify-content:center;gap:4px;border:1px solid var(--bio-hair,rgba(255,255,255,.10));background:radial-gradient(circle at 50% 45%,var(--bio-mint-soft,rgba(127,217,180,.10)) 0%,transparent 68%)}
+.${PREFIX}-emptyart i{width:4px;height:4px;border-radius:50%;background:var(--bio-mint,#7FD9B4);opacity:.34}
+.${PREFIX}-emptyart i:nth-child(2){opacity:.62}
+.${PREFIX}-emptyart i:nth-child(3){opacity:.34}
+.${PREFIX}-emptytitle{max-width:250px;margin:0 auto;line-height:1.45}
 /* ── 第 160 轮：冷启动全屏加载态（先生要的「更夸张更炫酷」主体）─────────
    触发条件：**一行都没有 + 还没拿到第一份 /state**（冷启动、无种子）。
    生命周期和行内 .pxload 完全一样 —— 数据一到整个子树卸载，不是常驻动画。
@@ -1925,7 +1932,11 @@ const BOOT_AT = Date.now()
   100%{transform:translate3d(340%,0,0)}
 }
 /* 状态分组标题：让 10 条会话读成「3 类」，而不是 10 个独立项 */
-.${PREFIX}-group{display:flex;align-items:center;gap:5px;padding:8px 8px 3px;font-size:10px;font-weight:600;letter-spacing:.4px;color:var(--dsw-alias-label-tertiary,#9aa0a8)}
+.${PREFIX}-group{display:flex;align-items:center;gap:5px;padding:8px 8px 3px;font-size:10px;font-weight:600;letter-spacing:.4px;color:var(--dsw-alias-label-tertiary,#9aa0a8);white-space:nowrap;flex-wrap:nowrap;min-width:0}
+/* 第184轮·视觉 11-3：组头名字只许一行，长名字用省略号，计数永远完整可见。
+   原来窄窗下组名会折成两行、把下面第一行会话顶下去。 */
+.${PREFIX}-glabel{overflow:hidden;text-overflow:ellipsis;min-width:0}
+.${PREFIX}-group > b{flex:none}
 /* 周期分组的组名：用周期色写字，不再画一枚和行内一样的胶囊（同一个词出现两次太吵） */
 .${PREFIX}-pglabel{color:var(--pw-pc,#7b8a80);font-weight:800;font-size:10px;letter-spacing:.3px}
 .${PREFIX}-group u{display:block;width:5px;height:5px;border-radius:0;flex:none}
@@ -1974,8 +1985,8 @@ const BOOT_AT = Date.now()
 .${PREFIX}-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .${PREFIX}-snap{position:fixed;top:0;bottom:0;width:3px;border-radius:2px;background:var(--dsw-alias-brand-primary,#1476ff);opacity:0;pointer-events:none;z-index:59;transition:opacity var(--pw-dur-2) var(--pw-ease-std)}
 .${PREFIX}-snap[data-on="1"]{opacity:.6}
-.${PREFIX}-menu{position:fixed;z-index:70;min-width:132px;max-height:calc(100vh - 16px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:4px;border-radius:10px;background:var(--dsw-alias-card-fill,#fff);border:1px solid var(--dsw-alias-border-l2,rgba(0,0,0,.12));box-shadow:0 12px 30px rgb(0 0 0 / .22);animation:${PREFIX}-in var(--pw-dur-2) var(--pw-ease-out)}
-.${PREFIX}-menu button{all:unset;display:block;width:100%;box-sizing:border-box;cursor:pointer;font-size:11px;line-height:1;padding:7px 9px;border-radius:7px;color:var(--dsw-alias-label-primary,#222)}
+.${PREFIX}-menu{position:fixed;z-index:70;min-width:132px;max-height:calc(100vh - 16px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:3px;border-radius:10px;background:var(--dsw-alias-card-fill,#fff);border:1px solid var(--dsw-alias-border-l2,rgba(0,0,0,.12));box-shadow:0 12px 30px rgb(0 0 0 / .22);animation:${PREFIX}-in var(--pw-dur-2) var(--pw-ease-out)}
+.${PREFIX}-menu button{all:unset;display:block;width:100%;box-sizing:border-box;cursor:pointer;font-size:10.8px;line-height:1;padding:6px 8px;border-radius:6px;color:var(--dsw-alias-label-primary,#222)}
 .${PREFIX}-menu button:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.06))}
 .${PREFIX}-menu button[data-on]{color:var(--dsw-alias-state-error-primary,#d33);font-weight:600}
 @keyframes ${PREFIX}-in{from{opacity:0;transform:translate3d(0,-3px,0)}to{opacity:1;transform:translate3d(0,0,0)}}
@@ -2188,6 +2199,17 @@ const BOOT_AT = Date.now()
    现在完全由 data-fx 决定——readFx() 在系统要求减少动效时本来就返回 off，
    用户手动选完整则走他自己的选择。语义不变，但可覆盖、可验证。 */
 
+/* ══════ 第184轮·视觉 11-9：圆角收敛为三档 ══════
+   审计实测 344×552 卡内 39 个圆角、19 个描边：搜索框 26px、筛选 999px 胶囊、
+   行 9px + 透明边框、段选双层边。这里统一为 行 8 / 输入与按钮 6 / 标签 4，
+   行默认不再画透明边框；皮肤自己的更小圆角写在后面，仍可覆盖。 */
+.dsh-pitwall-row{border-radius:8px;border-color:transparent}
+.dsh-pitwall-search input{border-radius:6px}
+.dsh-pitwall-filters{border-radius:6px}
+.dsh-pitwall-filters button{border-radius:6px}
+.dsh-pitwall-seg{border-radius:6px;border-color:transparent}
+.dsh-pitwall-seg button{border-radius:4px}
+
 /* ══════ SKIN:BEGIN ══════ */
 [data-skin]:not([data-skin="none"]){
   /* 面：半透明近黑偏绿；只用 1px 发丝边 + 顶部内高光立起来，不靠大阴影 */
@@ -2290,11 +2312,12 @@ const BOOT_AT = Date.now()
   --bio-celebrate:111,211,242;
   --bio-celebrate:111,211,242;
 }
-/* 扫描线：一层 3px 的重复渐变，静态不耗帧；只在赛博下出现 */
+/* 扫描线：第184轮·视觉 11-11 —— 原来 z-index:1 压在正文上，10.5px 副标题边缘发虚。
+   降到内容背景层（z-index:0）、3px→6px、opacity .045→.025，保留赛博味不伤字。 */
 [data-skin="cyber"] .dsh-pitwall-card::before{
-  content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:1;
+  content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:0;
   background:repeating-linear-gradient(0deg,
-    rgba(120,190,255,.045) 0 1px, transparent 1px 3px);
+    rgba(120,190,255,.025) 0 1px, transparent 1px 6px);
 }
 /* HUD 角在赛博里改直角、加长一点，像瞄准框 */
 /* 赛博的「硬」：卡片与行都收成小圆角，边框冷一档，像机柜面板 */
@@ -2531,15 +2554,10 @@ const BOOT_AT = Date.now()
 }[data-skin]:not([data-skin="none"]) .dsh-pitwall-hit{
   background:rgba(127,217,180,.16);color:#CFF6E4;border-radius:2px;
   }
-/* 皮肤只改字号：原来这里整段写了 font-weight:500 + color:var(--bio-ink)，
-   和基础层的 [data-phase] 染色同为 (0,3,0) 特异性、又写在后面，
-   结果五个状态的标题全变成同一色、data-cur 的 700 也被压回 500。
-   现在把状态染色用皮肤自己的色重写一遍（[data-skin] 多一层属性 = (0,4,0)，稳赢基础层）。 */
+/* 皮肤只改字号与标题墨色：第184轮·视觉 11-4 起，所有状态都不再染标题。
+   状态靠左 dot + 状态词 + 失败行 2px 左轨表达，标题永远是会话名。 */
 [data-skin]:not([data-skin="none"]) .dsh-pitwall-ttl{font-size:12.5px}
-[data-skin]:not([data-skin="none"]) .dsh-pitwall-row:not([data-phase]) .dsh-pitwall-ttl{color:var(--bio-ink)}
-[data-skin]:not([data-skin="none"]) .dsh-pitwall-row[data-phase="wait"] .dsh-pitwall-ttl{color:var(--bio-amber)}
-[data-skin]:not([data-skin="none"]) .dsh-pitwall-row[data-phase="fail"] .dsh-pitwall-ttl{color:var(--bio-rose)}
-[data-skin]:not([data-skin="none"]) .dsh-pitwall-row[data-phase="idle"] .dsh-pitwall-ttl{color:var(--bio-ink-3)}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-ttl{color:var(--bio-ink)}
 [data-skin]:not([data-skin="none"]) .dsh-pitwall-row[data-phase="done"] .dsh-pitwall-ttl{opacity:.92}
 [data-skin]:not([data-skin="none"]) .dsh-pitwall-row[data-cur] .dsh-pitwall-ttl{font-weight:700}
 [data-skin]:not([data-skin="none"]) .dsh-pitwall-sub{font-size:10.5px;color:var(--bio-ink-2)}
@@ -3517,10 +3535,10 @@ const BOOT_AT = Date.now()
 /* 菜单自己就是 [data-skin] 元素，所以选择器不能写成「祖先 [data-skin] 的后代」 */
 /* 菜单分组：细线 + 一小行段标题（打开 / 复制 / 管理 / 危险操作） */
 .dsh-pitwall-menu[data-skin]:not([data-skin="none"]) .dsh-pitwall-menu-sep{
-  height:1px;margin:4px 8px;background:rgba(127,217,180,.14);
+  height:1px;margin:3px 6px;background:rgba(127,217,180,.14);
 }
 .dsh-pitwall-menu[data-skin]:not([data-skin="none"]) .dsh-pitwall-menu-label{
-  padding:2px 10px 3px;font-size:8.5px;letter-spacing:.10em;
+  padding:1px 8px 2px;font-size:8.2px;letter-spacing:.10em;
   color:var(--bio-ink-2);opacity:.5;text-transform:uppercase;
 }
 .dsh-pitwall-menu[data-skin]:not([data-skin="none"]) button[data-danger="1"]{
@@ -3882,7 +3900,7 @@ h2 em{font-style:normal;color:var(--bio-ink-3);text-transform:none;letter-spacin
 [data-skin="deepseek"]:not([data-skin="none"]) .dsh-pitwall-rail::before{
   content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:0;
   background:
-    url("data:image/svg+xml;base64,PHN2ZyBmaWxsPScjOEZBM0ZGJyBmaWxsLW9wYWNpdHk9Jy4xMCcgdmlld0JveD0iMCAwIDI0IDI0IiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciPjxwYXRoIGQ9Ik0yMy43NDggNC40ODJjLS4yNTQtLjEyNC0uMzY0LjExMy0uNTEyLjIzNC0uMDUxLjAzOS0uMDk0LjA5LS4xMzcuMTM2LS4zNzIuMzk3LS44MDYuNjU3LTEuMzczLjYyNi0uODI5LS4wNDYtMS41MzcuMjE0LTIuMTYzLjg0OC0uMTMzLS43ODItLjU3NS0xLjI0OC0xLjI0Ny0xLjU0OC0uMzUyLS4xNTYtLjcwOC0uMzExLS45NTUtLjY1LS4xNzItLjI0MS0uMjE5LS41MS0uMzA1LS43NzQtLjA1NS0uMTYtLjExLS4zMjMtLjI5My0uMzUtLjItLjAzMS0uMjc4LjEzNi0uMzU2LjI3Ni0uMzEzLjU3Mi0uNDM0IDEuMjAyLS40MjIgMS44NC4wMjcgMS40MzYuNjMzIDIuNTggMS44MzggMy4zOTMuMTM3LjA5My4xNzIuMTg3LjEyOS4zMjMtLjA4Mi4yOC0uMTguNTUyLS4yNjYuODMzLS4wNTUuMTc5LS4xMzcuMjE3LS4zMjkuMTRhNS41MjYgNS41MjYgMCAwMS0xLjczNi0xLjE4Yy0uODU3LS44MjgtMS42MzEtMS43NDItMi41OTctMi40NThhMTEuMzY1IDExLjM2NSAwIDAwLS42ODktLjQ3MWMtLjk4NS0uOTU3LjEzLTEuNzQzLjM4OC0xLjgzNi4yNy0uMDk4LjA5My0uNDMyLS43NzktLjQyOC0uODcyLjAwNC0xLjY3LjI5NS0yLjY4Ny42ODRhMy4wNTUgMy4wNTUgMCAwMS0uNDY1LjEzNyA5LjU5NyA5LjU5NyAwIDAwLTIuODgzLS4xMDJjLTEuODg1LjIxLTMuMzkgMS4xMDItNC40OTcgMi42MjNDLjA4MiA4LjYwNi0uMjMxIDEwLjY4NC4xNTIgMTIuODVjLjQwMyAyLjI4NCAxLjU2OSA0LjE3NSAzLjM2IDUuNjUzIDEuODU4IDEuNTMzIDMuOTk3IDIuMjg0IDYuNDM4IDIuMTQgMS40ODItLjA4NSAzLjEzMy0uMjg0IDQuOTk0LTEuODYuNDcuMjM0Ljk2Mi4zMjcgMS43OC4zOTcuNjMuMDU5IDEuMjM2LS4wMyAxLjcwNS0uMTI4LjczNS0uMTU2LjY4NC0uODM3LjQxOS0uOTYxLTIuMTU1LTEuMDA0LTEuNjgyLS41OTUtMi4xMTMtLjkyNiAxLjA5Ni0xLjI5NiAyLjc0Ni0yLjY0MiAzLjM5Mi03LjAwMy4wNS0uMzQ3LjAwNy0uNTY1IDAtLjg0NS0uMDA0LS4xNy4wMzUtLjIzNy4yMy0uMjU2YTQuMTczIDQuMTczIDAgMDAxLjU0NS0uNDc1YzEuMzk2LS43NjMgMS45Ni0yLjAxNSAyLjA5My0zLjUxNy4wMi0uMjMtLjAwNC0uNDY3LS4yNDctLjU4OHpNMTEuNTgxIDE4Yy0yLjA4OS0xLjY0Mi0zLjEwMi0yLjE4My0zLjUyLTIuMTYtLjM5Mi4wMjQtLjMyMS40NzEtLjIzNS43NjMuMDkuMjg4LjIwNy40ODYuMzcxLjczOS4xMTQuMTY3LjE5Mi40MTYtLjExMy42MDMtLjY3My40MTYtMS44NDItLjE0LTEuODk3LS4xNjctMS4zNjEtLjgwMi0yLjUtMS44Ni0zLjMwMS0zLjMwNy0uNzc0LTEuMzkzLTEuMjI0LTIuODg3LTEuMjk4LTQuNDgyLS4wMi0uMzg2LjA5My0uNTIyLjQ3Ny0uNTkyYTQuNjk2IDQuNjk2IDAgMDExLjUyOS0uMDM5YzIuMTMyLjMxMiAzLjk0NiAxLjI2NSA1LjQ2OCAyLjc3NC44NjguODYgMS41MjUgMS44ODcgMi4yMDIgMi44OTEuNzIgMS4wNjYgMS40OTQgMi4wODIgMi40OCAyLjkxNC4zNDguMjkyLjYyNS41MTQuODkxLjY3Ny0uODAyLjA5LTIuMTQuMTEtMy4wNTQtLjYxNHptMS02LjQ0YS4zMDYuMzA2IDAgMDEuNDE1LS4yODcuMzAyLjMwMiAwIDAxLjIuMjg4LjMwNi4zMDYgMCAwMS0uMzEuMzA3LjMwMy4zMDMgMCAwMS0uMzA0LS4zMDh6bTMuMTEgMS41OTZjLS4yLjA4MS0uMzk5LjE1MS0uNTkuMTZhMS4yNDUgMS4yNDUgMCAwMS0uNzk4LS4yNTRjLS4yNzQtLjIzLS40Ny0uMzU4LS41NTItLjc1OGExLjczIDEuNzMgMCAwMS4wMTYtLjU4OGMuMDctLjMyNy0uMDA4LS41MzctLjIzOS0uNzI3LS4xODctLjE1Ni0uNDI2LS4xOTktLjY4OC0uMTk5YS41NTkuNTU5IDAgMDEtLjI1NC0uMDc4Yy0uMTEtLjA1NC0uMi0uMTktLjExNC0uMzU4LjAyOC0uMDU0LjE2LS4xODYuMTkyLS4yMS4zNTYtLjIwMi43NjctLjEzNiAxLjE0Ni4wMTYuMzUyLjE0NC42MTguNDA4IDEuMDAxLjc4Mi4zOTEuNDUxLjQ2Mi41NzYuNjg1LjkxNC4xNzYuMjY1LjMzNi41MzcuNDQ1Ljg0OC4wNjcuMTk1LS4wMTkuMzU0LS4yNS40NTJ6IiBmaWxsPSIjOEZBM0ZGIj48L3BhdGg+PC9zdmc+") right -26px bottom -18px/210px 210px no-repeat,
+    url("data:image/svg+xml;base64,PHN2ZyBmaWxsPScjOEZBM0ZGJyBmaWxsLW9wYWNpdHk9Jy4xMCcgdmlld0JveD0iMCAwIDI0IDI0IiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciPjxwYXRoIGQ9Ik0yMy43NDggNC40ODJjLS4yNTQtLjEyNC0uMzY0LjExMy0uNTEyLjIzNC0uMDUxLjAzOS0uMDk0LjA5LS4xMzcuMTM2LS4zNzIuMzk3LS44MDYuNjU3LTEuMzczLjYyNi0uODI5LS4wNDYtMS41MzcuMjE0LTIuMTYzLjg0OC0uMTMzLS43ODItLjU3NS0xLjI0OC0xLjI0Ny0xLjU0OC0uMzUyLS4xNTYtLjcwOC0uMzExLS45NTUtLjY1LS4xNzItLjI0MS0uMjE5LS41MS0uMzA1LS43NzQtLjA1NS0uMTYtLjExLS4zMjMtLjI5My0uMzUtLjItLjAzMS0uMjc4LjEzNi0uMzU2LjI3Ni0uMzEzLjU3Mi0uNDM0IDEuMjAyLS40MjIgMS44NC4wMjcgMS40MzYuNjMzIDIuNTggMS44MzggMy4zOTMuMTM3LjA5My4xNzIuMTg3LjEyOS4zMjMtLjA4Mi4yOC0uMTguNTUyLS4yNjYuODMzLS4wNTUuMTc5LS4xMzcuMjE3LS4zMjkuMTRhNS41MjYgNS41MjYgMCAwMS0xLjczNi0xLjE4Yy0uODU3LS44MjgtMS42MzEtMS43NDItMi41OTctMi40NThhMTEuMzY1IDExLjM2NSAwIDAwLS42ODktLjQ3MWMtLjk4NS0uOTU3LjEzLTEuNzQzLjM4OC0xLjgzNi4yNy0uMDk4LjA5My0uNDMyLS43NzktLjQyOC0uODcyLjAwNC0xLjY3LjI5NS0yLjY4Ny42ODRhMy4wNTUgMy4wNTUgMCAwMS0uNDY1LjEzNyA5LjU5NyA5LjU5NyAwIDAwLTIuODgzLS4xMDJjLTEuODg1LjIxLTMuMzkgMS4xMDItNC40OTcgMi42MjNDLjA4MiA4LjYwNi0uMjMxIDEwLjY4NC4xNTIgMTIuODVjLjQwMyAyLjI4NCAxLjU2OSA0LjE3NSAzLjM2IDUuNjUzIDEuODU4IDEuNTMzIDMuOTk3IDIuMjg0IDYuNDM4IDIuMTQgMS40ODItLjA4NSAzLjEzMy0uMjg0IDQuOTk0LTEuODYuNDcuMjM0Ljk2Mi4zMjcgMS43OC4zOTcuNjMuMDU5IDEuMjM2LS4wMyAxLjcwNS0uMTI4LjczNS0uMTU2LjY4NC0uODM3LjQxOS0uOTYxLTIuMTU1LTEuMDA0LTEuNjgyLS41OTUtMi4xMTMtLjkyNiAxLjA5Ni0xLjI5NiAyLjc0Ni0yLjY0MiAzLjM5Mi03LjAwMy4wNS0uMzQ3LjAwNy0uNTY1IDAtLjg0NS0uMDA0LS4xNy4wMzUtLjIzNy4yMy0uMjU2YTQuMTczIDQuMTczIDAgMDAxLjU0NS0uNDc1YzEuMzk2LS43NjMgMS45Ni0yLjAxNSAyLjA5My0zLjUxNy4wMi0uMjMtLjAwNC0uNDY3LS4yNDctLjU4OHpNMTEuNTgxIDE4Yy0yLjA4OS0xLjY0Mi0zLjEwMi0yLjE4My0zLjUyLTIuMTYtLjM5Mi4wMjQtLjMyMS40NzEtLjIzNS43NjMuMDkuMjg4LjIwNy40ODYuMzcxLjczOS4xMTQuMTY3LjE5Mi40MTYtLjExMy42MDMtLjY3My40MTYtMS44NDItLjE0LTEuODk3LS4xNjctMS4zNjEtLjgwMi0yLjUtMS44Ni0zLjMwMS0zLjMwNy0uNzc0LTEuMzkzLTEuMjI0LTIuODg3LTEuMjk4LTQuNDgyLS4wMi0uMzg2LjA5My0uNTIyLjQ3Ny0uNTkyYTQuNjk2IDQuNjk2IDAgMDExLjUyOS0uMDM5YzIuMTMyLjMxMiAzLjk0NiAxLjI2NSA1LjQ2OCAyLjc3NC44NjguODYgMS41MjUgMS44ODcgMi4yMDIgMi44OTEuNzIgMS4wNjYgMS40OTQgMi4wODIgMi40OCAyLjkxNC4zNDguMjkyLjYyNS41MTQuODkxLjY3Ny0uODAyLjA5LTIuMTQuMTEtMy4wNTQtLjYxNHptMS02LjQ0YS4zMDYuMzA2IDAgMDEuNDE1LS4yODcuMzAyLjMwMiAwIDAxLjIuMjg4LjMwNi4zMDYgMCAwMS0uMzEuMzA3LjMwMy4zMDMgMCAwMS0uMzA0LS4zMDh6bTMuMTEgMS41OTZjLS4yLjA4MS0uMzk5LjE1MS0uNTkuMTZhMS4yNDUgMS4yNDUgMCAwMS0uNzk4LS4yNTRjLS4yNzQtLjIzLS40Ny0uMzU4LS41NTItLjc1OGExLjczIDEuNzMgMCAwMS4wMTYtLjU4OGMuMDctLjMyNy0uMDA4LS41MzctLjIzOS0uNzI3LS4xODctLjE1Ni0uNDI2LS4xOTktLjY4OC0uMTk5YS41NTkuNTU5IDAgMDEtLjI1NC0uMDc4Yy0uMTEtLjA1NC0uMi0uMTktLjExNC0uMzU4LjAyOC0uMDU0LjE2LS4xODYuMTkyLS4yMS4zNTYtLjIwMi43NjctLjEzNiAxLjE0Ni4wMTYuMzUyLjE0NC42MTguNDA4IDEuMDAxLjc4Mi4zOTEuNDUxLjQ2Mi41NzYuNjg1LjkxNC4xNzYuMjY1LjMzNi41MzcuNDQ1Ljg0OC4wNjcuMTk1LS4wMTkuMzU0LS4yNS40NTJ6IiBmaWxsPSIjOEZBM0ZGIj48L3BhdGg+PC9zdmc+") right -10px bottom -6px/120px 120px no-repeat,
     linear-gradient(112deg,transparent 0 22%,rgba(77,107,254,.055) 22% 25.5%,transparent 25.5% 40%,rgba(77,107,254,.035) 40% 43%,transparent 43% 58%,rgba(77,107,254,.022) 58% 61%,transparent 61%),
     radial-gradient(92% 58% at 12% -8%,rgba(77,107,254,.22),transparent 62%),
     repeating-radial-gradient(circle at 88% 112%,rgba(101,130,255,.10) 0 1px,transparent 1px 34px),
@@ -4199,20 +4217,31 @@ html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitw
 }
 html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin]:not([data-skin="none"]) .dsh-pitwall-card,
 html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin]:not([data-skin="none"]) .dsh-pitwall-rail{
-  background:linear-gradient(160deg,#FFFFFF 0%,#F7FAFF 46%,#EDF3FC 100%);
+  background:var(--bio-light-bg,linear-gradient(160deg,#FFFFFF 0%,#F7FAFF 46%,#EDF3FC 100%));
   box-shadow:inset 0 1px 0 rgba(255,255,255,.92),inset 0 0 0 1px rgba(31,70,140,.12),0 20px 55px -34px rgba(20,35,70,.34);
 }
+/* 第184轮·视觉 11-2：八套皮原来浅色共用同一条白底渐变，只剩强调色不同。
+   每套给一张带 2–4% 品牌色的面，再把静态纹理提到 .38 —— 浅色下也能靠「面」认皮。 */
+html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin="biotech"]:not([data-skin="none"]){--bio-light-bg:linear-gradient(160deg,#FBFEFC 0%,#F2FBF7 48%,#E8F7F0 100%)}
+html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin="jade"]:not([data-skin="none"]){--bio-light-bg:linear-gradient(160deg,#FAFEFB 0%,#F0FAF4 48%,#E2F4EA 100%)}
+html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin="cyber"]:not([data-skin="none"]){--bio-light-bg:linear-gradient(160deg,#F8FCFF 0%,#F0F8FF 48%,#E2F1FC 100%)}
+html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin="deepseek"]:not([data-skin="none"]){--bio-light-bg:linear-gradient(160deg,#F7F9FF 0%,#EEF2FF 48%,#E2E9FF 100%)}
+html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin="safety"]:not([data-skin="none"]){--bio-light-bg:linear-gradient(160deg,#FCFDF3 0%,#FAFBF1 48%,#F1F4E2 100%)}
+html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin="patina"]:not([data-skin="none"]){--bio-light-bg:linear-gradient(160deg,#FDFAF5 0%,#FAF6EF 48%,#F2EADF 100%)}
+html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin="night"]:not([data-skin="none"]){--bio-light-bg:linear-gradient(160deg,#F7F9FE 0%,#F3F6FC 48%,#E8EEF8 100%)}
+html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin="indigo"]:not([data-skin="none"]){--bio-light-bg:linear-gradient(160deg,#F8FAFE 0%,#F2F5FC 48%,#E6ECF8 100%)}
 html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin]:not([data-skin="none"]) .dsh-pitwall-card::before,
 html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin]:not([data-skin="none"]) .dsh-pitwall-rail::before{
-  opacity:.22;
+  opacity:.38;
 }
 html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin]:not([data-skin="none"]) .dsh-pitwall-ttl{color:var(--bio-ink)}
 html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin]:not([data-skin="none"]) .dsh-pitwall-meta,
 html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin]:not([data-skin="none"]) .dsh-pitwall-sub{color:var(--bio-ink-2)}
-/* 深海鲸鱼是浅蓝线稿，放在白底上等于消失。浅色主题压成极淡墨色，保留「深海里有一头鲸」的身份。 */
+/* 第184轮·视觉 11-10：浅色下不再把鲸鱼压成 10% 黑块（原来正压底栏）。
+   改成品牌淡蓝 7%，缩小到 120px 后只是右下角的身份水印，不抢内容。 */
 html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin="deepseek"]:not([data-skin="none"]) .dsh-pitwall-card::before,
 html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin="deepseek"]:not([data-skin="none"]) .dsh-pitwall-rail::before{
-  filter:brightness(0);opacity:.10;
+  filter:none;opacity:.07;
 }
 html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin="deepseek"]:not([data-skin="none"]) .bio-brand::after{
   border-color:rgba(47,79,216,.34);box-shadow:0 0 0 4px rgba(47,79,216,.06);
@@ -4235,7 +4264,13 @@ html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitw
   border-color:rgba(31,70,140,.22);
   box-shadow:0 18px 44px rgba(20,35,70,.22),inset 0 0 0 1px rgba(255,255,255,.72);
 }
-html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitwall-menu[data-skin]:not([data-skin="none"]) button{color:var(--bio-ink)}
+/* 第184轮·视觉 11-1：这条浅色规则的 specificity 压过了 button[data-on] 与 data-danger，
+   把选中项和「隐藏这条 / 移入回收站」一起染成墨色。排除两类，危险项再单独给语义红。 */
+html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitwall-menu[data-skin]:not([data-skin="none"]) button:not([data-on]):not([data-danger="1"]){color:var(--bio-ink)}
+html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitwall-menu[data-skin]:not([data-skin="none"]) button[data-danger="1"]{
+  color:#C0392B;font-weight:700;background:rgba(192,57,43,.10);box-shadow:inset 2px 0 0 rgba(192,57,43,.62);
+}
+html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitwall-menu[data-skin]:not([data-skin="none"]) button[data-on="1"]{color:var(--bio-mint)}
 html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitwall-menu[data-skin]:not([data-skin="none"]) .dsh-pitwall-menu-label{color:var(--bio-ink-3);opacity:.82}
 html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin]:not([data-skin="none"]) .dsh-pitwall-keys-panel{
   background:rgba(255,255,255,.985);color:var(--bio-ink);
@@ -10008,6 +10043,9 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
           // 只把合计 token 留在 aria-label 里给读屏用。
           title: undefined,
           onPointerDown: startDrag,
+          // 第184轮·视觉 11-6：收起态原来没有任何皮肤入口，想换皮必须先展开。
+          // 右键窄条就弹表头菜单（里面第一组就是九宫格皮肤），不新增按钮、不加宽。
+          onContextMenu: onHeadMenu,
           onClick: () => {
             if (suppressClick.current) {
               suppressClick.current = false
@@ -10584,7 +10622,8 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
                 : h(
                   'div',
                   { className: PREFIX + '-empty' },
-                  h('div', null, t(search.trim() !== '' ? 'searchEmpty' : filter === 'all' ? 'empty' : 'filterEmpty')),
+                  h('div', { className: PREFIX + '-emptyart', 'aria-hidden': 'true' }, h('i'), h('i'), h('i')),
+                  h('div', { className: PREFIX + '-emptytitle' }, t(search.trim() !== '' ? 'searchEmpty' : filter === 'all' ? 'empty' : 'filterEmpty')),
                   // 空结果给个一键出口：清掉筛选/搜索回到全部，省得用户自己找 chip
                   search.trim() !== ''
                     ? h('button', {
@@ -10656,9 +10695,10 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
                     },
                     item.collapsible ? h('span', { className: PREFIX + '-gchev', 'aria-hidden': 'true' }, h(IconCaret)) : null,
                     h('u', { style: { background: item.period !== undefined ? (PERIOD_COLOR[item.period] || PERIOD_COLOR.none) : (item.phase === 'pinned' ? DOT.wait : (item.phase === 'periodic' ? PERIOD_COLOR.month : (DOT[item.phase] || 'transparent'))) } }),
-                    item.period !== undefined
-                      ? h('span', { className: PREFIX + '-pglabel', 'data-k': item.period }, item.period === 'none' ? t('periodNone') : periodName({ key: item.period, label: '' }, t))
-                      : t('group' + item.phase.charAt(0).toUpperCase() + item.phase.slice(1)),
+                    h('span', { className: PREFIX + '-glabel' },
+                      item.period !== undefined
+                        ? h('span', { className: PREFIX + '-pglabel', 'data-k': item.period }, item.period === 'none' ? t('periodNone') : periodName({ key: item.period, label: '' }, t))
+                        : t('group' + item.phase.charAt(0).toUpperCase() + item.phase.slice(1))),
                     h('b', null, String(item.count)),
                   )
                   : item.kind === 'kid'

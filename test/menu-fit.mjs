@@ -100,6 +100,26 @@ m = await rectOf()
 check('B1 表头菜单也受同一套约束（在视口内）', m !== null && m.top >= 7 && m.bottom <= m.vh - 7 && m.left >= 7 && m.right <= m.vw - 7, m ? `top=${m.top} bottom=${m.bottom} h=${m.h}` : 'no menu')
 check('B2 表头菜单有内容', m !== null && m.n >= 5, m ? `items=${m.n}` : 'no menu')
 
+// C 收起态：右键窄条也要能打开表头菜单（皮肤九宫格在收起时不可达 = 第184轮视觉 11-6）
+await page.keyboard.press('Escape')
+await page.waitForTimeout(220)
+await page.locator('.dsh-pitwall-x').first().click({ timeout: 4000 })
+await page.waitForTimeout(500)
+const railBox = await page.locator('.dsh-pitwall-rail').boundingBox()
+await contextMenu(page.locator('.dsh-pitwall-rail'), { timeout: 4000 })
+await page.waitForTimeout(350)
+const railMenu = await page.evaluate(() => {
+  const el = document.querySelector('.dsh-pitwall-menu')
+  if (!el) return null
+  const r = el.getBoundingClientRect()
+  const grid = el.querySelector('.dsh-pitwall-skingrid')
+  return { top: Math.round(r.top), bottom: Math.round(r.bottom), vh: window.innerHeight, skins: grid ? grid.querySelectorAll('button').length : 0 }
+})
+check('C1 窄条右键能打开菜单', railMenu !== null, railMenu ? `top=${railMenu.top}` : 'no menu')
+check('C2 窄条菜单里皮肤九宫格完整（8 套）', railMenu !== null && railMenu.skins === 8, railMenu ? `skins=${railMenu.skins}` : 'no menu')
+check('C3 窄条菜单仍在视口内', railMenu !== null && railMenu.top >= 7 && railMenu.bottom <= railMenu.vh - 7, railMenu ? `${railMenu.top}..${railMenu.bottom}/${railMenu.vh}` : 'no menu')
+console.log('rail', JSON.stringify(railBox), JSON.stringify(railMenu))
+
 await ctx.close()
 await browser.close()
 server.close()
