@@ -26,7 +26,7 @@
 **视觉：A 版结构指纹 + 主题适配**（2026-11-20 先生选定 A 版；第 174 轮起默认皮为深海，另有 7 套装饰皮肤）。
 
 - **结构指纹**（不随主题变）：双层描边、8px 圆角、品牌光点、当前会话整行高亮、分段/筛选选中实心。
-- **颜色**：默认「深海」皮肤用固定的 DeepSeek 品牌深蓝盘，不随 DSH 明暗主题切换；`none`（无皮肤）与通用结构规则继承 `--dsw-alias-*`，描边/底色用 `color-mix()` 从主题强调色派生。7 套装饰皮肤同样是固定深色盘。**不存在「八套皮肤跟随明暗主题」这回事**。
+- **颜色**：默认「深海」皮肤用固定的 DeepSeek 品牌深蓝盘，不随 DSH 明暗主题切换；`none`（无皮肤）与通用结构规则继承 `--dsw-alias-*`，描边/底色用 `color-mix()` 从主题强调色派生。八套皮肤都有浅色主题覆盖（第 179 轮起 32 处浅色令牌、第 180 轮扩到 56 条断言），浅色下用 `color-scheme` 与 `data-ds-dark-theme` 切换，不再存在「白底白字」或「深色皮肤不跟明暗」的旧结论。
 
 > **为什么改掉了固定墨绿**：先生选中 A 版后我先做成了写死 `#080d0c` + `#5ef2c0`，真机一看，看板绿得跟 DSH 的中性深灰主题（`rgb(21,21,23)` 底、`#b4ddfa` 强调）完全脱节。**视觉风格应该是结构指纹，不是固定色值**——这是这次最大的教训。
 >
@@ -348,7 +348,7 @@
 
 ## 数据从哪来
 
-全部走宿主已有的 Client 服务与本插件自己的宿主路由，不读会话日志，不扫侧栏 DOM：
+全部走宿主已有的 Client 服务与本插件自己的宿主路由；不扫侧栏 DOM。宿主的验证车道会读会话日志尾部（`session.v4.jsonl.zstd` 末 20 帧，按 mtime+size 缓存），只用来判「这一轮是干净结束还是工具失败」，不做全文索引：
 
 | 用途 | 来源 |
 | --- | --- |
@@ -356,7 +356,7 @@
 | 在跑 / 等处理 / 完成未看 | 根插槽 hook `useSessionStatus`（`SessionStatus`） |
 | 当前会话 | 根插槽 hook `usePanelInfo`（`activePanel`）+ `sessions.retainInfo(id).retainedBy.mainView` 兜底 |
 | 切换会话 | Client 服务 `uiWorkspace.openSession(id)`（经 `ctx.get` 取，取不到就点不动，不报错） |
-| token 用量、上下文、失败态、计划 / 目标 / 待办 / 模型 | 本插件宿主半边路由 `GET /plugin/dsh-pitwall/state`，一次快照读 7 个投影：`tokenUsage`、`contextPressure`、`conversationContinuation`、`plan`、`goal`、`todos`、`modelSelection`、`sessionListMetadata` |
+| token 用量、上下文、失败态、计划 / 目标 / 待办 / 模型、turn 边界、统计、工作目录、标题 | 本插件宿主半边路由 `GET /plugin/dsh-pitwall/state`，一次快照读 12 个投影：`tokenUsage`、`contextPressure`、`conversationContinuation`、`plan`、`goal`、`todos`、`modelSelection`、`sessionListMetadata`、`turnBoundary`、`sessionStats`、`workingDirectory`、`title`；另有 `GET /tokens`（兼容）、`GET|POST /trash`、`GET|POST /archive`、`POST /cancel`（可选能力） |
 | 界面文字 | Client 语言服务（`ctx.locale.register('pitwall', …)`），缺 `t` 时回落到内置中英文字典 |
 
 token 口径与输入框下方「会话总用量」一致：未缓存输入 + 输出 + 缓存读 + 缓存写。行内显示缩写（`1.4M`），悬停出四桶明细、上下文占比、模型、目标、待办，底栏给合计。
@@ -377,7 +377,7 @@ token 口径与输入框下方「会话总用量」一致：未缓存输入 + �
 - 「本工作区」按 `cwd` 精确相等判断，同一目录的会话才算同区。
 - 通过 `usePanelInfo` 拿不到当前会话时，范围固定为「全部」。
 
-**客户端模块会被缓存**：DSH 按内部 rev 缓存客户端插件模块，加载后常驻内存；改 `client.js` 后刷新页面或 toggle 插件都**不会**重新拉取，只有重启 DSH 才生效（宿主半边 `index.js` 可以 toggle 热重载）。
+**客户端与宿主两半的生效方式不同**：开发态 `client.js` 由 HMR 换；正式窗口没有刷新快捷键，改完按 `Ctrl+R` 或关窗重开即可换客户端，不需要重启 DSH。宿主半边 `index.js` 必须**整体重启 DSH**；插件页停用→启用只重载客户端，不换宿主模块。底栏「需刷新」徽章表示本页客户端比宿主旧，点它重载页面。
 
 为此加了两端构建号：宿主在 state 路由里返回 `build`，客户端拿它和自己的 `BUILD` 比对；不一致时底栏显示「需刷新」小标。**改代码时两处要一起改**（`host.mjs` 会校验两端一致，不同步就报错）。
 
@@ -390,4 +390,4 @@ token 口径与输入框下方「会话总用量」一致：未缓存输入 + �
 
 ## 回退
 
-在「插件」页把 `dsh-pitwall` 关掉或删除即可；本插件不改任何 profile 之外的文件，不写 session，不装钩子。
+在「插件」页把 `dsh-pitwall` 关掉或删除即可；本插件不装钩子。注意回收站不是纯内存：`trashOne` 会把 `<DSH_HOME>/sessions/<组>/<id>/` 目录 rename 到 `_pitwall_trash/<id>/session`，`restoreOne` 再 rename 回来，并搬移投影缓存；删除插件不会自动清理 `_pitwall_trash`，失败时可用归档目录手工还原。

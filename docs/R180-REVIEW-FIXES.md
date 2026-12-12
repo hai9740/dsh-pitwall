@@ -48,12 +48,12 @@
 - `tools/check-delivery.mjs`：文件数正则支持生成器实际写的「本目录共 N 个文件」；`tools/gen-delivery-readme.mjs` 加一行「一键重打：powershell -NoProfile -ExecutionPolicy Bypass -File tools\ship.ps1」。
 - `tools/test-all.mjs`：空测试守卫：`pass < 1`（0 条断言）直接判红，不再能靠退出码 0 混过去。
 - 新增 `test/menu-a11y.mjs`（16 条）、`test/only-session-alert.mjs`（4 条）；`test/theme-adapt.mjs` 扩到 56 条（八套皮肤 × 浅色七项，含右键菜单对比度）。
-- `tools/port-map.mjs` 61 组 101 端口全部有唯一归属（menu-a11y 8992、only-session-alert 9013）。
+- `tools/port-map.mjs` 62 组 102 端口全部有唯一归属（menu-a11y 8992、only-session-alert 9013）。
 
 ## 八、验证
-- `node test/theme-adapt.mjs`：32 条全绿，八套皮肤浅色标题 16.00、组标题 8.64、选中筛选 5.27~6.77。
+- `node test/theme-adapt.mjs`：56 条全绿，八套皮肤浅色标题 16.00、组标题 8.64、选中筛选 5.27~6.77。（32 条是第 180 轮前的历史值）
 - `node tools/doc-health.mjs`：文档体检通过（正文断言数 = 实测）。
-- `node test/port-map.mjs`：101 个端口无冲突。
+- `node test/port-map.mjs`：102 个端口无冲突（实测 62 组）。
 - 全量 `node tools/test-all.mjs`：86 组 / 1346 条全绿（见 `test/last-run.json`）。
 
 ## 九、第181轮补强（对抗性评审 P0 / P1）

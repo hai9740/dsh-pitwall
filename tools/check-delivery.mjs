@@ -31,8 +31,10 @@ const say = (ok, msg) => {
 }
 
 if (!fs.existsSync(DIR)) {
-  console.log('（交付目录不存在，跳过）')
-  process.exit(0)
+  console.log('✗ 交付目录不存在：' + DIR)
+  console.log('')
+  console.log('有 1 项需修正 ❌')
+  process.exit(3)
 }
 
 // 1. 文件数：README 里写的 = 实际（不含索引自身）
@@ -48,7 +50,7 @@ const actual = files.filter((f) => f.indexOf(idxPrefix) !== 0).length
 let readme = ''
 const readmePath = path.join(DIR, 'README.md')
 if (!fs.existsSync(readmePath)) {
-  console.log('（README 不存在，跳过文件数检查：' + DIR + '）')
+  say(false, 'README 不存在（交付目录必须有 README.md）')
 } else {
   readme = fs.readFileSync(readmePath, 'utf8')
 const mFiles = /文件总表（(\d+) 个文件|本目录共 (\d+) 个文件/.exec(readme)
@@ -79,7 +81,11 @@ if (groups !== null && mGroups) {
 
 // 3. 交付 HTML 与 _shots 快照内容一致（同一份产物）
 const deliveredHtml = path.join(DIR, '会话看板-生物仪表皮肤.html')
-if (fs.existsSync(SNAP) && fs.existsSync(deliveredHtml)) {
+if (!fs.existsSync(SNAP)) {
+  say(false, '_shots 快照不存在：' + SNAP)
+} else if (!fs.existsSync(deliveredHtml)) {
+  say(false, '交付 HTML 不存在：' + deliveredHtml)
+} else {
   const a = fs.readFileSync(SNAP, 'utf8')
   const b = fs.readFileSync(deliveredHtml, 'utf8')
   say(a === b, '交付 HTML 与 _shots 快照完全一致' + (a === b ? '' : '（重新拷贝一份）'))
@@ -88,7 +94,11 @@ if (fs.existsSync(SNAP) && fs.existsSync(deliveredHtml)) {
 // 4. 自检报告比自检脚本新（否则报告是旧的）
 const rep = path.join(DIR, '功能自检报告.json')
 const scr = path.join(DIR, '功能自检脚本.mjs')
-if (fs.existsSync(rep) && fs.existsSync(scr)) {
+if (!fs.existsSync(rep)) {
+  say(false, '功能自检报告不存在')
+} else if (!fs.existsSync(scr)) {
+  say(false, '功能自检脚本不存在')
+} else {
   const ok = fs.statSync(rep).mtimeMs >= fs.statSync(scr).mtimeMs
   say(ok, '自检报告不旧于自检脚本' + (ok ? '' : '（重跑 功能自检脚本.mjs 并重建报告）'))
 }
@@ -106,7 +116,9 @@ if (fs.existsSync(rep) && fs.existsSync(scr)) {
 // 任何一向断开都报红 —— 毒包（包里旧、sidecar 新）终于会被抓。
 try {
   const zips = fs.readdirSync(DIR).filter((f) => f.indexOf('源码备份') >= 0 && /\.zip$/.test(f))
-  if (zips.length > 0) {
+  if (zips.length === 0) {
+    say(false, '交付目录里没有源码备份 zip（回退包必须存在）')
+  } else {
     const zipPath = path.join(DIR, zips[0])
     const sidecar = path.join(DIR, zips[0].replace(/\.zip$/, '') + '.sha256')
     const crypto = await import('node:crypto')
@@ -151,7 +163,7 @@ try {
       }
     }
   }
-} catch (e) { console.log('（回退包检查跳过：' + String(e).slice(0, 40) + '）') }
+} catch (e) { say(false, '回退包检查出错：' + String(e).slice(0, 80)) }
 
 console.log('')
 console.log(failed === 0 ? '交付一致性检查通过 ✅' : `有 ${failed} 项需修正 ❌`)

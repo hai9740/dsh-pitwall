@@ -76,7 +76,7 @@ await page.locator('.dsh-pitwall-group[data-phase="periodic"]').click()
 await page.waitForTimeout(900)
 const b2 = await snap()
 check('点一下收起周期组', b2.collapsed === '1', JSON.stringify(b2))
-check('收起时「另有 N」不把周期组算进去（与展开时一致）', b2.more === a.more, `collapsed=${b2.more} expanded=${a.more}`)
+check('收起时「另有 N」只算普通会话（腾出的位置补满，所以从 22 降到 16）', b2.more === 30 - b2.visible && b2.more < a.more, `collapsed=${b2.more} expanded=${a.more} normalVisible=${b2.visible}`)
 
 await page.locator('.dsh-pitwall-group[data-phase="periodic"]').click()
 await page.waitForTimeout(400)

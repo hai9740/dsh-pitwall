@@ -163,6 +163,9 @@ function buildSandbox(opts) {
   fs.writeFileSync(path.join(tree, 'test', 'last-run.json'),
     JSON.stringify({ at: 'x', groups: 4, pass: 4, perGroup: [{}, {}, {}, {}] }), 'utf8')
 
+  // 第 182 轮：报告/脚本必须存在，否则 check-delivery 会判红（这是有意的）
+  fs.writeFileSync(path.join(dir, '功能自检脚本.mjs'), '// self check\n', 'utf8')
+  fs.writeFileSync(path.join(dir, '功能自检报告.json'), '{}', 'utf8')
   return { base, tree, dir }
 }
 
@@ -233,6 +236,36 @@ console.log('交付一致性检查：坏包必须被抓住')
   const r = runCheck(sb)
   check(r.code === 1, '⑤ zip 被截断 → exit 1（实际 ' + r.code + '）')
   check(/读不出来|不能用来回退/.test(r.out), '⑤ 说「读不出来 / 不能用来回退」，不是静默跳过')
+  fs.rmSync(sb.base, { recursive: true, force: true })
+}
+
+// ⑥ 目录不存在 → exit 3（不是静默跳过）
+{
+  const sb = buildSandbox({})
+  fs.rmSync(sb.dir, { recursive: true, force: true })
+  const r = runCheck(sb)
+  check(r.code === 3, '⑥ 交付目录不存在 → exit 3（实际 ' + r.code + '）')
+  check(/交付目录不存在/.test(r.out), '⑥ 明说目录不存在，不是「跳过」')
+  fs.rmSync(sb.base, { recursive: true, force: true })
+}
+
+// ⑦ 没有 README → exit 1
+{
+  const sb = buildSandbox({})
+  fs.rmSync(path.join(sb.dir, 'README.md'))
+  const r = runCheck(sb)
+  check(r.code === 1, '⑦ 缺 README → exit 1（实际 ' + r.code + '）')
+  check(/README 不存在/.test(r.out), '⑦ 点名 README 不存在')
+  fs.rmSync(sb.base, { recursive: true, force: true })
+}
+
+// ⑧ 没有源码备份 zip → exit 1
+{
+  const sb = buildSandbox({})
+  for (const f of fs.readdirSync(sb.dir)) if (/源码备份.*\.zip$/.test(f)) fs.rmSync(path.join(sb.dir, f))
+  const r = runCheck(sb)
+  check(r.code === 1, '⑧ 缺回退包 → exit 1（实际 ' + r.code + '）')
+  check(/没有源码备份 zip/.test(r.out), '⑧ 点名缺回退包，不是静默跳过')
   fs.rmSync(sb.base, { recursive: true, force: true })
 }
 

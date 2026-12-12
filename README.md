@@ -8,7 +8,7 @@ DeepSeek Harness 插件：在会话栏右侧外的浮窗里盯住本工作区的
 动效只动 transform / opacity，三档开关（`full / lite / off`）自动跟着帧时与系统的「减少动态效果」降级；键盘 `↑↓` 选行、`Enter` 切过去、`Esc` 收起、看板内按 `/` 聚焦搜索框。窄条悬停能看合计 token，不用展开。
 
 灵感来自 macOS 上的 [Pitwall](https://pitwall.oasislab.dev)，但落点不同：那边是菜单栏 App，
-这边是 Web GUI 的 `shell.overlay` 插槽，数据走宿主已有的 Client 服务，不读磁盘、不扫 DOM。
+这边是 Web GUI 的 `shell.overlay` 插槽，数据走宿主已有的 Client 服务与本插件自己的宿主路由，不扫侧栏 DOM；宿主侧在 Client 服务缺失时会读投影缓存与会话日志尾部（日志扫描 30 秒节流），只用于判定回合是否干净结束，不做全文索引。
 
 ## 安装
 
@@ -24,7 +24,7 @@ D:\Documents\deepseek-harness\default-workspace\dsh-pitwall-src
 
 | 文件 | 作用 |
 | --- | --- |
-| `index.js` | Host 半边：只读路由 `GET /plugin/dsh-pitwall/state`，一次快照读 7 个投影（用量/上下文/失败/计划/目标/待办/模型），旧 `/tokens` 保留兼容 |
+| `index.js` | Host 半边：`GET /plugin/dsh-pitwall/state` 一次快照读 12 个投影（用量/上下文/续跑/计划/目标/待办/模型/会话元数据/turn 边界/统计/工作目录/标题）；另有 `GET /tokens`（旧版兼容）、`GET|POST /trash`、`GET|POST /archive`、`POST /cancel`（可选能力） |
 | `client.js` | 全部界面逻辑：浮窗组件、排序、token 显示、切换会话、样式、内置中英文字典 |
 | `cordis.patch.yml` | 插入 `dsh-pitwall` 一行 |
 | `locale/*.json` | 插件市场与插件页显示的标题、说明、详情页指向 |

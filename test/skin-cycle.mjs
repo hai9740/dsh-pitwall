@@ -51,6 +51,7 @@ async function openSkinMenu() {
       labels: Array.prototype.map.call(grid.querySelectorAll('.dsh-pitwall-skinbtn'), (b) => b.textContent.trim()),
       checked: Array.prototype.map.call(grid.querySelectorAll('.dsh-pitwall-skinbtn'), (b) => b.getAttribute('aria-checked')),
       dots: Array.prototype.map.call(grid.querySelectorAll('.dsh-pitwall-skindot'), (d) => getComputedStyle(d).backgroundColor),
+      prevs: Array.prototype.map.call(grid.querySelectorAll('.dsh-pitwall-skinprev'), (d) => getComputedStyle(d).backgroundImage),
     }
   })
 }
@@ -72,6 +73,8 @@ const first = await openSkinMenu()
 check('菜单里有 4×2 八格皮肤', !!first && first.labels.length === 8, first ? String(first.labels.length) : 'no grid')
 check('八格名字齐全（第174轮起原版换成深海）', !!first && first.labels.join('/') === '深海/薄荷/深绿/赛博/安全/铜绿/夜巡/靛蓝', first ? first.labels.join('/') : 'no grid')
 check('每格都有主题色点', !!first && first.dots.length === 8 && first.dots.every((v) => v && v !== 'rgba(0, 0, 0, 0)'), first ? first.dots.join('|') : 'no dots')
+check('每格都有真皮肤预览块', !!first && first.prevs.length === 8 && first.prevs.every((v) => v && v !== 'none'), first ? String(first.prevs.length) : 'no preview')
+check('八格预览底色各不相同', !!first && new Set(first.prevs).size === 8, first ? String(new Set(first.prevs).size) : 'no preview')
 check('当前项是薄荷（aria-checked）', !!first && first.checked[1] === 'true' && first.checked.filter((v) => v === 'true').length === 1, first ? first.checked.join(',') : 'no grid')
 
 const order = [

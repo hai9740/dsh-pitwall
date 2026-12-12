@@ -146,6 +146,7 @@ Step '收尾检查' {
 # 这和「先产坏包后报绿」是同一类错，只是这次它**报红**了，所以能看见。
 # 规则很简单：**包里装的必须是最终形态的树**，所以打包只能是最后一步（除了自检）。
 
+if (-not $SkipPack) {
   Step "重打交付包（$dst）" {
     $tmp = Join-Path $env:TEMP ("pitwall-pack-" + [guid]::NewGuid().ToString('N').Substring(0, 8))
     # ⚠ 排除 .git / _scratch / node_modules（第 95 轮，工程十审 #5）。
@@ -196,8 +197,11 @@ Get-ChildItem $dst -Filter '会话看板-源码备份-*.sha256' | Where-Object {
 # 它验的是「交付目录里的回退包和源码树一致」，所以包不在就无从验起。
 # 原来它挂在 finalize 里 —— 那时包还没打，于是永远报「回退包过期」；
 # 而我把它挪出 finalize 之后，如果不在这里补上，它就**再也没人跑**了。
-Step '交付一致性（在打包之后）' {
-  & $node (Join-Path $root 'tools/check-delivery.mjs')
+  Step '交付一致性（在打包之后）' {
+    & $node (Join-Path $root 'tools/check-delivery.mjs')
+  }
+} else {
+  Write-Host '  ▶ -SkipPack：跳过重打包 / sha256 / 交付一致性（只跑 finalize 与功能自检）' -ForegroundColor Yellow
 }
 
 Step '交付物功能自检（在 finalize 之后）' {

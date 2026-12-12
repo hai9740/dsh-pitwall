@@ -84,14 +84,16 @@ function compactRowLimit(rows) {
       // 第174轮：原来的「原版」是 DSH 默认灰底，不像 DeepSeek。改成品牌蓝「深海」，
       // 并把它放在第一格、作为默认皮肤。旧 localStorage 里存 'none' 的会在 readSkin()
       // 里直接升级成 deepseek——先生嫌丑的就是那套灰底，不能让他升级后还停在原地。
-      { key: 'deepseek', labelKey: 'skinDeepseek', dot: '#4D6BFE', dot2: '#8FA3FF' },
-      { key: 'biotech', labelKey: 'skinBiotech', dot: '#7FD9B4', dot2: '#A6E8CA' },
-      { key: 'jade', labelKey: 'skinJade', dot: '#2F7F5A', dot2: '#7FE3B4' },
-      { key: 'cyber', labelKey: 'skinCyber', dot: '#6FD3F2', dot2: '#A7E8FF' },
-      { key: 'safety', labelKey: 'skinSafety', dot: '#C9E265', dot2: '#E2F39C' },
-      { key: 'patina', labelKey: 'skinPatina', dot: '#6FBFA8', dot2: '#D6A562' },
-      { key: 'night', labelKey: 'skinNight', dot: '#E6B86B', dot2: '#8FC9E8' },
-      { key: 'indigo', labelKey: 'skinIndigo', dot: '#8FB4F0', dot2: '#B9D2FA' },
+      // 第182轮：每格带一块「真皮肤预览」——不是只有色点，直接画该套卡片的三段底色。
+      // 八套皮肤本来就有自己的背景渐变，这里复用它，选之前就能看出是哪一路气质。
+      { key: 'deepseek', labelKey: 'skinDeepseek', dot: '#4D6BFE', dot2: '#8FA3FF', bg: 'linear-gradient(160deg,#0f172c 0%,#080d1c 46%,#03060e 100%)' },
+      { key: 'biotech', labelKey: 'skinBiotech', dot: '#7FD9B4', dot2: '#A6E8CA', bg: 'linear-gradient(180deg,#2e3e36 0%,#1c2722 42%,#121a16 100%)' },
+      { key: 'jade', labelKey: 'skinJade', dot: '#2F7F5A', dot2: '#7FE3B4', bg: 'linear-gradient(180deg,#163426 0%,#0d2118 46%,#07130e 100%)' },
+      { key: 'cyber', labelKey: 'skinCyber', dot: '#6FD3F2', dot2: '#A7E8FF', bg: 'linear-gradient(160deg,#06111f 0%,#040a14 52%,#02060c 100%)' },
+      { key: 'safety', labelKey: 'skinSafety', dot: '#C9E265', dot2: '#E2F39C', bg: 'linear-gradient(180deg,#262e25 0%,#181e18 44%,#0e120f 100%)' },
+      { key: 'patina', labelKey: 'skinPatina', dot: '#6FBFA8', dot2: '#D6A562', bg: 'linear-gradient(180deg,#302921 0%,#1c1813 46%,#0f0d0b 100%)' },
+      { key: 'night', labelKey: 'skinNight', dot: '#E6B86B', dot2: '#8FC9E8', bg: 'linear-gradient(180deg,#151d2e 0%,#0c111d 48%,#070a11 100%)' },
+      { key: 'indigo', labelKey: 'skinIndigo', dot: '#8FB4F0', dot2: '#B9D2FA', bg: 'linear-gradient(180deg,#192237 0%,#0e1423 48%,#080c15 100%)' },
     ]
     const SEARCH_KEY = 'dsh-pitwall:search'
     // 周期标签（第 168 轮）：会话 id -> { key, label, source:'manual'|'auto', at, evidence }
@@ -119,7 +121,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-12-13.02'
+    const BUILD = '2026-12-13.04'
 
     const RAIL_W = 44
     // 窄条一排最多画 10 个槽位（9 颗会话点 + 1 颗「＋N」）。槽位固定，超出时不许悄悄吞掉：
@@ -173,6 +175,7 @@ const BOOT_AT = Date.now()
         rejectOnceHint: '拒绝 —— 这次工具调用失败，会话继续（不会中止整轮）',
         stopTurn: '停止这一轮',
         stopTurnHint: '停止 —— 只中止这一轮，队列还在；停止不可撤销，只能重新发一句',
+  stopConfirm: '再点一次停止（不可撤销）',
         stopping: '停止中…',
         rejectOnce: '拒绝',
         answerFailed: '没答上，去会话里处理',
@@ -440,6 +443,7 @@ const BOOT_AT = Date.now()
         rejectOnceHint: 'Reject — this tool call fails, the turn continues (not aborted)',
         stopTurn: 'Stop this turn',
         stopTurnHint: 'Stop — aborts this turn only, the queue stays; cannot be undone',
+  stopConfirm: 'Click again to stop (cannot be undone)',
         stopping: 'Stopping…',
         rejectOnce: 'Reject',
         answerFailed: 'Could not answer',
@@ -1018,6 +1022,7 @@ const BOOT_AT = Date.now()
   font-size:10px;line-height:1;color:var(--dsw-alias-state-error-primary,#e5484d);
   margin-right:3px;cursor:help;
 }
+.${PREFIX}-stopb[data-armed="1"]{background:rgba(201,138,143,.24);color:var(--bio-rose,#C98A8F);border-color:var(--bio-rose,#C98A8F)}
 .${PREFIX}-stopb[data-busy="1"]{opacity:.6;cursor:progress}
 .${PREFIX}-stopb:focus-visible{outline:2px solid var(--bio-mint,#7FD9B4);outline-offset:var(--pw-focus-offset-tight)}
 /* 子会话展开按钮（第 52 轮）：比停止按钮略宽（要放下「8 ▾」），但同样 18px 高，
@@ -1035,7 +1040,7 @@ const BOOT_AT = Date.now()
    但用透明伪元素把可点区域扩到 24×24，满足 WCAG 2.5.8 的最小目标。 */
 .${PREFIX}-ans button,.${PREFIX}-stopb,.${PREFIX}-kidbtn{position:relative}
 .${PREFIX}-ans button::before,.${PREFIX}-stopb::before,.${PREFIX}-kidbtn::before{
-  content:"";position:absolute;inset:-3px;border-radius:inherit;
+  content:"";position:absolute;inset:-5px;border-radius:inherit;
 }
 /* ⚠ 三角形改成 SVG 之后要给它一个**够大的实际尺寸**（第 127 轮）。
    IconCaret 的 width/height 是 1em，而按钮 font-size 只有 9px —— 直接用就只有 9px 见方，
@@ -1604,11 +1609,13 @@ const BOOT_AT = Date.now()
 .${PREFIX}-pbtn:hover{background:color-mix(in srgb,var(--pw-pc,#64748b) 24%,transparent)}
 .${PREFIX}-pbtn[data-on="1"]{background:var(--pw-pc,#64748b);color:#0b1512;border-color:var(--pw-pc,#64748b)}
 /* 主题皮肤：4×2 色卡直选（第172轮）。色点先说话，名字只两字，不靠长文案 */
-.${PREFIX}-skingrid{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;padding:2px 8px 6px}
-.${PREFIX}-skinbtn{all:unset;box-sizing:border-box;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;width:100%;height:36px;border-radius:7px;border:1px solid var(--bio-hair,rgba(255,255,255,.10));background:rgba(255,255,255,.025);cursor:pointer}
+.${PREFIX}-skingrid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;padding:2px 8px 8px}
+.${PREFIX}-skinbtn{all:unset;box-sizing:border-box;position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;width:100%;height:46px;border-radius:8px;border:1px solid var(--bio-hair,rgba(255,255,255,.10));background:rgba(255,255,255,.025);cursor:pointer}
 .${PREFIX}-skinbtn:hover{background:rgba(255,255,255,.07)}
 .${PREFIX}-skinbtn[data-on="1"]{border-color:var(--bio-mint-line,rgba(127,217,180,.4));background:var(--bio-mint-soft,rgba(127,217,180,.12));box-shadow:inset 0 0 0 1px var(--bio-mint-line,rgba(127,217,180,.24))}
-.${PREFIX}-skindot{display:block;width:11px;height:11px;border-radius:50%;box-shadow:inset 0 0 0 1px rgba(255,255,255,.22)}
+.${PREFIX}-skinbtn[data-on="1"]::after{content:"✓";position:absolute;top:3px;right:4px;font-size:9px;line-height:1;font-weight:800;color:var(--bio-mint-2,#a6e8ca)}
+.${PREFIX}-skinprev{display:flex;align-items:center;justify-content:center;width:32px;height:18px;border-radius:4px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.14),0 1px 2px rgba(0,0,0,.35)}
+.${PREFIX}-skindot{display:block;width:8px;height:8px;border-radius:50%;box-shadow:inset 0 0 0 1px rgba(255,255,255,.28)}
 .${PREFIX}-skinname{font-size:9.5px;line-height:1;color:var(--bio-ink-2,#8a8f98);white-space:nowrap}
 .${PREFIX}-skinbtn[data-on="1"] .${PREFIX}-skinname{color:var(--bio-mint-2,#a6e8ca);font-weight:700}
 .${PREFIX}-pmenu-foot{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:0 8px 4px}
@@ -2255,7 +2262,13 @@ const BOOT_AT = Date.now()
    实测 jade 和 biotech 的卡片 box-shadow 逐字相同，第三套皮的「壳」根本没换。
    所有裸写 [data-skin="jade"] 的规则一共就剩这两处，本轮全清了。 */
 [data-skin="jade"]:not([data-skin="none"]) .dsh-pitwall-card{
+  /* 第182轮：jade 原来和 biotech 共用基础绿底，只有强调色不同，八套皮肤图里两格几乎
+     分不出。给深绿一条自己的翡翠底：比 biotech 更深、更冷，完成行的金边才立得住。 */
+  background:linear-gradient(180deg,rgb(22,52,38) 0%,rgb(13,33,24) 46%,rgb(7,19,14) 100%);
   box-shadow:inset 0 0 0 1px rgba(127,227,180,.10),0 8px 26px rgba(0,0,0,.46)!important;
+}
+[data-skin="jade"]:not([data-skin="none"]) .dsh-pitwall-rail{
+  background:linear-gradient(180deg,rgb(22,52,38) 0%,rgb(13,33,24) 46%,rgb(7,19,14) 100%);
 }
 /* ══════════ 〇 第二套皮肤：赛博仪表（CYBER） ══════════
    同一套结构、同一套动画，只换令牌 + 两处性格：
@@ -6617,6 +6630,9 @@ function WhaleMark(props) {
       // 而不是让它出现、点了 80ms 后悄悄弹回原样（可指挥 + 工程都点名的那个病）。
       const canStop = row.phase === 'run' && CANCEL_AVAILABLE === true
       const [stopping, setStopping] = React.useState(false)
+      // R182：停止不可撤销，第一次点击只上膛；3 秒内再点才真的发 /cancel。
+      const [stopArmed, setStopArmed] = React.useState(false)
+      const stopArmTimer = React.useRef(0)
       // 12 秒兜底定时器的句柄（0 表示没有挂着的）。存起来才能「点新一次先清旧的」，
       // 否则旧定时器会把下一次尝试提前放开。
       const stopTimerRef = React.useRef(0)
@@ -6629,6 +6645,10 @@ function WhaleMark(props) {
       React.useEffect(() => {
         if (stopping && row.phase !== 'run') setStopping(false)
       }, [stopping, row.phase])
+      React.useEffect(() => () => {
+        if (stopArmTimer.current !== 0) { try { window.clearTimeout(stopArmTimer.current) } catch (_) {} }
+      }, [])
+      React.useEffect(() => { if (row.phase !== 'run') setStopArmed(false) }, [row.phase])
       // 停止失败的提示（第 44 轮）。
       // 第 43 轮做了「事前」的能力位（这个动作能不能用），
       // 这里补「事后」——之前失败全是无声的，用户只看到按钮 80ms 弹回原样。
@@ -6640,6 +6660,14 @@ function WhaleMark(props) {
       }, [])
       const askStop = () => {
         if (!canStop || stopping) return
+        if (!stopArmed) {
+          setStopArmed(true)
+          if (stopArmTimer.current !== 0) { try { window.clearTimeout(stopArmTimer.current) } catch (_) {} }
+          stopArmTimer.current = window.setTimeout(() => { stopArmTimer.current = 0; setStopArmed(false) }, 3000)
+          return
+        }
+        setStopArmed(false)
+        if (stopArmTimer.current !== 0) { try { window.clearTimeout(stopArmTimer.current) } catch (_) {} ; stopArmTimer.current = 0 }
         setStopping(true)
         // 超时兜底：12 秒还没等到 phase 变，就放开按钮。
         // 对标评审指出的真问题：「停止中…」只等 phase 变，
@@ -7685,11 +7713,12 @@ function WhaleMark(props) {
               type: 'button',
               className: PREFIX + '-stopb',
               'data-busy': stopping ? '1' : undefined,
+              'data-armed': stopArmed ? '1' : undefined,
               disabled: stopping,
-              title: stopping ? t('stopping') : t('stopTurnHint'),
-              'aria-label': stopping ? t('stopping') : t('stopTurn'),
+              title: stopping ? t('stopping') : (stopArmed ? t('stopConfirm') : t('stopTurnHint')),
+              'aria-label': stopping ? t('stopping') : (stopArmed ? t('stopConfirm') : t('stopTurn')),
               onClick: (e) => { e.stopPropagation(); askStop() },
-            }, stopping ? '…' : '■'),
+            }, stopping ? '…' : (stopArmed ? '!' : '■')),
           )
           : null,
         // 行内「批准 / 拒绝」：这块板存在的理由是「一眼知道谁在等我」，
@@ -7943,6 +7972,8 @@ function WhaleMark(props) {
       const [farScrolled, setFarScrolled] = React.useState(false)
       // 快捷键速查：? 开/关（浮层只在展开态有意义）
       const [keysOpen, setKeysOpen] = React.useState(false)
+      const keysRef = React.useRef(null)
+      const keysOpenerRef = React.useRef(null)
       const bodyEl = React.useRef(null)
       // 第 164 轮：滚动锚点。不再靠 scroll 事件记「顶部第一条可见行」——弱机上 scroll
       // 事件会迟到，迟到一次就等于不补偿（实测压满六核时 A4 红、单独跑绿）。
@@ -9139,8 +9170,21 @@ if (item.row.phase === 'wait' && avatarCount < 3) {
       // 2026-12-13 对抗性评审 P1：周期组折叠时 periodRows 一律不画，但底栏的「另有 N」
       // 曾把整组周期行算进去 —— 点「展开」只会加 moreStep，hiddenCount 最低仍等于周期组
       // 条数，按钮永远消不掉。折叠的周期组由自己的组头开合，不占「另有」的账。
-      const hiddenPeriodCount = periodView && !periodExpanded ? periodAll.length : 0
-      const hiddenCount = Math.max(0, allRows.length - rows.length - hiddenPeriodCount)
+      // R182（UI 评审）：周期组一旦折叠，它的行也不该算进「另有 N」——
+      // 否则底栏永远喊「另有 8 · 展开」，点下去只是 moreStep+1，行还是不出来。
+      //
+      // 口径必须是「普通行里还有多少没画」：普通行 = 排除置顶、排除周期。
+      // 不能用 allRows - rows - periodAll：收起周期组后，腾出的预算会被普通行补满，
+      // rows 仍是满的，减 periodAll 反而少算 6 条（period-count 夹具实测 22→16）。
+      // 普通行全画完时 hiddenCount 自然是 0，底栏不出现「展开」。
+      const normalRowsAll = allRows.filter((row) => !pinIdSet.has(row.id) && !periodAllIdSet.has(row.id))
+      // 周期组自己也会被 limit 截断（period-cap：40 条周期会话只画 14 条）——
+      // 这部分必须继续给「另有 N · 展开」入口，否则 26 条永远看不到。
+      // 但组被手动折叠时不算：那时是用户主动收起的，展开入口在组头。
+      const periodHiddenByCap = periodExpanded ? Math.max(0, periodAll.length - periodRows.length) : 0
+      const hiddenCount = mode === 'full'
+        ? Math.max(0, normalRowsAll.length - restRows.length) + periodHiddenByCap
+        : Math.max(0, allRows.length - rows.length)
       // 本工作区之外的会话数：总数 - 当前列出 - 已隐藏。够用即可，不必为它再跑一遍 buildRows。
       const otherScopeCount = showAll ? 0
         : Math.max(0, (list !== null && list !== undefined && Array.isArray(list.ids) ? list.ids.length : 0) - allRows.length - hiddenIds.size)
@@ -9418,10 +9462,25 @@ if (item.row.phase === 'wait' && avatarCount < 3) {
         writeDock(next)
       }
 
+      const openHeadMenuAt = (opener, x, y) => {
+        menuOpenerRef.current = opener || null
+        setMenu({ kind: 'head', x: Math.min(x, vw - 150), y: Math.min(y, vh - 170) })
+      }
       const onHeadMenu = (event) => {
         event.preventDefault()
-        menuOpenerRef.current = event.currentTarget || null
-        setMenu({ kind: 'head', x: Math.min(event.clientX, vw - 150), y: Math.min(event.clientY, vh - 170) })
+        // 右键可能落在表头里的子按钮上：焦点要还给真正被点的那个按钮。
+        const btn = event.target !== null && event.target !== undefined && typeof event.target.closest === 'function'
+          ? event.target.closest('button')
+          : null
+        openHeadMenuAt(btn || event.currentTarget || null, event.clientX, event.clientY)
+      }
+      const onHeadKeyDown = (event) => {
+        if (event.target !== event.currentTarget) return
+        const k = event.key
+        if (k !== 'Enter' && k !== ' ' && !(k === 'F10' && event.shiftKey)) return
+        event.preventDefault()
+        const r = event.currentTarget.getBoundingClientRect()
+        openHeadMenuAt(event.currentTarget, r.left + 8, r.bottom + 4)
       }
 
       /** 右键某一行：弹出这一条会话的操作菜单（打开/复制/隐藏），和表头的全局菜单分开。 */
@@ -10307,9 +10366,14 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
             h(
               'div',
               Object.assign({ className: PREFIX + '-head', title: t('drag') }, {
+                role: 'button',
+                tabIndex: 0,
+                'aria-haspopup': 'menu',
+                'aria-label': t('menuLabel'),
                 onPointerDown: startDrag,
                 onDoubleClick: resetDock,
                 onContextMenu: onHeadMenu,
+                onKeyDown: onHeadKeyDown,
               }),
               h('span', { className: PREFIX + '-grip', 'aria-hidden': 'true' }, h('span'), h('span'), h('span')),
               h('span', { className: PREFIX + '-h', title: t('title') }, skin !== 'none' ? h(WhaleMark) : null, h('span', { className: PREFIX + '-htxt' }, mode === 'compact' ? t('titleShort') : t('title'))),
@@ -10886,6 +10950,11 @@ compactW: mode === 'compact',
                       setShowMore(true)
                       writeFlag(SHOWMORE_KEY, true)
                       setMoreStep((n) => n + 1)
+                      // 折叠的周期组也要一起打开，否则这个按钮对它是死路。
+                      if (!periodFilterActive && periodGroupCollapsed) {
+                        setPeriodGroupCollapsed(false)
+                        writeFlag(PERIOD_GROUP_KEY, false)
+                      }
                     },
                   }, t('more') + ' ',
                     h('b', { className: PREFIX + '-dim' }, String(hiddenCount)),
@@ -11169,10 +11238,59 @@ compactW: mode === 'compact',
         ['表头右键', t('keyHeadMenu')],
         ['双击表头', t('keyReset')],
       ]
+      // R182：浮层是 modal，必须自己收住焦点，别让 Tab 跑到底下的行上。
+      React.useEffect(() => {
+        if (!keysOpen) return undefined
+        const op = document.activeElement
+        keysOpenerRef.current = op !== null && op !== undefined && op !== document.body ? op : null
+        const id = window.setTimeout(() => {
+          const root = keysRef.current
+          if (root === null || root === undefined) return
+          const b = root.querySelector('.' + PREFIX + '-keys-x')
+          if (b !== null && typeof b.focus === 'function') b.focus()
+        }, 0)
+        return () => {
+          window.clearTimeout(id)
+          const back = keysOpenerRef.current
+          keysOpenerRef.current = null
+          if (back !== null && back !== undefined && back.isConnected === true && typeof back.focus === 'function') {
+            try { back.focus() } catch (_) {}
+          }
+        }
+      }, [keysOpen])
+
       const keysNode = keysOpen !== true ? null : h('div', {
         className: PREFIX + '-keys',
         role: 'dialog',
+        ref: keysRef,
+        tabIndex: -1,
+        'aria-modal': 'true',
         'aria-label': t('keyHelpTitle'),
+        onKeyDown: (event) => {
+          if (event.key === 'Escape') {
+            event.preventDefault()
+            event.stopPropagation()
+            setKeysOpen(false)
+            return
+          }
+          if (event.key !== 'Tab') return
+          const root = keysRef.current
+          if (root === null || root === undefined) return
+          const list = Array.prototype.slice.call(root.querySelectorAll('button,[href],input,select,textarea,[tabindex]:not([tabindex="-1"])'))
+            .filter((el) => !el.disabled && el.getClientRects().length > 0)
+          if (list.length === 0) return
+          const first = list[0]
+          const last = list[list.length - 1]
+          const active = document.activeElement
+          const inside = root.contains(active)
+          if (event.shiftKey && (!inside || active === first)) {
+            event.preventDefault()
+            last.focus()
+          } else if (!event.shiftKey && (!inside || active === last)) {
+            event.preventDefault()
+            first.focus()
+          }
+        },
         onClick: (event) => {
           if (event.target === event.currentTarget) setKeysOpen(false)
         },
@@ -11305,9 +11423,11 @@ compactW: mode === 'compact',
               closeMenu()
             },
           },
-          // 第174轮：色点从单色圆点改成双色小饼——右下角压一块副色，
-          // 远看就能分出「深海蓝 / 薄荷绿 / 铜绿+铜」这些相近色，不用一个个点开试。
-          h('span', { className: PREFIX + '-skindot', style: { background: it.dot, boxShadow: 'inset -5px -5px 0 0 ' + (it.dot2 || it.dot) }, 'aria-hidden': 'true' }),
+          // 第182轮：色点装进一块 32×18 的真皮肤预览里。原来只有一颗 11px 色点，
+          // 八套皮肤远看都一样；现在预览直接画该套卡片的三段底色，色点只当强调芯。
+          h('span', { className: PREFIX + '-skinprev', style: { background: it.bg }, 'aria-hidden': 'true' },
+            h('span', { className: PREFIX + '-skindot', style: { background: it.dot, boxShadow: 'inset -3px -3px 0 0 ' + (it.dot2 || it.dot) } })
+          ),
           h('span', { className: PREFIX + '-skinname' }, t(it.labelKey))
           ))
         ),

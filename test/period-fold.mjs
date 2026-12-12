@@ -108,6 +108,7 @@ const snapshot = () => page.evaluate(() => {
   return {
     groups,
     rows,
+    more: Array.from(document.querySelectorAll('.dsh-pitwall-more')).map((b) => b.textContent.trim()),
     stored: localStorage.getItem('dsh-pitwall:period-group'),
     activeTitle: (() => {
       const a = document.activeElement
@@ -150,6 +151,7 @@ check('点击后收起：六条周期行不再画', pg2 !== undefined && !['每�
 check('收起后组头还在、计数仍是 6', pg2 !== undefined && /周期任务/.test(pg2.text) && pg2.count === '6', pg2 ? `data-count=${pg2.count} text=${pg2.text}` : 'NOGROUP')
 check('收起后 aria-expanded=false', pg2 !== undefined && pg2.ariaExpanded === 'false' && pg2.collapsed === '1', pg2 ? `aria=${pg2.ariaExpanded} data=${pg2.collapsed}` : 'NOGROUP')
 check('收起状态写入 localStorage', folded.stored === '1', String(folded.stored))
+check('收起周期组后底栏不再喊「另有 N」', !folded.more.some((x) => /另有\s*[1-9]/.test(x)), folded.more.join(' / ') || 'NONE')
 
 // 再点一下 → 展开
 await page.locator('.dsh-pitwall-group[data-phase="periodic"]').click()
@@ -199,5 +201,5 @@ check('按周期视图仍是六段周期', ['day', 'week', 'month', 'quarter', '
 await ctx.close()
 await browser.close()
 server.close()
-console.log(failed === 0 ? '\n周期任务分组折叠 20 条全过 ✅' : `\n有 ${failed} 项不对`)
+console.log(failed === 0 ? '\n周期任务分组折叠 21 条全过 ✅' : `\n有 ${failed} 项不对`)
 process.exit(failed === 0 ? 0 : 1)

@@ -184,6 +184,22 @@ try {
   check('③ 待批准行没有停止按钮', !!ap && !ap.hasStop, ap ? String(ap.hasStop) : '没有那一行')
 
   if (rn && rn.hasStop) {
+    // R182：停止不可撤销，第一次点击只上膛，不许发请求。
+    const firstClicked = await page.evaluate(() => {
+      const b = document.querySelector('.dsh-pitwall-stopb')
+      if (!b) return false
+      b.click()
+      return true
+    })
+    await page.waitForTimeout(250)
+    const firstClick = await page.evaluate(() => {
+      const b = document.querySelector('.dsh-pitwall-stopb')
+      return b ? { armed: b.getAttribute('data-armed'), label: b.getAttribute('aria-label') } : null
+    })
+    const posts0 = await page.evaluate(() => window.__posts || [])
+    check('③ 第一次点停止只上膛，不发请求',
+      firstClicked === true && firstClick !== null && firstClick.armed === '1' && posts0.length === 0,
+      JSON.stringify(firstClick) + ' posts=' + JSON.stringify(posts0))
     const clicked = await page.evaluate(() => {
       const b = document.querySelector('.dsh-pitwall-stopb')
       if (!b) return false
@@ -192,7 +208,7 @@ try {
     })
     await page.waitForTimeout(400)
     const posts = await page.evaluate(() => window.__posts || [])
-    check('③ 点停止 → POST 到 /plugin/dsh-pitwall/cancel',
+    check('③ 第二次点停止 → POST 到 /plugin/dsh-pitwall/cancel',
       clicked === true && posts.length === 1 && posts[0].url.indexOf('/cancel') >= 0,
       JSON.stringify(posts))
     check('③ 请求体带 sessionId',
@@ -462,6 +478,12 @@ try {
     })
     await w.page.waitForTimeout(1100)
     const before = await w.page.evaluate(() => document.querySelectorAll('.dsh-pitwall-stoperr').length)
+    // R182：两段式确认，连点两次才会真的发 /cancel。
+    await w.page.evaluate(() => {
+      const b = document.querySelector('.dsh-pitwall-stopb')
+      if (b) b.click()
+    })
+    await w.page.waitForTimeout(120)
     await w.page.evaluate(() => {
       const b = document.querySelector('.dsh-pitwall-stopb')
       if (b) b.click()
