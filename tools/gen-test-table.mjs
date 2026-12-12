@@ -59,6 +59,7 @@ const PURPOSE = {
   'export-periods': '本周/本月导出只含对应周期',
   'search-prefix': '@pin / @done 前缀（含大小写与关键字组合）',
   'skin-cycle': '皮肤菜单 8 格直选 + 深海品牌皮（鲸鱼水印/选中行左轨）+ 旧 none 升级',
+  'skin-contrast': '深海三级墨色 WCAG 4.5:1 + 44px 窄条不裁大鲸鱼',
   'dock-reset': '真实双击表头复位',
   'dock-toggle': '一键换边按钮：方向、往返、记住、几何、读屏',
   'key-nav': '↑↓ / Home / End 列表导航',

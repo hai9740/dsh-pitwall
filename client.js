@@ -119,7 +119,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-12-12.04'
+    const BUILD = '2026-12-12.06'
 
     const RAIL_W = 44
     // 窄条一排最多画 10 个槽位（9 颗会话点 + 1 颗「＋N」）。槽位固定，超出时不许悄悄吞掉：
@@ -3793,7 +3793,7 @@ h2 em{font-style:normal;color:var(--bio-ink-3);text-transform:none;letter-spacin
   --bio-row-hover:rgba(77,107,254,.11);
   --bio-hair:rgba(120,150,255,.12);
   --bio-hair-2:rgba(120,150,255,.23);
-  --bio-ink:#EAF0FF; --bio-ink-2:#9AA8C8; --bio-ink-3:#5C6A88;
+  --bio-ink:#EAF0FF; --bio-ink-2:#9AA8C8; --bio-ink-3:#7E8EAE;
   --bio-mint:#4D6BFE; --bio-mint-2:#8FA3FF;
   --bio-mint-soft:rgba(77,107,254,.15); --bio-mint-line:rgba(77,107,254,.40);
   --bio-mint-ring:rgba(77,107,254,.46);
@@ -3818,6 +3818,13 @@ h2 em{font-style:normal;color:var(--bio-ink-3);text-transform:none;letter-spacin
     radial-gradient(92% 58% at 12% -8%,rgba(77,107,254,.22),transparent 62%),
     repeating-radial-gradient(circle at 88% 112%,rgba(101,130,255,.10) 0 1px,transparent 1px 34px),
     linear-gradient(90deg,transparent 0%,rgba(143,163,255,.26) 50%,transparent 100%) bottom/100% 1px no-repeat;
+}
+/* 窄条只有 44px：210px 的鲸鱼和声呐环到这里会被裁成一团，窄条只保留纵向蓝光和底部发丝线。 */
+[data-skin="deepseek"]:not([data-skin="none"]) .dsh-pitwall-rail::before{
+  background:
+    radial-gradient(130% 30% at 50% -6%,rgba(77,107,254,.20),transparent 70%),
+    linear-gradient(180deg,rgba(77,107,254,.08),transparent 42%),
+    linear-gradient(90deg,transparent 0%,rgba(143,163,255,.22) 50%,transparent 100%) bottom/100% 1px no-repeat;
 }
 /* 第174轮·打磨：声呐环外再压一头极淡的鲸鱼，只在深海皮出现；
    选中的行加一条 2px 品牌蓝左轨 + 很轻的外发光；滚动条也换成品牌蓝。 */
