@@ -119,7 +119,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-12-12.08'
+    const BUILD = '2026-12-12.10'
 
     const RAIL_W = 44
     // 窄条一排最多画 10 个槽位（9 颗会话点 + 1 颗「＋N」）。槽位固定，超出时不许悄悄吞掉：
@@ -7212,7 +7212,10 @@ function WhaleMark(props) {
           'data-compact-w': compactW === true ? '1' : undefined,
           // 结算行要占右下角：显示的这几秒里让 token 数字先让位（否则两个数字叠在一起）
           'data-settle': showSettle ? '1' : undefined,
-          role: 'button',
+          // 第178轮：原来这里是 role=button，但行里还放着「展开子会话」的真按钮——
+          // button 里套 button 是无效 ARIA（读屏会把子按钮当装饰吞掉）。行本身是列表项，
+          // 用 listitem + tabIndex 保留「整行可聚焦、回车打开」，子按钮仍是合法后代。
+          role: 'listitem',
           tabIndex: tabIndex,
           'aria-label': label,
           'aria-current': row.isCurrent ? 'true' : undefined,
@@ -7832,10 +7835,16 @@ function WhaleMark(props) {
           window.removeEventListener('resize', refresh)
         }
       }, [])
+      // 第178轮（性能评审）：滚动时不再每帧重扫全表。原来每个 scroll 事件都
+      // querySelectorAll 所有行 + 读 offsetTop/offsetHeight，40 行就是每帧 80 次
+      // 强制布局；弱机上滚动跟着卡。现在分两层：
+      //   ① 当前组/回顶按钮用 rAF 合并，一帧最多算一次；
+      //   ② 布局快照只在滚动停下 120ms 后补一张（字体晚到仍能兜住）。
+      const scrollRafRef = React.useRef(0)
+      const scrollTimerRef = React.useRef(0)
       const syncAtGroup = () => {
         const box = bodyEl.current
         if (box === null || box === undefined) return
-        snapshotLayout(box)
         if (box.scrollTop <= 2) {
           setAtGroup('')
           return
@@ -7871,8 +7880,23 @@ function WhaleMark(props) {
       React.useEffect(() => {
         const box = bodyEl.current
         if (box === null || box === undefined) return undefined
-        box.addEventListener('scroll', syncAtGroup, { passive: true })
-        return () => box.removeEventListener('scroll', syncAtGroup)
+        const onScroll = () => {
+          // 一帧最多算一次「当前组」；事件再密也不放大到 120Hz。
+          if (scrollRafRef.current !== 0) return
+          scrollRafRef.current = window.requestAnimationFrame(() => {
+            scrollRafRef.current = 0
+            syncAtGroup()
+          })
+          // 布局表只在滚动停下后补，滚动过程中不读 offsetTop。
+          window.clearTimeout(scrollTimerRef.current)
+          scrollTimerRef.current = window.setTimeout(() => { snapshotLayout(box) }, 120)
+        }
+        box.addEventListener('scroll', onScroll, { passive: true })
+        return () => {
+          box.removeEventListener('scroll', onScroll)
+          if (scrollRafRef.current !== 0) window.cancelAnimationFrame(scrollRafRef.current)
+          window.clearTimeout(scrollTimerRef.current)
+        }
       }, [])
       // 定位当前会话：滚到中间 + 高亮 1.2s。会话多了往下翻，回来找自己那条很费劲。
       // 右边缘拖拽调宽：只改自己的宽度偏好，不动布局。
@@ -9701,12 +9725,14 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
           'data-fx': fx,
           'aria-hidden': expanded ? 'true' : undefined,
           inert: expanded ? '' : undefined,
-          role: 'button',
-          tabIndex: 0,
+          // 第178轮：原来整条窄带是 role=button，里面又套着方点按钮和主数字按钮——
+          // 三层按钮嵌套，读屏只认最外层，里面 10 颗方点全被当装饰。
+          // 现在外层只是容器（group），真正的「展开」入口是主数字那颗按钮（tabIndex 0），
+          // 方点仍是各自独立的按钮；鼠标点整条空白处照样展开（保留原手感）。
+          role: 'group',
           'aria-label': t('expand') + ' · ' + String(railCounts.run) + ' ' + t('running') + ' · ' + String(railCounts.wait) + ' ' + t('waiting')
             + (railCounts.fail > 0 ? ' · ' + String(railCounts.fail) + ' ' + t('fail') : '')
             + (tokenSum > 0 ? ' · ' + formatTokens(tokenSum) + ' ' + t('tokens') : ''),
-          'aria-expanded': expanded ? 'true' : 'false',
           // 有悬停预览了，就别再挂原生 title（会盖在预览上、两层浮层打架）；
           // 只把合计 token 留在 aria-label 里给读屏用。
           title: undefined,
@@ -9723,19 +9749,19 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
             if (firstWaiting !== null) openRow(firstWaiting)
             else toggle()
           },
-          onKeyDown: (event) => {
-            if (event.key === 'Enter' || event.key === ' ') {
-              event.preventDefault()
-              toggle()
-            }
-          },
         }, nodeHandlers),
         h(
           'div',
           { className: PREFIX + '-shell' },
           h(
             'div',
-            { className: PREFIX + '-rail', 'data-busy': railCounts.run > 0 ? '1' : undefined },
+            {
+              className: PREFIX + '-rail',
+              'data-busy': railCounts.run > 0 ? '1' : undefined,
+              // 第178轮：真正的窄带容器是这一层（外层 wrap 只是定位），
+              // 语义放这里，读屏才能看到一个「包含若干会话条目」的组。
+              role: 'group',
+            },
             // 收缩态主数字：要你管的总数（等我 + 失败）。颜色即状态，不用弧长编码。
             // 没有待办时数字转灰、不加色条——「0」不该比下面的在跑数抢眼。
             h(
@@ -9751,8 +9777,12 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
                 'data-wait-lv': needCount >= 3 ? '2' : needCount > 0 ? '1' : undefined,
                 // 失败刚出现时闪一下（挂在色条上，比整块闪更克制）
                 'data-ping': failPing ? '1' : undefined,
+                // 第178轮：窄带的键盘入口从外层挪到这颗主数字按钮上。
+                // 外层不再是按钮（不能套方点按钮），这颗是唯一能 Tab 到的「展开面板」。
                 role: 'button',
-                tabIndex: -1,
+                tabIndex: 0,
+                'aria-expanded': expanded ? 'true' : 'false',
+                'aria-label': t('expand') + ' · ' + t('railExpandTip'),
                 // 点主数字 = 展开面板（原来这里是「静默循环切筛选」，UX 审查员判为硬坑：
                 // 改了持久化设置、面板没动、没有提示 —— 三重不可见。
                 // 用户想展开 → 点数字 → 什么都没发生 → 再点 → 又换一档。
@@ -10014,9 +10044,11 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
             'div',
             { className: PREFIX + '-card', 'data-density': density, 'data-mode': mode, 'data-tight': cardW < 420 ? '1' : undefined, 'data-narrow': cardW < 260 ? '1' : undefined, 'data-panel-flash': panelFlash ? '1' : undefined, 'data-dragging': resizing ? '1' : undefined, 'data-dock': dock.side, role: 'complementary', 'aria-label': t('title') },
             // 皮肤装饰层：HUD 四角 + 全息虹彩边 + 玻璃高光 + 极光 + 闪光层。
-            // **只在生物仪表下渲染**：切回原版时这些节点根本不存在，
+            // **只在需要它的皮肤下渲染**：切回原版/默认深海时这些节点根本不存在，
             // 不用靠 CSS 去藏（少一层 DOM，也就没有「切了还在」这类 bug）。
-            ...(skin !== 'none' ? [
+            // 第178轮（性能评审）：默认皮肤 deepseek 本来只靠 CSS 的鲸鱼水印与光带，
+            // 却挂着 4 个带 blur/无限动画的装饰层——默认态每帧都在烧 GPU，纯浪费。
+            ...(skin !== 'none' && skin !== 'deepseek' ? [
               h('span', { className: 'bio-corner', 'data-at': 'tl', 'aria-hidden': 'true', key: 'sk-c1' }),
               h('span', { className: 'bio-corner', 'data-at': 'tr', 'aria-hidden': 'true', key: 'sk-c2' }),
               h('span', { className: 'bio-corner', 'data-at': 'bl', 'aria-hidden': 'true', key: 'sk-c3' }),

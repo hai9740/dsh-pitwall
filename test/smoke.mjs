@@ -283,7 +283,10 @@ function findByClass(node, cls) {
 const fxNode = findByClass(collapsed, 'dsh-pitwall-node')
 if (fxNode === null) throw new Error('找不到 node 外层（transform 驱动层）')
 if (fxNode.props['data-fx'] === undefined) throw new Error('node 上缺少 data-fx 动效档位')
-if (fxNode.props['aria-expanded'] !== 'false') throw new Error('收起态 aria-expanded 应为 false')
+const railStatNode = findByClass(fxNode, 'dsh-pitwall-railstat')
+if (railStatNode === null || railStatNode.props['aria-expanded'] !== 'false') throw new Error('收起态 railstat aria-expanded 应为 false')
+// 第178轮：外层不再是 role=button（里面要放方点按钮），展开入口是 railstat
+if (railStatNode.props['role'] !== 'button' || railStatNode.props['tabIndex'] !== 0) throw new Error('收起态 railstat 应是可 Tab 的按钮')
 
 const liveRegion = findByClass(expanded, 'dsh-pitwall-sr')
 if (liveRegion === null || liveRegion.props['aria-live'] !== 'polite') throw new Error('缺少 aria-live 播报区')
@@ -1164,8 +1167,9 @@ const T = plugin.__test
 
 // 1) Row 必须挂 onContextMenu，且阻止默认（不阻止会盖住面板菜单）
 {
+  // 第178轮：行容器 role 从 button 改成 listitem，仍靠 className 认行
   const rowEl2 = clickables(expanded).find(
-    (el) => el.props && typeof el.props.onContextMenu === 'function' && el.props.role === 'button',
+    (el) => el.props && typeof el.props.onContextMenu === 'function' && /dsh-pitwall-row/.test(String(el.props.className || '')),
   )
   if (rowEl2 === undefined) throw new Error('会话行没有 onContextMenu（右键点了没反应）')
   let menuRow = null
@@ -1189,7 +1193,7 @@ const T = plugin.__test
 // 2) 键盘也能开这条菜单（Shift+F10 / 菜单键）
 {
   const rowEl3 = clickables(expanded).find(
-    (el) => el.props && typeof el.props.onKeyDown === 'function' && el.props.role === 'button',
+    (el) => el.props && typeof el.props.onKeyDown === 'function' && /dsh-pitwall-row/.test(String(el.props.className || '')),
   )
   if (rowEl3 === undefined) throw new Error('会话行没有 onKeyDown')
   let opened = false

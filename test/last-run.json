@@ -1,7 +1,7 @@
 {
-  "at": "2026-12-12T10:44:10.421Z",
-  "groups": 78,
-  "pass": 1214,
+  "at": "2026-12-12T11:53:23.445Z",
+  "groups": 80,
+  "pass": 1233,
   "perGroup": [
     {
       "name": "toc-halfbroken",
@@ -391,6 +391,16 @@
     {
       "name": "menu-keyboard",
       "pass": 9,
+      "ok": true
+    },
+    {
+      "name": "a11y-semantics",
+      "pass": 12,
+      "ok": true
+    },
+    {
+      "name": "perf-r178",
+      "pass": 7,
       "ok": true
     }
   ]

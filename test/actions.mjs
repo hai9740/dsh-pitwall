@@ -413,7 +413,9 @@ try {
     const r = await w.page.evaluate(() => ({
       stop: document.querySelectorAll('.dsh-pitwall-stopb').length,
       go: document.querySelectorAll('.dsh-pitwall-go').length,
-      rows: document.querySelectorAll('.dsh-pitwall-row[role="button"]').length,
+      // 第178轮：行容器从 role=button 改为 listitem（button 里不许套 button），
+      // 整行仍可聚焦；这里只数行数，不再依赖 role。
+      rows: document.querySelectorAll('.dsh-pitwall-row').length,
     }))
     console.log('features.cancel=false 时: ' + JSON.stringify(r))
     check('⑤b features.cancel=false → 停止按钮不出现（不给假 affordance）',

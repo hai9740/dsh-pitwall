@@ -39,7 +39,7 @@ export const name = 'dsh-pitwall'
 export const inject = ['webServer']
 // 宿主构建标记：和 client.js 的 BUILD 一起更新。
 // 两边不一致 = 服务端是新的、浏览器还在用旧模块（缓存），排查时一眼可判。
-const HOST_BUILD = '2026-12-12.08'
+const HOST_BUILD = '2026-12-12.10'
 
 // ⚠ 模块加载时算一次 index.js 自己的 sha256（第 126 轮，产品对标十二审）。
 // 为什么需要它：HOST_BUILD 是**手写**的版本串，只在 bump-build 时变。
@@ -468,6 +468,10 @@ function entryOf(values) {
  */
 const LOG_MAGIC = Buffer.from([0x28, 0xB5, 0x2F, 0xFD])
 const LOG_FRESH_MS = 2 * 60 * 60 * 1000
+// 第178轮（性能评审）：scanLogs 每跑一次要 readdir 全部 group + stat 每个会话的
+// session 日志（本机 780 个文件 / 862MB，只有 12 个是两小时内动过的）。CACHE_TTL
+// 是 21 秒，扫描本身不必跟得一样勤：30 秒一次足够，周期标签最多晚半分钟。
+const LOG_SCAN_MIN_MS = 30000
 // 分支会切换，git 缓存不能永久有效
 const GIT_TTL_MS = 60000
 // 日志只解尾部若干帧：长会话全解要 1.8 秒，而我们只要最近这轮的结果。
@@ -1178,6 +1182,9 @@ export function apply(ctx) {
 	let running = null
 	let cachedAt = 0
 	let cachedBody = null
+	// 日志扫描节流（第178轮）：上次扫描时刻与结果，间隔内直接复用，不再 stat 780 个文件
+	let logScanAt = 0
+	let logScanResult = {}
 
 	async function scanFiles() {
 		let names
@@ -1280,7 +1287,14 @@ export function apply(ctx) {
 			// 已经在 logMemo 里，这里不写就意味着这一轮沿用旧值，不是「数据丢了」。
 			try {
 				if (underPressure) throw new Error('heap-guard')
-				const verified = await scanLogs(home(), logMemo)
+				const scanNow = Date.now()
+				const verified = (scanNow - logScanAt >= LOG_SCAN_MIN_MS)
+					? await scanLogs(home(), logMemo)
+					: logScanResult
+				if (scanNow - logScanAt >= LOG_SCAN_MIN_MS) {
+					logScanAt = scanNow
+					logScanResult = verified
+				}
 				let hit = 0
 				for (const [id, v] of Object.entries(verified)) {
 					const entry = sessions[id]
