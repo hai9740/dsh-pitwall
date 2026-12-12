@@ -44,7 +44,7 @@ const { ctx, page } = await openBoard({
   beforeMount: async (p) => {
     await p.evaluate(() => {
       localStorage.clear()
-      for (const [k, v] of Object.entries({ expanded: '1', hinted: '1', width: 'full', skin: 'none', filter: 'all', showall: '1' })) {
+      for (const [k, v] of Object.entries({ expanded: '1', hinted: '1', width: 'full', skin: 'neutral', filter: 'all', showall: '1' })) {
         localStorage.setItem('dsh-pitwall:' + k, v)
       }
       localStorage.setItem('dsh-pitwall:dock', JSON.stringify({ side: 'left', center: false, top: 8 }))

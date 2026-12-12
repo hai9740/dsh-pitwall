@@ -181,7 +181,7 @@ const server = await startServer(PORT, payload)
 const a = await openBoard({
   browser, port: PORT, settle: 2600, hour: 14,
   context: { viewport: { width: 900, height: 760 }, deviceScaleFactor: 2 },
-  beforeMount: (p) => setup(p, { skin: 'none', fx: null, ids: IDs, titles: ['在跑·当前', '在跑·非当前', '闲着'], running: ['r1', 'r2'], current: 'r1' }),
+  beforeMount: (p) => setup(p, { skin: 'neutral', fx: null, ids: IDs, titles: ['在跑·当前', '在跑·非当前', '闲着'], running: ['r1', 'r2'], current: 'r1' }),
 })
 await a.page.waitForTimeout(1200)
 
@@ -470,9 +470,9 @@ const mount = (port, arg) => openBoard({
 })
 
 const cases = [
-  { port: PORT + 10, skin: 'none', fx: null, stall: true, label: 'stall（标成卡住）', silentAll: true },
-  { port: PORT + 11, skin: 'none', fx: 'lite', label: 'lite 档', silentAll: false },
-  { port: PORT + 12, skin: 'none', fx: 'off', label: 'off 档', silentAll: true },
+  { port: PORT + 10, skin: 'neutral', fx: null, stall: true, label: 'stall（标成卡住）', silentAll: true },
+  { port: PORT + 11, skin: 'neutral', fx: 'lite', label: 'lite 档', silentAll: false },
+  { port: PORT + 12, skin: 'neutral', fx: 'off', label: 'off 档', silentAll: true },
 ]
 for (const c of cases) {
   const s = await startServer(c.port, payload)

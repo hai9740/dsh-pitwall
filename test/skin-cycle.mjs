@@ -69,12 +69,12 @@ async function pick(label) {
 
 const first = await openSkinMenu()
 check('菜单里有 4×2 八格皮肤', !!first && first.labels.length === 8, first ? String(first.labels.length) : 'no grid')
-check('八格名字齐全', !!first && first.labels.join('/') === '原版/薄荷/深绿/赛博/安全/铜绿/夜巡/靛蓝', first ? first.labels.join('/') : 'no grid')
+check('八格名字齐全（第174轮起原版换成深海）', !!first && first.labels.join('/') === '深海/薄荷/深绿/赛博/安全/铜绿/夜巡/靛蓝', first ? first.labels.join('/') : 'no grid')
 check('每格都有主题色点', !!first && first.dots.length === 8 && first.dots.every((v) => v && v !== 'rgba(0, 0, 0, 0)'), first ? first.dots.join('|') : 'no dots')
 check('当前项是薄荷（aria-checked）', !!first && first.checked[1] === 'true' && first.checked.filter((v) => v === 'true').length === 1, first ? first.checked.join(',') : 'no grid')
 
 const order = [
-  ['原版', 'none'],
+  ['深海', 'deepseek'],
   ['深绿', 'jade'],
   ['赛博', 'cyber'],
   ['安全', 'safety'],
@@ -88,7 +88,7 @@ for (const [label, key] of order) {
   const ok = await pick(label)
   const skin = await skinOf()
   const saved = await page.evaluate(() => localStorage.getItem('dsh-pitwall:skin'))
-  check('点「' + label + '」→ data-skin=' + key, ok && (key === 'none' ? skin === null : skin === key), 'skin=' + skin + ' saved=' + saved)
+  check('点「' + label + '」→ data-skin=' + key, ok && skin === key, 'skin=' + skin + ' saved=' + saved)
   check('点「' + label + '」→ 落盘=' + key, saved === key, String(saved))
 }
 
@@ -119,7 +119,59 @@ check('夜巡：车灯暖金强调色', facts.night && facts.night.accent === '#
 check('靛蓝：藏青底 + 天青蓝', facts.indigo && facts.indigo.bg.indexOf('25, 34, 55') >= 0 && facts.indigo.accent === '#8FB4F0', facts.indigo ? facts.indigo.bg.slice(0, 40) + ' / ' + facts.indigo.accent : 'no')
 check('四套新皮肤都有各自的静态光', ['safety', 'patina', 'night', 'indigo'].every((s) => facts[s] && facts[s].before !== 'none'), Object.keys(facts).map((s) => s + ':' + (facts[s].before !== 'none')).join(' '))
 
+// 第174轮：深海 = DeepSeek 品牌蓝。原版灰底被判「不像 DeepSeek」，这里钉住三件事：
+// 底是深海蓝黑、强调色是 #4D6BFE、卡面多一层声呐环（不是和别的皮肤共用一条绿渐变）。
+await openSkinMenu()
+await pick('深海')
+const ds = await page.evaluate(() => {
+  const card = document.querySelector('.dsh-pitwall-card')
+  const node = document.querySelector('[data-skin]')
+  const cs = getComputedStyle(card)
+  const before = getComputedStyle(card, '::before')
+  return {
+    skin: node ? node.getAttribute('data-skin') : null,
+    bg: cs.backgroundImage || 'none',
+    accent: cs.getPropertyValue('--bio-mint').trim(),
+    before: before.backgroundImage || 'none',
+    radius: parseFloat(cs.borderTopLeftRadius || '0'),
+  }
+})
+check('深海：data-skin=deepseek', ds.skin === 'deepseek', String(ds.skin))
+check('深海：深海蓝黑渐变（不是原版灰底）', ds.bg.indexOf('15, 23, 44') >= 0 && ds.bg.indexOf('3, 6, 14') >= 0, ds.bg.slice(0, 80))
+check('深海：品牌蓝 #4D6BFE', ds.accent.toUpperCase() === '#4D6BFE', ds.accent)
+check('深海：卡面有静态声呐环', ds.before.indexOf('repeating-radial-gradient') >= 0, ds.before.slice(0, 70))
+check('深海：12px 圆角', ds.radius === 12, String(ds.radius))
+
 await ctx.close()
+
+// 第174轮：老用户存的是 'none'（旧「原版」灰底）。菜单已经把原版换成深海，
+// 老值必须在打开时就升级成深海，不能继续停在先生嫌丑的灰底上。
+const legacy = await openBoard({
+  browser,
+  port: PORT,
+  settle: 1100,
+  beforeMount: async (p) => {
+    await p.evaluate(() => {
+      localStorage.clear()
+      localStorage.setItem('dsh-pitwall:expanded', '1')
+      localStorage.setItem('dsh-pitwall:skin', 'none')
+      localStorage.setItem('dsh-pitwall:demo', 'off')
+      localStorage.setItem('dsh-pitwall:fx', 'off')
+      localStorage.setItem('dsh-pitwall:dock', JSON.stringify({ side: 'left', center: false, top: 8 }))
+      const now = Date.now()
+      window.__set(['a1'], {
+        a1: { id: 'a1', title: '会话一', cwd: 'Documents/车辆管理工作', updatedAt: now - 60000, blank: false, origin: 'user' },
+      }, new Map())
+    })
+  },
+})
+const legacySkin = await legacy.page.evaluate(() => {
+  const el = document.querySelector('[data-skin]')
+  return el ? el.getAttribute('data-skin') : null
+})
+check('旧版存 none 会自动升级成深海（不再停在灰底）', legacySkin === 'deepseek', String(legacySkin))
+await legacy.ctx.close()
+
 await browser.close()
 server.close()
 console.log(failed === 0 ? '\n主题皮肤直选全部正确 ✅' : `\n有 ${failed} 项不正确`)

@@ -168,7 +168,7 @@ const main = async () => {
     // ── 场景 C：默认皮肤（skin=none）下也必须有滑条规则和拇指变量 ──
     const c = await openBoard({
       browser, port: PORT, settle: 1000,
-      beforeMount: (p) => setup(p, { ids, titles, skin: 'none', width: 'full' }),
+      beforeMount: (p) => setup(p, { ids, titles, skin: 'neutral', width: 'full' }),
     })
     const mc = await probe(c.page)
     check('skin=none 下滑条规则同样在', mc.sbWidth === true && mc.sbThumb === true)

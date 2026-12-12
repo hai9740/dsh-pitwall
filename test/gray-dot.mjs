@@ -36,7 +36,7 @@ const { ctx, page } = await openBoard({
       localStorage.setItem('dsh-pitwall:expanded', '1')
       localStorage.setItem('dsh-pitwall:hinted', '1')
       localStorage.setItem('dsh-pitwall:width', 'full')
-      localStorage.setItem('dsh-pitwall:skin', 'none')
+      localStorage.setItem('dsh-pitwall:skin', 'neutral')
       localStorage.setItem('dsh-pitwall:filter', 'all')
       localStorage.setItem('dsh-pitwall:showall', '1')
       localStorage.setItem('dsh-pitwall:fx', 'off')

@@ -53,7 +53,7 @@ async function shoot(port, rows, opts) {
       await p.evaluate((arg) => {
         localStorage.clear()
         for (const [k, v] of Object.entries({
-          expanded: '1', hinted: '1', width: arg.width, skin: 'none', filter: 'all', showall: '1',
+          expanded: '1', hinted: '1', width: arg.width, skin: 'neutral', filter: 'all', showall: '1',
         })) localStorage.setItem('dsh-pitwall:' + k, v)
         localStorage.setItem('dsh-pitwall:dock', JSON.stringify({ side: 'left', center: false, top: 8 }))
         const now = Date.now()

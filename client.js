@@ -78,17 +78,20 @@ function compactRowLimit(rows) {
     const PIN_MAX = 8
     // 皮肤开关：默认开「生物仪表」，可在右键菜单直选任意一套（第172轮）
     const SKIN_KEY = 'dsh-pitwall:skin'
-    // 皮肤目录：顺序=菜单里的 4×2 网格顺序。labelKey 走 i18n，dot 是菜单色点。
-    // 前四套是原有皮肤，后四套是第172轮为先生新增的「气质皮肤」。
+    // 皮肤目录：顺序=菜单里的 4×2 网格顺序。labelKey 走 i18n，dot/dot2 是菜单双色小饼。
+    // 第174轮起第一格是「深海」（DeepSeek 品牌皮，替代原版），其后是原有皮肤与第172轮的四套。
     const SKIN_LIST = [
-      { key: 'none', labelKey: 'skinNone', dot: '#9aa79e' },
-      { key: 'biotech', labelKey: 'skinBiotech', dot: '#7FD9B4' },
-      { key: 'jade', labelKey: 'skinJade', dot: '#2F7F5A' },
-      { key: 'cyber', labelKey: 'skinCyber', dot: '#6FD3F2' },
-      { key: 'safety', labelKey: 'skinSafety', dot: '#C9E265' },
-      { key: 'patina', labelKey: 'skinPatina', dot: '#6FBFA8' },
-      { key: 'night', labelKey: 'skinNight', dot: '#E6B86B' },
-      { key: 'indigo', labelKey: 'skinIndigo', dot: '#8FB4F0' },
+      // 第174轮：原来的「原版」是 DSH 默认灰底，不像 DeepSeek。改成品牌蓝「深海」，
+      // 并把它放在第一格、作为默认皮肤。旧 localStorage 里存 'none' 的会在 readSkin()
+      // 里直接升级成 deepseek——先生嫌丑的就是那套灰底，不能让他升级后还停在原地。
+      { key: 'deepseek', labelKey: 'skinDeepseek', dot: '#4D6BFE', dot2: '#8FA3FF' },
+      { key: 'biotech', labelKey: 'skinBiotech', dot: '#7FD9B4', dot2: '#A6E8CA' },
+      { key: 'jade', labelKey: 'skinJade', dot: '#2F7F5A', dot2: '#7FE3B4' },
+      { key: 'cyber', labelKey: 'skinCyber', dot: '#6FD3F2', dot2: '#A7E8FF' },
+      { key: 'safety', labelKey: 'skinSafety', dot: '#C9E265', dot2: '#E2F39C' },
+      { key: 'patina', labelKey: 'skinPatina', dot: '#6FBFA8', dot2: '#D6A562' },
+      { key: 'night', labelKey: 'skinNight', dot: '#E6B86B', dot2: '#8FC9E8' },
+      { key: 'indigo', labelKey: 'skinIndigo', dot: '#8FB4F0', dot2: '#B9D2FA' },
     ]
     const SEARCH_KEY = 'dsh-pitwall:search'
     // 周期标签（第 168 轮）：会话 id -> { key, label, source:'manual'|'auto', at, evidence }
@@ -116,7 +119,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-12-11.12'
+    const BUILD = '2026-12-12.02'
 
     const RAIL_W = 44
     // 窄条一排最多画 10 个槽位（9 颗会话点 + 1 颗「＋N」）。槽位固定，超出时不许悄悄吞掉：
@@ -237,6 +240,7 @@ const BOOT_AT = Date.now()
         menuDensity: '紧凑密度',
         menuSkin: '主题皮肤',
         skinNone: '原版',
+        skinDeepseek: '深海',
         skinBiotech: '薄荷',
         skinJade: '深绿',
         skinCyber: '赛博',
@@ -494,6 +498,7 @@ const BOOT_AT = Date.now()
         menuDensity: 'Compact density',
         menuSkin: 'Theme',
         skinNone: 'Original',
+        skinDeepseek: 'Deep sea',
         skinBiotech: 'Mint',
         skinJade: 'Deep green',
         skinCyber: 'Cyber',
@@ -1566,7 +1571,7 @@ const BOOT_AT = Date.now()
 .${PREFIX}-skinbtn{all:unset;box-sizing:border-box;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;width:100%;height:36px;border-radius:7px;border:1px solid var(--bio-hair,rgba(255,255,255,.10));background:rgba(255,255,255,.025);cursor:pointer}
 .${PREFIX}-skinbtn:hover{background:rgba(255,255,255,.07)}
 .${PREFIX}-skinbtn[data-on="1"]{border-color:var(--bio-mint-line,rgba(127,217,180,.4));background:var(--bio-mint-soft,rgba(127,217,180,.12));box-shadow:inset 0 0 0 1px var(--bio-mint-line,rgba(127,217,180,.24))}
-.${PREFIX}-skindot{display:block;width:9px;height:9px;border-radius:50%;box-shadow:inset 0 0 0 1px rgba(255,255,255,.22)}
+.${PREFIX}-skindot{display:block;width:11px;height:11px;border-radius:50%;box-shadow:inset 0 0 0 1px rgba(255,255,255,.22)}
 .${PREFIX}-skinname{font-size:9.5px;line-height:1;color:var(--bio-ink-2,#8a8f98);white-space:nowrap}
 .${PREFIX}-skinbtn[data-on="1"] .${PREFIX}-skinname{color:var(--bio-mint-2,#a6e8ca);font-weight:700}
 .${PREFIX}-pmenu-foot{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:0 8px 4px}
@@ -3774,6 +3779,74 @@ h2 em{font-style:normal;color:var(--bio-ink-3);text-transform:none;letter-spacin
 .beats li span{flex:1;font-size:11px;color:var(--bio-ink-2)}
 .beats li em{flex:none;font-style:normal;font-size:9.5px;color:var(--bio-ink-3);font-family:ui-monospace,Consolas,monospace}.footnote{margin-top:40px;padding-top:18px;border-top:1px solid var(--bio-hair);font-size:10.5px;color:var(--bio-ink-3);line-height:1.9}
 
+/* ══════════ 第174轮：深海（DeepSeek 品牌皮，取代原版） ══════════
+   先生原话：「原版主题皮肤不好看，重新设计，不符合 deepseek 风格」。
+   原版走的是 DSH 的 --dsw-alias-card-fill 灰底，和 DeepSeek 的品牌蓝没有关系。
+   这一套只做四件事：深海蓝黑底、品牌蓝 #4D6BFE 强调、蓝发丝边、右下角声呐环。
+   不加动画、不改结构；鲸鱼标记由现成的 WhaleMark 提供，颜色跟着 --bio-mint 走。 */
+[data-skin="deepseek"]:not([data-skin="none"]){
+  --bio-void:#03060F;
+  --bio-surface:rgba(12,19,36,.90);
+  --bio-surface-2:rgba(7,12,24,.86);
+  --bio-well:rgba(4,8,18,.68);
+  --bio-row:rgba(77,107,254,.055);
+  --bio-row-hover:rgba(77,107,254,.11);
+  --bio-hair:rgba(120,150,255,.12);
+  --bio-hair-2:rgba(120,150,255,.23);
+  --bio-ink:#EAF0FF; --bio-ink-2:#9AA8C8; --bio-ink-3:#5C6A88;
+  --bio-mint:#4D6BFE; --bio-mint-2:#8FA3FF;
+  --bio-mint-soft:rgba(77,107,254,.15); --bio-mint-line:rgba(77,107,254,.40);
+  --bio-mint-ring:rgba(77,107,254,.46);
+  --bio-amber:#E0B466; --bio-rose:#E07A8B; --bio-cyan:#6FB7E8;
+  --bio-amber-ring:rgba(224,180,102,.32);
+  --bio-rose-ring:rgba(224,122,139,.32);
+  --bio-cyan-ring:rgba(111,183,232,.32);
+  --bio-r-lg:12px; --bio-r-md:9px; --bio-r-sm:6px;
+  --bio-celebrate:77,107,254;
+}
+[data-skin="deepseek"]:not([data-skin="none"]) .dsh-pitwall-card,
+[data-skin="deepseek"]:not([data-skin="none"]) .dsh-pitwall-rail{
+  background:linear-gradient(160deg,rgb(15,23,44) 0%,rgb(8,13,28) 46%,rgb(3,6,14) 100%);
+  box-shadow:inset 0 1px 0 rgba(170,190,255,.13),inset 0 0 0 1px rgba(77,107,254,.16),0 26px 70px -34px rgba(0,0,0,.92);
+}
+[data-skin="deepseek"]:not([data-skin="none"]) .dsh-pitwall-card::before,
+[data-skin="deepseek"]:not([data-skin="none"]) .dsh-pitwall-rail::before{
+  content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:0;
+  background:
+    radial-gradient(92% 58% at 12% -8%,rgba(77,107,254,.22),transparent 62%),
+    repeating-radial-gradient(circle at 88% 112%,rgba(101,130,255,.10) 0 1px,transparent 1px 34px),
+    linear-gradient(90deg,transparent 0%,rgba(143,163,255,.26) 50%,transparent 100%) bottom/100% 1px no-repeat;
+}
+[data-skin="deepseek"]:not([data-skin="none"]) .dsh-pitwall-head{
+  border-bottom-color:rgba(77,107,254,.24);
+  background:linear-gradient(180deg,rgba(77,107,254,.10),transparent);
+}
+[data-skin="deepseek"]:not([data-skin="none"]) .dsh-pitwall-search input{
+  background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='13' height='13' viewBox='0 0 24 24' fill='none' stroke='%234D6BFE' stroke-width='1.5' stroke-linecap='round'><path d='M7 3.4v5a5 5 0 0 0 10 0v-5'/><path d='M12 13.4v7.2'/><circle cx='12' cy='10.4' r='.9'/></svg>");
+}
+/* 深海的「声呐」只做静态，弱机零成本；其余皮肤自己那层静态光保留。 */
+
+/* ══════════ 第174轮：给老皮肤补一笔各自的「手感」 ══════════
+   先生嫌「主题改得没心意」——原来八套主要靠换色，近看都像同一块玻璃。
+   这里给每套加一层静态纹理（全部 CSS 渐变，不用图、不用动画）：
+     薄荷=培养皿点阵 深绿=玉石纹 安全=黄黑警示条 铜绿=氧化斑
+     夜巡=星点+地平线 靛蓝=蓝图纸格 */
+[data-skin="biotech"]:not([data-skin="none"]) .dsh-pitwall-card::before,
+[data-skin="biotech"]:not([data-skin="none"]) .dsh-pitwall-rail::before{
+  content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:0;
+  background:radial-gradient(circle at 1px 1px,rgba(127,217,180,.11) 1px,transparent 1.6px) 0 0/18px 18px;
+  -webkit-mask-image:linear-gradient(180deg,transparent 0%,#000 24%,#000 76%,transparent 100%);
+  mask-image:linear-gradient(180deg,transparent 0%,#000 24%,#000 76%,transparent 100%);
+}
+[data-skin="jade"]:not([data-skin="none"]) .dsh-pitwall-card::before,
+[data-skin="jade"]:not([data-skin="none"]) .dsh-pitwall-rail::before{
+  content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:0;
+  background:
+    repeating-linear-gradient(112deg,transparent 0 26px,rgba(127,227,180,.045) 26px 27px),
+    radial-gradient(70% 50% at 78% 18%,rgba(127,227,180,.06),transparent 62%);
+}
+/* 安全/铜绿/夜巡/靛蓝的纹理写在 SKIN:END 前（必须排在原规则之后才盖得住） */
+
 /* ══════════ 第172轮：四套「气质皮肤」 ══════════
    先生原话：「帮我给会话看板多设计几个符合我气质的主题皮肤。」
    四套都不改结构、不改行高、不加逐帧动画，只换令牌 + 一张静态光。
@@ -3897,6 +3970,39 @@ h2 em{font-style:normal;color:var(--bio-ink-3);text-transform:none;letter-spacin
   content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:0;
   background:linear-gradient(115deg,rgba(185,210,250,.075) 0%,transparent 38%),
              radial-gradient(90% 50% at 100% 0%,rgba(143,180,240,.08),transparent 60%);
+}
+/* 第174轮补纹：必须写在这四套原规则之后——同特异性下后写才赢。
+   上面那段提前写的同名规则会被这里覆盖，只有这几条最终生效。 */
+[data-skin="safety"]:not([data-skin="none"]) .dsh-pitwall-card::before,
+[data-skin="safety"]:not([data-skin="none"]) .dsh-pitwall-rail::before{
+  background:
+    repeating-linear-gradient(135deg,rgba(201,226,101,.55) 0 5px,rgba(11,14,10,.55) 5px 10px) top/100% 3px no-repeat,
+    linear-gradient(90deg,transparent 0%,rgba(201,226,101,.12) 50%,transparent 100%) top/100% 1px no-repeat,
+    radial-gradient(120% 55% at 50% 0%,rgba(201,226,101,.08),transparent 62%);
+}
+[data-skin="patina"]:not([data-skin="none"]) .dsh-pitwall-card::before,
+[data-skin="patina"]:not([data-skin="none"]) .dsh-pitwall-rail::before{
+  background:
+    radial-gradient(38% 26% at 18% 26%,rgba(184,115,51,.15),transparent 68%),
+    radial-gradient(32% 24% at 82% 78%,rgba(111,191,168,.12),transparent 70%),
+    linear-gradient(180deg,transparent 0%,rgba(184,115,51,.34) 30%,rgba(111,191,168,.28) 72%,transparent 100%) left/1px 100% no-repeat,
+    radial-gradient(90% 52% at 0% 0%,rgba(184,115,51,.15),transparent 62%);
+}
+[data-skin="night"]:not([data-skin="none"]) .dsh-pitwall-card::before,
+[data-skin="night"]:not([data-skin="none"]) .dsh-pitwall-rail::before{
+  background:
+    radial-gradient(circle at 18% 24%,rgba(255,255,255,.16) 0 1px,transparent 1.6px) 0 0/86px 74px,
+    radial-gradient(circle at 72% 16%,rgba(230,184,107,.20) 0 1px,transparent 1.6px) 0 0/120px 96px,
+    radial-gradient(100% 44% at 50% 0%,rgba(230,184,107,.11),transparent 64%),
+    linear-gradient(90deg,transparent 0%,rgba(143,185,232,.26) 50%,transparent 100%) bottom/100% 1px no-repeat;
+}
+[data-skin="indigo"]:not([data-skin="none"]) .dsh-pitwall-card::before,
+[data-skin="indigo"]:not([data-skin="none"]) .dsh-pitwall-rail::before{
+  background:
+    linear-gradient(rgba(143,180,240,.055) 1px,transparent 1px) 0 0/26px 26px,
+    linear-gradient(90deg,rgba(143,180,240,.055) 1px,transparent 1px) 0 0/26px 26px,
+    linear-gradient(115deg,rgba(185,210,250,.09) 0%,transparent 38%),
+    radial-gradient(90% 50% at 100% 0%,rgba(143,180,240,.09),transparent 60%);
 }
 /* ══════ SKIN:END ══════ */
 
@@ -4030,8 +4136,13 @@ h2 em{font-style:normal;color:var(--bio-ink-3);text-transform:none;letter-spacin
         for (let i = 0; i < SKIN_LIST.length; i += 1) {
           if (raw === SKIN_LIST[i].key) return raw
         }
+        // 第174轮：旧版「原版」存的是 none，先生说的就是那套灰底不好看——原位重设计成
+        // 「深海」，老值直接升级，不再留灰底入口。'neutral' 是测试专用的内部键，只在
+        // 夹具里用来要一份不带皮肤的中性布局，真实菜单里选不到。
+        if (raw === 'neutral') return 'none'
+        if (raw === 'none') return 'deepseek'
       } catch (_) {}
-      return 'biotech'
+      return 'deepseek'
     }
 
     function readDemoMode() {
@@ -10753,7 +10864,9 @@ compactW: mode === 'compact',
               closeMenu()
             },
           },
-          h('span', { className: PREFIX + '-skindot', style: { background: it.dot }, 'aria-hidden': 'true' }),
+          // 第174轮：色点从单色圆点改成双色小饼——右下角压一块副色，
+          // 远看就能分出「深海蓝 / 薄荷绿 / 铜绿+铜」这些相近色，不用一个个点开试。
+          h('span', { className: PREFIX + '-skindot', style: { background: it.dot, boxShadow: 'inset -5px -5px 0 0 ' + (it.dot2 || it.dot) }, 'aria-hidden': 'true' }),
           h('span', { className: PREFIX + '-skinname' }, t(it.labelKey))
           ))
         ),
