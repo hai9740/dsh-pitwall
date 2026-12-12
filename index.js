@@ -39,7 +39,7 @@ export const name = 'dsh-pitwall'
 export const inject = ['webServer']
 // 宿主构建标记：和 client.js 的 BUILD 一起更新。
 // 两边不一致 = 服务端是新的、浏览器还在用旧模块（缓存），排查时一眼可判。
-const HOST_BUILD = '2026-12-13.04'
+const HOST_BUILD = '2026-12-13.06'
 
 // ⚠ 模块加载时算一次 index.js 自己的 sha256（第 126 轮，产品对标十二审）。
 // 为什么需要它：HOST_BUILD 是**手写**的版本串，只在 bump-build 时变。
@@ -113,6 +113,19 @@ function idVariants(id) {
 	return bare === id ? [id, prefix + bare] : [id, bare]
 }
 
+/**
+ * 路径段安全校验（第 183 轮，工程评审实测的路径穿越）：
+ * id / meta.group / meta.name 会直接 join 进 sessions 或 _pitwall_trash，
+ * 以前 `../../x` 能把文件搬到 DSH_HOME 之外，restore 的 meta 还能指到任意目录。
+ * 只放行「单层名字」：非空、不是 . / ..、不含分隔符 / 盘符 / Windows 保留字符。
+ * UUID 与真机组名（--D-work--）都过；中文组名也过。
+ */
+function isSafeSegment(value) {
+	if (typeof value !== 'string' || value === '' || value === '.' || value === '..') return false
+	if (/[\/\\\0<>:"|?*]/.test(value)) return false
+	return true
+}
+
 /** 在 sessions/<组>/<id>/session.v4.jsonl.zstd 里找这条会话的日志目录。 */
 async function findLogDir(id) {
 	const root = join(home(), 'sessions')
@@ -181,33 +194,60 @@ async function trashList() {
 
 /** 移入回收站。返回 ok:false + 原因，绝不假装成功。 */
 async function trashOne(id) {
+	if (isSafeSegment(id) !== true) return { ok: false, error: 'invalid-id' }
 	const found = await findLogDir(id)
 	if (found === null) return { ok: false, error: 'session-not-found' }
-	const dest = join(trashRoot(), id)
-	await mkdir(dest, { recursive: true })
+	// 目录名以磁盘上真实那个为准，不用请求里的 id —— 两者可能差 session- 前缀
+	const dest = join(trashRoot(), found.name)
+	try {
+		await stat(dest)
+		return { ok: false, error: 'already-trashed' }
+	} catch { /* 不存在才继续 */ }
 	const title = await titleOfProjection(id)
-	// 先搬日志目录（rename 同盘即原子；搬失败会 reject，下面统一兜成 ok:false）
-	await rename(found.dir, join(dest, 'session'))
-	// 再搬投影缓存。搬不动不算失败 —— 日志已经走了，这条会话不会再出现在列表里
-	// （列表来自服务快照或投影文件，服务那边读不到日志就没了）。
 	const projMoved = []
-	for (const name of idVariants(id)) {
-		try {
-			await rename(join(projRoot(), name + '.json'), join(dest, 'proj-' + name + '.json'))
-			projMoved.push(name)
-		} catch { /* 没有这份投影就算了 */ }
+	let sessionMoved = false
+	try {
+		await mkdir(dest, { recursive: true })
+		// 元信息必须**先**落盘：还原全靠它知道「回哪个组、用哪个目录名」。
+		// 以前先搬文件最后写 meta，写失败就留下「搬走了但没有档案」的黑洞（工程评审实测）。
+		await writeFile(
+			join(dest, 'meta.json'),
+			JSON.stringify({ id: found.name, group: found.group, name: found.name, proj: projMoved, title, at: Date.now() }),
+			'utf8',
+		)
+		// 先搬日志目录（rename 同盘即原子；搬失败会 reject）
+		await rename(found.dir, join(dest, 'session'))
+		sessionMoved = true
+		// 再搬投影缓存。搬不动不算失败 —— 日志已经走了，这条会话不会再出现在列表里。
+		for (const name of idVariants(id)) {
+			try {
+				await rename(join(projRoot(), name + '.json'), join(dest, 'proj-' + name + '.json'))
+				projMoved.push(name)
+			} catch { /* 没有这份投影就算了 */ }
+		}
+		// 投影清单后写回 meta：还原时知道该搬哪些 proj-*.json
+		await writeFile(
+			join(dest, 'meta.json'),
+			JSON.stringify({ id: found.name, group: found.group, name: found.name, proj: projMoved, title, at: Date.now() }),
+			'utf8',
+		)
+		return { ok: true, title, group: found.group }
+	} catch (error) {
+		// 任一步失败都要回到「操作前」：投影搬回去、日志搬回去、空目录清掉。
+		for (const name of [...projMoved].reverse()) {
+			try { await rename(join(dest, 'proj-' + name + '.json'), join(projRoot(), name + '.json')) } catch { /* 尽力而为 */ }
+		}
+		if (sessionMoved === true) {
+			try { await rename(join(dest, 'session'), found.dir) } catch { /* 尽力而为 */ }
+		}
+		try { await rm(dest, { recursive: true, force: true }) } catch { /* 尽力而为 */ }
+		return { ok: false, error: 'trash-failed', message: String(error && error.message ? error.message : error) }
 	}
-	// 元信息必须落盘：还原全靠它知道「回哪个组、用哪个目录名」
-	await writeFile(
-		join(dest, 'meta.json'),
-		JSON.stringify({ id, group: found.group, name: found.name, proj: projMoved, title, at: Date.now() }),
-		'utf8',
-	)
-	return { ok: true, title, group: found.group }
 }
 
 /** 从回收站还原：搬回原位，然后清掉回收站里那一层目录（只剩 meta.json）。 */
 async function restoreOne(id) {
+	if (isSafeSegment(id) !== true) return { ok: false, error: 'invalid-id' }
 	const src = join(trashRoot(), id)
 	let meta
 	try {
@@ -216,22 +256,34 @@ async function restoreOne(id) {
 		return { ok: false, error: 'meta-missing' }
 	}
 	if (meta === null || typeof meta !== 'object'
-		|| typeof meta.group !== 'string' || meta.group === ''
-		|| typeof meta.name !== 'string' || meta.name === '') {
+		|| isSafeSegment(meta.group) !== true
+		|| isSafeSegment(meta.name) !== true) {
 		return { ok: false, error: 'meta-incomplete' }
 	}
 	const groupDir = join(home(), 'sessions', meta.group)
+	const target = join(groupDir, meta.name)
+	// 目标已存在就不动：宁可报错让用户先处理，也不能把现役会话盖掉（工程评审的数据丢失路径）
+	try {
+		await stat(target)
+		return { ok: false, error: 'target-exists' }
+	} catch { /* 不存在才继续 */ }
 	await mkdir(groupDir, { recursive: true })
-	await rename(join(src, 'session'), join(groupDir, meta.name))
-	const proj = Array.isArray(meta.proj) ? meta.proj : []
+	await rename(join(src, 'session'), target)
+	const proj = Array.isArray(meta.proj) ? meta.proj.filter((name) => isSafeSegment(name) === true) : []
+	let projFailed = false
 	for (const name of proj) {
 		try {
 			await rename(join(src, 'proj-' + name + '.json'), join(projRoot(), name + '.json'))
-		} catch { /* 投影丢了就等宿主重建，日志回来才是本体的 */ }
+		} catch (error) {
+			// ENOENT = 投影本来就没有，宿主会重建；其它错误说明搬不动，meta 先留着
+			if (error === null || error === undefined || error.code !== 'ENOENT') projFailed = true
+		}
 	}
-	// 目录搬空了才清掉：剩 meta.json 说明还有一半没搬回去，留着才能再试
-	await rm(src, { recursive: true, force: true })
-	return { ok: true, title: typeof meta.title === 'string' ? meta.title : '' }
+	if (projFailed !== true) {
+		// 目录搬空了才清掉：剩 meta.json 说明还有一半没搬回去，留着才能再试
+		await rm(src, { recursive: true, force: true })
+	}
+	return { ok: true, title: typeof meta.title === 'string' ? meta.title : '', partial: projFailed === true }
 }
 
 /** Origin 同源校验：有 Origin 就必须同源，没有说明不是浏览器发起的（放行）。 */
@@ -1099,6 +1151,20 @@ export function gitInfoOf(cwd, fsSync) {
     return result
   }
   const seen = new Set()
+  // 第183轮（工程评审：scanLogs idVariants）：调用方传的是会话表 id（可能不带
+  // session- 前缀），磁盘目录名可能带；以前直接 only[s.name] 比对，后缀不同的真会话
+  // 会被当成历史目录跳过，状态/事件永远不更新。这里把 id 和目录名都归一成一张映射。
+  const onlySet = only === undefined || only === null ? null : new Set()
+  const dirToId = new Map()
+  if (onlySet !== null) {
+    for (const key of Object.keys(only)) {
+      if (isSafeSegment(key) !== true) continue
+      for (const name of idVariants(key)) {
+        onlySet.add(name)
+        if (dirToId.has(name) !== true) dirToId.set(name, key)
+      }
+    }
+  }
   for (const group of groups) {
     if (!group.isDirectory()) continue
     const groupPath = join(root, group.name)
@@ -1111,7 +1177,7 @@ export function gitInfoOf(cwd, fsSync) {
     for (const s of sessions) {
       if (!s.isDirectory()) continue
       // 只给当前会话表里的 id 做 stat：历史 800 个目录里绝大多数早已定局。
-      if (only !== undefined && only !== null && only[s.name] === undefined) continue
+      if (onlySet !== null && onlySet.has(s.name) !== true) continue
       const file = join(groupPath, s.name, 'session.v4.jsonl.zstd')
       let info
       try {
@@ -1122,9 +1188,10 @@ export function gitInfoOf(cwd, fsSync) {
       // 只处理最近动过的：老会话的结果早就定了，没必要每轮重解压
       if (now - info.mtimeMs > LOG_FRESH_MS) continue
       seen.add(file)
+      const publicId = dirToId.has(s.name) ? dirToId.get(s.name) : s.name
       const known = logMemo.get(file)
       if (known !== undefined && known.mtimeMs === info.mtimeMs && known.size === info.size) {
-        result[s.name] = { verify: known.verify, events: known.events, period: known.period !== undefined ? known.period : null }
+        result[publicId] = { verify: known.verify, events: known.events, period: known.period !== undefined ? known.period : null }
         continue
       }
       let verify
@@ -1145,7 +1212,7 @@ export function gitInfoOf(cwd, fsSync) {
         if (fh !== null) { try { await fh.close() } catch {} }
       }
       logMemo.set(file, { mtimeMs: info.mtimeMs, size: info.size, verify, events, period })
-      result[s.name] = { verify, events, period }
+      result[publicId] = { verify, events, period }
     }
   }
   for (const key of [...logMemo.keys()]) if (!seen.has(key)) logMemo.delete(key)
@@ -1183,7 +1250,7 @@ async function collectFromServices(ctx) {
 	return result
 }
 
-export const __internals = { bucketsOf, totalOf, entryOf, collectFromServices, verifyOf, verifyInto, gitInfoOf, KEYS, verifyFromLog, verifyFromLogFile, streamWhole, readTail, frameStarts, eventsOf, LOG_TAIL_TIERS }
+export const __internals = { bucketsOf, totalOf, entryOf, collectFromServices, verifyOf, verifyInto, gitInfoOf, KEYS, verifyFromLog, verifyFromLogFile, streamWhole, readTail, frameStarts, eventsOf, LOG_TAIL_TIERS, scanLogs, idVariants, isSafeSegment }
 
 /**
  * 扫描投影缓存目录，按 mtime 新→旧读，单次最多读 `budget` 份**未缓存**的文件。

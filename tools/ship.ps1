@@ -30,8 +30,14 @@ function Step($name, [scriptblock]$body) {
 }
 
 # ① 推进构建号（跨天从 .01 起，同一天递增）
-Step '推进构建号' {
-  & $node (Join-Path $root 'tools/bump-build.mjs')
+# ⚠ -SkipPack 不推进构建号（第 183 轮）：这一档只跑测试与收尾，
+# 若顺手 bump 而不重打 zip，交付包立刻比树旧，下一次 check-delivery 必报「回退包过期」。
+if (-not $SkipPack) {
+  Step '推进构建号' {
+    & $node (Join-Path $root 'tools/bump-build.mjs')
+  }
+} else {
+  Write-Host '  ▶ -SkipPack：不推进构建号（避免交付包比树旧）' -ForegroundColor Yellow
 }
 
 # ② 全量测试
@@ -154,7 +160,7 @@ if (-not $SkipPack) {
     # 更要命的是 _scratch\pre51\client.js 的 BUILD = 2026-11-30.46 与包根同名 ——
     # 解包后按文件名回退，会拿到 11-30 的旧版。
     # robocopy 的退出码 0~7 都算成功，必须显式归零，否则 Step 会误判失败。
-    & robocopy $root $tmp /E /XD ".git" "_scratch" "node_modules" /NFL /NDL /NJH /NJS | Out-Null
+    & robocopy $root $tmp /E /XD ".git" "_scratch" "node_modules" /XF "last-run.json" ".suite.lock" ".fail-*.log" "host-manifest.json" "host-live-result.json" /NFL /NDL /NJH /NJS | Out-Null
     $global:LASTEXITCODE = 0
     # ⚠ 包名不能再写死日期（第 95 轮）：它一直叫「2026-11-22」，内容是 12-01 —— 名字在说谎。
     $zip = Join-Path $dst ("会话看板-源码备份-" + $stamp + ".zip")

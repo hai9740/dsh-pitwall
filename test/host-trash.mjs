@@ -233,6 +233,38 @@ if (handler !== null) {
     const r = await call(handler, 'POST', '/plugin/dsh-pitwall/trash', JSON.stringify({ action: 'restore', sessionId: 'half-id' }))
     check('⑩ meta 缺 group → meta-incomplete', r.body.ok === false && r.body.error === 'meta-incomplete', JSON.stringify(r.body))
   }
+
+  // ⑪ 路径穿越：id / meta 的 group、name 都只能是单层名字（第183轮）
+  {
+    const r1 = await call(handler, 'POST', '/plugin/dsh-pitwall/trash', JSON.stringify({ action: 'trash', sessionId: '../../evil' }))
+    check('⑪ trash 的 id 含 .. → invalid-id（不碰磁盘）', r1.body.ok === false && r1.body.error === 'invalid-id', JSON.stringify(r1.body))
+    const r2 = await call(handler, 'POST', '/plugin/dsh-pitwall/trash', JSON.stringify({ action: 'restore', sessionId: '..' }))
+    check('⑪ restore 的 id=.. → invalid-id', r2.body.ok === false && r2.body.error === 'invalid-id', JSON.stringify(r2.body))
+    const src = path.join(ROOT, '_pitwall_trash', 'evil-meta')
+    await fsp.mkdir(path.join(src, 'session'), { recursive: true })
+    await fsp.writeFile(path.join(src, 'session', 'session.v4.jsonl.zstd'), LOG_BYTES)
+    await fsp.writeFile(path.join(src, 'meta.json'), JSON.stringify({ id: 'evil-meta', group: '../../escape', name: 'pwn' }), 'utf8')
+    const r3 = await call(handler, 'POST', '/plugin/dsh-pitwall/trash', JSON.stringify({ action: 'restore', sessionId: 'evil-meta' }))
+    check('⑪ meta.group 含 .. → meta-incomplete（不往外搬）', r3.body.ok === false && r3.body.error === 'meta-incomplete', JSON.stringify(r3.body))
+    check('⑪ 恶意 meta 的文件还在回收站里', fs.existsSync(path.join(src, 'session', 'session.v4.jsonl.zstd')) === true, '')
+  }
+
+  // ⑫ 目标已存在：restore 必须拒绝覆盖现役会话，且回收站原样保留
+  {
+    const r1 = await call(handler, 'POST', '/plugin/dsh-pitwall/trash', JSON.stringify({ action: 'trash', sessionId: ID_BARE }))
+    check('⑫ 先正常移入回收站', r1.body.ok === true, JSON.stringify(r1.body))
+    const live = path.join(SESSIONS, GROUP, ID_BARE)
+    await fsp.mkdir(live, { recursive: true })
+    await fsp.writeFile(path.join(live, 'session.v4.jsonl.zstd'), Buffer.from('live'))
+    const r2 = await call(handler, 'POST', '/plugin/dsh-pitwall/trash', JSON.stringify({ action: 'restore', sessionId: ID_BARE }))
+    check('⑫ 目标已存在 → target-exists（不覆盖）', r2.body.ok === false && r2.body.error === 'target-exists', JSON.stringify(r2.body))
+    const still = path.join(ROOT, '_pitwall_trash', ID_BARE, 'session', 'session.v4.jsonl.zstd')
+    check('⑫ 回收站里的原文件没丢', fs.existsSync(still) === true, still)
+    check('⑫ 现役目录没被旧文件盖掉', fs.readFileSync(path.join(live, 'session.v4.jsonl.zstd'), 'utf8') === 'live', '')
+    await fsp.rm(live, { recursive: true, force: true })
+    const r3 = await call(handler, 'POST', '/plugin/dsh-pitwall/trash', JSON.stringify({ action: 'restore', sessionId: ID_BARE }))
+    check('⑫ 清掉冲突后能正常还原', r3.body.ok === true, JSON.stringify(r3.body))
+  }
 }
 
 // ── 清场 ────────────────────────────────────────────────────

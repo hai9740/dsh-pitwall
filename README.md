@@ -30,6 +30,7 @@ D:\Documents\deepseek-harness\default-workspace\dsh-pitwall-src
 | `locale/*.json` | 插件市场与插件页显示的标题、说明、详情页指向 |
 | `docs/DETAIL.md` | 插件详情页正文 |
 | `docs/VERIFY-AFTER-RESTART.md` | 批量改动后的真机对照清单（客户端模块缓存换不掉，改完要重启才看得到；照这张表逐项对） |
+| `docs/R183-HOST-HARDENING.md` | 第 183 轮宿主数据安全：回收站回滚、还原冲突、路径穿越、id 变体扫描、单组超时 |
 | `test/smoke.mjs` | 客户端离线测试（渲染 / 排序 / 拖动 / 搜索 / 演示等） |
 | `test/host.mjs` | 宿主半边投影折叠测试 |
 | `test/dock.mjs` | 贴边纯计算测试（展开 / 收起 / 量不到 / 兜底） |
@@ -39,7 +40,8 @@ D:\Documents\deepseek-harness\default-workspace\dsh-pitwall-src
 | `tools/loading-gallery.html` | 动画图标选择画廊（R/D/P/X/Y/S 六类 27 款），先生选中的会做进看板 |
 | `test/meta.mjs` | 元数据一致性：版本 / 描述 / DETAIL 章节 / 调试残留 / README 同步 |
 | `test/robust.mjs` | 异常输入：宿主服务返回脏数据时插件不抛错（抛错会白屏） |
-| `test/host-trash.mjs` | 回收站路由（宿主侧）：真搬不是重建、两种目录命名、还原回原位、坏 meta 不猜位置 |
+| `test/host-trash.mjs` | 回收站路由（宿主侧）：真搬不是重建、两种目录命名、还原回原位、坏 meta 不猜位置、路径穿越拒绝、目标已存在不覆盖 |
+| `test/scan-id-variants.mjs` | 日志扫描只认两种 id 前缀：`session-*` 与历史目录 `会话-*` 都能扫到，结果 key 用会话表 id，历史目录不读 |
 | `test/host-archive.mjs` | 归档路由（宿主侧）：真调 `workspaceRegistry`、不带 `stopActivity`、在跑不许归档 |
 | `test/archive-trash.mjs` | 右键删除和归档（客户端）：不乐观更新、被拒要说清原因、两步确认、底栏入口可点 |
 | `test/run-loader.mjs` | **在跑加载动画**（第 152 轮）：六层都在动、皮肤只换色不换几何、逐相位像素实测够夸张、stall/lite/off 该停的都停 |

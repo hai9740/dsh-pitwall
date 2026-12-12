@@ -65,26 +65,37 @@ process.on('SIGINT', () => { releaseLock(); process.exit(130) })
 process.on('SIGTERM', () => { releaseLock(); process.exit(143) })
 process.on('uncaughtException', (e) => { releaseLock(); console.error(e); process.exit(1) })
 
-const FAST = ['toc-halfbroken', 'host-hash-mismatch', 'after-restart-selfcheck', 'port-discovery', 'press-feedback', 'doc-health', 'meta', 'dock', 'smoke', 'host', 'robust', 'preview', 'jitter', 'audit', 'events', 'host-cancel', 'check-delivery-poison', 'log-tail-window', 'host-trash', 'host-archive', 'statemap-fields', 'r177-hardening', 'port-map', 'live-verdict', 'two-tools-agree', 'scan-budget']
+const FAST = ['toc-halfbroken', 'host-hash-mismatch', 'after-restart-selfcheck', 'port-discovery', 'press-feedback', 'doc-health', 'meta', 'dock', 'smoke', 'host', 'robust', 'preview', 'jitter', 'audit', 'events', 'host-cancel', 'check-delivery-poison', 'log-tail-window', 'host-trash', 'host-archive', 'statemap-fields', 'r177-hardening', 'port-map', 'live-verdict', 'two-tools-agree', 'scan-budget', 'scan-id-variants']
 const SLOW = ['sparkline', 'sparkline-window', 'gray-dot', 'visibility-compact', 'collapsed-fail', 'kid-wait-age', 'kid-done-visible', 'pv-fail-slot', 'visual-readability', 'raildot-phase', 'kid-unknown-honest', 'dedup-by-id', 'title-fallback', 'focus-offset', 'rename', 'cyber', 'regression', 'visual-skins', 'acceptance', 'collapsed-rail', 'export-periods', 'search-prefix', 'skin-cycle', 'skin-contrast', 'dock-reset', 'dock-toggle', 'key-nav', 'esc-priority', 'copy-title', 'review-fixes', 'events-ui', 'actions', 'visibility-scan', 'panel-opacity', 'chevron-ink', 'provider-icon', 'archive-trash', 'run-loader', 'run-speed', 'scroll-body', 'pin-visible', 'scroll-reset', 'scroll-anchor', 'rail-provider', 'rail-overflow', 'rail-a11y', 'period-tag', 'period-compact', 'period-count', 'period-fold', 'period-cap', 'empty-state', 'menu-fit', 'menu-keyboard', 'a11y-semantics', 'perf-r178', 'theme-adapt', 'compat-fallback', 'menu-a11y', 'ui-r182', 'only-session-alert']
 
 const rows = []
 let failed = 0
+
+// 单组硬超时（第183轮，工程评审）：以前没有计时器，一组挂死会把整轮测试拖到天亮。
+// 默认 300s；provider-icon 最慢实测 52s，300s 给了约 6 倍余量。
+const GROUP_TIMEOUT_MS = Number(process.env.PITWALL_TEST_TIMEOUT_MS || 300000)
 
 function run(name) {
   return new Promise((resolve) => {
     const started = Date.now()
     const child = spawn(NODE, [path.join(ROOT, 'test', name + '.mjs')], { cwd: ROOT })
     let text = ''
+    let timedOut = false
+    const timer = setTimeout(() => {
+      timedOut = true
+      try { child.kill('SIGKILL') } catch (_) {}
+    }, GROUP_TIMEOUT_MS)
     child.stdout.on('data', (d) => { text += d.toString() })
     child.stderr.on('data', (d) => { text += d.toString() })
     child.on('close', (code) => {
+      clearTimeout(timer)
       const ms = Date.now() - started
-      let ok = code === 0
+      let ok = code === 0 && timedOut !== true
       // 断言条数直接从各组输出里数 ✓ —— 可复现，不靠人记
       const pass = (text.match(/✓/g) || []).length
       const failN = (text.match(/✗/g) || []).length
       let tail = text.trim().split(/\r?\n/).slice(-2).join(' / ').slice(0, 110)
+      if (timedOut === true) tail = '超时 ' + GROUP_TIMEOUT_MS + 'ms 被杀 | ' + tail
       // 工程评审（第 180 轮）：光看退出码 = 空测试也能绿。最低限度是 0 条断言判红；
       // 有的组（如 preview）确实只有 1 条「整页生成」验收，不能一刀切要求 2 条。
       if (ok && pass < 1) {
