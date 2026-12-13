@@ -1247,6 +1247,10 @@ const BOOT_AT = Date.now()
 .${PREFIX}-pv[data-on="1"]{color:var(--bio-ink,#0b1512);background:color-mix(in srgb,var(--bio-mint,#8FE3C0) 58%,transparent);border-color:color-mix(in srgb,var(--bio-mint,#8FE3C0) 78%,transparent)}
 .${PREFIX}-hint{flex:none;padding:5px 10px 6px;font-size:10px;line-height:14px;color:var(--dsw-alias-label-secondary,#8a8f98);border-bottom:1px solid var(--dsw-alias-border-l2,rgba(0,0,0,.08));animation:${PREFIX}-in var(--pw-dur-3) var(--pw-ease-out)}
 .${PREFIX}-body{flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;padding:6px;
+  will-change:scroll-position;
+  /* 滚动容器单独提层：弱机上滚动时不再让整张卡片跟着重绘。
+     用 layout+paint 而不是 strict：strict 含 size containment，会让 flex 容器
+     按内容最小高度塌成 13px（实测），把面板压小；layout+paint 不参与尺寸测量。 */
   animation:${PREFIX}-in var(--pw-dur-3) var(--pw-ease-out);
   /* 宿主/浏览器默认开着滚动锚定：内容一变高就替你把 scrollTop 挪一下补偿。
      列表自己也在做位移动画，两套补偿叠加＝看着内容在往上/下飘，关掉它。 */
@@ -8257,6 +8261,9 @@ function WhaleMark(props) {
       // 用「当前 scrollTop 落在上一张表的哪一行」反推锚点，再按新旧 offsetTop 差补回。
       // 布局表是纯数据，不依赖任何事件，也就能在机器再忙时给出同一个答案。
       const layoutRef = React.useRef(new Map())
+      // 分组标题的 offsetTop 快照：滚动时用来算「现在在哪一组」。
+      // 不能在 scroll 回调里逐帧 getBoundingClientRect（40 行 + 6 个组头 = 每帧几十次强制布局）。
+      const groupLayoutRef = React.useRef([])
       const contentKeyRef = React.useRef('')
       const rowsSigRef = React.useRef('')
       // 存一张「行 id → 布局位置 / 高度」的表。除了每次提交后存，**滚动时也重存一次**：
@@ -8268,9 +8275,16 @@ function WhaleMark(props) {
         const list = box.querySelectorAll('.' + PREFIX + '-row')
         for (let i = 0; i < list.length; i += 1) {
           const idAttr = list[i].getAttribute('data-rowid')
-          if (idAttr !== null) table.set(idAttr, { top: list[i].offsetTop, h: list[i].offsetHeight })
+          if (idAttr !== null) table.set(idAttr, { top: list[i].offsetTop, h: list[i].offsetHeight, phase: list[i].getAttribute('data-phase') || '' })
         }
         layoutRef.current = table
+        // 同一张快照里把组头位置也记下来；组名去掉末尾的计数（「在跑 3」→「在跑」）。
+        const groups = box.querySelectorAll('.' + PREFIX + '-group')
+        const groupTable = []
+        for (let i = 0; i < groups.length; i += 1) {
+          groupTable.push({ top: groups[i].offsetTop, name: (groups[i].textContent || '').replace(/\d+$/, '') })
+        }
+        groupLayoutRef.current = groupTable
       }
       // 第 167 轮补的第二个刷新点：字体/皮肤晚到会改行高（实测差 27px），挂载那一刻存的表
       // 是「字体前的宇宙」；而 scroll 事件在弱机会迟到（第 164 轮就是因为这个改掉按事件记锚点）。
@@ -8304,27 +8318,32 @@ function WhaleMark(props) {
       //   ② 布局快照只在滚动停下 120ms 后补一张（字体晚到仍能兜住）。
       const scrollRafRef = React.useRef(0)
       const scrollTimerRef = React.useRef(0)
+      // 正在连续滚动时暂停 /state 轮询：一次 200+ 会话的响应解析在弱机上
+      // 是 100–300ms 的主线程长任务，正好落在用户滚动的这一秒里。
+      const scrollBusyRef = React.useRef(false)
+      // 滚动中只把结果攒在 ref 里，停手 160ms 才提交一次 state。
+      // 每跨一个组就 setState 会让整张 40 行的板子 React 重渲染一次（弱机 200ms+）。
+      const pendingGroupRef = React.useRef('')
       const syncAtGroup = () => {
         const box = bodyEl.current
         if (box === null || box === undefined) return
-        if (box.scrollTop <= 2) {
-          setAtGroup('')
+        const st = box.scrollTop
+        if (st <= 2) {
+          pendingGroupRef.current = ''
           return
         }
-        const boxTop = box.getBoundingClientRect().top
-        // 完整档有分组标题：最后一个「顶到视口上方」的标题就是当前组
-        const groups = box.querySelectorAll('.' + PREFIX + '-group')
+        // 只用布局快照算，不在 scroll 每帧读 DOM 几何（那会触发强制同步布局）。
+        const groups = groupLayoutRef.current
         let current = ''
         for (let i = 0; i < groups.length; i += 1) {
-          if (groups[i].getBoundingClientRect().top <= boxTop + 10) current = groups[i].textContent.replace(/\d+$/, '')
+          if (groups[i].top <= st + 10) current = groups[i].name
         }
         // 窄档（compact）不分组、没有标题：退回「第一条可见行的阶段」来推
         if (current === '' && groups.length === 0) {
-          const rows = box.querySelectorAll('.' + PREFIX + '-row')
-          for (let i = 0; i < rows.length; i += 1) {
-            const rect = rows[i].getBoundingClientRect()
-            if (rect.bottom <= boxTop + 4) continue
-            const phase = rows[i].getAttribute('data-phase')
+          const rows = layoutRef.current
+          for (const row of rows.values()) {
+            if (row.top + row.h <= st + 4) continue
+            const phase = row.phase
             if (phase === 'wait') current = t('groupWait')
             else if (phase === 'fail') current = t('groupFail')
             else if (phase === 'run') current = t('groupRun')
@@ -8333,9 +8352,7 @@ function WhaleMark(props) {
             break
           }
         }
-        setAtGroup(current)
-        // 同一处算出是否已经滚过一屏（给「回到顶部」用），避免再加一个监听
-        setFarScrolled(box.scrollTop > box.clientHeight)
+        pendingGroupRef.current = current
       }
       // 用原生监听而不是 React onScroll：onScroll 在挂载桩里没被接住（真机也不想赌），
       // 原生 addEventListener 一定触发；passive 保证不拖滚动性能。
@@ -8343,6 +8360,7 @@ function WhaleMark(props) {
         const box = bodyEl.current
         if (box === null || box === undefined) return undefined
         const onScroll = () => {
+          scrollBusyRef.current = true
           // 一帧最多算一次「当前组」；事件再密也不放大到 120Hz。
           if (scrollRafRef.current !== 0) return
           scrollRafRef.current = window.requestAnimationFrame(() => {
@@ -8351,7 +8369,12 @@ function WhaleMark(props) {
           })
           // 布局表只在滚动停下后补，滚动过程中不读 offsetTop。
           window.clearTimeout(scrollTimerRef.current)
-          scrollTimerRef.current = window.setTimeout(() => { snapshotLayout(box) }, 120)
+          scrollTimerRef.current = window.setTimeout(() => {
+            scrollBusyRef.current = false
+            setAtGroup(pendingGroupRef.current)
+            setFarScrolled(box.scrollTop > box.clientHeight)
+            snapshotLayout(box)
+          }, 160)
         }
         box.addEventListener('scroll', onScroll, { passive: true })
         return () => {
@@ -8858,6 +8881,11 @@ function WhaleMark(props) {
           if (!alive) return
           if (typeof document !== 'undefined' && document.hidden) {
             timer = 0
+            return
+          }
+          // 滚动中先不拉：等手停下来 160ms，scroll 的收尾定时器把标志放掉。
+          if (scrollBusyRef.current) {
+            timer = window.setTimeout(tick, 300)
             return
           }
           load()
