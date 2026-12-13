@@ -39,7 +39,7 @@ export const name = 'dsh-pitwall'
 export const inject = ['webServer']
 // 宿主构建标记：和 client.js 的 BUILD 一起更新。
 // 两边不一致 = 服务端是新的、浏览器还在用旧模块（缓存），排查时一眼可判。
-const HOST_BUILD = '2026-12-14.02'
+const HOST_BUILD = '2026-12-14.04'
 
 // ⚠ 模块加载时算一次 index.js 自己的 sha256（第 126 轮，产品对标十二审）。
 // 为什么需要它：HOST_BUILD 是**手写**的版本串，只在 bump-build 时变。
@@ -311,18 +311,35 @@ async function restoreOne(id) {
 	}
 	const groupDir = join(home(), 'sessions', meta.group)
 	const target = join(groupDir, meta.name)
-	// 目标已存在就不动：宁可报错让用户先处理，也不能把现役会话盖掉（工程评审的数据丢失路径）
-	try {
-		await stat(target)
-		return { ok: false, error: 'target-exists' }
-	} catch { /* 不存在才继续 */ }
-	await mkdir(groupDir, { recursive: true })
-	await rename(join(src, 'session'), target)
+	const srcSession = join(src, 'session')
+	const exists = async (p) => {
+		try { await stat(p); return true } catch { return false }
+	}
+	const targetExists = await exists(target)
+	const srcExists = await exists(srcSession)
+	// 目标已存在有两种含义：真冲突（回收站里也还有 session）绝不允许覆盖；
+	// 或者上一次 restore-partial 已经把 session 搬回去了（src 已空），这时必须允许继续补投影。
+	// R193：旧版遇到后一种会永远报 target-exists，用户第二次点还原再也补不完。
+	if (targetExists === true && srcExists === true) return { ok: false, error: 'target-exists' }
+	if (targetExists === false && srcExists === false) return { ok: false, error: 'session-missing' }
+	if (srcExists === true) {
+		await mkdir(groupDir, { recursive: true })
+		try {
+			await rename(srcSession, target)
+		} catch (error) {
+			return { ok: false, error: 'restore-failed', message: String(error && error.message ? error.message : error) }
+		}
+	}
 	const proj = Array.isArray(meta.proj) ? meta.proj.filter((name) => isSafeSegment(name) === true) : []
 	let projFailed = false
 	for (const name of proj) {
+		const from = join(src, 'proj-' + name + '.json')
+		const to = join(projRoot(), name + '.json')
+		const fromExists = await exists(from)
+		if (fromExists === false) continue // 上次已经搬走，或本来就没有投影
+		if (await exists(to)) { projFailed = true; continue } // 绝不覆盖现役投影
 		try {
-			await rename(join(src, 'proj-' + name + '.json'), join(projRoot(), name + '.json'))
+			await rename(from, to)
 		} catch (error) {
 			// ENOENT = 投影本来就没有，宿主会重建；其它错误说明搬不动，meta 先留着
 			if (error === null || error === undefined || error.code !== 'ENOENT') projFailed = true

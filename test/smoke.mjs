@@ -470,7 +470,7 @@ const labelBlock = labelSrc.slice(
 )
 if (labelBlock === '') throw new Error('找不到 aria-label 构造块')
 for (const [name, pat] of [
-  ['报错', "verdict.kind === 'errored'"],
+  ['报错', "verdict.kind === 'errored' ? verdictText : ''"],
   ['活动状态', 'activityLabel'],
   ['当前待办', 'state.todos.current'],
 ]) {

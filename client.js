@@ -121,7 +121,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-12-14.02'
+    const BUILD = '2026-12-14.04'
 
     const RAIL_W = 44
     // 窄条一排最多画 10 个槽位（9 颗会话点 + 1 颗「＋N」）。槽位固定，超出时不许悄悄吞掉：
@@ -293,12 +293,14 @@ const BOOT_AT = Date.now()
         menuTrashConfirm: '再点一次移入回收站',
         trashN: '回收站',
         trashRestore: '全部还原',
+        trashRestoreOne: '还原',
         trashRestoreHint: '点开回收站清单，逐条或全部还原（文件一直在，没删过）',
         trashPanelTitle: '回收站',
         trashRestoreAllConfirm: '再点一次全部还原',
         trashRestored: '已还原',
         trashed: '已移入回收站',
         trashFailed: '移入回收站没成功',
+        trashRestoreFailed: '还原没成功',
         trashBusy: '这条会话正在跑（或就是当前会话），先停下再移入回收站',
         trashUnverified: '无法确认这条会话是否在跑（缺少投影），先刷新再试',
         menuExportCsv: '导出当前视图',
@@ -562,12 +564,14 @@ const BOOT_AT = Date.now()
         menuTrashConfirm: 'Click again to move to trash',
         trashN: 'Trash',
         trashRestore: 'Restore all',
+        trashRestoreOne: 'Restore',
         trashRestoreHint: 'Open the trash list to restore one or all (files were never deleted)',
         trashPanelTitle: 'Trash',
         trashRestoreAllConfirm: 'Click again to restore all',
         trashRestored: 'Restored',
         trashed: 'Moved to trash',
         trashFailed: 'Move to trash failed',
+        trashRestoreFailed: 'Restore failed',
         trashBusy: 'This session is running (or is the current one); stop it before moving to trash',
         trashUnverified: 'Cannot verify whether this session is running (projection missing); refresh and retry',
         menuExportCsv: 'Export current view',
@@ -1053,13 +1057,13 @@ const BOOT_AT = Date.now()
    实际可点区域扩到 24×24，触屏/手抖的用户不用瞄准 18px 的小方块。 */
 .${PREFIX}-ans button,.${PREFIX}-stopb,.${PREFIX}-kidbtn{position:relative}
 .${PREFIX}-ans button::before,.${PREFIX}-stopb::before,.${PREFIX}-kidbtn::before{
-  content:'';position:absolute;inset:-3px;border-radius:8px;
+  content:'';position:absolute;inset:-4px -3px;border-radius:8px;
 }
 /* 第188轮：两颗按钮各自的 24+ 命中区原先是左右对称外扩，3px 视觉间距里两块热区
    重叠 7px —— 点「允许」右缘会落到「拒绝」上。改成各只向自己外侧扩，视觉尺寸和
    间距都不动，中间留出 3px 真实空隙。 */
-.${PREFIX}-ans .${PREFIX}-ansy::before{inset:-3px 0 -3px -6px}
-.${PREFIX}-ans .${PREFIX}-ansn::before{inset:-3px -6px -3px 0}
+.${PREFIX}-ans .${PREFIX}-ansy::before{inset:-4px 0 -4px -6px}
+.${PREFIX}-ans .${PREFIX}-ansn::before{inset:-4px -6px -4px 0}
 /* 子会话展开按钮（第 52 轮）：比停止按钮略宽（要放下「8 ▾」），但同样 18px 高，
    这样它不会把行撑高。默认折叠 = 一行都不占，先生说的「太占空间」根治在这。 */
 .${PREFIX}-kidbtn{
@@ -1218,7 +1222,7 @@ const BOOT_AT = Date.now()
 .${PREFIX}-head:hover .${PREFIX}-grip{opacity:1}
 /* 品牌名前一颗荧光培养点，A 版的身份标记 */
 .${PREFIX}-h::before{content:'';display:inline-block;width:6px;height:6px;border-radius:50%;margin-right:6px;vertical-align:1px;background:var(--dsw-alias-brand-primary,#1476ff);box-shadow:0 0 0 3px var(--pw-tint)}
-.${PREFIX}-h{font-size:13px;font-weight:600;color:var(--dsw-alias-label-primary,#222);flex:1;min-width:0;display:flex;align-items:center;gap:5px}
+.${PREFIX}-h{font-size:13px;font-weight:600;color:var(--dsw-alias-label-primary,#222);flex:1;min-width:0;display:flex;align-items:center;gap:5px;min-height:24px;padding:2px 0;margin:-2px 0;box-sizing:border-box}
   /* 标题里有鲸鱼 SVG，text-overflow 对「图标+文字」混合块不生效，会被硬切（真机截到「会话看」）。
      所以文字单独包一层 .htxt 承担省略号，SVG 固定不缩。 */
   /* 最小宽度 56px：原版是无条件 min-width:0，只要表头挤，标题第一个被压。
@@ -1444,6 +1448,8 @@ const BOOT_AT = Date.now()
 .${PREFIX}-search input{box-sizing:border-box;width:100%;height:26px;padding:0 8px;border-radius:7px;border:1px solid var(--dsw-alias-border-l2,rgba(0,0,0,.12));background:var(--dsw-alias-interactive-bg-active,rgba(0,0,0,.06));color:var(--dsw-alias-label-primary,#222);font:inherit;font-size:11px;outline:none;transition:border-color var(--pw-dur-1) linear,background var(--pw-dur-1) linear}
 .${PREFIX}-search input::placeholder{color:var(--dsw-alias-label-tertiary,#9aa0a8)}
 .${PREFIX}-search input:focus{border-color:var(--dsw-alias-brand-primary,#1476ff);background:var(--dsw-alias-card-fill,#fff)}
+/* R193：1px 边框只有 1.5:1，键盘用户看不见焦点；补 2px 外轮廓。 */
+.${PREFIX}-search input:focus-visible{outline:2px solid var(--dsw-alias-brand-primary,#1476ff);outline-offset:var(--pw-focus-offset-tight)}
 .${PREFIX}-filters{display:flex;gap:4px;padding:8px 8px 3px;flex-wrap:wrap}.${PREFIX}-filters button{all:unset;cursor:pointer;font-size:10px;line-height:1;min-height:20px;padding:4px 8px;border-radius:999px;color:var(--dsw-alias-label-secondary,#8a8f98);background:var(--pw-tint-soft);border:1px solid var(--pw-tint);transition:background var(--pw-dur-1) linear,color var(--pw-dur-1) linear}
 .${PREFIX}-filters button[data-on]{background:var(--dsw-alias-brand-primary,#1476ff);color:var(--dsw-alias-card-fill,#fff);font-weight:600;border-color:transparent;box-shadow:none}
 .${PREFIX}-filters button[data-fail="1"]{color:var(--dsw-alias-state-error-primary,#d33)}
@@ -2042,7 +2048,7 @@ const BOOT_AT = Date.now()
 .${PREFIX}-archivepop-empty{padding:8px 6px;font-size:10px;color:var(--dsw-alias-label-secondary,#8a8f98)}
 /* R191：只作用于菜单的直接子按钮。旧写法 (0,1,1) 会压过 .skinbtn 的
    position:relative，把选中对勾的 ::after 送到菜单右上角（幽灵勾）。 */
-.${PREFIX}-menu > button{all:unset;display:block;width:100%;box-sizing:border-box;cursor:pointer;font-size:10.8px;line-height:1;padding:6px 8px;border-radius:6px;color:var(--dsw-alias-label-primary,#222)}
+.${PREFIX}-menu > button{all:unset;display:block;width:100%;box-sizing:border-box;cursor:pointer;font-size:10.8px;line-height:1;min-height:24px;padding:6px 8px;border-radius:6px;color:var(--dsw-alias-label-primary,#222)}
 .${PREFIX}-menu > button:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.06))}
 .${PREFIX}-menu > button[data-disabled="1"]{opacity:.45;cursor:not-allowed}
 .${PREFIX}-menu > button[data-disabled="1"]:hover{background:transparent}
@@ -2545,6 +2551,7 @@ const BOOT_AT = Date.now()
 }
 [data-skin]:not([data-skin="none"]) .dsh-pitwall-search input::placeholder{color:var(--bio-ink-3)}
 [data-skin]:not([data-skin="none"]) .dsh-pitwall-search input:focus{outline:none;border-color:var(--bio-mint-line);background-color:rgba(255,255,255,.05)}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-search input:focus-visible{outline:2px solid var(--bio-mint,var(--dsw-alias-brand-primary,#1476ff))!important;outline-offset:var(--pw-focus-offset-tight)}
 [data-skin]:not([data-skin="none"]) .dsh-pitwall-search::after{
   content:"";position:absolute;left:7px;right:7px;bottom:0;height:1px;opacity:0;
   background:linear-gradient(90deg,transparent,var(--bio-mint),transparent);
@@ -2585,6 +2592,8 @@ const BOOT_AT = Date.now()
   margin-bottom:4px;padding:8px 9px 9px 11px;
 }
 [data-skin]:not([data-skin="none"]) .dsh-pitwall-row:hover{background:var(--bio-row-hover);border-color:var(--bio-hair)}
+/* R193：紧凑档不能只写在皮肤规则之前，否则被上面的 padding（(0,3,1)）压回 cozy。 */
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-card[data-density="compact"] .dsh-pitwall-row{padding:4px 8px}
 /* 悬停一道斜光扫过一次（不循环） */
 [data-skin]:not([data-skin="none"]) .dsh-pitwall-row::after{
   content:"";position:absolute;inset:0;pointer-events:none;opacity:0;
@@ -4330,6 +4339,21 @@ html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitw
 html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin]:not([data-skin="none"]) .dsh-pitwall-group{color:var(--bio-ink-2)}
 html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin]:not([data-skin="none"]) .dsh-pitwall-filters button[data-on]{color:var(--bio-mint)}
 html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin]:not([data-skin="none"]) .dsh-pitwall-sub b[data-tone="bad"]{color:var(--bio-rose)}
+/* R193：浅色皮肤不能沿用深色的失败/完成行底色。深底叠深墨字会掉到 1.3–3.6:1。 */
+html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin="cyber"]:not([data-skin="none"]) .dsh-pitwall-row[data-phase="fail"]{
+  background:repeating-linear-gradient(90deg,rgba(190,40,50,.075) 0 2px,transparent 2px 7px),rgba(255,246,247,.94)!important;
+  box-shadow:inset 0 0 0 1px rgba(190,40,50,.34);
+}
+html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin="cyber"]:not([data-skin="none"]) .dsh-pitwall-row[data-phase="fail"] .dsh-pitwall-ttl,
+html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin="cyber"]:not([data-skin="none"]) .dsh-pitwall-row[data-phase="fail"] .dsh-pitwall-sub,
+html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin="cyber"]:not([data-skin="none"]) .dsh-pitwall-row[data-phase="fail"] .dsh-pitwall-meta{color:#5B1A20!important}
+html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin="jade"]:not([data-skin="none"]) .dsh-pitwall-row[data-phase="done"]{
+  background:linear-gradient(180deg,rgba(14,122,99,.105) 0%,rgba(14,122,99,.035) 100%)!important;
+  box-shadow:inset 0 0 0 1px rgba(14,122,99,.30);
+}
+html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin="jade"]:not([data-skin="none"]) .dsh-pitwall-row[data-phase="done"] .dsh-pitwall-ttl,
+html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin="jade"]:not([data-skin="none"]) .dsh-pitwall-row[data-phase="done"] .dsh-pitwall-sub,
+html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin="jade"]:not([data-skin="none"]) .dsh-pitwall-row[data-phase="done"] .dsh-pitwall-meta{color:#123F35!important}
 
 /* ══════════ 第189轮视觉 V8：四套气质的纹理必须「看得见」══════════
    R185 视觉评审原话：safety / patina / night / indigo 不能只靠背景色区分。
@@ -4781,13 +4805,14 @@ const tok = r.state !== null && r.state !== undefined && r.state.total > 0 ? Str
     const HINT_KEY = 'dsh-pitwall:hinted'
 
     function readFx() {
+      // R193：系统级「减少动态效果」优先级高于历史 localStorage。
+      // 老代码先读保存值，用户以前点过 full 就永远压过系统设置。
+      try {
+        if (typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return 'off'
+      } catch (_) {}
       try {
         const raw = window.localStorage.getItem(FX_KEY)
         if (raw === 'off' || raw === 'lite' || raw === 'full') return raw
-      } catch (_) {}
-      // 系统级「减少动态效果」直接给 off，省得用户再关一次
-      try {
-        if (typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return 'off'
       } catch (_) {}
       return 'full'
     }
@@ -7578,6 +7603,11 @@ function WhaleMark(props) {
       // subFull 是完整副标题（detail / 子数 / 最近事件 / 分支 / 待办全在里面），
       // 而且不经过预算裁剪 —— 正是读屏需要的「完整而不是屏幕简写」。
       // 放在 shownTag 之后：先报状态，再报明细。
+      const verdictText =
+        verdict.kind === 'errored'
+          ? (verdict.code !== '' ? t('vErrored') + ' ' + verdict.code : t('vErrored'))
+          : verdict.kind === 'aborted' ? t('vAborted')
+            : verdict.kind === 'interrupted' ? t('vInterrupted') : ''
       const label = [
         row.title,
         prov !== null ? prov.name : '',
@@ -7591,11 +7621,9 @@ function WhaleMark(props) {
         row.subCounts !== null && row.subCounts !== undefined && row.subCounts.total > 0
           ? row.subCounts.total + ' 个子会话' : '',
         subFullForLabel,
-        verdict.kind === 'errored'
-          ? (verdict.code !== '' ? t('vErrored') + ' ' + verdict.code : t('vErrored'))
-          : verdict.kind === 'aborted' ? t('vAborted')
-            : verdict.kind === 'interrupted' ? t('vInterrupted') : '',
-        activityLabel,
+        // R193：subFull 通常已包含 verdict / activity；这里只兜底，避免它们被预算裁掉。
+        verdict.kind === 'errored' ? verdictText : '',
+        activityLabel !== '' && subFullForLabel.indexOf(activityLabel) < 0 ? activityLabel : '',
         state !== null && state.todos !== null && state.todos !== undefined
           && typeof state.todos.current === 'string' ? state.todos.current : '',
         state !== null && state.plan === true ? t('planTag') : '',
@@ -7675,6 +7703,9 @@ function WhaleMark(props) {
           // 详细数据挪到右键菜单的「复制完整信息」里，信息不丢还能粘贴。
           title: row.cwd === '' ? row.title : row.title + '\n' + row.cwd,
           onClick: () => onOpen(row.id),
+          // R193：浏览器 Tab 进来时也要把 focusId 同步到这一行，
+          // 否则第一次按 ↓ 会从 -1 算到第 0 行，看起来“按了不动”。
+          onFocus: () => { if (typeof props.onFocus === 'function') props.onFocus(row.id) },
           onContextMenu: (event) => {
             // 右键出这一条的操作菜单。必须阻止默认，不然会盖住面板自己的菜单。
             event.preventDefault()
@@ -10191,7 +10222,7 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
         const step = (i) => {
           if (i >= ids.length) {
             const bad = results.filter((ok) => ok !== true).length
-            flashSoon(bad === 0 ? t('trashRestored') : t('trashFailed') + ' ' + String(bad))
+            flashSoon(bad === 0 ? t('trashRestored') : t('trashRestoreFailed') + ' ' + String(bad))
             // 还原成功后宿主 /state 里会重新出现这些会话，刷新一次立刻看到
             if (bad === 0 && typeof loadRef.current === 'function') loadRef.current()
             loadTrash()
@@ -10934,7 +10965,7 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
                 tabIndex: 0,
                 'aria-haspopup': 'menu',
                 'aria-expanded': menu !== null && menu.kind === 'head' ? 'true' : 'false',
-                'aria-label': t('menuLabel'),
+                'aria-label': t('title') + ' — ' + t('menuLabel'),
                 onContextMenu: onHeadMenu,
                 // 标题是菜单按钮，不能把 pointerdown 交给表头拖拽：拖拽处理器虽然
                 // 会按 role=button 放行，但不同浏览器对合成点击的顺序不完全一致，
@@ -11188,7 +11219,7 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
                 // 第185轮无障碍：原来是 role=list，但直接子节点是组头/子行这些 button，
                 // 不满足 list 的 required owned elements。这里不需要列表语义，
                 // 用 group 容器承载一组可聚焦控件，避免「非法列表」。
-                role: 'group',
+                role: 'list',
                 'aria-label': t('title'),
                 ref: bodyEl,
                 onKeyDown: onListKeyDown,
@@ -11424,7 +11455,7 @@ compactW: mode === 'compact',
                       setTrashAllArmed(false)
                       restoreTrashIds(trashIds)
                     },
-                  }, trashAllArmed ? t('trashRestoreAllConfirm') : t('archiveRestoreAll')),
+                  }, trashAllArmed ? t('trashRestoreAllConfirm') : t('trashRestore')),
                 ),
                 trashItems.length === 0
                   ? h('div', { className: PREFIX + '-archivepop-empty' }, t('archiveLoading'))
@@ -11435,9 +11466,9 @@ compactW: mode === 'compact',
                       h('button', {
                         type: 'button',
                         className: PREFIX + '-archivepop-btn',
-                        'aria-label': t('archiveRestore') + ' ' + label,
+                        'aria-label': t('trashRestoreOne') + ' ' + label,
                         onClick: () => restoreTrashIds([item.id]),
-                      }, t('archiveRestore')),
+                      }, t('trashRestoreOne')),
                     )
                   }),
                 )

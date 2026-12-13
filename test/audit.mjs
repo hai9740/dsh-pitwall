@@ -308,8 +308,8 @@ const CASES = [
   },
   {
     name: '读屏标签包含报错信息（信息平权）',
-    from: "        verdict.kind === 'errored'\r\n          ? (verdict.code !== '' ? t('vErrored') + ' ' + verdict.code : t('vErrored'))\r\n          : verdict.kind === 'aborted' ? t('vAborted')\r\n            : verdict.kind === 'interrupted' ? t('vInterrupted') : '',",
-    to: "        '',",
+    from: "verdict.kind === 'errored' ? verdictText : ''",
+    to: "false ? verdictText : ''",
     test: SMOKE,
   },
   {

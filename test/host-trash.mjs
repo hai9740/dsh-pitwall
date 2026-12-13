@@ -318,6 +318,25 @@ if (handler !== null) {
       && fs.readFileSync(path.join(SESSIONS, GROUP, ID_NO_PROJ, 'session.v4.jsonl.zstd')).equals(before), '')
     check('⑭ 被拒时回收站里没有半拉目录', fs.existsSync(path.join(ROOT, '_pitwall_trash', ID_NO_PROJ)) === false, '')
   }
+
+  // ⑮ R193：restore-partial 之后必须能重试，不能永远卡在 target-exists
+  {
+    const r1 = await call(handler, 'POST', '/plugin/dsh-pitwall/trash', JSON.stringify({ action: 'trash', sessionId: ID_WITH_PREFIX }))
+    check('⑮ 先正常移入回收站', r1.body.ok === true, JSON.stringify(r1.body))
+    // 用目录占住投影目标，让第一次还原只搬回 session、投影失败
+    const projTarget = path.join(PROJ, ID_WITH_PREFIX + '.json')
+    await fsp.mkdir(projTarget, { recursive: true })
+    await fsp.writeFile(path.join(projTarget, 'blocker'), 'x')
+    const r2 = await call(handler, 'POST', '/plugin/dsh-pitwall/trash', JSON.stringify({ action: 'restore', sessionId: ID_WITH_PREFIX }))
+    check('⑮ 第一次还原报 restore-partial', r2.body.ok === false && r2.body.error === 'restore-partial' && r2.body.partial === true, JSON.stringify(r2.body))
+    check('⑮ session 已回原位', fs.existsSync(path.join(SESSIONS, GROUP, ID_WITH_PREFIX, 'session.v4.jsonl.zstd')) === true, '')
+    check('⑮ 投影仍留在回收站等待重试', fs.existsSync(path.join(ROOT, '_pitwall_trash', ID_WITH_PREFIX, 'proj-' + ID_WITH_PREFIX + '.json')) === true, '')
+    await fsp.rm(projTarget, { recursive: true, force: true })
+    const r3 = await call(handler, 'POST', '/plugin/dsh-pitwall/trash', JSON.stringify({ action: 'restore', sessionId: ID_WITH_PREFIX }))
+    check('⑮ 清掉冲突后第二次还原成功（session 已回也不报 target-exists）', r3.body.ok === true, JSON.stringify(r3.body))
+    check('⑮ 投影补回原位', fs.existsSync(projTarget) === true, projTarget)
+    check('⑮ 回收站目录已清空', fs.existsSync(path.join(ROOT, '_pitwall_trash', ID_WITH_PREFIX)) === false, '')
+  }
 }
 
 // ── 清场 ────────────────────────────────────────────────────

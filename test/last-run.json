@@ -1,7 +1,7 @@
 {
-  "at": "2026-12-13T19:42:19.469Z",
-  "groups": 91,
-  "pass": 1510,
+  "at": "2026-12-13T22:11:16.779Z",
+  "groups": 92,
+  "pass": 1528,
   "perGroup": [
     {
       "name": "toc-halfbroken",
@@ -95,7 +95,7 @@
     },
     {
       "name": "host-trash",
-      "pass": 47,
+      "pass": 54,
       "ok": true
     },
     {
@@ -456,6 +456,11 @@
     {
       "name": "skin-texture-r189",
       "pass": 24,
+      "ok": true
+    },
+    {
+      "name": "r193-a11y-visual",
+      "pass": 11,
       "ok": true
     }
   ]
