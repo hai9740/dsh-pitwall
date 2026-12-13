@@ -39,7 +39,7 @@ export const name = 'dsh-pitwall'
 export const inject = ['webServer']
 // 宿主构建标记：和 client.js 的 BUILD 一起更新。
 // 两边不一致 = 服务端是新的、浏览器还在用旧模块（缓存），排查时一眼可判。
-const HOST_BUILD = '2026-12-13.21'
+const HOST_BUILD = '2026-12-13.23'
 
 // ⚠ 模块加载时算一次 index.js 自己的 sha256（第 126 轮，产品对标十二审）。
 // 为什么需要它：HOST_BUILD 是**手写**的版本串，只在 bump-build 时变。
@@ -170,7 +170,7 @@ async function titleOfProjection(id) {
  * 有 openTurnStartSeq 就是还在跑；文件存在但没有这个字段 = 明确没在跑；
  * 一份投影都读不到 = 不知道（null），由调用方决定是保守拒绝还是放行。
  */
-async function turnOpenOfProjection(id) {
+async function turnOpenOfProjection(id, ctx) {
 	for (const name of idVariants(id)) {
 		try {
 			const doc = JSON.parse(await readFile(join(projRoot(), name + '.json'), 'utf8'))
@@ -183,7 +183,16 @@ async function turnOpenOfProjection(id) {
 			return false
 		} catch { /* 换下一个 id 变体 */ }
 	}
-	return null
+	// 没有投影但会话在内存里活着：可能是刚开的新会话，不能当冷档处理。
+	// 注意这里不是「一定在跑」，而是「无法核实」——交给调用方按最坏情况拒绝。
+	try {
+		const sessions = ctx !== null && ctx !== undefined && typeof ctx.get === 'function' ? ctx.get('sessions') : undefined
+		if (sessions !== null && sessions !== undefined && typeof sessions.get === 'function') {
+			const live = sessions.get(id)
+			if (live !== null && live !== undefined) return 'unknown'
+		}
+	} catch { /* 服务不可用按冷档放行 */ }
+	return false
 }
 
 /** 回收站清单：每条只报 id / 时间 / 标题 / 原分组，够还原也够认人。 */
@@ -214,14 +223,18 @@ async function trashList() {
 }
 
 /** 移入回收站。返回 ok:false + 原因，绝不假装成功。 */
-async function trashOne(id) {
+async function trashOne(id, ctx) {
 	if (isSafeSegment(id) !== true) return { ok: false, error: 'invalid-id' }
 	const found = await findLogDir(id)
 	if (found === null) return { ok: false, error: 'session-not-found' }
 	// R186：正在跑的会话不许搬。这不是「小心一点」的问题——日志目录被 rename 走以后，
 	// 运行中的 writer 还握着旧 inode，之后写进去的每一段都不在回收站里，还原回来也是残档。
 	// 判据来自 DSH 自己的 turnBoundary 投影，比客户端猜 phase 更硬。
-	if (await turnOpenOfProjection(id) === true) return { ok: false, error: 'session-active' }
+	// R191：没有投影、但 sessions 服务里还在内存里的会话 = 无法核实，按最坏情况拒绝；
+	// 真正的冷档（既无投影、服务里也没有）才放行，否则历史会话全都搬不动。
+	const turnOpen = await turnOpenOfProjection(id, ctx)
+	if (turnOpen === true) return { ok: false, error: 'session-active' }
+	if (turnOpen === 'unknown') return { ok: false, error: 'session-unverified' }
 	// 目录名以磁盘上真实那个为准，不用请求里的 id —— 两者可能差 session- 前缀
 	const dest = join(trashRoot(), found.name)
 	try {
@@ -1617,7 +1630,7 @@ export function apply(ctx) {
 					out = { ok: false, error: 'sessionId-required' }
 				} else if (action === 'trash') {
 					try {
-						out = await trashOne(sessionId)
+						out = await trashOne(sessionId, ctx)
 					} catch (error) {
 						out = { ok: false, error: 'trash-failed', message: String(error && error.message ? error.message : error) }
 					}

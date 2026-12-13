@@ -58,7 +58,8 @@ await page.waitForTimeout(700)
 
 const snap = () => page.evaluate(() => {
   const g = document.querySelector('.dsh-pitwall-group[data-phase="periodic"]')
-  const more = document.querySelector('.dsh-pitwall-more')
+  const folds = [...document.querySelectorAll('.dsh-pitwall-more.dsh-pitwall-fold')]
+  const more = folds.find((x) => x.querySelector('b') !== null) || null
   const b = more ? more.querySelector('b') : null
   return {
     visible: document.querySelectorAll('.dsh-pitwall-row').length,

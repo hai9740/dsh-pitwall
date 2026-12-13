@@ -25,6 +25,15 @@ for (let i = 0; i < 40; i += 1) {
   }
   byId[id] = { id, title: '周期会话 ' + i, cwd: 'D:/x', updatedAt: now - (i + 1) * 3600e3, blank: false, origin: 'user' }
 }
+// R191：40 条周期会话把 limit 吃满时，普通活跃会话不能被整体藏掉。
+for (const [id, title, phase] of [['AR', '活跃-在跑', 'run'], ['AW', '活跃-等我', 'wait'], ['AF', '活跃-失败', 'fail']]) {
+  sessions[id] = {
+    total: 9000, failed: phase === 'fail', plan: false, ctx: null, todos: null, events: null,
+    title, model: { provider: 'magpie', model: 'workbuddy/deepseek-v4.1-flash' }, cwd: 'D:/x', phase,
+  }
+  byId[id] = { id, title, cwd: 'D:/x', updatedAt: now - 60e3, blank: false, origin: 'user' }
+  ids.push(id)
+}
 
 const server = await startServer(PORT, { sessions })
 const browser = await launch()
@@ -59,6 +68,8 @@ const a = await snap()
 check('40 条周期会话的组头计数是 40', a.count === '40', `data-count=${a.count}`)
 check('默认只画一屏（不是 40 条全画）', a.rows > 0 && a.rows < 40, `rows=${a.rows}`)
 check('底栏有「另有 N · 展开」入口', /另有\s*\d+/.test(a.foot), a.foot)
+const activeTitles = await page.evaluate(() => Array.from(document.querySelectorAll('.dsh-pitwall-row .dsh-pitwall-ttl')).map((x) => x.textContent))
+check('周期占满时仍先保 3 条普通活跃会话', ['活跃-在跑', '活跃-等我', '活跃-失败'].every((x) => activeTitles.indexOf(x) >= 0), activeTitles.slice(0, 6).join(' / '))
 
 const before = a.rows
 await page.locator('.dsh-pitwall-more').first().click()
@@ -78,7 +89,7 @@ for (let i = 0; i < 8; i += 1) {
   await page.waitForTimeout(300)
 }
 const full = await snap()
-check('连续展开能到 40 条全量', full.rows === 40, `rows=${full.rows}`)
+check('连续展开能到 40 行封顶', full.rows === 40, `rows=${full.rows}`)
 await page.locator('.dsh-pitwall-more', { hasText: '收起' }).first().click()
 await page.waitForTimeout(350)
 const folded = await snap()

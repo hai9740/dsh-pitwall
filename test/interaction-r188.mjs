@@ -146,7 +146,14 @@ try {
   })))
   console.log('尾部行: ' + JSON.stringify(rowInfo))
   const last = page.locator('.dsh-pitwall-row').last()
-  await contextMenu(last)
+  const pinTargetId = await page.evaluate(() => {
+    const rows = [...document.querySelectorAll('.dsh-pitwall-row')]
+    for (let i = rows.length - 1; i >= 0; i -= 1) {
+      if (rows[i].querySelector('.dsh-pitwall-ptag') === null) return rows[i].getAttribute('data-rowid')
+    }
+    return null
+  })
+  await contextMenu(pinTargetId === null ? last : page.locator('.dsh-pitwall-row[data-rowid="' + pinTargetId + '"]'))
   await page.waitForTimeout(200)
   const menuButtons = page.locator('.dsh-pitwall-menu button')
   console.log('菜单: ' + JSON.stringify(await menuButtons.allTextContents()))
@@ -154,7 +161,7 @@ try {
   await pinButton.click()
   await page.waitForTimeout(500)
 
-  const lastId = rowInfo[rowInfo.length - 1].id
+  const lastId = pinTargetId
   const pin = await page.evaluate(({ lastId }) => {
     const b = document.querySelector('.dsh-pitwall-body')
     const rows = [...document.querySelectorAll('.dsh-pitwall-row')]
@@ -181,6 +188,13 @@ try {
   const search = page.locator('.dsh-pitwall-search input')
   await search.fill('月度')
   await page.waitForTimeout(450)
+  const searchRows = await page.evaluate(() => ({
+    q: document.querySelector('.dsh-pitwall-search input') ? document.querySelector('.dsh-pitwall-search input').value : '',
+    rows: [...document.querySelectorAll('.dsh-pitwall-row')].map((r) => (r.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 60)),
+    ptags: [...document.querySelectorAll('.dsh-pitwall-ptag')].map((p) => p.getAttribute('data-k') + '|' + p.textContent),
+    tags: JSON.parse(localStorage.getItem('dsh-pitwall:period-tags') || '{}'),
+  }))
+  console.log('搜索期行: ' + JSON.stringify(searchRows))
   const groups = await page.evaluate(() => [...document.querySelectorAll('.dsh-pitwall-group')].map((g) => ({
     period: g.getAttribute('data-period'),
     phase: g.getAttribute('data-phase'),

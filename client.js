@@ -121,7 +121,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-12-13.21'
+    const BUILD = '2026-12-13.23'
 
     const RAIL_W = 44
     // 窄条一排最多画 10 个槽位（9 颗会话点 + 1 颗「＋N」）。槽位固定，超出时不许悄悄吞掉：
@@ -293,11 +293,14 @@ const BOOT_AT = Date.now()
         menuTrashConfirm: '再点一次移入回收站',
         trashN: '回收站',
         trashRestore: '全部还原',
-        trashRestoreHint: '把移进回收站的会话都还原回来（文件一直在，没删过）',
+        trashRestoreHint: '点开回收站清单，逐条或全部还原（文件一直在，没删过）',
+        trashPanelTitle: '回收站',
+        trashRestoreAllConfirm: '再点一次全部还原',
         trashRestored: '已还原',
         trashed: '已移入回收站',
         trashFailed: '移入回收站没成功',
         trashBusy: '这条会话正在跑（或就是当前会话），先停下再移入回收站',
+        trashUnverified: '无法确认这条会话是否在跑（缺少投影），先刷新再试',
         menuExportCsv: '导出当前视图',
         menuExportAll: '导出全部（不受筛选）',
         menuExportWeek: '导出本周完成',
@@ -559,11 +562,14 @@ const BOOT_AT = Date.now()
         menuTrashConfirm: 'Click again to move to trash',
         trashN: 'Trash',
         trashRestore: 'Restore all',
-        trashRestoreHint: 'Bring trashed sessions back (files were never deleted)',
+        trashRestoreHint: 'Open the trash list to restore one or all (files were never deleted)',
+        trashPanelTitle: 'Trash',
+        trashRestoreAllConfirm: 'Click again to restore all',
         trashRestored: 'Restored',
         trashed: 'Moved to trash',
         trashFailed: 'Move to trash failed',
         trashBusy: 'This session is running (or is the current one); stop it before moving to trash',
+        trashUnverified: 'Cannot verify whether this session is running (projection missing); refresh and retry',
         menuExportCsv: 'Export current view',
         menuExportAll: 'Export all (ignore filter)',
         menuExportWeek: 'Export this week',
@@ -2023,11 +2029,13 @@ const BOOT_AT = Date.now()
 .${PREFIX}-archivepop-title{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10.5px;color:var(--bio-ink,var(--dsw-alias-label-primary,#222))}
 .${PREFIX}-archivepop-btn{all:unset;cursor:pointer;flex:none;font-size:9.5px;line-height:1;padding:3px 6px;border-radius:5px;color:var(--dsw-alias-brand-primary,#1476ff);background:var(--pw-tint-soft,rgba(127,217,180,.10))}
 .${PREFIX}-archivepop-empty{padding:8px 6px;font-size:10px;color:var(--dsw-alias-label-secondary,#8a8f98)}
-.${PREFIX}-menu button{all:unset;display:block;width:100%;box-sizing:border-box;cursor:pointer;font-size:10.8px;line-height:1;padding:6px 8px;border-radius:6px;color:var(--dsw-alias-label-primary,#222)}
-.${PREFIX}-menu button:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.06))}
-.${PREFIX}-menu button[data-disabled="1"]{opacity:.45;cursor:not-allowed}
-.${PREFIX}-menu button[data-disabled="1"]:hover{background:transparent}
-.${PREFIX}-menu button[data-on]{color:var(--dsw-alias-state-error-primary,#d33);font-weight:600}
+/* R191：只作用于菜单的直接子按钮。旧写法 (0,1,1) 会压过 .skinbtn 的
+   position:relative，把选中对勾的 ::after 送到菜单右上角（幽灵勾）。 */
+.${PREFIX}-menu > button{all:unset;display:block;width:100%;box-sizing:border-box;cursor:pointer;font-size:10.8px;line-height:1;padding:6px 8px;border-radius:6px;color:var(--dsw-alias-label-primary,#222)}
+.${PREFIX}-menu > button:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.06))}
+.${PREFIX}-menu > button[data-disabled="1"]{opacity:.45;cursor:not-allowed}
+.${PREFIX}-menu > button[data-disabled="1"]:hover{background:transparent}
+.${PREFIX}-menu > button[data-on]{color:var(--dsw-alias-state-error-primary,#d33);font-weight:600}
 @keyframes ${PREFIX}-in{from{opacity:0;transform:translate3d(0,-3px,0)}to{opacity:1;transform:translate3d(0,0,0)}}
 /* 呼吸放慢到 2.4s：1.6s 在多个会话同时跑时会一直占着合成器，慢一点更不打扰也更省 */
 @keyframes ${PREFIX}-breathe{0%,100%{opacity:1}50%{opacity:.5}}
@@ -2509,8 +2517,9 @@ const BOOT_AT = Date.now()
 [data-skin]:not([data-skin="none"]) .dsh-pitwall-seg{background:rgba(255,255,255,.028);border:1px solid var(--bio-hair);border-radius:8px;padding:2px;gap:1px}
 [data-skin]:not([data-skin="none"]) .dsh-pitwall-seg button{color:var(--bio-ink-2);border-radius:6px;padding:3px 7px}
 [data-skin]:not([data-skin="none"]) .dsh-pitwall-seg button[data-on]{
-  background:var(--bio-mint-soft);border:1px solid var(--bio-mint-line);color:var(--bio-mint-2);
-  font-weight:600;padding:2px 6px;border-radius:6px;
+  /* R191：mint-2 叠 mint-soft 八套皮肤只有 3.14–3.74:1；选中态文字改用主墨色。 */
+  background:var(--bio-mint-soft);border:1px solid var(--bio-mint-line);color:var(--bio-ink);
+  font-weight:700;padding:2px 6px;border-radius:6px;
 }
 [data-skin]:not([data-skin="none"]) .dsh-pitwall-x,[data-skin]:not([data-skin="none"]) .dsh-pitwall-w,[data-skin]:not([data-skin="none"]) .dsh-pitwall-dock{color:var(--bio-ink-3);border-radius:7px}
 [data-skin]:not([data-skin="none"]) .dsh-pitwall-x:hover,[data-skin]:not([data-skin="none"]) .dsh-pitwall-w:hover,[data-skin]:not([data-skin="none"]) .dsh-pitwall-dock:hover{background:rgba(255,255,255,.055);color:var(--bio-ink)}
@@ -2704,7 +2713,8 @@ const BOOT_AT = Date.now()
 [data-skin]:not([data-skin="none"]) .dsh-pitwall-row[data-phase="done"] .dsh-pitwall-dot[data-fresh="1"]::before{animation:bio-wave 1s var(--bio-ease-out) 1}
 /* ══════════ ⑧ 底栏 + 数字翻牌 ══════════ */
 [data-skin]:not([data-skin="none"]) .dsh-pitwall-foot{
-  border-top:1px solid var(--bio-hair);padding-top:7px;font-size:10.5px;color:var(--bio-ink-3);
+  /* R191：底栏压了一层黑渐变，ink-3 在深浅两色下只有 2.5–3.7:1；改用次级墨色。 */
+  border-top:1px solid var(--bio-hair);padding-top:7px;font-size:10.5px;color:var(--bio-ink-2,var(--bio-ink));
   background:linear-gradient(180deg, transparent, rgba(0,0,0,.10));
 }
 [data-skin]:not([data-skin="none"]) .dsh-pitwall-foot b{color:var(--bio-ink-2);font-weight:500}
@@ -3577,8 +3587,9 @@ const BOOT_AT = Date.now()
   height:1px;margin:3px 6px;background:rgba(127,217,180,.14);
 }
 .dsh-pitwall-menu[data-skin]:not([data-skin="none"]) .dsh-pitwall-menu-label{
-  padding:1px 8px 2px;font-size:9px;letter-spacing:.10em;
-  color:var(--bio-ink-3);opacity:.92;text-transform:uppercase;
+  /* R191 无障碍：9px + ink-3 + opacity .92 实测浅色 3.81:1；改 10px 次级墨色不透明。 */
+  padding:1px 8px 2px;font-size:10px;letter-spacing:.10em;font-weight:700;
+  color:var(--bio-ink-2,var(--bio-ink));opacity:1;text-transform:uppercase;
 }
 .dsh-pitwall-menu[data-skin]:not([data-skin="none"]) button[data-danger="1"]{
   color:#FF8F97;font-weight:700;
@@ -4169,11 +4180,11 @@ h2 em{font-style:normal;color:var(--bio-ink-3);text-transform:none;letter-spacin
 /* 旧宿主回退（兼容性评审）：0.2.2-rc.1 的主题包没有 --dsw-alias-card-fill，
    菜单 fallback 会落到 #fff，暗色宿主上就是白底白字（实测 1.05:1）。
    皮肤自己知道底色，菜单直接跟皮肤走。浅色主题由下面更高特异性的白底覆盖。 */
-[data-skin]:not([data-skin="none"]) .dsh-pitwall-menu{
+.dsh-pitwall-menu[data-skin]:not([data-skin="none"]){
   background:var(--bio-surface-2);color:var(--bio-ink);border-color:var(--bio-hair)
 }
-[data-skin]:not([data-skin="none"]) .dsh-pitwall-menu button{color:var(--bio-ink)}
-[data-skin]:not([data-skin="none"]) .dsh-pitwall-menu .dsh-pitwall-menu-label{color:var(--bio-ink-3)}
+.dsh-pitwall-menu[data-skin]:not([data-skin="none"]) > button{color:var(--bio-ink)}
+.dsh-pitwall-menu[data-skin]:not([data-skin="none"]) .dsh-pitwall-menu-label{color:var(--bio-ink-2,var(--bio-ink))}
 
 /* 第185轮视觉 V2：jade/cyber 的卡面规则写在基准绿底之前，同特异性被后面的基准规则压掉，
    三个深色皮肤 computed 背景逐字相同。这里在 SKIN:END 前补最后一道，确保「面」真的不同。 */
@@ -4412,7 +4423,7 @@ html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitw
   color:#C0392B;font-weight:700;background:rgba(192,57,43,.10);box-shadow:inset 2px 0 0 rgba(192,57,43,.62);
 }
 html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitwall-menu[data-skin]:not([data-skin="none"]) button[data-on="1"]{color:var(--bio-mint)}
-html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitwall-menu[data-skin]:not([data-skin="none"]) .dsh-pitwall-menu-label{color:var(--bio-ink-3);opacity:.82}
+html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitwall-menu[data-skin]:not([data-skin="none"]) .dsh-pitwall-menu-label{color:var(--bio-ink-2,var(--bio-ink));opacity:1}
 html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin]:not([data-skin="none"]) .dsh-pitwall-keys-panel{
   background:rgba(255,255,255,.985);color:var(--bio-ink);
   box-shadow:inset 0 0 0 1px rgba(31,70,140,.18),0 14px 36px rgba(20,35,70,.18);
@@ -6395,31 +6406,66 @@ const PROVIDER_NAME = {
      * 组内保持原顺序（sort 稳定），不另排——周期组的价值是「同一节奏的放一起」，
      * 组内谁先谁后仍按原来的状态/时间规则。
      */
-    function periodGroups(rows) {
+    function periodGroups(rows, countRows) {
       const rankOfRow = (r) => {
         if (r.periodTag === null || r.periodTag === undefined) return PERIOD_RANK.none
         const k = PERIOD_RANK[r.periodTag.key]
         return typeof k === 'number' ? k : PERIOD_RANK.custom
       }
       const sorted = rows.slice().sort((a, b) => rankOfRow(a) - rankOfRow(b))
+      // R191：预算只截断「画出来的行」，组头计数必须按全量周期行算。否则
+      // 20 条每周 + 20 条每月在 14 行预算下会变成「每周 14」，月组直接消失。
+      const countOf = new Map()
+      const countRows2 = Array.isArray(countRows) ? countRows : sorted
+      for (let i = 0; i < countRows2.length; i += 1) {
+        const r = countRows2[i]
+        const k = r.periodTag === null || r.periodTag === undefined ? 'none' : r.periodTag.key
+        countOf.set(k, (countOf.get(k) || 0) + 1)
+      }
       const out = []
       let last = null
       for (let i = 0; i < sorted.length; i += 1) {
         const row = sorted[i]
         const key = row.periodTag === null || row.periodTag === undefined ? 'none' : row.periodTag.key
         if (key !== last) {
-          let count = 0
-          for (let k = i; k < sorted.length; k += 1) {
-            const kk = sorted[k].periodTag === null || sorted[k].periodTag === undefined ? 'none' : sorted[k].periodTag.key
-            if (kk !== key) break
-            count += 1
-          }
-          out.push({ kind: 'group', period: key, count })
+          out.push({ kind: 'group', period: key, count: countOf.get(key) || 0 })
           last = key
         }
         out.push({ kind: 'row', row })
       }
       return out
+    }
+
+    /**
+     * R191：周期视图的预算分配。
+     * 先保证每个周期档至少 1 条（否则「按月」整组消失），再按档轮转分剩余名额。
+     * 返回的行仍按 periodAll 的「日→周→月→季→年→自定义」顺序，组头顺序不跳。
+     */
+    function periodRowsWithin(rows, budget) {
+      const n = Math.max(0, Math.floor(Number(budget) || 0))
+      if (n <= 0 || rows.length === 0) return []
+      if (rows.length <= n) return rows.slice()
+      const buckets = new Map()
+      for (let i = 0; i < rows.length; i += 1) {
+        const r = rows[i]
+        const key = r.periodTag === null || r.periodTag === undefined ? 'none' : r.periodTag.key
+        if (!buckets.has(key)) buckets.set(key, [])
+        buckets.get(key).push(r)
+      }
+      const keys = Array.from(buckets.keys())
+      const picked = new Set()
+      for (let i = 0; i < keys.length && picked.size < n; i += 1) picked.add(buckets.get(keys[i])[0].id)
+      let round = 1
+      while (picked.size < n) {
+        let added = false
+        for (let i = 0; i < keys.length && picked.size < n; i += 1) {
+          const bucket = buckets.get(keys[i])
+          if (bucket.length > round) { picked.add(bucket[round].id); added = true }
+        }
+        if (!added) break
+        round += 1
+      }
+      return rows.filter((row) => picked.has(row.id))
     }
 
     function countsOf(rows) {
@@ -8079,6 +8125,10 @@ function WhaleMark(props) {
       // 回收站里有多少条（第 151 轮）。只存个数 + id 列表：
       // 还原要按 id 逐条发，底栏要显示个数，两者够用。
       const [trashIds, setTrashIds] = React.useState([])
+      // R191：回收站也开清单——只给「全部还原」会逼用户全放，且没有二次确认。
+      const [trashItems, setTrashItems] = React.useState([])
+      const [trashOpen, setTrashOpen] = React.useState(false)
+      const [trashAllArmed, setTrashAllArmed] = React.useState(false)
       // 「这一页刚搬进回收站的」id：只活在本页内存里，不落盘。
       // ⚠ 不能复用 hiddenIds：那个集合是「本地隐藏偏好」，底栏的「已隐藏 N · 恢复」
       // 只清本地标记、不会把文件搬回来。混进去就造出一个点不动的假入口。
@@ -8957,6 +9007,15 @@ function WhaleMark(props) {
             closeMenu()
             return
           }
+          // 面板打开时 Esc 先关面板，不能一把把整个看板收走。
+          if (archiveOpen) {
+            setArchiveOpen(false)
+            return
+          }
+          if (trashOpen) {
+            setTrashOpen(false)
+            return
+          }
           if (expanded) {
             setExpanded(false)
             writeFlag(EXPAND_KEY, false)
@@ -8969,7 +9028,7 @@ function WhaleMark(props) {
         }
         document.addEventListener('keydown', onKey)
         return () => document.removeEventListener('keydown', onKey)
-      }, [expanded, menu, keysOpen])
+      }, [expanded, menu, keysOpen, archiveOpen, trashOpen])
 
       React.useEffect(() => {
         if (menu === null) return undefined
@@ -9096,8 +9155,10 @@ function WhaleMark(props) {
       // 两者都要能「展开更多」——以前搜索分支写死 MAX_ROWS_MORE，
       // 底栏明明显示「另有 60」却点不动，是个死按钮。
       const baseLimit = search.trim() !== '' ? MAX_ROWS_MORE : rowLimit
-      // 搜索命中的条数可能上百：展开到全部为止（projectBatchLimit 会自己封顶）。
-      const limit = projectBatchLimit(baseLimit, moreStep, allRows.length, MORE_BATCH)
+      // 搜索命中的条数可能上百：搜索允许展开到全部；普通视图必须封顶 MAX_ROWS_MORE。
+      // R191：原来 cap 直接传 allRows.length，40 周期 + 3 活跃时能画到 43 行，绕过「封顶 40」。
+      const limitCap = search.trim() !== '' ? allRows.length : Math.min(allRows.length, MAX_ROWS_MORE)
+      const limit = projectBatchLimit(baseLimit, moreStep, limitCap, MORE_BATCH)
       // 分组只在满宽时做：中间态/搜索时列表短，插标题反而占地方
       // 置顶：把这些行从原来的分组里摘出来，单独顶到最上面一组。
       // 只在「完整」视图里分组；其它视图本来就不分组，置顶没有意义。
@@ -9132,16 +9193,33 @@ function WhaleMark(props) {
       // 按周期视图本身就是「把周期段摊开」，它必须无视手动折叠——否则用户先在
       // 状态视图把周期组收起，再切周期视图，会看到一段周期都没有（R186 实测）。
       const periodExpanded = periodView || !periodGroupCollapsed || periodFilterActive
-      // R186：周期视图也必须吃同一份 limit 预算。旧写法在 periodView 下直接
-      // 返回 periodAll，1000+ 会话一次全画；底栏「收起」只改 moreStep，对这条
-      // 分支完全不生效，等于给了用户一个按不动的按钮。
-      const periodRows = periodExpanded ? periodAll.slice(0, Math.max(0, limit)) : []
       // 所有周期行都归周期组（哪怕这次被预算截断没画），绝不能混进「更早」里重复出现
       const periodAllIdSet = new Set(periodAll.map((row) => row.id))
-      // 「另有 N · 展开」只管非置顶、非周期行；置顶和周期行永远全在，不参与分批
-      const restRows = (mode === 'full'
+      const normalRowsAllNonPeriod = mode === 'full'
         ? allRows.filter((row) => !pinIdSet.has(row.id) && !periodAllIdSet.has(row.id))
-        : allRows).slice(0, Math.max(0, limit - periodRows.length))
+        : allRows
+      // R191：普通状态视图不能先让周期组吃满 limit——40 条周期旧会话会把 3 条
+      // 「等我/失败/在跑」挤进「另有 N」。周期组最多先拿 1/4 预算，剩余留给状态行；
+      // 状态行不足时周期组再补足。周期视图则按档轮转，保证每个周期档都露头。
+      let periodRows = []
+      let restRows = []
+      if (periodView) {
+        periodRows = periodRowsWithin(periodAll, limit)
+        // R191 回归修复：周期视图仍保留普通行（按剩余预算）——否则清除周期标签后
+        // 那条会话在同一次渲染里被 periodAll 排除、又因 restRows=[] 不画，看起来像丢了。
+        restRows = normalRowsAllNonPeriod.slice(0, Math.max(0, limit - periodRows.length))
+      } else if (mode === 'full') {
+        const periodReserve = periodExpanded && periodAll.length > 0
+          ? Math.min(periodAll.length, Math.max(1, Math.floor(limit / 4)))
+          : 0
+        const periodBudget = periodExpanded
+          ? Math.min(periodAll.length, Math.max(periodReserve, limit - normalRowsAllNonPeriod.length))
+          : 0
+        restRows = normalRowsAllNonPeriod.slice(0, Math.max(0, limit - periodBudget))
+        periodRows = periodExpanded ? periodRowsWithin(periodAll, Math.min(periodBudget, Math.max(0, limit - restRows.length))) : []
+      } else {
+        restRows = allRows.slice(0, Math.max(0, limit))
+      }
       const rows = pinRows.concat(periodRows).concat(restRows)
       // 键盘巡览只走「真的画出来」的行：周期组折叠时 periodRows 仍在 rows 里，
       // 但它们没有 DOM，focusId 会停在一个看不见的行上，之后 Tab 进不了列表。
@@ -9203,13 +9281,16 @@ function WhaleMark(props) {
       } else if (periodView) {
         // 周期视图：不再单独插「置顶」组——置顶行按自己的周期归组，
         // 否则同一周的会话被拆成「置顶」和「每周」两段，读起来反而乱。
-        grouped = periodGroups(rows)
+        grouped = periodGroups(rows, periodAll)
       } else {
         const parts = []
         if (pinRows.length > 0) {
           parts.push({ kind: 'group', phase: 'pinned', count: pinRows.length })
           for (const row of pinRows) parts.push({ kind: 'row', row })
         }
+        // 状态组优先：等我/失败/在跑永远排在周期旧会话前面；周期组放在状态组之后。
+        const phaseGroups = groupRows(restRows)
+        for (const item of phaseGroups) parts.push(item)
         // 周期任务单独一组：可折叠，默认展开。组内按 日→周→月→季→年→自定义 排，
         // 同一档内保持原来的状态/时间顺序（sort 是稳定的）。
         if (periodAll.length > 0) {
@@ -9219,8 +9300,6 @@ function WhaleMark(props) {
           })
           if (!periodGroupCollapsed || periodFilterActive) for (const row of periodRows) parts.push({ kind: 'row', row })
         }
-        const phaseGroups = groupRows(restRows)
-        for (const item of phaseGroups) parts.push(item)
         grouped = parts
       }
       // 面板闪光：只要「刚完成（90 秒内）」的行**新出现**一条就触发一次。
@@ -9842,7 +9921,14 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
         const at = all.findIndex((el) => el.getAttribute('data-rowid') === id)
         window.setTimeout(() => {
           const now = Array.prototype.slice.call(document.querySelectorAll('.' + PREFIX + '-body .' + PREFIX + '-row'))
-          if (now.length === 0) return
+          if (now.length === 0) {
+            // R191：删掉唯一一行时不能把焦点丢回 BODY——交给表头或窄条主数字。
+            const fallback = document.querySelector('.' + PREFIX + '-h') || document.querySelector('.' + PREFIX + '-railstat')
+            if (fallback !== null && fallback !== undefined && typeof fallback.focus === 'function') {
+              try { fallback.focus() } catch (_) {}
+            }
+            return
+          }
           const i = at < 0 ? 0 : Math.min(at, now.length - 1)
           if (typeof now[i].focus === 'function') { try { now[i].focus() } catch (_) {} }
         }, 70)
@@ -9959,7 +10045,7 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
           if (r.net || r.out === null || r.out === undefined) { flashSoon(t('trashFailed')); return }
           if (r.out.ok !== true) {
             const code = typeof r.out.error === 'string' ? r.out.error : ''
-            flashSoon(code === 'session-active' ? t('trashBusy') : t('trashFailed'))
+            flashSoon(code === 'session-active' ? t('trashBusy') : code === 'session-unverified' ? t('trashUnverified') : t('trashFailed'))
             return
           }
           focusRowNear(id)
@@ -9977,7 +10063,9 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
             return next
           })
           const items = Array.isArray(r.out.items) ? r.out.items : []
-          setTrashIds(items.filter((x) => x !== null && typeof x === 'object' && typeof x.id === 'string').map((x) => x.id))
+          const nextItems = items.filter((x) => x !== null && typeof x === 'object' && typeof x.id === 'string')
+          setTrashItems(nextItems)
+          setTrashIds(nextItems.map((x) => x.id))
           flashSoon(t('trashed'))
         })
       }
@@ -9986,15 +10074,18 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
         getJson(writeRouteUrl('trash')).then((r) => {
           if (r.net || r.out === null || r.out === undefined || r.out.ok !== true) return
           const items = Array.isArray(r.out.items) ? r.out.items : []
-          setTrashIds(items.filter((x) => x !== null && typeof x === 'object' && typeof x.id === 'string').map((x) => x.id))
+          const nextItems = items.filter((x) => x !== null && typeof x === 'object' && typeof x.id === 'string')
+          setTrashItems(nextItems)
+          setTrashIds(nextItems.map((x) => x.id))
         })
       }
 
-      // 回收站还原：一条一条 POST，全部发完再刷新列表；
-      // 部分失败要说出来（不能报「已还原」然后剩几条还在里面）
-      const restoreTrash = () => {
-        if (trashIds.length === 0) return
-        const ids = trashIds.slice()
+      // 回收站还原：一条一条 POST，成功的立刻从 trashedNow 里摘掉。
+      // R191 修：旧版只 loadTrash + loadRef，trashedNow 里的 id 永远留着，
+      // 行就永久不回来（实测还原后只剩没动过的行）。
+      const restoreTrashIds = (idsToRestore) => {
+        const ids = Array.isArray(idsToRestore) ? idsToRestore.slice() : []
+        if (ids.length === 0) return
         const results = []
         const step = (i) => {
           if (i >= ids.length) {
@@ -10006,11 +10097,32 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
             return
           }
           postJson(writeRouteUrl('trash'), { action: 'restore', sessionId: ids[i] }).then((r) => {
-            results.push(r.net === false && r.out !== null && r.out !== undefined && r.out.ok === true)
+            const ok = r.net === false && r.out !== null && r.out !== undefined && r.out.ok === true
+            results.push(ok)
+            if (ok) {
+              setTrashedNow((prev) => {
+                if (!prev.has(ids[i])) return prev
+                const next = new Set(prev)
+                next.delete(ids[i])
+                return next
+              })
+              setTrashIds((prev) => prev.filter((x) => x !== ids[i]))
+              setTrashItems((prev) => prev.filter((x) => x.id !== ids[i]))
+            }
             step(i + 1)
           })
         }
         step(0)
+      }
+
+      const toggleTrashPanel = () => {
+        if (trashOpen) {
+          setTrashOpen(false)
+          return
+        }
+        setArchiveOpen(false)
+        setTrashOpen(true)
+        loadTrash()
       }
 
       // 底栏「回收站 N」要靠一次 GET 才知道有多少条。
@@ -10026,12 +10138,40 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
         if (archivedIds.size === 0 && archiveOpen) setArchiveOpen(false)
       }, [archivedIds.size, archiveOpen])
 
+      React.useEffect(() => {
+        if (trashAllArmed !== true) return undefined
+        const timer = window.setTimeout(() => setTrashAllArmed(false), 4000)
+        return () => window.clearTimeout(timer)
+      }, [trashAllArmed])
+
+      React.useEffect(() => {
+        if (trashIds.length === 0 && trashOpen) setTrashOpen(false)
+      }, [trashIds.length, trashOpen])
+
+      // R191：点面板外面要能关（和右键菜单同一套习惯），点面板自己或底栏入口不关。
+      React.useEffect(() => {
+        if (!archiveOpen && !trashOpen) return undefined
+        const onDown = (event) => {
+          const el = event.target
+          if (el !== null && el !== undefined && typeof el.closest === 'function') {
+            if (el.closest('.' + PREFIX + '-archivepop') !== null) return
+            if (el.closest('.' + PREFIX + '-archived') !== null) return
+            if (el.closest('.' + PREFIX + '-trash') !== null) return
+          }
+          if (archiveOpen) setArchiveOpen(false)
+          if (trashOpen) setTrashOpen(false)
+        }
+        document.addEventListener('pointerdown', onDown)
+        return () => document.removeEventListener('pointerdown', onDown)
+      }, [archiveOpen, trashOpen])
+
       // 取消归档：底栏「已归档 N」先打开清单，逐条恢复或一次全放。
       const toggleArchivePanel = () => {
         if (archiveOpen) {
           setArchiveOpen(false)
           return
         }
+        setTrashOpen(false)
         setArchivedItems(null)
         loadArchived()
         setArchiveOpen(true)
@@ -10684,16 +10824,21 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
                 role: 'button',
                 tabIndex: 0,
                 'aria-haspopup': 'menu',
+                'aria-expanded': menu !== null && menu.kind === 'head' ? 'true' : 'false',
                 'aria-label': t('menuLabel'),
                 onContextMenu: onHeadMenu,
+                onClick: (event) => {
+                  const r = event.currentTarget.getBoundingClientRect()
+                  openHeadMenuAt(event.currentTarget, r.left + 8, r.bottom + 4)
+                },
                 onKeyDown: onHeadKeyDown,
               }, skin !== 'none' ? h(WhaleMark) : null, h('span', { className: PREFIX + '-htxt' }, mode === 'compact' ? t('titleShort') : t('title'))),
               skin !== 'none' ? h(EcgLine, { key: 'ecg-' + beat, active: beat > 0 && fx === 'full' }) : null,
               h(
                 'div',
                 { className: PREFIX + '-seg', role: 'group', 'aria-label': t('scopeGroup') },
-                h('button', { type: 'button', 'data-on': showAll ? undefined : '1', onClick: () => scopeTo('workspace') }, t('scopeWorkspace')),
-                h('button', { type: 'button', 'data-on': showAll ? '1' : undefined, onClick: () => scopeTo('all') }, t('scopeAll')),
+                h('button', { type: 'button', 'data-on': showAll ? undefined : '1', 'aria-pressed': showAll ? 'false' : 'true', onClick: () => scopeTo('workspace') }, t('scopeWorkspace')),
+                h('button', { type: 'button', 'data-on': showAll ? '1' : undefined, 'aria-pressed': showAll ? 'true' : 'false', onClick: () => scopeTo('all') }, t('scopeAll')),
               ),
               // 周期视图开关（第 168 轮）：按状态 ↔ 按周期。只在满宽模式下有意义，
               // 中间态/窄条本来就不分组；但按钮常驻，用户不用先切宽度再找入口。
@@ -11142,6 +11287,46 @@ compactW: mode === 'compact',
                   }),
                 )
                 : null,
+              // R191：回收站清单——逐条还原 + 全部还原（全部还原保留二次确认）。
+              trashOpen && trashIds.length > 0
+                ? h('div', {
+                  className: PREFIX + '-archivepop ' + PREFIX + '-trashpop',
+                  role: 'group',
+                  'aria-label': t('trashPanelTitle'),
+                },
+                h('div', { className: PREFIX + '-archivepop-head' },
+                  h('span', { className: PREFIX + '-archivepop-heading' }, t('trashPanelTitle') + ' ' + String(trashIds.length)),
+                  h('button', {
+                    type: 'button',
+                    className: PREFIX + '-archivepop-all',
+                    'data-danger': trashAllArmed ? '1' : undefined,
+                    onClick: () => {
+                      if (trashIds.length === 0) return
+                      if (trashAllArmed !== true) {
+                        setTrashAllArmed(true)
+                        return
+                      }
+                      setTrashAllArmed(false)
+                      restoreTrashIds(trashIds)
+                    },
+                  }, trashAllArmed ? t('trashRestoreAllConfirm') : t('archiveRestoreAll')),
+                ),
+                trashItems.length === 0
+                  ? h('div', { className: PREFIX + '-archivepop-empty' }, t('archiveLoading'))
+                  : trashItems.map((item) => {
+                    const label = item.title !== '' ? item.title : t('newSession') + ' · ' + item.id.slice(-8)
+                    return h('div', { key: 'tp-' + item.id, className: PREFIX + '-archivepop-row' },
+                      h('span', { className: PREFIX + '-archivepop-title', title: item.title !== '' ? item.title : item.id }, label),
+                      h('button', {
+                        type: 'button',
+                        className: PREFIX + '-archivepop-btn',
+                        'aria-label': t('archiveRestore') + ' ' + label,
+                        onClick: () => restoreTrashIds([item.id]),
+                      }, t('archiveRestore')),
+                    )
+                  }),
+                )
+                : null,
             h(
               'div',
               { className: PREFIX + '-foot' },
@@ -11193,11 +11378,12 @@ compactW: mode === 'compact',
               chipCounts.fail > 0
                 ? h('span', { className: PREFIX + '-badge', style: { flexDirection: 'row', gap: 4 } },
                   h('i', { style: { background: DOT.fail, marginBottom: 0 } }),
-                  h('b', { style: { fontWeight: 500, color: 'var(--dsw-alias-state-error-primary,#d33)' } },
+                  // R191：状态红作正文只有 3.9–4.4:1；圆点保留红，数字改用主墨色。
+                  h('b', { style: { fontWeight: 700, color: 'var(--bio-ink, inherit)' } },
                     String(chipCounts.fail) + ' ' + t('fail')))
                 : null,
               (chipCounts.run || 0) + (chipCounts.wait || 0) + (chipCounts.fail || 0) === 0
-                ? h('span', { className: PREFIX + '-badge', style: { flexDirection: 'row', gap: 4, opacity: .7 } },
+                ? h('span', { className: PREFIX + '-badge', style: { flexDirection: 'row', gap: 4 } },
                   h('b', { style: { fontWeight: 500 } }, t('idle')))
                 : null,
               // 宿主比自己新 = 浏览器还在跑旧的客户端模块，得刷新/重启才生效。
@@ -11250,7 +11436,8 @@ compactW: mode === 'compact',
                   type: 'button',
                   className: PREFIX + '-more ' + PREFIX + '-trash',
                   title: t('trashRestoreHint'),
-                  onClick: restoreTrash,
+                  'aria-expanded': trashOpen ? 'true' : 'false',
+                  onClick: toggleTrashPanel,
                 }, t('trashN') + ' ' + String(trashIds.length) + ' · ' + t('trashRestore'))
                 : null,
               // 强制换行点：统计类留在第一行，操作类（展开 / 顶部 / 定位当前 / 撤销）压到第二行
@@ -11265,7 +11452,10 @@ compactW: mode === 'compact',
                   const cur = SKIN_LIST.find((x) => x.key === skin)
                   return cur === undefined ? skin : t(cur.labelKey)
                 })(),
-                'aria-label': t('menuSkin'),
+                'aria-label': t('menuSkin') + ' · ' + (() => {
+                  const cur = SKIN_LIST.find((x) => x.key === skin)
+                  return cur === undefined ? skin : t(cur.labelKey)
+                })(),
                 onClick: () => {
                   const idx = SKIN_LIST.findIndex((x) => x.key === skin)
                   const next = SKIN_LIST[(idx + 1) % SKIN_LIST.length]

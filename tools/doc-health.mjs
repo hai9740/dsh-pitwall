@@ -305,6 +305,18 @@ try {
       : ''))
 } catch (e) { say(false, 'BOM 检查失败：' + e.message) }
 
+// 8. 生效方式与行数口径（第 191 轮）：三份文档各写一遍，最容易各漂各的
+try {
+  const files = [DOC, SRC + 'docs/DETAIL.md', SRC + 'tools/gen-delivery-readme.mjs']
+  const bad = []
+  for (const f of files) {
+    const txt = fs.readFileSync(f, 'utf8')
+    if (/不用重启|刷新页面就生效|关窗重开即可/.test(txt)) bad.push(path.basename(f) + '：生效方式')
+    if (/默认最多\s*10\s*行/.test(txt)) bad.push(path.basename(f) + '：默认行数')
+  }
+  say(bad.length === 0, '文档生效方式/默认行数口径一致' + (bad.length ? '（' + bad.join('；') + '）' : ''))
+} catch (e) { say(false, '文档口径检查失败：' + e.message) }
+
 console.log('')
 console.log(failed === 0 ? '文档健康检查通过 ✅' : `有 ${failed} 项需修正 ❌`)
 process.exit(failed === 0 ? 0 : 1)

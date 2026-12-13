@@ -48,6 +48,20 @@ async function pixelAt(page, x, y) {
   }, b64)
 }
 
+async function measureText(page, selector, sample) {
+  const box = await page.evaluate((sel) => {
+    const el = document.querySelector(sel)
+    if (!el) return null
+    const r = el.getBoundingClientRect()
+    return { color: getComputedStyle(el).color, opacity: Number(getComputedStyle(el).opacity), rect: { left: r.left, top: r.top, right: r.right, bottom: r.bottom } }
+  }, selector)
+  if (!box) return null
+  const pt = sample(box.rect)
+  const bg = await pixelAt(page, pt.x, pt.y)
+  const fg = parseColor(box.color)
+  return { color: box.color, opacity: box.opacity, bg, ratio: fg ? crRGB(composite(fg, bg, box.opacity), bg) : 0 }
+}
+
 async function measureRow(page, selector) {
   const box = await page.evaluate((sel) => {
     const row = document.querySelector(sel)
@@ -137,6 +151,20 @@ for (const skin of SKINS) {
     check(name + ' 周期标签对真实底色 ≥ 4.5:1', ratio >= 4.5, `${pill.color} on rgb(${bg.join(',')}) = ${ratio.toFixed(2)}:1`)
   } else {
     check(name + ' 找到周期标签', false, 'no ptag')
+  }
+  // 菜单组标题 / 分段选中态 / 底栏：R191 按真实像素底色量，不再只看变量声明。
+  await page.evaluate(() => {
+    const h = document.querySelector('.dsh-pitwall-h')
+    const r = h.getBoundingClientRect()
+    h.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 20, clientY: r.bottom - 4 }))
+  })
+  await page.waitForTimeout(220)
+  const label = await measureText(page, '.dsh-pitwall-menu-label', (r) => ({ x: r.right - 5, y: (r.top + r.bottom) / 2 }))
+  const seg = await measureText(page, '.dsh-pitwall-seg button[data-on="1"]', (r) => ({ x: r.right - 3, y: (r.top + r.bottom) / 2 }))
+  const foot = await measureText(page, '.dsh-pitwall-foot', (r) => ({ x: r.right - 6, y: (r.top + r.bottom) / 2 }))
+  for (const [key, m, min] of [['菜单组标题', label, 4.5], ['分段选中态', seg, 4.5], ['底栏文字', foot, 4.5]]) {
+    if (!m) check(name + ' 找到' + key, false, 'selector missing')
+    else check(name + ' ' + key + '对真实底色 ≥ ' + min + ':1', m.ratio >= min, `${m.color} opacity=${m.opacity} on rgb(${m.bg.join(',')}) = ${m.ratio.toFixed(2)}:1`)
   }
   await ctx.close()
 }

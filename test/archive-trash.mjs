@@ -373,19 +373,43 @@ try {
     check(second.foot.indexOf('回收站') >= 0, '底栏出现「回收站 N」入口', second.foot.slice(0, 80))
     check(second.trash.length === 1, '宿主侧真的进了回收站')
 
-    // 点底栏「回收站 N · 全部还原」
+    // 点底栏「回收站 N」→ 打开清单；全部还原要再点一次确认
     await page.evaluate(() => {
       const b = Array.from(document.querySelectorAll('.dsh-pitwall-foot button')).find((x) => x.textContent.indexOf('回收站') >= 0)
       if (b !== undefined) b.click()
     })
+    await page.waitForTimeout(400)
+    const panel = await page.evaluate(() => {
+      const p = document.querySelector('.dsh-pitwall-trashpop')
+      return { open: !!p, text: p ? p.textContent : '' }
+    })
+    check(panel.open === true && panel.text.indexOf('回收站') >= 0, '底栏点开回收站清单', panel.text.slice(0, 80))
+    const clickAll = async () => {
+      await page.evaluate(() => {
+        const p = document.querySelector('.dsh-pitwall-trashpop')
+        if (p === null) return
+        const b = p.querySelector('.dsh-pitwall-archivepop-all')
+        if (b !== null) b.click()
+      })
+      await page.waitForTimeout(250)
+    }
+    await clickAll()
+    const armed = await page.evaluate(() => {
+      const p = document.querySelector('.dsh-pitwall-trashpop')
+      return p === null ? '' : p.querySelector('.dsh-pitwall-archivepop-all').textContent
+    })
+    check(armed === '再点一次全部还原', '全部还原需要二次确认', armed)
+    await clickAll()
     await page.waitForTimeout(700)
     const restored = await page.evaluate(() => {
       const reqs = window.__reqs.filter((r) => r.route === 'trash' && r.action === 'restore')
       const foot = document.querySelector('.dsh-pitwall-foot')
-      return { reqs, foot: foot === null ? '' : foot.textContent, trash: window.__trash.slice() }
+      const rows = Array.from(document.querySelectorAll('.dsh-pitwall-row'))
+      return { reqs, foot: foot === null ? '' : foot.textContent, trash: window.__trash.slice(), back: rows.some((r) => r.textContent.indexOf('另一条安静的') >= 0) }
     })
-    check(restored.reqs.length === 1, '还原发了 1 次 restore', String(restored.reqs.length))
+    check(restored.reqs.length === 1, '全部还原发 1 次 restore', String(restored.reqs.length))
     check(restored.trash.length === 0, '宿主侧回收站空了')
+    check(restored.back === true, '还原后那一行立刻回到列表（不用刷新）')
     check(restored.foot.indexOf('回收站') < 0, '还原后底栏那个入口消失')
 
     ctx.close()

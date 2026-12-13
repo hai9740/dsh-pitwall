@@ -32,6 +32,7 @@ const GROUP = '--D-work--'
 const ID_WITH_PREFIX = 'session-1af06829-312a-437b-a02d-7faebddc9196'
 const ID_BARE = 'a0c42093-7b92-485e-a7ad-c818b9664ed1'
 const ID_ACTIVE = 'session-7c9f52b7-8f4e-4b45-9f0f-9c4b5d1e2a30'
+const ID_NO_PROJ = 'session-8d0e63c8-9a5f-4c56-a0a1-0d5c6e7f8a91'
 
 // 日志内容用固定字节，还原后要逐字节比对（证明「搬」不是「重建」）
 const LOG_BYTES = Buffer.from([0x28, 0xB5, 0x2F, 0xFD, 1, 2, 3, 4, 5, 6, 7, 8])
@@ -47,6 +48,9 @@ async function seed() {
   // R186：正在跑的会话 —— 投影里的 turnBoundary.openTurnStartSeq 有值
   await fsp.mkdir(path.join(SESSIONS, GROUP, ID_ACTIVE), { recursive: true })
   await fsp.writeFile(path.join(SESSIONS, GROUP, ID_ACTIVE, 'session.v4.jsonl.zstd'), LOG_BYTES)
+  // R191：没有投影缓存的会话 —— 判断不了是否在跑，必须按「未核实」拒绝
+  await fsp.mkdir(path.join(SESSIONS, GROUP, ID_NO_PROJ), { recursive: true })
+  await fsp.writeFile(path.join(SESSIONS, GROUP, ID_NO_PROJ, 'session.v4.jsonl.zstd'), LOG_BYTES)
   // 投影缓存：只有带前缀那条有标题，用来验「清单能认人」和「标题跟着搬」
   await fsp.mkdir(PROJ, { recursive: true })
   await fsp.writeFile(
@@ -88,8 +92,12 @@ function makeCtx() {
       on() { return () => {} },
     }
   }
+  const live = new Map([[ID_NO_PROJ, {}]])
   const ctx = {
-    get() { return undefined },
+    get(name) {
+      if (name === 'sessions') return { get(id) { return live.get(id) } }
+      return undefined
+    },
     effect(fn) { const d = fn(); return typeof d === 'function' ? d : () => {} },
     inject(names, cb) { const d = cb(derive()); return typeof d === 'function' ? d : () => {} },
     webServer,
@@ -298,6 +306,17 @@ if (handler !== null) {
     const r2 = await call(handler, 'POST', '/plugin/dsh-pitwall/trash', JSON.stringify({ action: 'trash', sessionId: ID_ACTIVE }))
     check('⑬ 边界已闭合（openTurnStartSeq=null）就放行', r2.body.ok === true, JSON.stringify(r2.body))
     await call(handler, 'POST', '/plugin/dsh-pitwall/trash', JSON.stringify({ action: 'restore', sessionId: ID_ACTIVE }))
+  }
+
+  // ⑭ R191：没有投影就判断不了是否在跑 —— 宁可拒绝，不可「看不见就当它没跑」
+  {
+    const before = fs.readFileSync(path.join(SESSIONS, GROUP, ID_NO_PROJ, 'session.v4.jsonl.zstd'))
+    const r = await call(handler, 'POST', '/plugin/dsh-pitwall/trash', JSON.stringify({ action: 'trash', sessionId: ID_NO_PROJ }))
+    check('⑭ 无投影的会话被 session-unverified 拒绝', r.body.ok === false && r.body.error === 'session-unverified', JSON.stringify(r.body))
+    check('⑭ 被拒时日志原地没动、字节不变',
+      fs.existsSync(path.join(SESSIONS, GROUP, ID_NO_PROJ, 'session.v4.jsonl.zstd')) === true
+      && fs.readFileSync(path.join(SESSIONS, GROUP, ID_NO_PROJ, 'session.v4.jsonl.zstd')).equals(before), '')
+    check('⑭ 被拒时回收站里没有半拉目录', fs.existsSync(path.join(ROOT, '_pitwall_trash', ID_NO_PROJ)) === false, '')
   }
 }
 
