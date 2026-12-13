@@ -31,6 +31,7 @@ const PROJ = path.join(ROOT, 'storages', 'session_projcache', 'sessions')
 const GROUP = '--D-work--'
 const ID_WITH_PREFIX = 'session-1af06829-312a-437b-a02d-7faebddc9196'
 const ID_BARE = 'a0c42093-7b92-485e-a7ad-c818b9664ed1'
+const ID_ACTIVE = 'session-7c9f52b7-8f4e-4b45-9f0f-9c4b5d1e2a30'
 
 // 日志内容用固定字节，还原后要逐字节比对（证明「搬」不是「重建」）
 const LOG_BYTES = Buffer.from([0x28, 0xB5, 0x2F, 0xFD, 1, 2, 3, 4, 5, 6, 7, 8])
@@ -43,11 +44,26 @@ async function seed() {
   // 不带前缀的那个：目录名也不带前缀（真机上两种都见过，直接照原样建）
   await fsp.mkdir(path.join(SESSIONS, GROUP, ID_BARE), { recursive: true })
   await fsp.writeFile(path.join(SESSIONS, GROUP, ID_BARE, 'session.v4.jsonl.zstd'), LOG_BYTES)
+  // R186：正在跑的会话 —— 投影里的 turnBoundary.openTurnStartSeq 有值
+  await fsp.mkdir(path.join(SESSIONS, GROUP, ID_ACTIVE), { recursive: true })
+  await fsp.writeFile(path.join(SESSIONS, GROUP, ID_ACTIVE, 'session.v4.jsonl.zstd'), LOG_BYTES)
   // 投影缓存：只有带前缀那条有标题，用来验「清单能认人」和「标题跟着搬」
   await fsp.mkdir(PROJ, { recursive: true })
   await fsp.writeFile(
     path.join(PROJ, ID_WITH_PREFIX + '.json'),
     JSON.stringify({ record: { rows: { title: { ver: 1, seq: 7, val: '月度会议' } } } }),
+    'utf8',
+  )
+  await fsp.writeFile(
+    path.join(PROJ, ID_ACTIVE + '.json'),
+    JSON.stringify({
+      record: {
+        rows: {
+          title: { ver: 1, seq: 9, val: '正在跑的会话' },
+          turnBoundary: { ver: 1, seq: 11, val: { openTurnStartSeq: 42 } },
+        },
+      },
+    }),
     'utf8',
   )
 }
@@ -264,6 +280,24 @@ if (handler !== null) {
     await fsp.rm(live, { recursive: true, force: true })
     const r3 = await call(handler, 'POST', '/plugin/dsh-pitwall/trash', JSON.stringify({ action: 'restore', sessionId: ID_BARE }))
     check('⑫ 清掉冲突后能正常还原', r3.body.ok === true, JSON.stringify(r3.body))
+  }
+
+  // ⑬ R186：正在跑的会话不许搬走 —— 文件句柄还开着，搬完就是残档
+  {
+    const before = fs.readFileSync(path.join(SESSIONS, GROUP, ID_ACTIVE, 'session.v4.jsonl.zstd'))
+    const r = await call(handler, 'POST', '/plugin/dsh-pitwall/trash', JSON.stringify({ action: 'trash', sessionId: ID_ACTIVE }))
+    check('⑬ 运行中的会话被 session-active 拒绝', r.body.ok === false && r.body.error === 'session-active', JSON.stringify(r.body))
+    check('⑬ 被拒时日志原地没动、字节不变',
+      fs.existsSync(path.join(SESSIONS, GROUP, ID_ACTIVE, 'session.v4.jsonl.zstd')) === true
+      && fs.readFileSync(path.join(SESSIONS, GROUP, ID_ACTIVE, 'session.v4.jsonl.zstd')).equals(before), '')
+    check('⑬ 被拒时回收站里没有半拉目录', fs.existsSync(path.join(ROOT, '_pitwall_trash', ID_ACTIVE)) === false, '')
+    // 反证：没有 turnBoundary 的静态投影仍可正常搬（④ 已覆盖）；这里补「有边界但已结束」
+    await fsp.writeFile(path.join(PROJ, ID_ACTIVE + '.json'), JSON.stringify({
+      record: { rows: { title: { ver: 1, seq: 12, val: '刚跑完的会话' }, turnBoundary: { ver: 1, seq: 13, val: { openTurnStartSeq: null } } } },
+    }), 'utf8')
+    const r2 = await call(handler, 'POST', '/plugin/dsh-pitwall/trash', JSON.stringify({ action: 'trash', sessionId: ID_ACTIVE }))
+    check('⑬ 边界已闭合（openTurnStartSeq=null）就放行', r2.body.ok === true, JSON.stringify(r2.body))
+    await call(handler, 'POST', '/plugin/dsh-pitwall/trash', JSON.stringify({ action: 'restore', sessionId: ID_ACTIVE }))
   }
 }
 

@@ -121,7 +121,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-12-13.10'
+    const BUILD = '2026-12-13.12'
 
     const RAIL_W = 44
     // 窄条一排最多画 10 个槽位（9 颗会话点 + 1 颗「＋N」）。槽位固定，超出时不许悄悄吞掉：
@@ -293,6 +293,7 @@ const BOOT_AT = Date.now()
         trashRestored: '已还原',
         trashed: '已移入回收站',
         trashFailed: '移入回收站没成功',
+        trashBusy: '这条会话正在跑（或就是当前会话），先停下再移入回收站',
         menuExportCsv: '导出当前视图',
         menuExportAll: '导出全部（不受筛选）',
         menuExportWeek: '导出本周完成',
@@ -554,6 +555,7 @@ const BOOT_AT = Date.now()
         trashRestored: 'Restored',
         trashed: 'Moved to trash',
         trashFailed: 'Move to trash failed',
+        trashBusy: 'This session is running (or is the current one); stop it before moving to trash',
         menuExportCsv: 'Export current view',
         menuExportAll: 'Export all (ignore filter)',
         menuExportWeek: 'Export this week',
@@ -2000,6 +2002,8 @@ const BOOT_AT = Date.now()
 .${PREFIX}-menu{position:fixed;z-index:70;min-width:132px;max-height:calc(100vh - 16px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:3px;border-radius:10px;background:var(--dsw-alias-card-fill,#fff);border:1px solid var(--dsw-alias-border-l2,rgba(0,0,0,.12));box-shadow:0 12px 30px rgb(0 0 0 / .22);animation:${PREFIX}-in var(--pw-dur-2) var(--pw-ease-out)}
 .${PREFIX}-menu button{all:unset;display:block;width:100%;box-sizing:border-box;cursor:pointer;font-size:10.8px;line-height:1;padding:6px 8px;border-radius:6px;color:var(--dsw-alias-label-primary,#222)}
 .${PREFIX}-menu button:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.06))}
+.${PREFIX}-menu button[data-disabled="1"]{opacity:.45;cursor:not-allowed}
+.${PREFIX}-menu button[data-disabled="1"]:hover{background:transparent}
 .${PREFIX}-menu button[data-on]{color:var(--dsw-alias-state-error-primary,#d33);font-weight:600}
 @keyframes ${PREFIX}-in{from{opacity:0;transform:translate3d(0,-3px,0)}to{opacity:1;transform:translate3d(0,0,0)}}
 /* 呼吸放慢到 2.4s：1.6s 在多个会话同时跑时会一直占着合成器，慢一点更不打扰也更省 */
@@ -8999,10 +9003,13 @@ function WhaleMark(props) {
       // R177（对抗性评审）：周期行以前从 allRows 全量取、全量画，绕过 limit/projectBatchLimit。
       // 1000+ 会话 + 大量自动标签时会把弱机卡死。现在周期行也吃同一份 limit 预算：
       // 置顶先占，剩下的按预算截断；「另有 N」底栏仍能继续展开。折叠时周期行不画，不占预算。
-      const periodExpanded = !periodGroupCollapsed || periodFilterActive
-      const periodRows = periodView
-        ? periodAll
-        : (periodExpanded ? periodAll.slice(0, Math.max(0, limit)) : [])
+      // 按周期视图本身就是「把周期段摊开」，它必须无视手动折叠——否则用户先在
+      // 状态视图把周期组收起，再切周期视图，会看到一段周期都没有（R186 实测）。
+      const periodExpanded = periodView || !periodGroupCollapsed || periodFilterActive
+      // R186：周期视图也必须吃同一份 limit 预算。旧写法在 periodView 下直接
+      // 返回 periodAll，1000+ 会话一次全画；底栏「收起」只改 moreStep，对这条
+      // 分支完全不生效，等于给了用户一个按不动的按钮。
+      const periodRows = periodExpanded ? periodAll.slice(0, Math.max(0, limit)) : []
       // 所有周期行都归周期组（哪怕这次被预算截断没画），绝不能混进「更早」里重复出现
       const periodAllIdSet = new Set(periodAll.map((row) => row.id))
       // 「另有 N · 展开」只管非置顶、非周期行；置顶和周期行永远全在，不参与分批
@@ -9780,9 +9787,21 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
 
       const doTrash = (id) => {
         closeMenu()
+        // R186：正在跑的会话（尤其是当前这个）绝不能搬走日志目录——
+        // 宿主那边的写入句柄还开着，搬完就是一份写到一半的残档。
+        // 宿主也会按投影里的 turnBoundary 拒绝；这里是第一道、也是话说得最清楚的一道。
+        const liveRow = allRows.find((row) => row.id === id)
+        if (liveRow !== undefined && (liveRow.isCurrent === true || liveRow.phase === 'run')) {
+          flashSoon(t('trashBusy'))
+          return
+        }
         postJson(writeRouteUrl('trash'), { action: 'trash', sessionId: id }).then((r) => {
           if (r.net || r.out === null || r.out === undefined) { flashSoon(t('trashFailed')); return }
-          if (r.out.ok !== true) { flashSoon(t('trashFailed')); return }
+          if (r.out.ok !== true) {
+            const code = typeof r.out.error === 'string' ? r.out.error : ''
+            flashSoon(code === 'session-active' ? t('trashBusy') : t('trashFailed'))
+            return
+          }
           focusRowNear(id)
           // 搬完立刻从列表里摘掉（宿主下一次 /state 就不会再有这条了，
           // 但两次轮询之间有 20 秒，不摘的话用户会觉得点了没反应）
@@ -11151,6 +11170,10 @@ compactW: mode === 'compact',
       // 当前右键这行的周期标签（给菜单里的「已选」态与依据行用）
       const curPeriod = menu !== null && menu.kind === 'row' && periodTags[menu.rowId] !== undefined
         && periodTags[menu.rowId].key !== 'none' ? periodTags[menu.rowId] : null
+      // R186：右键菜单里的「移入回收站」对运行中/当前会话置灰。
+      // 保留元素而不是整项隐藏——用户能看见「为什么不能点」，比凭空消失可解释。
+      const menuRow = menu !== null && menu.kind === 'row' ? allRows.find((row) => row.id === menu.rowId) : undefined
+      const trashBlocked = menuRow !== undefined && (menuRow.isCurrent === true || menuRow.phase === 'run')
       const rowMenuNode = menu === null || menu.kind !== 'row' ? null : h(
         'div',
         {
@@ -11323,7 +11346,11 @@ compactW: mode === 'compact',
           type: 'button',
           role: 'menuitem',
           'data-danger': confirmAct === 'trash' ? '1' : undefined,
+          'data-disabled': trashBlocked ? '1' : undefined,
+          'aria-disabled': trashBlocked ? 'true' : undefined,
+          title: trashBlocked ? t('trashBusy') : undefined,
           onClick: () => {
+            if (trashBlocked) { flashSoon(t('trashBusy')); return }
             if (confirmAct === 'trash') {
               setConfirmAct('')
               doTrash(menu.rowId)

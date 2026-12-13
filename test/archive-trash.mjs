@@ -341,6 +341,62 @@ try {
     ctx.close()
   }
 
+  // ═══ R186：运行中的会话，回收站入口必须明着不能点 ═══
+  {
+    const { ctx, page } = await openBoard({
+      browser, port: PORT, settle: 1400, hour: 14,
+      context: { viewport: { width: 1200, height: 800 }, deviceScaleFactor: 1 },
+      beforeMount: async (p) => {
+        await p.evaluate(new Function('rows', HOST_SCRIPT + `
+          window.__state = { at: Date.now(), source: 'seed', totals: {}, sessions: {} }
+          window.__current = 'run1'
+          localStorage.clear()
+          localStorage.setItem('dsh-pitwall:expanded', '1')
+          localStorage.setItem('dsh-pitwall:hinted', '1')
+          localStorage.setItem('dsh-pitwall:skin', 'neutral')
+          localStorage.setItem('dsh-pitwall:filter', 'all')
+          localStorage.setItem('dsh-pitwall:showall', '1')
+          localStorage.setItem('dsh-pitwall:dock', JSON.stringify({ side: 'right', center: false, top: 8 }))
+          window.__set(rows.map(function (r) { return r.id }), rows.reduce(function (a, r) { a[r.id] = r; return a }, {}), new Map([['run1', { running: true }]]))
+        `), ROWS)
+      },
+    })
+
+    await page.evaluate(() => {
+      const rows = Array.from(document.querySelectorAll('.dsh-pitwall-row'))
+      const target = rows.find((r) => r.textContent.indexOf('正在跑的会话') >= 0)
+      if (target === undefined) return
+      const box = target.getBoundingClientRect()
+      target.dispatchEvent(new MouseEvent('contextmenu', {
+        bubbles: true, cancelable: true, clientX: box.left + 30, clientY: box.top + 20,
+      }))
+    })
+    await page.waitForTimeout(300)
+    const btn = await page.evaluate(() => {
+      const m = document.querySelector('.dsh-pitwall-menu')
+      if (m === null) return null
+      const b = Array.from(m.querySelectorAll('button')).find((x) => x.textContent.trim() === '移入回收站')
+      return b === undefined ? null : { disabled: b.getAttribute('aria-disabled'), data: b.getAttribute('data-disabled'), title: b.getAttribute('title') }
+    })
+    check(btn !== null && btn.disabled === 'true' && btn.data === '1', '运行中会话的「移入回收站」是禁用态', JSON.stringify(btn))
+    check(btn !== null && String(btn.title).indexOf('正在跑') >= 0, '禁用理由写在 title 上（不是无声灰掉）', btn === null ? '-' : btn.title)
+    await page.evaluate(() => {
+      const m = document.querySelector('.dsh-pitwall-menu')
+      if (m === null) return
+      const b = Array.from(m.querySelectorAll('button')).find((x) => x.textContent.trim() === '移入回收站')
+      if (b !== undefined) b.click()
+    })
+    await page.waitForTimeout(350)
+    const res = await page.evaluate(() => ({
+      reqs: window.__reqs.filter((r) => r.route === 'trash').length,
+      flash: document.querySelector('.dsh-pitwall-flash') === null ? '' : document.querySelector('.dsh-pitwall-flash').textContent,
+    }))
+    check(res.reqs === 0, '**点了也不发请求**（客户端第一道就拦住）', String(res.reqs))
+    check(res.flash.indexOf('正在跑') >= 0, '提示条说清为什么不能搬', res.flash.slice(0, 80))
+
+    ctx.close()
+  }
+
   // ═══ archive 路由 404 时不能假装成功 ═══
   {
     const { ctx, page } = await openBoard({

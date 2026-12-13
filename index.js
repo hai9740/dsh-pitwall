@@ -39,7 +39,7 @@ export const name = 'dsh-pitwall'
 export const inject = ['webServer']
 // 宿主构建标记：和 client.js 的 BUILD 一起更新。
 // 两边不一致 = 服务端是新的、浏览器还在用旧模块（缓存），排查时一眼可判。
-const HOST_BUILD = '2026-12-13.10'
+const HOST_BUILD = '2026-12-13.12'
 
 // ⚠ 模块加载时算一次 index.js 自己的 sha256（第 126 轮，产品对标十二审）。
 // 为什么需要它：HOST_BUILD 是**手写**的版本串，只在 bump-build 时变。
@@ -165,6 +165,27 @@ async function titleOfProjection(id) {
 	return ''
 }
 
+/**
+ * 投影里的 turnBoundary 是 DSH 自己维护的「这一轮有没有结束」事实。
+ * 有 openTurnStartSeq 就是还在跑；文件存在但没有这个字段 = 明确没在跑；
+ * 一份投影都读不到 = 不知道（null），由调用方决定是保守拒绝还是放行。
+ */
+async function turnOpenOfProjection(id) {
+	for (const name of idVariants(id)) {
+		try {
+			const doc = JSON.parse(await readFile(join(projRoot(), name + '.json'), 'utf8'))
+			const row = doc?.record?.rows?.turnBoundary
+			const value = row !== null && row !== undefined ? row.val : null
+			if (value !== null && value !== undefined && typeof value === 'object') {
+				const seq = value.openTurnStartSeq
+				if (typeof seq === 'number' && Number.isFinite(seq)) return true
+			}
+			return false
+		} catch { /* 换下一个 id 变体 */ }
+	}
+	return null
+}
+
 /** 回收站清单：每条只报 id / 时间 / 标题 / 原分组，够还原也够认人。 */
 async function trashList() {
 	let entries
@@ -197,6 +218,10 @@ async function trashOne(id) {
 	if (isSafeSegment(id) !== true) return { ok: false, error: 'invalid-id' }
 	const found = await findLogDir(id)
 	if (found === null) return { ok: false, error: 'session-not-found' }
+	// R186：正在跑的会话不许搬。这不是「小心一点」的问题——日志目录被 rename 走以后，
+	// 运行中的 writer 还握着旧 inode，之后写进去的每一段都不在回收站里，还原回来也是残档。
+	// 判据来自 DSH 自己的 turnBoundary 投影，比客户端猜 phase 更硬。
+	if (await turnOpenOfProjection(id) === true) return { ok: false, error: 'session-active' }
 	// 目录名以磁盘上真实那个为准，不用请求里的 id —— 两者可能差 session- 前缀
 	const dest = join(trashRoot(), found.name)
 	try {

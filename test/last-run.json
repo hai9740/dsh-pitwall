@@ -1,7 +1,7 @@
 {
-  "at": "2026-12-13T00:39:43.713Z",
+  "at": "2026-12-13T02:06:27.660Z",
   "groups": 89,
-  "pass": 1403,
+  "pass": 1416,
   "perGroup": [
     {
       "name": "toc-halfbroken",
@@ -95,7 +95,7 @@
     },
     {
       "name": "host-trash",
-      "pass": 40,
+      "pass": 44,
       "ok": true
     },
     {
@@ -320,7 +320,7 @@
     },
     {
       "name": "archive-trash",
-      "pass": 28,
+      "pass": 32,
       "ok": true
     },
     {
@@ -390,7 +390,7 @@
     },
     {
       "name": "period-cap",
-      "pass": 5,
+      "pass": 10,
       "ok": true
     },
     {

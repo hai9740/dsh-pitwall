@@ -1,4 +1,4 @@
-﻿/**
+/**
  * 第 177 轮（对抗性评审）：周期行也必须吃 limit 预算。
  * 以前 periodRows 从 allRows 全量取、全量画，1000+ 会话时绕过行数上限；
  * 这里用 40 条周期会话守「默认只画一屏、组头仍报总数、展开能继续加」。
@@ -66,6 +66,38 @@ await page.waitForTimeout(350)
 const b = await snap()
 check('点「展开」后多画一批，仍不超过总数', b.rows > before && b.rows <= 40, `${before} → ${b.rows}`)
 
+// 一路展开到 40，再点「收起」必须真的回到一屏（R186：以前 periodView 分支对收起免疫）
+for (let i = 0; i < 8; i += 1) {
+  const cur = await snap()
+  if (cur.rows >= 40) break
+  // 展开后底栏同时有「收起」和「另有 N · 展开」，两个都带 -more；
+  // 必须按文案挑「展开」，否则第二次点的是收起，永远停在 24 条。
+  const more = page.locator('.dsh-pitwall-more', { hasText: '展开' }).first()
+  if (await more.count() === 0) break
+  await more.click()
+  await page.waitForTimeout(300)
+}
+const full = await snap()
+check('连续展开能到 40 条全量', full.rows === 40, `rows=${full.rows}`)
+await page.locator('.dsh-pitwall-more', { hasText: '收起' }).first().click()
+await page.waitForTimeout(350)
+const folded = await snap()
+check('点「收起」回到一屏，不是按不动的按钮', folded.rows > 0 && folded.rows < 40, `40 → ${folded.rows}`)
+
+// R186：按周期分组视图也必须吃同一份 limit，且「另有 N」能继续展开
+await page.locator('.dsh-pitwall-pv').first().click()
+await page.waitForTimeout(400)
+const pv = await snap()
+check('周期视图默认也只画一屏', pv.rows > 0 && pv.rows < 40, `rows=${pv.rows}`)
+check('周期视图底栏也有「另有 N · 展开」', /另有\s*\d+/.test(pv.foot), pv.foot)
+await page.locator('.dsh-pitwall-more').first().click()
+await page.waitForTimeout(350)
+const pvMore = await snap()
+check('周期视图点「展开」能多画一批', pvMore.rows > pv.rows && pvMore.rows <= 40, `${pv.rows} → ${pvMore.rows}`)
+// 关掉周期视图，下面的置顶断言仍按状态分组验证
+await page.locator('.dsh-pitwall-pv').first().click()
+await page.waitForTimeout(300)
+
 // 多窗口 storage 同步：另一个窗口置顶 P00，本窗口应立刻把它顶到最前
 await page.evaluate(() => {
   localStorage.setItem('dsh-pitwall:pinned', JSON.stringify(['P00']))
@@ -74,7 +106,7 @@ await page.evaluate(() => {
 await page.waitForTimeout(350)
 const c = await snap()
 check('另一个窗口置顶后，本窗口立刻出现置顶组且 P00 在首行', c.firstGroup === 'pinned' && c.firstRow === '周期会话 0', 'group=' + c.firstGroup + ' first=' + c.firstRow)
-console.log(failed === 0 ? '\n周期行 limit 预算 4 条全过 ✅' : '\n有 ' + failed + ' 条没过')
+console.log(failed === 0 ? '\n周期行 limit 预算与周期视图 9 条全过 ✅' : '\n有 ' + failed + ' 条没过')
 await browser.close()
 await server.close()
 process.exit(failed === 0 ? 0 : 1)
