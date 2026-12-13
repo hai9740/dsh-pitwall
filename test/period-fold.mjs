@@ -174,7 +174,9 @@ await page.locator('.dsh-pitwall-search input').fill('车辆维修')
 await page.waitForTimeout(450)
 const searched = await snapshot()
 const pgSearch = searched.groups.find((g) => g.phase === 'periodic')
-check('搜索命中被折叠组里的行时，组临时展开', pgSearch !== undefined && pgSearch.ariaExpanded === 'true' && searched.rows.some((r) => r.title === '车辆维修台账'), pgSearch ? `aria=${pgSearch.ariaExpanded} rows=${searched.rows.map((r) => r.title).join('/')}` : 'NOGROUP')
+// 第188轮 U5：搜索强制展开期间组头不再可点（role=presentation、无 aria-expanded），
+// 但命中的行仍必须显示 —— 这是“临时展开”的新实现方式。
+check('搜索命中被折叠组里的行时，组强制展开且组头不可点', pgSearch !== undefined && pgSearch.fold === null && pgSearch.ariaExpanded === null && searched.rows.some((r) => r.title === '车辆维修台账'), pgSearch ? `fold=${pgSearch.fold} aria=${pgSearch.ariaExpanded} rows=${searched.rows.map((r) => r.title).join('/')}` : 'NOGROUP')
 
 // 清空搜索 → 回到用户手动收起的折叠状态
 await page.locator('.dsh-pitwall-search input').fill('')

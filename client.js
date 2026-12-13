@@ -121,7 +121,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-12-13.14'
+    const BUILD = '2026-12-13.17'
 
     const RAIL_W = 44
     // 窄条一排最多画 10 个槽位（9 颗会话点 + 1 颗「＋N」）。槽位固定，超出时不许悄悄吞掉：
@@ -1047,6 +1047,11 @@ const BOOT_AT = Date.now()
 .${PREFIX}-ans button::before,.${PREFIX}-stopb::before,.${PREFIX}-kidbtn::before{
   content:'';position:absolute;inset:-3px;border-radius:8px;
 }
+/* 第188轮：两颗按钮各自的 24+ 命中区原先是左右对称外扩，3px 视觉间距里两块热区
+   重叠 7px —— 点「允许」右缘会落到「拒绝」上。改成各只向自己外侧扩，视觉尺寸和
+   间距都不动，中间留出 3px 真实空隙。 */
+.${PREFIX}-ans .${PREFIX}-ansy::before{inset:-3px 0 -3px -6px}
+.${PREFIX}-ans .${PREFIX}-ansn::before{inset:-3px -6px -3px 0}
 /* 子会话展开按钮（第 52 轮）：比停止按钮略宽（要放下「8 ▾」），但同样 18px 高，
    这样它不会把行撑高。默认折叠 = 一行都不占，先生说的「太占空间」根治在这。 */
 .${PREFIX}-kidbtn{
@@ -9111,7 +9116,7 @@ function WhaleMark(props) {
         if (periodAll.length > 0) {
           parts.push({
             kind: 'group', phase: 'periodic', count: periodAll.length,
-            collapsible: true, collapsed: periodGroupCollapsed && !periodFilterActive,
+            collapsible: !periodFilterActive, collapsed: periodGroupCollapsed && !periodFilterActive,
           })
           if (!periodGroupCollapsed || periodFilterActive) for (const row of periodRows) parts.push({ kind: 'row', row })
         }
@@ -11406,6 +11411,36 @@ compactW: mode === 'compact',
             setPinned(next)
             writePinned(next)
             closeMenu()
+            // 置顶发生在列表底部时，行被搬到顶部但视口还停在原处 —— 看起来像“没反应”。
+            // React 提交前 DOM 还没换位，等首行真的变了再滚；用轮询而不是猜一个延时。
+            if (!already) {
+              const bodyNow = document.querySelector('.' + PREFIX + '-body')
+              const prevFirst = bodyNow === null ? null : bodyNow.querySelector('.' + PREFIX + '-row')
+              const prevId = prevFirst === null ? null : prevFirst.getAttribute('data-rowid')
+              let tries = 0
+              let seen = false
+              const settle = () => {
+                tries += 1
+                const body = document.querySelector('.' + PREFIX + '-body')
+                const row = body === null ? null : body.querySelector('.' + PREFIX + '-row')
+                if (row !== null && row.getAttribute('data-rowid') !== prevId) {
+                  // 第一帧先等 React 的 useLayoutEffect 做完滚动锚定，下一帧再纠正；
+                  // 否则我们刚设好的 scrollTop 会被紧随其后的锚定补偿盖回去。
+                  if (!seen) {
+                    seen = true
+                    if (tries < 50) window.setTimeout(settle, 20)
+                    return
+                  }
+                  // 新置顶项已经排在第一位；回到列表顶部就是「把它滚进视野」。
+                  // 比按几何差值算更稳：分组头/行高变化不会再把它挤出视口。
+                  body.scrollTop = 0
+                  row.focus({ preventScroll: true })
+                  return
+                }
+                if (tries < 50) window.setTimeout(settle, 20)
+              }
+              window.setTimeout(settle, 0)
+            }
             armUndo({ kind: 'pin', replaced, restore: () => { setPinned(prev); writePinned(prev) } })
           },
         }, pinnedSet.has(menu.rowId) ? t('menuUnpin') : t('menuPin')),
