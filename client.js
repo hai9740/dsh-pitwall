@@ -121,7 +121,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-12-13.25'
+    const BUILD = '2026-12-14.02'
 
     const RAIL_W = 44
     // 窄条一排最多画 10 个槽位（9 颗会话点 + 1 颗「＋N」）。槽位固定，超出时不许悄悄吞掉：
@@ -1247,7 +1247,6 @@ const BOOT_AT = Date.now()
 .${PREFIX}-pv[data-on="1"]{color:var(--bio-ink,#0b1512);background:color-mix(in srgb,var(--bio-mint,#8FE3C0) 58%,transparent);border-color:color-mix(in srgb,var(--bio-mint,#8FE3C0) 78%,transparent)}
 .${PREFIX}-hint{flex:none;padding:5px 10px 6px;font-size:10px;line-height:14px;color:var(--dsw-alias-label-secondary,#8a8f98);border-bottom:1px solid var(--dsw-alias-border-l2,rgba(0,0,0,.08));animation:${PREFIX}-in var(--pw-dur-3) var(--pw-ease-out)}
 .${PREFIX}-body{flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;padding:6px;
-  will-change:scroll-position;
   /* 滚动容器单独提层：弱机上滚动时不再让整张卡片跟着重绘。
      用 layout+paint 而不是 strict：strict 含 size containment，会让 flex 容器
      按内容最小高度塌成 13px（实测），把面板压小；layout+paint 不参与尺寸测量。 */
@@ -1261,6 +1260,8 @@ const BOOT_AT = Date.now()
      行数上限也不必再按高度砍（见 rowLimit 那行）。 */
   scrollbar-width:thin;
   scrollbar-color:var(--pw-scroll-thumb,rgba(140,150,160,.42)) transparent}
+/* 只在手指真的在滚时提层；停下 160ms 摘掉，避免常驻 will-change 白吃显存。 */
+.${PREFIX}-body[data-scrolling="1"]{will-change:scroll-position}
 /* 细滑条：宽 8、拇指圆角、轨道透明，跟面板同色系。border+background-clip
    是为了让拇指比轨道窄 4px、两侧留白，不然贴着边框像一根棍。
    ⚠ 这里必须用 background-color 单属性，不能写 background 简写：
@@ -8361,6 +8362,8 @@ function WhaleMark(props) {
         if (box === null || box === undefined) return undefined
         const onScroll = () => {
           scrollBusyRef.current = true
+          // 只在实际滚动期间提层，停手就摘掉（常驻 will-change 会被 meta 守卫拦）。
+          if (box.getAttribute('data-scrolling') !== '1') box.setAttribute('data-scrolling', '1')
           // 一帧最多算一次「当前组」；事件再密也不放大到 120Hz。
           if (scrollRafRef.current !== 0) return
           scrollRafRef.current = window.requestAnimationFrame(() => {
@@ -8371,6 +8374,7 @@ function WhaleMark(props) {
           window.clearTimeout(scrollTimerRef.current)
           scrollTimerRef.current = window.setTimeout(() => {
             scrollBusyRef.current = false
+            box.removeAttribute('data-scrolling')
             setAtGroup(pendingGroupRef.current)
             setFarScrolled(box.scrollTop > box.clientHeight)
             snapshotLayout(box)
@@ -8379,6 +8383,7 @@ function WhaleMark(props) {
         box.addEventListener('scroll', onScroll, { passive: true })
         return () => {
           box.removeEventListener('scroll', onScroll)
+          box.removeAttribute('data-scrolling')
           if (scrollRafRef.current !== 0) window.cancelAnimationFrame(scrollRafRef.current)
           window.clearTimeout(scrollTimerRef.current)
         }
@@ -9301,11 +9306,11 @@ function WhaleMark(props) {
         // 那条会话在同一次渲染里被 periodAll 排除、又因 restRows=[] 不画，看起来像丢了。
         restRows = normalRowsAllNonPeriod.slice(0, Math.max(0, limit - periodRows.length))
       } else if (mode === 'full') {
-        const periodReserve = periodExpanded && periodAll.length > 0
-          ? Math.min(periodAll.length, Math.max(1, Math.floor(limit / 4)))
-          : 0
+        // R192（产品评审 P1）：普通状态行先占满预算，周期组只吃「剩下的」。
+        // 旧版固定预留 1/4（limit=14 时 3 行）给周期组，14 条活跃时仍会藏掉 3 条正在跑；
+        // 现在活跃行 <= limit 时全部可见，周期组只补足空位（有组头时也占 1 行）。
         const periodBudget = periodExpanded
-          ? Math.min(periodAll.length, Math.max(periodReserve, limit - normalRowsAllNonPeriod.length))
+          ? Math.min(periodAll.length, Math.max(0, limit - normalRowsAllNonPeriod.length))
           : 0
         restRows = normalRowsAllNonPeriod.slice(0, Math.max(0, limit - periodBudget))
         periodRows = periodExpanded ? periodRowsWithin(periodAll, Math.min(periodBudget, Math.max(0, limit - restRows.length))) : []

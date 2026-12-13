@@ -52,10 +52,10 @@ for (const [input, expect] of cases) {
 check('CSV 公式注入：每个危险前缀都真的加了前导单引号',
   ['=1', '+1', '-1', '@1'].every((x) => csv(x).charAt(0) === "'"), '')
 
-// ② 周期行不再绕过 limit：周期组吃一屏预算，置顶组是额外可见、不占这份预算
-check('周期行吃同一份 limit 预算（周期档轮转 + 普通行优先，置顶不占预算）',
+// ② 周期行不再绕过 limit：普通活跃行先占预算，周期组只补空位，置顶组额外可见不占预算
+check('周期行吃同一份 limit 预算（普通活跃行优先，周期只补空位，置顶不占预算）',
   /function periodRowsWithin\(rows, budget\)/.test(code)
-  && /Math\.floor\(limit \/ 4\)/.test(code)
+  && /Math\.max\(0, limit - normalRowsAllNonPeriod\.length\)/.test(code)
   && /Math\.max\(0, limit - restRows\.length\)/.test(code), '')
 check('周期组头只数总数 periodAll.length，不数组内已画条数',
   /count:\s*periodAll\.length/.test(code), '')
