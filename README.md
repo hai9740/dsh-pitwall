@@ -24,13 +24,14 @@ D:\Documents\deepseek-harness\default-workspace\dsh-pitwall-src
 
 | 文件 | 作用 |
 | --- | --- |
-| `index.js` | Host 半边：`GET /plugin/dsh-pitwall/state` 一次快照读 12 个投影（用量/上下文/续跑/计划/目标/待办/模型/会话元数据/turn 边界/统计/工作目录/标题）；另有 `GET /tokens`（旧版兼容）、`GET|POST /trash`、`GET|POST /archive`、`POST /cancel`（可选能力） |
+| `index.js` | Host 半边：`GET /plugin/dsh-pitwall/state` 一次快照读 12 个投影（用量/上下文/续跑/计划/目标/待办/模型/会话元数据/turn 边界/统计/工作目录/标题）；另有 `GET /tokens`（旧版兼容）、`GET|POST /trash`、`GET|POST /archive`（返回 `ids` + 带标题的 `items`）、`POST /cancel`（可选能力） |
 | `client.js` | 全部界面逻辑：浮窗组件、排序、token 显示、切换会话、样式、内置中英文字典 |
 | `cordis.patch.yml` | 插入 `dsh-pitwall` 一行 |
 | `locale/*.json` | 插件市场与插件页显示的标题、说明、详情页指向 |
 | `docs/DETAIL.md` | 插件详情页正文 |
 | `docs/VERIFY-AFTER-RESTART.md` | 批量改动后的真机对照清单（客户端模块缓存换不掉，改完要重启才看得到；照这张表逐项对） |
 | `docs/R183-HOST-HARDENING.md` | 第 183 轮宿主数据安全：回收站回滚、还原冲突、路径穿越、id 变体扫描、单组超时 |
+| `docs/R187-ARCHIVE-LIST.md` | 第 187 轮已归档会话逐条恢复：宿主 `items` 协议、标题回退、面板交互与测试 |
 | `test/smoke.mjs` | 客户端离线测试（渲染 / 排序 / 拖动 / 搜索 / 演示等） |
 | `test/host.mjs` | 宿主半边投影折叠测试 |
 | `test/dock.mjs` | 贴边纯计算测试（展开 / 收起 / 量不到 / 兜底） |

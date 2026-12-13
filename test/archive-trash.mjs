@@ -35,6 +35,7 @@ const ROWS = [
 const HOST_SCRIPT = `
   window.__reqs = []
   window.__archived = []
+  window.__archivedTitles = { idle1: '安静的会话', idle2: '另一条安静的', run1: '正在跑的会话' }
   window.__trash = []
   window.__mode = { archiveFail: '', archive404: false }
   window.fetch = function (url, opts) {
@@ -42,7 +43,7 @@ const HOST_SCRIPT = `
     var m = (opts && opts.method) ? opts.method.toUpperCase() : 'GET'
     if (u.indexOf('/plugin/dsh-pitwall/archive') >= 0) {
       if (window.__mode.archive404) return Promise.resolve({ ok: false, status: 404, json: function () { return Promise.resolve(null) } })
-      if (m === 'GET') return Promise.resolve({ ok: true, status: 200, json: function () { return Promise.resolve({ ok: true, available: true, ids: window.__archived.slice() }) } })
+      if (m === 'GET') return Promise.resolve({ ok: true, status: 200, json: function () { return Promise.resolve({ ok: true, available: true, ids: window.__archived.slice(), items: window.__archived.map(function (id) { return { id: id, title: window.__archivedTitles[id] || '' } }) }) } })
       var body = {}
       try { body = JSON.parse(opts.body) } catch (e) {}
       window.__reqs.push({ route: 'archive', action: body.action, sessionId: body.sessionId, hasStop: body.stopActivity !== undefined })
@@ -51,7 +52,7 @@ const HOST_SCRIPT = `
       }
       if (body.action === 'archive') { if (window.__archived.indexOf(body.sessionId) < 0) window.__archived.push(body.sessionId) }
       else if (body.action === 'unarchive') { window.__archived = window.__archived.filter(function (x) { return x !== body.sessionId }) }
-      return Promise.resolve({ ok: true, status: 200, json: function () { return Promise.resolve({ ok: true, ids: window.__archived.slice() }) } })
+      return Promise.resolve({ ok: true, status: 200, json: function () { return Promise.resolve({ ok: true, ids: window.__archived.slice(), items: window.__archived.map(function (id) { return { id: id, title: window.__archivedTitles[id] || '' } }) }) } })
     }
     if (u.indexOf('/plugin/dsh-pitwall/trash') >= 0) {
       if (m === 'GET') return Promise.resolve({ ok: true, status: 200, json: function () { return Promise.resolve({ ok: true, items: window.__trash.slice() }) } })
@@ -190,6 +191,55 @@ try {
     check(after.archived.indexOf('idle1') >= 0, '宿主侧真的收到并记下了', after.archived.join(','))
     check(after.hasIdle === false, '归档成功后那一行从列表消失')
     check(after.foot.indexOf('已归档') >= 0, '底栏出现「已归档」入口', after.foot.slice(0, 60))
+
+    // R187 产品 P3：归档不能只能一键全放，点开必须能认出谁是谁、单条恢复
+    await page.evaluate(() => {
+      const btn = document.querySelector('.dsh-pitwall-archived')
+      if (btn !== null) btn.click()
+    })
+    await page.waitForTimeout(500)
+    const panel = await page.evaluate(() => {
+      const pop = document.querySelector('.dsh-pitwall-archivepop')
+      const rows = pop === null ? [] : Array.from(pop.querySelectorAll('.dsh-pitwall-archivepop-row'))
+      return {
+        exists: pop !== null,
+        heading: pop === null ? '' : (pop.querySelector('.dsh-pitwall-archivepop-heading')?.textContent || ''),
+        titles: rows.map((r) => (r.querySelector('.dsh-pitwall-archivepop-title')?.textContent || '')),
+        buttons: rows.map((r) => (r.querySelector('.dsh-pitwall-archivepop-btn')?.textContent || '')),
+      }
+    })
+    check(panel.exists, '点「已归档」打开清单面板')
+    check(panel.heading.indexOf('已归档 1') >= 0, '面板标题显示归档条数', panel.heading)
+    check(panel.titles.length === 1 && panel.titles[0] === '安静的会话', '面板按标题认出归档的是哪条', JSON.stringify(panel.titles))
+    check(panel.buttons.length === 1 && panel.buttons[0] === '取消归档', '每条都有单独「取消归档」', JSON.stringify(panel.buttons))
+    if (process.env.PITWALL_SHOT_DIR) {
+      const fs = await import('node:fs')
+      const path = await import('node:path')
+      fs.mkdirSync(process.env.PITWALL_SHOT_DIR, { recursive: true })
+      const card = await page.$('.dsh-pitwall-card')
+      if (card !== null) await card.screenshot({ path: path.join(process.env.PITWALL_SHOT_DIR, 'archive-panel.png') })
+    }
+
+    await page.evaluate(() => {
+      const btn = document.querySelector('.dsh-pitwall-archivepop-btn')
+      if (btn !== null) btn.click()
+    })
+    await page.waitForTimeout(700)
+    const restored = await page.evaluate(() => {
+      const reqs = window.__reqs.filter((r) => r.route === 'archive')
+      const foot = document.querySelector('.dsh-pitwall-foot')
+      return {
+        reqs,
+        archived: window.__archived.slice(),
+        panel: document.querySelector('.dsh-pitwall-archivepop') !== null,
+        foot: foot === null ? '' : foot.textContent,
+      }
+    })
+    check(restored.reqs.length === 2 && restored.reqs[1].action === 'unarchive' && restored.reqs[1].sessionId === 'idle1',
+      '单条恢复只对那一条发 unarchive', JSON.stringify(restored.reqs))
+    check(restored.archived.length === 0, '宿主归档集合真的空了', restored.archived.join(','))
+    check(restored.panel === false, '恢复后清单面板自动收起')
+    check(restored.foot.indexOf('已归档') < 0, '底栏「已归档」入口随之为空', restored.foot.slice(0, 60))
 
     ctx.close()
   }

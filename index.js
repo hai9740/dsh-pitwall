@@ -39,7 +39,7 @@ export const name = 'dsh-pitwall'
 export const inject = ['webServer']
 // 宿主构建标记：和 client.js 的 BUILD 一起更新。
 // 两边不一致 = 服务端是新的、浏览器还在用旧模块（缓存），排查时一眼可判。
-const HOST_BUILD = '2026-12-13.12'
+const HOST_BUILD = '2026-12-13.14'
 
 // ⚠ 模块加载时算一次 index.js 自己的 sha256（第 126 轮，产品对标十二审）。
 // 为什么需要它：HOST_BUILD 是**手写**的版本串，只在 bump-build 时变。
@@ -1503,11 +1503,18 @@ export function apply(ctx) {
 					return null
 				}
 			}
+			// R187：已归档会话只给 id，底栏的「已归档 N」就没法逐条认人，更没法单条恢复。
+			// 标题从投影缓存读（和回收站清单同一个来源），拿不到就退回空串，不编。
+			const itemsOf = async () => {
+				const ids = idsOf()
+				if (ids === null) return null
+				return Promise.all(ids.map(async (id) => ({ id, title: await titleOfProjection(id) })))
+			}
 			let out
 			if (req.method === 'GET') {
 				out = hasArchive
-					? { ok: true, available: true, ids: idsOf() }
-					: { ok: true, available: false, ids: [], error: 'workspaceRegistry-unavailable' }
+					? { ok: true, available: true, ids: idsOf(), items: await itemsOf() }
+					: { ok: true, available: false, ids: [], items: [], error: 'workspaceRegistry-unavailable' }
 			} else if (req.method === 'POST') {
 				let raw = ''
 				await new Promise((resolve) => {
@@ -1539,7 +1546,7 @@ export function apply(ctx) {
 						// 那种情况如实把 code 报回去，客户端据此说「它在跑，先停一下」。
 						if (action === 'archive') await registry.archiveSession(sessionId)
 						else await registry.unarchiveSession(sessionId)
-						out = { ok: true, ids: idsOf() }
+						out = { ok: true, ids: idsOf(), items: await itemsOf() }
 					} catch (error) {
 						const code = error !== null && error !== undefined && typeof error.code === 'string' ? error.code : ''
 						const rpc = error !== null && error !== undefined && error.rpcError !== null && typeof error.rpcError === 'object'

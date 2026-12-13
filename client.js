@@ -121,7 +121,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-12-13.12'
+    const BUILD = '2026-12-13.14'
 
     const RAIL_W = 44
     // 窄条一排最多画 10 个槽位（9 颗会话点 + 1 颗「＋N」）。槽位固定，超出时不许悄悄吞掉：
@@ -280,7 +280,11 @@ const BOOT_AT = Date.now()
         archiveN: '已归档',
         archiveRestore: '取消归档',
         archiveRestored: '已取消归档',
-        archiveRestoreHint: '把归档的会话取消归档，让它们回到列表（文件一直都在，没删过）',
+        archiveRestoreHint: '点开已归档清单，逐条或全部取消归档（文件一直都在，没删过）',
+        archivePanelTitle: '已归档会话',
+        archiveLoading: '正在读取归档清单…',
+        archiveEmpty: '没有读到归档清单，稍后再点一次',
+        archiveRestoreAll: '全部取消归档',
         archiveBusy: '这个会话还在跑，先把它的活停下来再归档',
         archiveFailed: '归档没成功',
         archiveUnavailable: '这个宿主不支持归档',
@@ -543,7 +547,11 @@ const BOOT_AT = Date.now()
         archiveN: 'Archived',
         archiveRestore: 'Unarchive',
         archiveRestored: 'Unarchived',
-        archiveRestoreHint: 'Bring archived sessions back to the list (files were never deleted)',
+        archiveRestoreHint: 'Open the archived list and unarchive one by one or all (files were never deleted)',
+        archivePanelTitle: 'Archived sessions',
+        archiveLoading: 'Loading archived sessions…',
+        archiveEmpty: 'Could not load the archived list; try again',
+        archiveRestoreAll: 'Unarchive all',
         archiveBusy: 'This session is still running; stop it before archiving',
         archiveFailed: 'Archive failed',
         archiveUnavailable: 'This host does not support archiving',
@@ -2000,6 +2008,16 @@ const BOOT_AT = Date.now()
 .${PREFIX}-snap{position:fixed;top:0;bottom:0;width:3px;border-radius:2px;background:var(--dsw-alias-brand-primary,#1476ff);opacity:0;pointer-events:none;z-index:59;transition:opacity var(--pw-dur-2) var(--pw-ease-std)}
 .${PREFIX}-snap[data-on="1"]{opacity:.6}
 .${PREFIX}-menu{position:fixed;z-index:70;min-width:132px;max-height:calc(100vh - 16px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:3px;border-radius:10px;background:var(--dsw-alias-card-fill,#fff);border:1px solid var(--dsw-alias-border-l2,rgba(0,0,0,.12));box-shadow:0 12px 30px rgb(0 0 0 / .22);animation:${PREFIX}-in var(--pw-dur-2) var(--pw-ease-out)}
+/* R187：已归档清单（卡片内、底栏上方），逐条恢复；不抢右键菜单的浮层层级 */
+.${PREFIX}-archivepop{flex:none;margin:0 8px 6px;max-height:190px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:4px;border-radius:9px;background:var(--bio-surface-2,var(--dsw-alias-card-fill,#fff));border:1px solid var(--bio-hair,var(--dsw-alias-border-l2,rgba(0,0,0,.12)));box-shadow:0 8px 20px rgb(0 0 0 / .16);animation:${PREFIX}-in var(--pw-dur-2) var(--pw-ease-out)}
+.${PREFIX}-archivepop-head{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:2px 4px 4px;margin-bottom:3px;border-bottom:1px solid var(--bio-hair,var(--dsw-alias-border-l2,rgba(0,0,0,.08)))}
+.${PREFIX}-archivepop-heading{font-size:10px;font-weight:700;color:var(--bio-ink-3,var(--dsw-alias-label-secondary,#8a8f98))}
+.${PREFIX}-archivepop-all{all:unset;cursor:pointer;flex:none;font-size:10px;line-height:1;padding:2px 4px;border-radius:4px;color:var(--dsw-alias-brand-primary,#1476ff)}
+.${PREFIX}-archivepop-row{display:flex;align-items:center;gap:6px;padding:3px 4px;border-radius:5px}
+.${PREFIX}-archivepop-row:hover{background:var(--pw-tint-soft,rgba(127,217,180,.10))}
+.${PREFIX}-archivepop-title{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10.5px;color:var(--bio-ink,var(--dsw-alias-label-primary,#222))}
+.${PREFIX}-archivepop-btn{all:unset;cursor:pointer;flex:none;font-size:9.5px;line-height:1;padding:3px 6px;border-radius:5px;color:var(--dsw-alias-brand-primary,#1476ff);background:var(--pw-tint-soft,rgba(127,217,180,.10))}
+.${PREFIX}-archivepop-empty{padding:8px 6px;font-size:10px;color:var(--dsw-alias-label-secondary,#8a8f98)}
 .${PREFIX}-menu button{all:unset;display:block;width:100%;box-sizing:border-box;cursor:pointer;font-size:10.8px;line-height:1;padding:6px 8px;border-radius:6px;color:var(--dsw-alias-label-primary,#222)}
 .${PREFIX}-menu button:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.06))}
 .${PREFIX}-menu button[data-disabled="1"]{opacity:.45;cursor:not-allowed}
@@ -7965,6 +7983,10 @@ function WhaleMark(props) {
       // 它与「隐藏」区别在于：隐藏是本地偏好，归档是宿主上的真状态（文件还在，可取消）。
       // 但画列表时要一起跳过，所以下面合成一个 skipIds 传给 buildRows。
       const [archivedIds, setArchivedIds] = React.useState(() => new Set(ACTIVE_ARCHIVED))
+      // R187：底栏「已归档 N」不再只能一键全放。点开先拉一次带标题的清单，
+      // 每条给「取消归档」；标题读不到时显示 id 尾号，绝不用假名糊过去。
+      const [archivedItems, setArchivedItems] = React.useState(null)
+      const [archiveOpen, setArchiveOpen] = React.useState(false)
       // 回收站里有多少条（第 151 轮）。只存个数 + id 列表：
       // 还原要按 id 逐条发，底栏要显示个数，两者够用。
       const [trashIds, setTrashIds] = React.useState([])
@@ -9753,6 +9775,28 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
         showFlash(text)
       }
 
+      // 宿主回的归档集合统一从这里入状态：ids 决定哪些行不画，items 决定
+      // 「已归档」面板里能认出谁。老宿主没有 items 就退化成 id 尾号，不编标题。
+      const applyArchivedPayload = (out) => {
+        const ids = Array.isArray(out.ids) ? out.ids.filter((x) => typeof x === 'string') : null
+        if (ids !== null) setArchivedIds(new Set(ids))
+        if (Array.isArray(out.items)) {
+          setArchivedItems(out.items.filter((x) => x !== null && typeof x === 'object' && typeof x.id === 'string').map((x) => ({
+            id: x.id,
+            title: typeof x.title === 'string' ? x.title : '',
+          })))
+        } else if (ids !== null) {
+          setArchivedItems(ids.map((id) => ({ id, title: '' })))
+        }
+      }
+
+      const loadArchived = () => {
+        getJson(writeRouteUrl('archive')).then((r) => {
+          if (r.net || r.out === null || r.out === undefined || r.out.ok !== true) return
+          applyArchivedPayload(r.out)
+        })
+      }
+
       const doArchive = (id, un) => {
         closeMenu()
         if (ARCHIVE_AVAILABLE !== true) { flashSoon(t('archiveUnavailable')); return }
@@ -9773,7 +9817,7 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
           }
           if (un !== true) focusRowNear(id)
           // 用宿主回报的集合，而不是本地猜的那一份
-          if (Array.isArray(r.out.ids)) setArchivedIds(new Set(r.out.ids.filter((x) => typeof x === 'string')))
+          if (Array.isArray(r.out.ids) || Array.isArray(r.out.items)) applyArchivedPayload(r.out)
           else {
             setArchivedIds((prev) => {
               const next = new Set(prev)
@@ -9782,6 +9826,8 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
               return next
             })
           }
+          // 老宿主只回 ids；再拉一次带标题的清单，让面板里不是一串 uuid
+          if (!Array.isArray(r.out.items)) loadArchived()
         })
       }
 
@@ -9861,7 +9907,22 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
         return undefined
       }, [])
 
-      // 取消归档：底栏那个「已归档 N」点一下，把集合里的都放回来
+      // 归档/恢复后集合归零，面板自动收起——否则会在空列表上留一个壳
+      React.useEffect(() => {
+        if (archivedIds.size === 0 && archiveOpen) setArchiveOpen(false)
+      }, [archivedIds.size, archiveOpen])
+
+      // 取消归档：底栏「已归档 N」先打开清单，逐条恢复或一次全放。
+      const toggleArchivePanel = () => {
+        if (archiveOpen) {
+          setArchiveOpen(false)
+          return
+        }
+        setArchivedItems(null)
+        loadArchived()
+        setArchiveOpen(true)
+      }
+
       const unarchiveAll = () => {
         if (archivedIds.size === 0) return
         if (ARCHIVE_AVAILABLE !== true) { flashSoon(t('archiveUnavailable')); return }
@@ -9872,9 +9933,17 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
           postJson(writeRouteUrl('archive'), { action: 'unarchive', sessionId: id }).then((r) => {
             const ok = r.net === false && r.out !== null && r.out !== undefined && r.out.ok === true
             if (!ok) bad += 1
-            else if (Array.isArray(r.out.ids)) setArchivedIds(new Set(r.out.ids.filter((x) => typeof x === 'string')))
+            else if (Array.isArray(r.out.ids) || Array.isArray(r.out.items)) applyArchivedPayload(r.out)
             left -= 1
-            if (left === 0) flashSoon(bad === 0 ? t('archiveRestored') : t('archiveFailed') + ' ' + String(bad))
+            if (left === 0) {
+              if (bad === 0) {
+                setArchivedItems([])
+                setArchiveOpen(false)
+              } else {
+                loadArchived()
+              }
+              flashSoon(bad === 0 ? t('archiveRestored') : t('archiveFailed') + ' ' + String(bad))
+            }
           })
         })
       }
@@ -10925,6 +10994,40 @@ compactW: mode === 'compact',
                     },
                   }))),
               ),
+              // R187：已归档清单——只给「全部取消归档」等于逼用户全放。
+              // 面板逐条列标题 + 单条恢复；标题拿不到时显示 id 尾号，不做假名。
+              archiveOpen && archivedIds.size > 0
+                ? h('div', {
+                  className: PREFIX + '-archivepop',
+                  role: 'group',
+                  'aria-label': t('archivePanelTitle'),
+                },
+                h('div', { className: PREFIX + '-archivepop-head' },
+                  h('span', { className: PREFIX + '-archivepop-heading' }, t('archiveN') + ' ' + String(archivedIds.size)),
+                  h('button', {
+                    type: 'button',
+                    className: PREFIX + '-archivepop-all',
+                    onClick: unarchiveAll,
+                  }, t('archiveRestoreAll')),
+                ),
+                archivedItems === null
+                  ? h('div', { className: PREFIX + '-archivepop-empty' }, t('archiveLoading'))
+                  : archivedItems.length === 0
+                    ? h('div', { className: PREFIX + '-archivepop-empty' }, t('archiveEmpty'))
+                    : archivedItems.map((item) => {
+                    const label = item.title !== '' ? item.title : t('newSession') + ' · ' + item.id.slice(-8)
+                    return h('div', { key: 'ap-' + item.id, className: PREFIX + '-archivepop-row' },
+                      h('span', { className: PREFIX + '-archivepop-title', title: item.title !== '' ? item.title : item.id }, label),
+                      h('button', {
+                        type: 'button',
+                        className: PREFIX + '-archivepop-btn',
+                        'aria-label': t('archiveRestore') + ' ' + label,
+                        onClick: () => doArchive(item.id, true),
+                      }, t('archiveRestore')),
+                    )
+                  }),
+                )
+                : null,
             h(
               'div',
               { className: PREFIX + '-foot' },
@@ -11016,14 +11119,15 @@ compactW: mode === 'compact',
                   onClick: restoreHidden,
                 }, t('hiddenN') + ' ' + String(hiddenIds.size) + ' · ' + t('hiddenRestore'))
                 : null,
-              // 归档了也得留回来的路（第 151 轮）。点一下全部取消归档。
+              // 归档了也得留回来的路（第 151 轮）。R187 起点开清单，可逐条恢复或全放。
               // 只在真有归档时出现 —— 否则底栏平常就占着两格，弱机上每一像素都算成本。
               archivedIds.size > 0
                 ? h('button', {
                   type: 'button',
                   className: PREFIX + '-more ' + PREFIX + '-archived',
                   title: t('archiveRestoreHint'),
-                  onClick: unarchiveAll,
+                  'aria-expanded': archiveOpen ? 'true' : 'false',
+                  onClick: toggleArchivePanel,
                 }, t('archiveN') + ' ' + String(archivedIds.size) + ' · ' + t('archiveRestore'))
                 : null,
               // 回收站同理：进门之后必须能出来。还原要逐条 POST，所以按钮文案说「全部还原」。
