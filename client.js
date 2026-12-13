@@ -121,7 +121,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-12-13.08'
+    const BUILD = '2026-12-13.10'
 
     const RAIL_W = 44
     // 窄条一排最多画 10 个槽位（9 颗会话点 + 1 颗「＋N」）。槽位固定，超出时不许悄悄吞掉：
@@ -324,6 +324,7 @@ const BOOT_AT = Date.now()
         otherScopeHint: '当前只看本工作区；点一下看全部',
         demoTag: '演示',
         srWaiting: '个会话待处理',
+    srDone: '个已完成',
         groupWait: '要你管',
         groupFail: '失败了',
         groupRun: '正在跑',
@@ -398,6 +399,8 @@ const BOOT_AT = Date.now()
         hitBranch: '分支',
         hitId: 'ID',
         keyHelpTitle: '快捷键',
+        filterGroup: '会话筛选',
+        scopeGroup: '显示范围',
         // 窄版（264px）表头放不下四个字：实测文字宽会被压到 0。
         titleShort: '看板',
         keyHelp: '打开/关闭本表',
@@ -580,6 +583,7 @@ const BOOT_AT = Date.now()
         otherScopeHint: 'Showing this workspace only; click to see all',
         demoTag: 'DEMO',
         srWaiting: ' sessions waiting',
+    srDone: ' done',
         groupWait: 'Needs you',
         groupFail: 'Failed',
         groupRun: 'Running',
@@ -650,6 +654,8 @@ const BOOT_AT = Date.now()
         hitBranch: 'branch',
         hitId: 'ID',
         keyHelpTitle: 'Shortcuts',
+        filterGroup: 'Session filters',
+        scopeGroup: 'Scope',
         titleShort: 'Board',
         keyHelp: 'Toggle this list',
         keySearch: 'Focus search',
@@ -1025,6 +1031,12 @@ const BOOT_AT = Date.now()
 .${PREFIX}-stopb[data-armed="1"]{background:rgba(201,138,143,.24);color:var(--bio-rose,#C98A8F);border-color:var(--bio-rose,#C98A8F)}
 .${PREFIX}-stopb[data-busy="1"]{opacity:.6;cursor:progress}
 .${PREFIX}-stopb:focus-visible{outline:2px solid var(--bio-mint,#7FD9B4);outline-offset:var(--pw-focus-offset-tight)}
+/* 第185轮无障碍：18px 视觉尺寸保持不变（不能撑高窄行），但用透明伪元素把
+   实际可点区域扩到 24×24，触屏/手抖的用户不用瞄准 18px 的小方块。 */
+.${PREFIX}-ans button,.${PREFIX}-stopb,.${PREFIX}-kidbtn{position:relative}
+.${PREFIX}-ans button::before,.${PREFIX}-stopb::before,.${PREFIX}-kidbtn::before{
+  content:'';position:absolute;inset:-3px;border-radius:8px;
+}
 /* 子会话展开按钮（第 52 轮）：比停止按钮略宽（要放下「8 ▾」），但同样 18px 高，
    这样它不会把行撑高。默认折叠 = 一行都不占，先生说的「太占空间」根治在这。 */
 .${PREFIX}-kidbtn{
@@ -1764,7 +1776,7 @@ const BOOT_AT = Date.now()
    等了多久并入副标题开头，演示标记也挪到副标题（避免误判）。
    ✅ 好处：右侧不再占 ~60px，标题能显示更长。
    ⚠ 读屏 aria-label 仍带完整状态文字，信息平权不打折。 */
-.${PREFIX}-empty{padding:18px 12px;text-align:center;font-size:11px;color:var(--dsw-alias-label-secondary,#8a8f98)}
+.${PREFIX}-empty{padding:18px 12px;text-align:center;font-size:11px;color:var(--bio-ink-2,var(--dsw-alias-label-secondary,#8a8f98))}
 /* 第184轮·视觉 11-5：空态不再只有一行灰字。三颗呼吸点组成一个「静默信号」，
    下面才是主文案，最后是清筛选/搜索的出口。 */
 .${PREFIX}-emptyart{width:42px;height:42px;margin:0 auto 9px;border-radius:50%;display:flex;align-items:center;justify-content:center;gap:4px;border:1px solid var(--bio-hair,rgba(255,255,255,.10));background:radial-gradient(circle at 50% 45%,var(--bio-mint-soft,rgba(127,217,180,.10)) 0%,transparent 68%)}
@@ -1950,7 +1962,7 @@ const BOOT_AT = Date.now()
 [data-skin]:not([data-skin="none"]) .${PREFIX}-group[data-phase="done"] u{background:var(--bio-cyan)!important}
 [data-skin]:not([data-skin="none"]) .${PREFIX}-group[data-phase="idle"] u,
 [data-skin]:not([data-skin="none"]) .${PREFIX}-group[data-phase="pinned"] u{background:var(--bio-ink-3)!important}
-.${PREFIX}-group b{font-weight:600;color:var(--dsw-alias-label-secondary,#8a8f98);font-variant-numeric:tabular-nums}
+.${PREFIX}-group b{font-weight:600;color:var(--bio-ink-2,var(--dsw-alias-label-secondary,#8a8f98));font-variant-numeric:tabular-nums}
 .${PREFIX}-group:first-child{padding-top:2px}
 /* 周期任务组头（第 170 轮）：整行可点折叠。只加 cursor / 焦点环 / 箭头，
    不额外增高层高——组头的 padding 与普通组头完全一致。 */
@@ -3538,8 +3550,8 @@ const BOOT_AT = Date.now()
   height:1px;margin:3px 6px;background:rgba(127,217,180,.14);
 }
 .dsh-pitwall-menu[data-skin]:not([data-skin="none"]) .dsh-pitwall-menu-label{
-  padding:1px 8px 2px;font-size:8.2px;letter-spacing:.10em;
-  color:var(--bio-ink-2);opacity:.5;text-transform:uppercase;
+  padding:1px 8px 2px;font-size:9px;letter-spacing:.10em;
+  color:var(--bio-ink-3);opacity:.92;text-transform:uppercase;
 }
 .dsh-pitwall-menu[data-skin]:not([data-skin="none"]) button[data-danger="1"]{
   color:#FF8F97;font-weight:700;
@@ -4136,6 +4148,21 @@ h2 em{font-style:normal;color:var(--bio-ink-3);text-transform:none;letter-spacin
 [data-skin]:not([data-skin="none"]) .dsh-pitwall-menu button{color:var(--bio-ink)}
 [data-skin]:not([data-skin="none"]) .dsh-pitwall-menu .dsh-pitwall-menu-label{color:var(--bio-ink-3)}
 
+/* 第185轮视觉 V2：jade/cyber 的卡面规则写在基准绿底之前，同特异性被后面的基准规则压掉，
+   三个深色皮肤 computed 背景逐字相同。这里在 SKIN:END 前补最后一道，确保「面」真的不同。 */
+body[data-ds-dark-theme] [data-skin="jade"]:not([data-skin="none"]) .dsh-pitwall-card,
+body[data-ds-dark-theme] [data-skin="jade"]:not([data-skin="none"]) .dsh-pitwall-rail,
+html[style*="color-scheme: dark"] body [data-skin="jade"]:not([data-skin="none"]) .dsh-pitwall-card,
+html[style*="color-scheme: dark"] body [data-skin="jade"]:not([data-skin="none"]) .dsh-pitwall-rail{
+  background:linear-gradient(180deg,rgb(22,52,38) 0%,rgb(13,33,24) 46%,rgb(7,19,14) 100%)!important;
+}
+body[data-ds-dark-theme] [data-skin="cyber"]:not([data-skin="none"]) .dsh-pitwall-card,
+body[data-ds-dark-theme] [data-skin="cyber"]:not([data-skin="none"]) .dsh-pitwall-rail,
+html[style*="color-scheme: dark"] body [data-skin="cyber"]:not([data-skin="none"]) .dsh-pitwall-card,
+html[style*="color-scheme: dark"] body [data-skin="cyber"]:not([data-skin="none"]) .dsh-pitwall-rail{
+  background:linear-gradient(180deg,rgb(10,19,36) 0%,rgb(5,10,21) 52%,rgb(2,5,12) 100%)!important;
+}
+
 /* ══════ SKIN:END ══════ */
 
 /* 深夜覆盖：比上面那组多一个 [data-hour="night"]，特异性更高，能盖住。
@@ -4230,6 +4257,9 @@ html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitw
 html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin="patina"]:not([data-skin="none"]){--bio-light-bg:linear-gradient(160deg,#FDFAF5 0%,#FAF6EF 48%,#F2EADF 100%)}
 html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin="night"]:not([data-skin="none"]){--bio-light-bg:linear-gradient(160deg,#F7F9FE 0%,#F3F6FC 48%,#E8EEF8 100%)}
 html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin="indigo"]:not([data-skin="none"]){--bio-light-bg:linear-gradient(160deg,#F8FAFE 0%,#F2F5FC 48%,#E6ECF8 100%)}
+/* 第185轮视觉 V1：body 用的是 --bio-well，浅色基础块把它写死成同一块 rgba(236,242,252,.96)，
+   八套浅色主题的面因此全被盖住。这里把 well 指回每套自己的 --bio-light-bg。 */
+html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin]:not([data-skin="none"]){--bio-well:var(--bio-light-bg)}
 html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin]:not([data-skin="none"]) .dsh-pitwall-card::before,
 html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin]:not([data-skin="none"]) .dsh-pitwall-rail::before{
   opacity:.38;
@@ -5194,6 +5224,12 @@ const PROVIDER_NAME = {
       }
       const byId = PROVIDER_BY_ID[low]
       if (byId !== undefined) return { key: byId, name: PROVIDER_NAME[byId] || byId, mono: '', img: PROVIDER_IMG[byId] || '' }
+      // 第185轮产品评审：认不出的来源不能「什么都不画」——那一行就看不出是谁在跑。
+      // 给一个中立问号 + 把原始 provider/model 写进 title，至少肉眼能区分「未知」与「没填」。
+      if (pid !== '' || mid !== '') {
+        const label = pid !== '' ? pid : mid
+        return { key: 'unknown', name: label, mono: '?', img: '' }
+      }
       return null
     }
 
@@ -7430,7 +7466,7 @@ function WhaleMark(props) {
           // 第178轮：原来这里是 role=button，但行里还放着「展开子会话」的真按钮——
           // button 里套 button 是无效 ARIA（读屏会把子按钮当装饰吞掉）。行本身是列表项，
           // 用 listitem + tabIndex 保留「整行可聚焦、回车打开」，子按钮仍是合法后代。
-          role: 'listitem',
+          role: 'group',
           tabIndex: tabIndex,
           'aria-label': label,
           'aria-current': row.isCurrent ? 'true' : undefined,
@@ -8794,6 +8830,11 @@ function WhaleMark(props) {
           if (expanded) {
             setExpanded(false)
             writeFlag(EXPAND_KEY, false)
+            // 第185轮无障碍：Esc 收起面板后焦点不能掉回 BODY，交给窄条主数字。
+            window.setTimeout(() => {
+              const el = document.querySelector('.' + PREFIX + '-railstat')
+              if (el !== null && el !== undefined && typeof el.focus === 'function') { try { el.focus() } catch (_) {} }
+            }, 30)
           }
         }
         document.addEventListener('keydown', onKey)
@@ -9661,7 +9702,21 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
         closeMenu()
         armUndo({ kind: 'hide', restore: () => { setHiddenIds(prev); writeHidden(prev) } })
       }
+      // 第185轮无障碍/交互：隐藏、归档、回收站会让整行从 DOM 消失，焦点不能掉回 BODY。
+      // 先记住这一行原来的位置，等 React 重渲染后聚焦最近的相邻行（没有就列表首行）。
+      const focusRowNear = (id) => {
+        const all = Array.prototype.slice.call(document.querySelectorAll('.' + PREFIX + '-body .' + PREFIX + '-row'))
+        const at = all.findIndex((el) => el.getAttribute('data-rowid') === id)
+        window.setTimeout(() => {
+          const now = Array.prototype.slice.call(document.querySelectorAll('.' + PREFIX + '-body .' + PREFIX + '-row'))
+          if (now.length === 0) return
+          const i = at < 0 ? 0 : Math.min(at, now.length - 1)
+          if (typeof now[i].focus === 'function') { try { now[i].focus() } catch (_) {} }
+        }, 70)
+      }
+
       const hideOne = (id) => {
+        focusRowNear(id)
         closeMenu()
         const prev = new Set(hiddenIds)
         const next = new Set(hiddenIds)
@@ -9709,6 +9764,7 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
                 : t('archiveFailed'))
             return
           }
+          if (un !== true) focusRowNear(id)
           // 用宿主回报的集合，而不是本地猜的那一份
           if (Array.isArray(r.out.ids)) setArchivedIds(new Set(r.out.ids.filter((x) => typeof x === 'string')))
           else {
@@ -9727,6 +9783,7 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
         postJson(writeRouteUrl('trash'), { action: 'trash', sessionId: id }).then((r) => {
           if (r.net || r.out === null || r.out === undefined) { flashSoon(t('trashFailed')); return }
           if (r.out.ok !== true) { flashSoon(t('trashFailed')); return }
+          focusRowNear(id)
           // 搬完立刻从列表里摘掉（宿主下一次 /state 就不会再有这条了，
           // 但两次轮询之间有 20 秒，不摘的话用户会觉得点了没反应）
           setArchivedIds((prev) => {
@@ -10395,7 +10452,12 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
               // 把改名取消的同时顺手把整个面板收起（实测 expanded 变 "0"）。
               e.preventDefault()
               e.stopPropagation()
+              const backTo = renaming.id
               setRenaming(null)
+              window.setTimeout(() => {
+                const el = document.querySelector('.' + PREFIX + '-body .' + PREFIX + '-row[data-rowid="' + backTo + '"]')
+                if (el !== null && el !== undefined && typeof el.focus === 'function') { try { el.focus() } catch (_) {} }
+              }, 40)
             }
                   },
                   onBlur: () => commitRename(),
@@ -10404,21 +10466,30 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
             h(
               'div',
               Object.assign({ className: PREFIX + '-head', title: t('drag') }, {
+                // 表头是工具条，不是按钮：里面已有 7 个原生 button，若整条 role="button"
+                // 会形成「按钮套按钮」，读屏也只报一个巨大的按钮（第185轮无障碍评审）。
+                role: 'toolbar',
+                'aria-label': t('title'),
+                onPointerDown: startDrag,
+                onDoubleClick: resetDock,
+                onContextMenu: onHeadMenu,
+              }),
+              h('span', { className: PREFIX + '-grip', 'aria-hidden': 'true' }, h('span'), h('span'), h('span')),
+              // 标题区单独当菜单按钮：里面只有文字和装饰，不再套按钮；键盘可开全局菜单。
+              h('span', {
+                className: PREFIX + '-h',
+                title: t('title'),
                 role: 'button',
                 tabIndex: 0,
                 'aria-haspopup': 'menu',
                 'aria-label': t('menuLabel'),
-                onPointerDown: startDrag,
-                onDoubleClick: resetDock,
                 onContextMenu: onHeadMenu,
                 onKeyDown: onHeadKeyDown,
-              }),
-              h('span', { className: PREFIX + '-grip', 'aria-hidden': 'true' }, h('span'), h('span'), h('span')),
-              h('span', { className: PREFIX + '-h', title: t('title') }, skin !== 'none' ? h(WhaleMark) : null, h('span', { className: PREFIX + '-htxt' }, mode === 'compact' ? t('titleShort') : t('title'))),
+              }, skin !== 'none' ? h(WhaleMark) : null, h('span', { className: PREFIX + '-htxt' }, mode === 'compact' ? t('titleShort') : t('title'))),
               skin !== 'none' ? h(EcgLine, { key: 'ecg-' + beat, active: beat > 0 && fx === 'full' }) : null,
               h(
                 'div',
-                { className: PREFIX + '-seg', role: 'group', 'aria-label': t('title') },
+                { className: PREFIX + '-seg', role: 'group', 'aria-label': t('scopeGroup') },
                 h('button', { type: 'button', 'data-on': showAll ? undefined : '1', onClick: () => scopeTo('workspace') }, t('scopeWorkspace')),
                 h('button', { type: 'button', 'data-on': showAll ? '1' : undefined, onClick: () => scopeTo('all') }, t('scopeAll')),
               ),
@@ -10544,12 +10615,13 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
             ),
             h(
               'div',
-              { className: PREFIX + '-filters', role: 'group', 'aria-label': t('title') },
+              { className: PREFIX + '-filters', role: 'group', 'aria-label': t('filterGroup') },
               // 处于「今日/本周/本月完成」这三档之一时，给一个可点回全部的状态片
               filter === 'today' || filter === 'week' || filter === 'month'
                 ? h('button', {
                   type: 'button',
                   'data-on': '1',
+                  'aria-pressed': 'true',
                   title: filter === 'week' ? t('weekDoneTip') : filter === 'month' ? t('monthDoneTip') : t('todayDoneTip'),
                   onClick: () => {
                     setFilter('all')
@@ -10560,6 +10632,7 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
               h('button', {
                 type: 'button',
                 'data-on': filter === 'all' ? '1' : undefined,
+                'aria-pressed': filter === 'all' ? 'true' : 'false',
                 onClick: () => {
                   setFilter('all')
                   writeFilter('all')
@@ -10568,6 +10641,7 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
               h('button', {
                 type: 'button',
                 'data-on': filter === 'wait' ? '1' : undefined,
+                'aria-pressed': filter === 'wait' ? 'true' : 'false',
                 onClick: () => {
                   setFilter('wait')
                   writeFilter('wait')
@@ -10576,6 +10650,7 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
               h('button', {
                 type: 'button',
                 'data-on': filter === 'run' ? '1' : undefined,
+                'aria-pressed': filter === 'run' ? 'true' : 'false',
                 onClick: () => {
                   setFilter('run')
                   writeFilter('run')
@@ -10584,6 +10659,7 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
               h('button', {
                 type: 'button',
                 'data-on': filter === 'fail' ? '1' : undefined,
+                'aria-pressed': filter === 'fail' ? 'true' : 'false',
                 'data-fail': chipCounts.fail > 0 ? '1' : undefined,
                 onClick: () => {
                   setFilter('fail')
@@ -10649,7 +10725,11 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
                 'div',
                 {
                 className: PREFIX + '-body',
-                role: 'list',
+                // 第185轮无障碍：原来是 role=list，但直接子节点是组头/子行这些 button，
+                // 不满足 list 的 required owned elements。这里不需要列表语义，
+                // 用 group 容器承载一组可聚焦控件，避免「非法列表」。
+                role: 'group',
+                'aria-label': t('title'),
                 ref: bodyEl,
                 onKeyDown: onListKeyDown,
               },
@@ -11339,6 +11419,7 @@ compactW: mode === 'compact',
           h('button', {
             type: 'button',
             className: PREFIX + '-keys-x',
+            'aria-label': t('collapse'),
             onClick: () => setKeysOpen(false),
           }, h(IconClose))),
         KEYS.map((row, i) => h('div', { key: 'k' + i, className: PREFIX + '-keys-row' },
@@ -11465,7 +11546,7 @@ compactW: mode === 'compact',
           },
           // 第182轮：色点装进一块 32×18 的真皮肤预览里。原来只有一颗 11px 色点，
           // 八套皮肤远看都一样；现在预览直接画该套卡片的三段底色，色点只当强调芯。
-          h('span', { className: PREFIX + '-skinprev', style: { background: it.bg }, 'aria-hidden': 'true' },
+          h('span', { className: PREFIX + '-skinprev', style: { background: 'linear-gradient(160deg,' + it.dot + '33,' + it.dot + '0d)' }, 'aria-hidden': 'true' },
             h('span', { className: PREFIX + '-skindot', style: { background: it.dot, boxShadow: 'inset -3px -3px 0 0 ' + (it.dot2 || it.dot) } })
           ),
           h('span', { className: PREFIX + '-skinname' }, t(it.labelKey))
@@ -11491,7 +11572,9 @@ compactW: mode === 'compact',
           // 根因：第 51 轮把计票挪到搜索过滤之前，但两个消费方只改了一个
           // （可视化徽章用了 chipCounts，读屏这条还在用 countsOf(allRows)）。
           // ③ 的本质是「不许说不存在」，那读屏面也必须守同一条。
-          String(chipCounts.wait || 0) + t('srWaiting') + (counts.realFail > 0 ? '，' + counts.realFail + t('srFailed') : '')),
+          String(chipCounts.wait || 0) + t('srWaiting') +
+          (chipCounts.done > 0 ? '，' + chipCounts.done + t('srDone') : '') +
+          (counts.realFail > 0 ? '，' + counts.realFail + t('srFailed') : '')),
         menuNode,
         rowMenuNode,
         keysNode,

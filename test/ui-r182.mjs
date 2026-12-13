@@ -43,12 +43,12 @@ const { ctx, page } = await openBoard({
 })
 
 const headInfo = await page.evaluate(() => {
-  const h = document.querySelector('.dsh-pitwall-head')
+  const h = document.querySelector('.dsh-pitwall-h')
   return h ? { role: h.getAttribute('role'), tab: h.getAttribute('tabindex'), pop: h.getAttribute('aria-haspopup') } : null
 })
 check('表头是可聚焦的 menu 触发器', headInfo !== null && headInfo.role === 'button' && headInfo.tab === '0' && headInfo.pop === 'menu', JSON.stringify(headInfo))
 
-await page.locator('.dsh-pitwall-head').focus()
+await page.locator('.dsh-pitwall-h').focus()
 await page.keyboard.press('Shift+F10')
 await page.waitForTimeout(300)
 const opened = await page.evaluate(() => ({
@@ -63,10 +63,10 @@ const closed = await page.evaluate(() => ({
   menu: !!document.querySelector('.dsh-pitwall-menu'),
   active: document.activeElement ? document.activeElement.className : '',
 }))
-check('Esc 关菜单并把焦点还给表头', closed.menu === false && /dsh-pitwall-head/.test(closed.active), JSON.stringify(closed))
+check('Esc 关菜单并把焦点还给表头', closed.menu === false && closed.active.split(' ').includes('dsh-pitwall-h'), JSON.stringify(closed))
 
 // 打开菜单后点「贴左」（菜单项执行动作）也要把焦点还给表头
-await page.locator('.dsh-pitwall-head').focus()
+await page.locator('.dsh-pitwall-h').focus()
 await page.keyboard.press('Shift+F10')
 await page.waitForTimeout(250)
 const clicked = await page.evaluate(() => {
@@ -81,10 +81,10 @@ const afterItem = await page.evaluate(() => ({
   menu: !!document.querySelector('.dsh-pitwall-menu'),
   active: document.activeElement ? document.activeElement.className : '',
 }))
-check('菜单项执行后焦点回到表头', clicked === true && afterItem.menu === false && /dsh-pitwall-head/.test(afterItem.active), JSON.stringify(afterItem))
+check('菜单项执行后焦点回到表头', clicked === true && afterItem.menu === false && afterItem.active.split(' ').includes('dsh-pitwall-h'), JSON.stringify(afterItem))
 
 // 快捷键浮层：打开后焦点进关闭按钮，Tab 不跑出去，Esc 关闭并还焦点
-await page.locator('.dsh-pitwall-row').first().focus()
+await page.locator('.dsh-pitwall-body .dsh-pitwall-row').first().focus()
 const rowClass = await page.evaluate(() => document.activeElement ? document.activeElement.className : '')
 await page.keyboard.press('Shift+Slash')
 await page.waitForTimeout(350)

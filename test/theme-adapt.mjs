@@ -82,6 +82,7 @@ const probe = async (skin, dark) => {
       groupContrastWhite: gc ? contrast(gc, { r: 255, g: 255, b: 255 }) : 0,
       filterContrastWhite: fc ? contrast(fc, { r: 255, g: 255, b: 255 }) : 0,
       bg: cs.backgroundImage,
+      bodyBg: (function(){const b=document.querySelector('.dsh-pitwall-body');return b?getComputedStyle(b).backgroundImage:''})(),
       border: cs.boxShadow,
       mint: cs.getPropertyValue('--bio-mint').trim(),
       mintLum: (() => { const c = parse(cs.getPropertyValue('--bio-mint')); return c ? lum(c) : -1 })(),
@@ -111,8 +112,11 @@ const probe = async (skin, dark) => {
     const white = { r: 255, g: 255, b: 255 }
     const bg = over(parse(cs.backgroundColor) || white, white)
     const ink = over(parse(bs.color) || { r: 0, g: 0, b: 0, a: 1 }, bg)
+    const label = el.querySelector('.dsh-pitwall-menu-label')
+    const labelInk = label ? over(parse(getComputedStyle(label).color) || { r: 0, g: 0, b: 0, a: 1 }, bg) : null
     const contrast = (a, b) => (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05)
-    return { bg: cs.backgroundColor, color: bs.color, contrast: ink && bg ? contrast(ink, bg) : 0 }
+    return { bg: cs.backgroundColor, color: bs.color, contrast: ink && bg ? contrast(ink, bg) : 0,
+      labelColor: label ? getComputedStyle(label).color : '', labelContrast: labelInk && bg ? contrast(labelInk, bg) : 0 }
   })
   await ctx.close()
   return { ...out, menu }
@@ -123,10 +127,13 @@ const firstRGB = (s) => {
   return m ? { r: Number(m[1]), g: Number(m[2]), b: Number(m[3]) } : null
 }
 const lightBgs = new Set()
+const lightBodyBgs = new Set()
+const darkBgs = new Set()
 for (const s of SKINS) {
   const dark = await probe(s, true)
   const light = await probe(s, false)
-  if (light) lightBgs.add(light.bg)
+  if (dark) darkBgs.add(dark.bg)
+  if (light) { lightBgs.add(light.bg); lightBodyBgs.add(light.bodyBg) }
   check(`${s}：浅色标题是深墨`, !!light && light.inkLum >= 0 && light.inkLum < 0.35, light ? light.ink : 'no title')
   check(`${s}：浅色标题对白底 >= 4.5`, !!light && light.inkContrastWhite >= 4.5, light ? light.inkContrastWhite.toFixed(2) : 'no title')
   const lb = light ? firstRGB(light.bg) : null
@@ -135,10 +142,13 @@ for (const s of SKINS) {
   check(`${s}：浅色组标题对白底 >= 4.5`, !!light && light.groupContrastWhite >= 4.5, light ? light.groupContrastWhite.toFixed(2) : 'no group')
   check(`${s}：浅色选中筛选对白底 >= 4.5`, !!light && light.filterContrastWhite >= 4.5, light ? light.filterContrastWhite.toFixed(2) : 'no filter')
   check(`${s}：浅色右键菜单字对底 >= 4.5`, !!light && !!light.menu && light.menu.contrast >= 4.5, light && light.menu ? `${light.menu.color} on ${light.menu.bg} = ${light.menu.contrast.toFixed(2)}` : 'no menu')
+  check(`${s}：浅色菜单段标题对底 >= 4.5`, !!light && !!light.menu && light.menu.labelContrast >= 4.5, light && light.menu ? `${light.menu.labelColor} = ${light.menu.labelContrast.toFixed(2)}` : 'no label')
 }
 
 // 第184轮·视觉 11-2：八套皮浅色不能共用同一张白底。
 check('八套皮肤浅色卡片底色各不相同', lightBgs.size === 8, `unique=${lightBgs.size}`)
+check('八套皮肤浅色 body 面各不相同', lightBodyBgs.size === 8, `unique=${lightBodyBgs.size}`)
+check('八套皮肤深色卡片底色各不相同', darkBgs.size === 8, `unique=${darkBgs.size}`)
 
 await browser.close()
 server.close()

@@ -8,7 +8,7 @@
 //      全是按钮 —— 三层嵌套，读屏只认最外层。
 //
 // 这一组用真实浏览器量三件事：
-//   A 展开态：行是 listitem（可聚焦但不再是按钮），子按钮仍在、可被读到；
+//   A 展开态：行是 group（可聚焦但不再是按钮，也不伪造 listitem），子按钮仍在、可被读到；
 //   B 收起态：窄带是 group，主数字是唯一 Tab 入口，方点各有名字；
 //   C 全局面板里不存在 `button button` / `[role=button] [role=button]`。
 import { startServer, launch, openBoard } from './harness.mjs'
@@ -74,7 +74,7 @@ async function mount(port, width) {
       nested: scope.querySelectorAll('button button, [role="button"] [role="button"]').length,
     }
   })
-  check('**展开态：行是 listitem，不再是按钮**', dom.hasPanel && dom.rowRole === 'listitem', 'role=' + dom.rowRole)
+  check('**展开态：行是 group，不再是按钮**', dom.hasPanel && dom.rowRole === 'group', 'role=' + dom.rowRole)
   check('**展开态：行仍可聚焦（tabIndex 0）且有名字**', dom.rowTab === 0 && dom.rowAria.length > 0, 'tab=' + dom.rowTab + ' aria=' + dom.rowAria.slice(0, 30))
   check('**展开态：行里保留真按钮（子会话）**', dom.kidTag === 'BUTTON' && dom.kidName.length > 0, 'tag=' + dom.kidTag + ' name=' + dom.kidName.slice(0, 30))
   check('**展开态：面板内没有按钮套按钮**', dom.nested === 0, 'nested=' + dom.nested)

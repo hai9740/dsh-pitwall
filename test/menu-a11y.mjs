@@ -1,4 +1,4 @@
-﻿// 第180轮：交互 + 无障碍联合回归
+// 第180轮：交互 + 无障碍联合回归
 // 覆盖 2026-12-12 评审实测过的五类硬坑：
 //   ① 菜单项执行后焦点必须回打开者；② 列表滚动/窗口变化菜单必须关；③ 点菜单外不能穿透到行；
 //   ④ 行内子按钮按 Enter 不能打开父会话；⑤ 窄条主数字 Enter 可展开、收起后焦点回窄条。
@@ -51,7 +51,7 @@ if (await pin.count() > 0) {
     return { cls: a ? a.className : '', role: a ? a.getAttribute('role') : '', menu: !!document.querySelector('.dsh-pitwall-menu') }
   })
   check('菜单项动作后菜单关闭', !r.menu)
-  check('菜单项动作后焦点回到行', String(r.cls).indexOf('dsh-pitwall-row') >= 0 && r.role === 'listitem', `active=${r.cls}`)
+  check('菜单项动作后焦点回到行', String(r.cls).indexOf('dsh-pitwall-row') >= 0 && (r.role === 'listitem' || r.role === 'group'), `active=${r.cls}`)
 }
 
 // ② 列表一滚菜单关闭
