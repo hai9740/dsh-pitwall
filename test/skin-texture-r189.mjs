@@ -53,6 +53,11 @@ for (const theme of THEMES) {
       const card = document.querySelector('.dsh-pitwall-card')
       if (!card) return null
       for (const el of card.querySelectorAll('*')) el.style.visibility = 'hidden'
+      // 只量背景纹理：底栏在 R191 放大到 24px 命中区后，按钮底色会抬高整张卡的
+      // Laplacian 能量，把「浅色 cyber 的 1px 扫描线」也算成基线，纹理阈值随之失真。
+      // 直接从布局里拿掉，避免任何子元素（含隐藏后仍占位的）污染背景采样。
+      const foot = card.querySelector('.dsh-pitwall-foot')
+      if (foot) foot.style.display = 'none'
       const r = card.getBoundingClientRect()
       return { x: r.left, y: r.top, w: r.width, h: r.height }
     })
@@ -134,16 +139,25 @@ console.log('=== 纹理指纹（隐藏内容后的卡片背景）===')
 for (const s of stats) console.log(`  ${s.theme.padEnd(5)} ${s.skin.padEnd(9)} lap=${s.lap} grad=${s.grad} top=${s.topDiff} left=${s.leftDiff}`)
 
 for (const theme of THEMES) {
-  const baseMax = Math.max(...BASE.map((s) => at(theme, s).lap))
-  // 纹理是「看得见的细节」，不是「把画面糊满」：深色加 2.0 / 浅色加 1.0 已是同档里的明显差异；
-  // safety 的识别点是顶部警示带而不是全身颗粒，所以只量 topDiff，不拿 lap 凑数。
-  const need = theme === 'dark'
-    ? { patina: 2.0, night: 2.0, indigo: 1.0 }
-    : { patina: 1.0, night: 1.0, indigo: 1.0 }
-  for (const [skin, add] of Object.entries(need)) {
-    const v = at(theme, skin)
-    check(`${theme} ${skin}：纹理能量 > 基础皮肤最高值 ${baseMax} + ${add}`,
-      v.lap > baseMax + add, `lap=${v.lap}`)
+  if (theme === 'dark') {
+    const baseMax = Math.max(...BASE.map((s) => at(theme, s).lap))
+    // 深色下四套基础皮肤仍是柔和渐变，目标纹理应当比它们更高频。
+    const need = { patina: 2.0, night: 2.0, indigo: 1.0 }
+    for (const [skin, add] of Object.entries(need)) {
+      const v = at(theme, skin)
+      check(`dark ${skin}：纹理能量 > 基础皮肤最高值 ${baseMax} + ${add}`,
+        v.lap > baseMax + add, `lap=${v.lap}`)
+    }
+  } else {
+    // 浅色下 R191 已给四套基础皮肤各自加了 1px 纹理（cyber 扫描线 lap 11.7），
+    // 再拿「全局 Laplacian 最高值」当基线等于要求目标纹理比扫描线更密——那不是设计目标。
+    // 浅色改用每套纹理自己的识别记号：铜线、冷光地平线、蓝图网格，各自必须过可见门槛。
+    check('light patina：左缘铜线可见（leftDiff ≥ 30）', at('light', 'patina').leftDiff >= 30,
+      `left=${at('light', 'patina').leftDiff}`)
+    check('light night：底部冷光地平线可见（bottomBR ≥ 20）', at('light', 'night').bottomBR >= 20,
+      `bottomBR=${at('light', 'night').bottomBR}`)
+    check('light indigo：28px 蓝图网格可见（lap ≥ 5.5）', at('light', 'indigo').lap >= 5.5,
+      `lap=${at('light', 'indigo').lap}`)
   }
   // 四条目标纹理彼此不能是同一种花纹：用 [lap, grad, topDiff, leftDiff] 的归一化向量距离粗筛
   for (let i = 0; i < TARGET.length; i += 1) {

@@ -121,7 +121,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-12-13.23'
+    const BUILD = '2026-12-13.25'
 
     const RAIL_W = 44
     // 窄条一排最多画 10 个槽位（9 颗会话点 + 1 颗「＋N」）。槽位固定，超出时不许悄悄吞掉：
@@ -934,7 +934,9 @@ const BOOT_AT = Date.now()
 .${PREFIX}-row[data-compact="1"] .${PREFIX}-ttl{font-size:11.5px;line-height:1.25;opacity:.92}
 .${PREFIX}-row[data-compact="1"]:hover .${PREFIX}-ttl{opacity:1}
 .${PREFIX}-row[data-compact="1"] .${PREFIX}-dot{transform:scale(.78)}
-.${PREFIX}-railstat{display:flex;flex-direction:column;align-items:center;gap:2px;line-height:1}
+.${PREFIX}-railstat{display:flex;flex-direction:column;align-items:center;gap:2px;line-height:1;position:relative}
+.${PREFIX}-railstat-main{all:unset;display:flex;flex-direction:column;align-items:center;gap:2px;min-width:24px;min-height:24px;justify-content:center;cursor:pointer;border-radius:6px}
+.${PREFIX}-railstat-main:focus-visible{outline:2px solid var(--dsw-alias-brand-primary,#1476ff);outline-offset:var(--pw-focus-offset)}
 .${PREFIX}-railstat b{font-size:17px;font-weight:700;line-height:1;color:var(--dsw-alias-label-primary,#222);font-variant-numeric:tabular-nums}
 /* 色条：贴在数字上方，颜色即状态；有多个状态时并列显示几条 */
 .${PREFIX}-railstat u{display:flex;gap:2px;height:3px}
@@ -1155,13 +1157,13 @@ const BOOT_AT = Date.now()
 .${PREFIX}-preview{position:absolute;top:-6px;padding:6px 10px;background:transparent;border:0;box-shadow:none;opacity:0;pointer-events:none;transition:opacity var(--pw-dur-2) var(--pw-ease-std),transform var(--pw-dur-2) var(--pw-ease-std);z-index:1}
 .${PREFIX}-preview[data-side="right"]{right:calc(100% - 2px);transform:translateX(6px)}
 .${PREFIX}-preview[data-side="left"]{left:calc(100% - 2px);transform:translateX(-6px)}
-.${PREFIX}-pv-card{min-width:212px;max-width:260px;padding:7px;border-radius:12px;background:var(--dsw-alias-card-fill,#fff);border:1px solid var(--dsw-alias-border-l2,rgba(0,0,0,.12));box-shadow:0 14px 36px rgb(0 0 0 / .22)}
+.${PREFIX}-pv-card{min-width:212px;max-width:260px;padding:7px;border-radius:12px;background:var(--bio-surface-2,var(--dsw-alias-card-fill,#fff));border:1px solid var(--dsw-alias-border-l2,rgba(0,0,0,.12));box-shadow:0 14px 36px rgb(0 0 0 / .22)}
 .${PREFIX}-rail:hover .${PREFIX}-preview,.${PREFIX}-preview:hover,.${PREFIX}-rail:focus-visible .${PREFIX}-preview,.${PREFIX}-preview:focus-within{opacity:1;pointer-events:auto;transform:translateX(0)}
-.${PREFIX}-preview h4{margin:2px 4px 5px;font-size:10px;font-weight:600;letter-spacing:.3px;color:var(--dsw-alias-label-secondary,#8a8f98)}
+.${PREFIX}-preview h4{margin:2px 4px 5px;font-size:10px;font-weight:600;letter-spacing:.3px;color:var(--bio-ink-2,var(--dsw-alias-label-secondary,#8a8f98))}
 .${PREFIX}-preview button{all:unset;display:flex;align-items:center;gap:6px;box-sizing:border-box;width:100%;cursor:pointer;padding:5px 6px;border-radius:7px;transition:background var(--pw-dur-1) linear}
 .${PREFIX}-preview button:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.06))}
 .${PREFIX}-preview .${PREFIX}-pv-dot{width:6px;height:6px;border-radius:50%;flex:none}
-.${PREFIX}-preview .${PREFIX}-pv-txt{flex:1;min-width:0;font-size:11px;line-height:15px;color:var(--dsw-alias-label-primary,#222);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.${PREFIX}-preview .${PREFIX}-pv-txt{flex:1;min-width:0;font-size:11px;line-height:15px;color:var(--bio-ink,var(--dsw-alias-label-primary,#222));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .${PREFIX}-preview .${PREFIX}-pv-age{flex:none;font-size:9px;line-height:1;color:var(--dsw-alias-label-secondary,#8a8f98);font-variant-numeric:tabular-nums}
 .${PREFIX}-preview .${PREFIX}-pv-empty{padding:6px 6px 4px;font-size:10px;color:var(--dsw-alias-label-secondary,#8a8f98)}
 .${PREFIX}-preview .${PREFIX}-pv-more{padding:3px 6px 1px;font-size:9px;color:var(--dsw-alias-label-tertiary,#9aa0a8)}
@@ -1195,13 +1197,17 @@ const BOOT_AT = Date.now()
 .${PREFIX}-card[data-mode="compact"] .${PREFIX}-rf,
 .${PREFIX}-card[data-mode="compact"] .${PREFIX}-dock,
 .${PREFIX}-card[data-mode="compact"] .${PREFIX}-pv,
-.${PREFIX}-card[data-mode="compact"] .${PREFIX}-x{width:21px;height:21px}
+.${PREFIX}-card[data-mode="compact"] .${PREFIX}-x{width:24px;height:24px;margin:-1.5px}
 .${PREFIX}-card[data-mode="compact"] .${PREFIX}-htxt{flex:1 1 auto;min-width:0;font-size:12px}
 .${PREFIX}-card{max-height:calc(100vh - 20px)}
 .${PREFIX}-card{display:flex;flex-direction:column;border-radius:8px;overflow:hidden;box-shadow:inset 0 0 0 1px var(--pw-tint-soft),0 14px 36px rgb(0 0 0 / .42)}
 .${PREFIX}-node[data-dragging] .${PREFIX}-rail,.${PREFIX}-node[data-dragging] .${PREFIX}-card{cursor:grabbing;box-shadow:inset 0 0 0 1px var(--pw-tint-line),0 24px 52px rgb(0 0 0 / .55)}
 .${PREFIX}-rail:focus-visible,.${PREFIX}-card:focus-visible,.${PREFIX}-row:focus-visible,.${PREFIX}-seg button:focus-visible,.${PREFIX}-x:focus-visible,.${PREFIX}-dock:focus-visible,.${PREFIX}-menu button:focus-visible{outline:2px solid var(--dsw-alias-brand-primary,#1476ff);outline-offset:var(--pw-focus-offset)}
 .${PREFIX}-badge{display:flex;flex-direction:column;align-items:center;gap:1px;line-height:1}
+.${PREFIX}-foot .${PREFIX}-more{display:inline-flex;align-items:center;justify-content:center;min-height:24px;padding:0 6px;margin:-4px 0}
+.${PREFIX}-foot .${PREFIX}-periodbtn{min-width:24px}
+.${PREFIX}-foot .${PREFIX}-skin{flex:none;display:grid;place-items:center;width:24px;height:24px;padding:0;margin:-3px;border:1px solid var(--pw-tint-line);border-radius:5px;background:var(--pw-tint-soft);color:var(--dsw-alias-label-secondary,#8a8f98);font-size:11px;line-height:1;cursor:pointer}
+.${PREFIX}-foot .${PREFIX}-badge{min-height:24px;justify-content:center;margin:-4px 0}
 .${PREFIX}-badge i{display:block;width:7px;height:7px;border-radius:50%;margin-bottom:1px}
 .${PREFIX}-badge b{font-size:12px;font-weight:600;color:var(--dsw-alias-label-primary,#222);font-variant-numeric:tabular-nums}
 .${PREFIX}-chev{width:6px;height:6px;border-right:1.5px solid var(--dsw-alias-label-secondary,#8a8f98);border-bottom:1.5px solid var(--dsw-alias-label-secondary,#8a8f98);transform:rotate(135deg);margin-top:2px}
@@ -1238,7 +1244,7 @@ const BOOT_AT = Date.now()
 .${PREFIX}-pv{all:unset;cursor:pointer;width:24px;height:24px;flex:none;display:grid;place-items:center;border-radius:6px;font-size:8.5px;font-weight:700;line-height:1;white-space:nowrap;color:var(--dsw-alias-label-secondary,#8a8f98);border:1px solid transparent;transition:background var(--pw-dur-1) linear,color var(--pw-dur-1) linear}
 .${PREFIX}-pv:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.06));color:var(--dsw-alias-label-primary,#222)}
 .${PREFIX}-pv:disabled{opacity:.42;cursor:not-allowed;background:none;color:var(--dsw-alias-label-tertiary,#9aa0a8)}
-.${PREFIX}-pv[data-on="1"]{color:#0b1512;background:#8FE3C0;border-color:#8FE3C0}
+.${PREFIX}-pv[data-on="1"]{color:var(--bio-ink,#0b1512);background:color-mix(in srgb,var(--bio-mint,#8FE3C0) 58%,transparent);border-color:color-mix(in srgb,var(--bio-mint,#8FE3C0) 78%,transparent)}
 .${PREFIX}-hint{flex:none;padding:5px 10px 6px;font-size:10px;line-height:14px;color:var(--dsw-alias-label-secondary,#8a8f98);border-bottom:1px solid var(--dsw-alias-border-l2,rgba(0,0,0,.08));animation:${PREFIX}-in var(--pw-dur-3) var(--pw-ease-out)}
 .${PREFIX}-body{flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;padding:6px;
   animation:${PREFIX}-in var(--pw-dur-3) var(--pw-ease-out);
@@ -3616,7 +3622,7 @@ const BOOT_AT = Date.now()
 /* 底栏常驻换肤：18px 描边小方块，和「展开/顶部/定位」同一条操作行。
    2026-12-12 视觉评审实测：这个按钮此前没有任何 CSS，UA 默认底把近白块铺在深色面板上。 */
 [data-skin]:not([data-skin="none"]) .dsh-pitwall-skin{
-  flex:none;width:18px;height:18px;padding:0;border-radius:5px;cursor:pointer;
+  flex:none;width:24px;height:24px;margin:-3px;padding:0;border-radius:5px;cursor:pointer;
   border:1px solid var(--bio-mint-line,rgba(127,217,180,.28));
   background:var(--bio-mint-soft,rgba(127,217,180,.10));
   color:var(--bio-mint,#7FD9B4);font-size:11px;line-height:1;
@@ -4396,6 +4402,37 @@ html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitw
     linear-gradient(90deg,rgba(52,94,168,.075) 1px,transparent 1px) 0 0/28px 28px,
     linear-gradient(115deg,rgba(52,94,168,.08) 0%,transparent 38%),
     radial-gradient(90% 50% at 100% 0%,rgba(52,94,168,.08),transparent 60%);
+}
+/* 第191轮视觉 V8 续：浅色下 deepseek / biotech / jade / cyber 原来共用同一层 .38
+   载体，能量只有 2.86–3.14，四套看起来像同模板换色。各给一套 1px 级纹理，
+   但不抢标题：深seek 同心环、biotech 微点阵、jade 斜织纹、cyber 扫描线。 */
+html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin="deepseek"]:not([data-skin="none"]) .dsh-pitwall-card::before,
+html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin="deepseek"]:not([data-skin="none"]) .dsh-pitwall-rail::before{
+  opacity:.82;
+  background:
+    repeating-radial-gradient(circle at 88% 12%,rgba(47,79,216,.10) 0 1px,transparent 1px 72px),
+    linear-gradient(135deg,rgba(47,79,216,.055) 0%,transparent 44%);
+}
+html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin="biotech"]:not([data-skin="none"]) .dsh-pitwall-card::before,
+html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin="biotech"]:not([data-skin="none"]) .dsh-pitwall-rail::before{
+  opacity:.86;
+  background:
+    radial-gradient(circle,rgba(14,122,99,.18) 0 .8px,transparent 1.4px) 0 0/24px 24px,
+    linear-gradient(90deg,transparent,rgba(14,122,99,.10) 50%,transparent) top/100% 1px no-repeat;
+}
+html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin="jade"]:not([data-skin="none"]) .dsh-pitwall-card::before,
+html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin="jade"]:not([data-skin="none"]) .dsh-pitwall-rail::before{
+  opacity:.9;
+  background:
+    repeating-linear-gradient(135deg,rgba(20,110,84,.075) 0 1px,transparent 1px 18px),
+    linear-gradient(180deg,transparent,rgba(20,110,84,.10) 45%,transparent) left/2px 100% no-repeat;
+}
+html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin="cyber"]:not([data-skin="none"]) .dsh-pitwall-card::before,
+html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin="cyber"]:not([data-skin="none"]) .dsh-pitwall-rail::before{
+  opacity:.78;
+  background:
+    repeating-linear-gradient(180deg,rgba(21,101,160,.09) 0 1px,transparent 1px 4px),
+    linear-gradient(90deg,transparent,rgba(21,101,160,.14) 50%,transparent) bottom/100% 1px no-repeat;
 }
 /* 细颗粒：铜绿用褐色噪点（像氧化层），夜巡用中性噪点（像星空底噪）。
    ::after 的噪点图是全局已有的 140px feTurbulence；这里只把这两套的透明度提上来，不新增图片。 */
@@ -7623,7 +7660,7 @@ function WhaleMark(props) {
           // 第178轮：原来这里是 role=button，但行里还放着「展开子会话」的真按钮——
           // button 里套 button 是无效 ARIA（读屏会把子按钮当装饰吞掉）。行本身是列表项，
           // 用 listitem + tabIndex 保留「整行可聚焦、回车打开」，子按钮仍是合法后代。
-          role: 'group',
+          role: 'listitem',
           tabIndex: tabIndex,
           'aria-label': label,
           'aria-current': row.isCurrent ? 'true' : undefined,
@@ -8129,6 +8166,9 @@ function WhaleMark(props) {
       const [trashItems, setTrashItems] = React.useState([])
       const [trashOpen, setTrashOpen] = React.useState(false)
       const [trashAllArmed, setTrashAllArmed] = React.useState(false)
+      // 面板关闭时焦点要回入口；autoFocus 只负责打开时进面板。
+      const archiveBtnRef = React.useRef(null)
+      const trashBtnRef = React.useRef(null)
       // 「这一页刚搬进回收站的」id：只活在本页内存里，不落盘。
       // ⚠ 不能复用 hiddenIds：那个集合是「本地隐藏偏好」，底栏的「已隐藏 N · 恢复」
       // 只清本地标记、不会把文件搬回来。混进去就造出一个点不动的假入口。
@@ -9010,10 +9050,18 @@ function WhaleMark(props) {
           // 面板打开时 Esc 先关面板，不能一把把整个看板收走。
           if (archiveOpen) {
             setArchiveOpen(false)
+            window.setTimeout(() => {
+              const el = archiveBtnRef.current
+              if (el !== null && el !== undefined && typeof el.focus === 'function') { try { el.focus() } catch (_) {} }
+            }, 30)
             return
           }
           if (trashOpen) {
             setTrashOpen(false)
+            window.setTimeout(() => {
+              const el = trashBtnRef.current
+              if (el !== null && el !== undefined && typeof el.focus === 'function') { try { el.focus() } catch (_) {} }
+            }, 30)
             return
           }
           if (expanded) {
@@ -9021,7 +9069,7 @@ function WhaleMark(props) {
             writeFlag(EXPAND_KEY, false)
             // 第185轮无障碍：Esc 收起面板后焦点不能掉回 BODY，交给窄条主数字。
             window.setTimeout(() => {
-              const el = document.querySelector('.' + PREFIX + '-railstat')
+              const el = document.querySelector('.' + PREFIX + '-railstat-main')
               if (el !== null && el !== undefined && typeof el.focus === 'function') { try { el.focus() } catch (_) {} }
             }, 30)
           }
@@ -9029,6 +9077,22 @@ function WhaleMark(props) {
         document.addEventListener('keydown', onKey)
         return () => document.removeEventListener('keydown', onKey)
       }, [expanded, menu, keysOpen, archiveOpen, trashOpen])
+
+      // R191：归档/回收站面板打开后焦点必须落进面板。React 的 autoFocus 在
+      // 条件挂载 + 同一轮 setState 里偶尔不生效（交互评审实测 active 仍是 BODY），
+      // 这里用 effect 明确抢一次焦点，并在面板消失时把焦点还给触发按钮。
+      React.useEffect(() => {
+        if (!archiveOpen && !trashOpen) return undefined
+        const sel = trashOpen ? ('.' + PREFIX + '-trashpop button') : ('.' + PREFIX + '-archivepop button')
+        const timer = window.setTimeout(() => {
+          const host = cardRef.current
+          const el = host !== null && host !== undefined && typeof host.querySelector === 'function'
+            ? host.querySelector(sel)
+            : null
+          if (el !== null && el !== undefined && typeof el.focus === 'function') { try { el.focus() } catch (_) {} }
+        }, 0)
+        return () => window.clearTimeout(timer)
+      }, [archiveOpen, trashOpen])
 
       React.useEffect(() => {
         if (menu === null) return undefined
@@ -9716,6 +9780,10 @@ if (item.row.phase === 'wait' && avatarCount < 3) {
           return
         }
         suppressClick.current = true
+        // 防拖拽误点只该吞「紧跟着 pointerup 的那一次 click」。以前没有超时，
+        // 拖完若浏览器没补 click（拖到窗外/标题区截断），这个标记会一直挂着，
+        // 下一次正常点标题被静默吃掉（R191 交互评审实测：拖完 200ms 点标题菜单不开）。
+        window.setTimeout(() => { suppressClick.current = false }, 120)
         // 甩得快就往甩的方向补一格
         let x = drag.lastX
         if (drag.samples.length >= 2) {
@@ -9923,7 +9991,7 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
           const now = Array.prototype.slice.call(document.querySelectorAll('.' + PREFIX + '-body .' + PREFIX + '-row'))
           if (now.length === 0) {
             // R191：删掉唯一一行时不能把焦点丢回 BODY——交给表头或窄条主数字。
-            const fallback = document.querySelector('.' + PREFIX + '-h') || document.querySelector('.' + PREFIX + '-railstat')
+            const fallback = document.querySelector('.' + PREFIX + '-h') || document.querySelector('.' + PREFIX + '-railstat-main')
             if (fallback !== null && fallback !== undefined && typeof fallback.focus === 'function') {
               try { fallback.focus() } catch (_) {}
             }
@@ -10486,29 +10554,36 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
                 'data-wait-lv': needCount >= 3 ? '2' : needCount > 0 ? '1' : undefined,
                 // 失败刚出现时闪一下（挂在色条上，比整块闪更克制）
                 'data-ping': failPing ? '1' : undefined,
-                // 第178轮：窄带的键盘入口从外层挪到这颗主数字按钮上。
-                // 外层不再是按钮（不能套方点按钮），这颗是唯一能 Tab 到的「展开面板」。
-                role: 'button',
-                tabIndex: 0,
+                // 第191轮无障碍：外层原来是 role=button，里面又放了 10 颗方点按钮，
+                // 形成「按钮套按钮」——读屏会把方点全部吞掉，Tab 停靠也重复。
+                // 现在外层只是分组，真正的「展开面板」是下面唯一一颗 .railstat-main。
+                role: 'group',
+                'aria-label': t('title'),
+                title: t('railExpandTip') || t('railFilterTip'),
+              },
+              h('button', {
+                type: 'button',
+                className: PREFIX + '-railstat-main',
                 'aria-expanded': expanded ? 'true' : 'false',
                 'aria-label': t('expand') + ' · ' + t('railExpandTip'),
-                // 点主数字 = 展开面板（原来这里是「静默循环切筛选」，UX 审查员判为硬坑：
-                // 改了持久化设置、面板没动、没有提示 —— 三重不可见。
-                // 用户想展开 → 点数字 → 什么都没发生 → 再点 → 又换一档。
-                // 筛选在展开态本来就有一整排 chips，不必挤在 44px 宽的数字上。）
-                title: t('railExpandTip') || t('railFilterTip'),
                 onClick: (event) => {
                   event.stopPropagation()
                   if (suppressClick.current) { suppressClick.current = false; return }
                   toggle()
+                  window.setTimeout(() => {
+                    const el = document.querySelector('.' + PREFIX + '-h')
+                    if (el !== null && el !== undefined && typeof el.focus === 'function') { try { el.focus() } catch (_) {} }
+                  }, 80)
                 },
-                // 收起态的「展开面板」是键盘入口，必须能 Enter/Space 触发。
-                // 2026-12-12 无障碍评审实测：role=button+tabIndex 都有，但按 Enter 没反应。
                 onKeyDown: (event) => {
                   if (event.key !== 'Enter' && event.key !== ' ') return
                   event.preventDefault()
                   event.stopPropagation()
                   toggle()
+                  window.setTimeout(() => {
+                    const el = document.querySelector('.' + PREFIX + '-h')
+                    if (el !== null && el !== undefined && typeof el.focus === 'function') { try { el.focus() } catch (_) {} }
+                  }, 80)
                 },
               },
               h('b', null, String(needCount)),
@@ -10529,6 +10604,7 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
                   railCounts.fail > 0 ? h('i', { style: { background: DOT.fail } }) : null,
                   railCounts.wait > 0 ? h('i', { style: { background: DOT.wait } }) : null,
                 ),
+              ),
                   // 小窗的主功能：未读完成 + 等我，直接做成可点的方点。
                   // 原来这些只在 hover 预览里出现，鼠标一偏就没了，点不到等于没有。
                   h('div', { className: PREFIX + '-raildots' }, (function () {
@@ -10827,6 +10903,10 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
                 'aria-expanded': menu !== null && menu.kind === 'head' ? 'true' : 'false',
                 'aria-label': t('menuLabel'),
                 onContextMenu: onHeadMenu,
+                // 标题是菜单按钮，不能把 pointerdown 交给表头拖拽：拖拽处理器虽然
+                // 会按 role=button 放行，但不同浏览器对合成点击的顺序不完全一致，
+                // 实测有评审夹具里点击被吞掉。这里显式截断，点击只做「开菜单」。
+                onPointerDown: (event) => event.stopPropagation(),
                 onClick: (event) => {
                   const r = event.currentTarget.getBoundingClientRect()
                   openHeadMenuAt(event.currentTarget, r.left + 8, r.bottom + 4)
@@ -10925,7 +11005,7 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
                 onClick: () => {
                   toggle()
                   window.setTimeout(() => {
-                    const el = document.querySelector('.' + PREFIX + '-railstat')
+                    const el = document.querySelector('.' + PREFIX + '-railstat-main')
                     if (el !== null && el !== undefined && typeof el.focus === 'function') { try { el.focus() } catch (_) {} }
                   }, 30)
                 },
@@ -11266,6 +11346,7 @@ compactW: mode === 'compact',
                   h('button', {
                     type: 'button',
                     className: PREFIX + '-archivepop-all',
+                    autoFocus: true,
                     onClick: unarchiveAll,
                   }, t('archiveRestoreAll')),
                 ),
@@ -11300,6 +11381,7 @@ compactW: mode === 'compact',
                     type: 'button',
                     className: PREFIX + '-archivepop-all',
                     'data-danger': trashAllArmed ? '1' : undefined,
+                    autoFocus: true,
                     onClick: () => {
                       if (trashIds.length === 0) return
                       if (trashAllArmed !== true) {
@@ -11426,6 +11508,7 @@ compactW: mode === 'compact',
                   type: 'button',
                   className: PREFIX + '-more ' + PREFIX + '-archived',
                   title: t('archiveRestoreHint'),
+                  ref: archiveBtnRef,
                   'aria-expanded': archiveOpen ? 'true' : 'false',
                   onClick: toggleArchivePanel,
                 }, t('archiveN') + ' ' + String(archivedIds.size) + ' · ' + t('archiveRestore'))
@@ -11436,6 +11519,7 @@ compactW: mode === 'compact',
                   type: 'button',
                   className: PREFIX + '-more ' + PREFIX + '-trash',
                   title: t('trashRestoreHint'),
+                  ref: trashBtnRef,
                   'aria-expanded': trashOpen ? 'true' : 'false',
                   onClick: toggleTrashPanel,
                 }, t('trashN') + ' ' + String(trashIds.length) + ' · ' + t('trashRestore'))

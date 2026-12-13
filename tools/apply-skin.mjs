@@ -44,6 +44,12 @@ if (!hasBegin) {
 const b = src.indexOf(BEGIN)
 const e = src.indexOf(END)
 if (b < 0 || e < 0 || e < b) throw new Error('标记不成对，检查 client.js')
+// R191 工程评审：只取第一对会静默留下第二份旧皮肤。标记必须全文件唯一。
+const beginCount = src.split(BEGIN).length - 1
+const endCount = src.split(END).length - 1
+if (beginCount !== 1 || endCount !== 1) {
+  throw new Error('标记不唯一：BEGIN=' + beginCount + ' END=' + endCount + '，拒绝替换')
+}
 
 const before = src.slice(0, b + BEGIN.length)
 const after = src.slice(e)

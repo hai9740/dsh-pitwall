@@ -117,7 +117,7 @@ await page.evaluate(() => {
 await page.waitForTimeout(350)
 const c = await snap()
 check('另一个窗口置顶后，本窗口立刻出现置顶组且 P00 在首行', c.firstGroup === 'pinned' && c.firstRow === '周期会话 0', 'group=' + c.firstGroup + ' first=' + c.firstRow)
-console.log(failed === 0 ? '\n周期行 limit 预算与周期视图 9 条全过 ✅' : '\n有 ' + failed + ' 条没过')
+console.log(failed === 0 ? '\n周期行 limit 预算与周期视图 11 条全过 ✅' : '\n有 ' + failed + ' 条没过')
 await browser.close()
 await server.close()
 process.exit(failed === 0 ? 0 : 1)

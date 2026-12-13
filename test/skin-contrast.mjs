@@ -26,7 +26,8 @@ CASES.forEach((c, i) => {
 })
 
 let failed = 0
-const check = (name, ok, detail) => { if (!ok) failed += 1; console.log((ok ? '✓' : '✗') + ' ' + name + (detail ? '  — ' + detail : '')) }
+let totalChecks = 0
+const check = (name, ok, detail) => { totalChecks += 1; if (!ok) failed += 1; console.log((ok ? '✓' : '✗') + ' ' + name + (detail ? '  — ' + detail : '')) }
 const lin = (v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4) }
 const lumRGB = (r, g, b) => 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)
 const crRGB = (a, b) => { const x = lumRGB(a[0], a[1], a[2]), y = lumRGB(b[0], b[1], b[2]); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05) }
@@ -192,6 +193,10 @@ for (const skin of SKINS) {
   await ctx.close()
 }
 
+if (totalChecks < 75) {
+  failed += 1
+  console.log(`✗ 检查项数量不许缩水（至少 75 条，本次 ${totalChecks} 条）`)
+}
 await browser.close(); server.close()
 console.log(failed ? `\n${failed} 条失败` : '\n八套皮肤可读性与窄条适配全部通过 ✅')
 process.exit(failed ? 1 : 0)

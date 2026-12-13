@@ -102,6 +102,11 @@ function run(name) {
         ok = false
         tail = '断言只有 0 条 | ' + tail
       }
+      // ✗ 是测试自己声明的失败，不能因为进程 exit 0 就忽略（R191 测试评审伪造组实测）。
+      if (ok && failN > 0) {
+        ok = false
+        tail = '断言失败 ' + failN + ' 条 | ' + tail
+      }
       if (!ok) failed += 1
       // 红了的组要把完整输出落盘。以前只留末两行，而 Node 未捕获异常那两行
       // 恰好是「空行 + Node.js v24.21.0」——真正的堆栈被扔了，只能靠猜。

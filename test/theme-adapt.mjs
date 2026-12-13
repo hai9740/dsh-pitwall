@@ -16,6 +16,19 @@ if (chromium === undefined || chromium === null) {
 const server = await startServer(PORT)
 const browser = await launch()
 
+async function pixelAt(page, x, y) {
+  const buf = await page.screenshot({ clip: { x: Math.round(x), y: Math.round(y), width: 1, height: 1 } })
+  const b64 = buf.toString('base64')
+  return await page.evaluate(async (data) => {
+    const res = await fetch('data:image/png;base64,' + data)
+    const bmp = await createImageBitmap(await res.blob())
+    const c = document.createElement('canvas'); c.width = 1; c.height = 1
+    const g = c.getContext('2d'); g.drawImage(bmp, 0, 0)
+    const d = g.getImageData(0, 0, 1, 1).data
+    return [d[0], d[1], d[2]]
+  }, b64)
+}
+
 let failed = 0
 const check = (name, ok, detail) => {
   if (!ok) failed += 1
@@ -86,8 +99,13 @@ const probe = async (skin, dark) => {
       border: cs.boxShadow,
       mint: cs.getPropertyValue('--bio-mint').trim(),
       mintLum: (() => { const c = parse(cs.getPropertyValue('--bio-mint')); return c ? lum(c) : -1 })(),
+      cardRect: { left: card.getBoundingClientRect().left, top: card.getBoundingClientRect().top, width: card.getBoundingClientRect().width, height: card.getBoundingClientRect().height },
     }
   })
+  let cardPx = null
+  if (out && out.cardRect) {
+    cardPx = await pixelAt(page, out.cardRect.left + out.cardRect.width - 5, out.cardRect.top + out.cardRect.height - 8)
+  }
   const menu = await page.evaluate(async () => {
     const row = document.querySelector('.dsh-pitwall-row')
     if (!row) return null
@@ -119,7 +137,7 @@ const probe = async (skin, dark) => {
       labelColor: label ? getComputedStyle(label).color : '', labelContrast: labelInk && bg ? contrast(labelInk, bg) : 0 }
   })
   await ctx.close()
-  return { ...out, menu }
+  return { ...out, menu, cardPx }
 }
 
 const firstRGB = (s) => {
@@ -134,6 +152,9 @@ for (const s of SKINS) {
   const light = await probe(s, false)
   if (dark) darkBgs.add(dark.bg)
   if (light) { lightBgs.add(light.bg); lightBodyBgs.add(light.bodyBg) }
+  const avg = (c) => (c[0] + c[1] + c[2]) / 3
+  check(`${s}：浅色卡片真实像素是浅底`, !!light && !!light.cardPx && avg(light.cardPx) >= 190, light && light.cardPx ? `rgb(${light.cardPx.join(',')})` : 'no pixel')
+  check(`${s}：深色卡片真实像素是深底`, !!dark && !!dark.cardPx && avg(dark.cardPx) <= 100, dark && dark.cardPx ? `rgb(${dark.cardPx.join(',')})` : 'no pixel')
   check(`${s}：浅色标题是深墨`, !!light && light.inkLum >= 0 && light.inkLum < 0.35, light ? light.ink : 'no title')
   check(`${s}：浅色标题对白底 >= 4.5`, !!light && light.inkContrastWhite >= 4.5, light ? light.inkContrastWhite.toFixed(2) : 'no title')
   const lb = light ? firstRGB(light.bg) : null

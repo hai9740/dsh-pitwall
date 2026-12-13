@@ -262,8 +262,7 @@ console.log('✓ 只剩当前会话时不占地方（返回 null）')
 
 // ── 6. 动效 / 无障碍结构 ──────────────────────────────────────────────────
 /** 按 className 找第一个节点。 */
-function findByClass(node, cls) {
-  if (node === null || node === undefined) return null
+function findByClass(node, cls) {  if (node === null || node === undefined) return null
   if (Array.isArray(node)) {
     for (const item of node) {
       const hit = findByClass(item, cls)
@@ -280,13 +279,26 @@ function findByClass(node, cls) {
   return null
 }
 
+function findByType(node, type) {
+  if (node === null || node === undefined || typeof node !== 'object') return null
+  if (node.type === type) return node
+  for (const child of node.children || []) {
+    const hit = findByType(child, type)
+    if (hit !== null) return hit
+  }
+  return null
+}
+
 const fxNode = findByClass(collapsed, 'dsh-pitwall-node')
 if (fxNode === null) throw new Error('找不到 node 外层（transform 驱动层）')
 if (fxNode.props['data-fx'] === undefined) throw new Error('node 上缺少 data-fx 动效档位')
 const railStatNode = findByClass(fxNode, 'dsh-pitwall-railstat')
-if (railStatNode === null || railStatNode.props['aria-expanded'] !== 'false') throw new Error('收起态 railstat aria-expanded 应为 false')
-// 第178轮：外层不再是 role=button（里面要放方点按钮），展开入口是 railstat
-if (railStatNode.props['role'] !== 'button' || railStatNode.props['tabIndex'] !== 0) throw new Error('收起态 railstat 应是可 Tab 的按钮')
+if (railStatNode === null || railStatNode.props['role'] !== 'group') throw new Error('收起态 railstat 应是 group 容器')
+const railStatMain = findByClass(railStatNode, 'dsh-pitwall-railstat-main')
+if (railStatMain === null) throw new Error('找不到 railstat-main')
+if (railStatMain.props['aria-expanded'] !== 'false') throw new Error('收起态 railstat-main aria-expanded 应为 false')
+// 第178轮：外层不再是 role=button（里面要放方点按钮），展开入口是原生 button.railstat-main
+if (railStatMain.type !== 'button') throw new Error('收起态 railstat-main 应是原生按钮')
 
 const liveRegion = findByClass(expanded, 'dsh-pitwall-sr')
 if (liveRegion === null || liveRegion.props['aria-live'] !== 'polite') throw new Error('缺少 aria-live 播报区')
@@ -382,8 +394,8 @@ const failText = flatten(failTree).join(' ')
 const failStat = findByClass(failTree, 'dsh-pitwall-railstat')
 if (failStat === null) throw new Error('有待办场景缺少窄条状态数字')
 if (failStat.props['data-idle'] !== undefined) throw new Error('有待办时数字不该弱化')
-const failBar = (failStat.children || []).find((c) => c && c.type === 'u')
-if (failBar === undefined) throw new Error('有待办时缺少状态色条')
+const failBar = findByType(failStat, 'u')
+if (failBar === null) throw new Error('有待办时缺少状态色条')
 // 主数字必须照最急的那档上色：原来永远白色，收起后只看到「有事」看不出「急到什么程度」
 if (failStat.props['data-tone'] !== 'fail') {
   throw new Error('有失败时窄条主数字应标 data-tone=fail，实际 ' + JSON.stringify(failStat.props['data-tone']))
@@ -1068,11 +1080,11 @@ const statNode = findByClass(railTree, 'dsh-pitwall-railstat')
 if (statNode === null) throw new Error('收缩态缺少状态数字')
 // 该场景没有待办（wait/fail=0）→ 数字应弱化，别让「0」比「在跑」更抢眼
 if (statNode.props['data-idle'] !== '1') throw new Error('没有待办时数字应标记 data-idle=1 弱化')
-const statNum = (statNode.children || []).find((c) => c && c.type === 'b')
-if (statNum === undefined) throw new Error('状态数字缺少数值节点')
+const statNum = findByType(statNode, 'b')
+if (statNum === null) throw new Error('状态数字缺少数值节点')
 // 没有待办时不该画色条（有的话就是多此一举的视觉噪音）
-const statBar = (statNode.children || []).find((c) => c && c.type === 'u')
-if (statBar !== undefined) throw new Error('没有待办时不该有状态色条')
+const statBar = findByType(statNode, 'u')
+if (statBar !== null) throw new Error('没有待办时不该有状态色条')
 
 const previewNode = findByClass(railTree, 'dsh-pitwall-preview')
 if (previewNode === null) throw new Error('收缩态缺少悬停预览')

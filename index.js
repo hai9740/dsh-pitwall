@@ -39,7 +39,7 @@ export const name = 'dsh-pitwall'
 export const inject = ['webServer']
 // 宿主构建标记：和 client.js 的 BUILD 一起更新。
 // 两边不一致 = 服务端是新的、浏览器还在用旧模块（缓存），排查时一眼可判。
-const HOST_BUILD = '2026-12-13.23'
+const HOST_BUILD = '2026-12-13.25'
 
 // ⚠ 模块加载时算一次 index.js 自己的 sha256（第 126 轮，产品对标十二审）。
 // 为什么需要它：HOST_BUILD 是**手写**的版本串，只在 bump-build 时变。
@@ -272,11 +272,22 @@ async function trashOne(id, ctx) {
 		return { ok: true, title, group: found.group }
 	} catch (error) {
 		// 任一步失败都要回到「操作前」：投影搬回去、日志搬回去、空目录清掉。
+		// ⚠ 回滚本身也可能失败。以前这里 catch 吞掉后无条件 rm(dest)，若宿主已在
+		// 原路径重建目录，就会把回收站里唯一一份日志整棵删掉（工程评审 R191 实测）。
+		let rollbackFailed = false
 		for (const name of [...projMoved].reverse()) {
-			try { await rename(join(dest, 'proj-' + name + '.json'), join(projRoot(), name + '.json')) } catch { /* 尽力而为 */ }
+			try { await rename(join(dest, 'proj-' + name + '.json'), join(projRoot(), name + '.json')) } catch { rollbackFailed = true }
 		}
 		if (sessionMoved === true) {
-			try { await rename(join(dest, 'session'), found.dir) } catch { /* 尽力而为 */ }
+			try { await rename(join(dest, 'session'), found.dir) } catch { rollbackFailed = true }
+		}
+		if (rollbackFailed === true) {
+			return {
+				ok: false,
+				error: 'trash-rollback-failed',
+				trashId: found.name,
+				message: String(error && error.message ? error.message : error),
+			}
 		}
 		try { await rm(dest, { recursive: true, force: true }) } catch { /* 尽力而为 */ }
 		return { ok: false, error: 'trash-failed', message: String(error && error.message ? error.message : error) }
@@ -321,7 +332,12 @@ async function restoreOne(id) {
 		// 目录搬空了才清掉：剩 meta.json 说明还有一半没搬回去，留着才能再试
 		await rm(src, { recursive: true, force: true })
 	}
-	return { ok: true, title: typeof meta.title === 'string' ? meta.title : '', partial: projFailed === true }
+	// 部分失败绝不能说 ok:true：客户端会把条目从回收站删掉，用户再也点不到重试。
+	// 日志已经回原位，但投影还留在回收站，保留条目并让调用方显示可重试的错误。
+	if (projFailed === true) {
+		return { ok: false, error: 'restore-partial', partial: true, title: typeof meta.title === 'string' ? meta.title : '' }
+	}
+	return { ok: true, title: typeof meta.title === 'string' ? meta.title : '', partial: false }
 }
 
 /** Origin 同源校验：有 Origin 就必须同源，没有说明不是浏览器发起的（放行）。 */

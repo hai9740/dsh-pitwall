@@ -9,7 +9,7 @@
 |---|---|---|
 | `finalize.mjs` | **一键收尾**：刷目录 → 跑测试 → 生成清单 → 文档体检（**不跑交付一致性**） | 交付前必跑 |
 | `finalize.mjs --quick` | 同上但跳过测试（实测约 55 秒；旧注释的 0.7 秒是错的） | 只改文档时 |
-| `test-all.mjs` | 跑全部测试组（当前 86 组），并发上限 2（LIMIT = 2） | 改代码后 |
+| `test-all.mjs` | 跑全部测试组（当前 91 组），并发上限 2（LIMIT = 2） | 改代码后 |
 | `doc-health.mjs` | 文档体检：编号连续 / 目录对齐 / 断言数 / 浏览器组数 / 清单完整性 / 快照新鲜度 | finalize 自动调 |
 | `check-delivery.mjs` | 交付一致性：README 数字、HTML 与快照逐字节、自检报告、回退包哈希 | **ship.ps1 打包后调用；finalize 不调** |
 | `gen-test-table.mjs` | 用 `test/last-run.json` 生成测试清单表写进文档 | finalize 自动调 |

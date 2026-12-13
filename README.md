@@ -18,7 +18,7 @@ DeepSeek Harness 插件：在会话栏右侧外的浮窗里盯住本工作区的
 D:\Documents\deepseek-harness\default-workspace\dsh-pitwall-src
 ```
 
-装上后需在插件页启用；本目录是 `link:` 挂载，**client.js 改动关闭窗口重开生效（正式版窗口没有刷新快捷键）；index.js（host 路由）改动必须整体重启 DSH**，停用→启用只重载客户端，不换宿主模块。
+装上后需在插件页启用；本目录是 `link:` 挂载，**client.js 改动关闭窗口重开可让界面先看到，但正式生效（含宿主路由与回退包一致性）必须整体重启 DSH；index.js（host 路由）改动必须整体重启 DSH**，停用→启用只重载客户端，不换宿主模块。
 
 ## 结构
 
@@ -38,7 +38,7 @@ D:\Documents\deepseek-harness\default-workspace\dsh-pitwall-src
 | `test/audit.mjs` | **回退审计**：逐个回退关键修复，验证断言真的会变红（防假测试）；`from` 对不上原文时按**失败**算，不会静默跳过 |
 | `test/preview.mjs` | 预览页自检：CSS 抽得出、五档状态齐全、深色变量注入、无残留模板插值 |
 | `test/jitter.mjs` | **抖动回归**（10 道防线）：位置/宽度写入守卫、侧栏阈值、不过冲缓动、ResizeObserver 单次、stateMap 复用、FLIP 用 offsetTop 量位置、换一屏不位移、居中态定心高度、档位内次序粘着、关滚动锚定 |
-| `tools/loading-gallery.html` | 动画图标选择画廊（R/D/P/X/Y/S 六类 27 款），先生选中的会做进看板 |
+| `docs/loading-gallery.html` | 动画图标选择画廊（R/D/P/X/Y/S 六类 27 款），先生选中的会做进看板 |
 | `test/meta.mjs` | 元数据一致性：版本 / 描述 / DETAIL 章节 / 调试残留 / README 同步 |
 | `test/robust.mjs` | 异常输入：宿主服务返回脏数据时插件不抛错（抛错会白屏） |
 | `test/host-trash.mjs` | 回收站路由（宿主侧）：真搬不是重建、两种目录命名、还原回原位、坏 meta 不猜位置、路径穿越拒绝、目标已存在不覆盖 |

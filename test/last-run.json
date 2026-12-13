@@ -1,7 +1,7 @@
 {
-  "at": "2026-12-13T12:14:35.941Z",
+  "at": "2026-12-13T15:41:33.419Z",
   "groups": 91,
-  "pass": 1490,
+  "pass": 1510,
   "perGroup": [
     {
       "name": "toc-halfbroken",
@@ -410,7 +410,7 @@
     },
     {
       "name": "a11y-semantics",
-      "pass": 12,
+      "pass": 16,
       "ok": true
     },
     {
@@ -420,7 +420,7 @@
     },
     {
       "name": "theme-adapt",
-      "pass": 67,
+      "pass": 83,
       "ok": true
     },
     {
