@@ -121,7 +121,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-12-13.17'
+    const BUILD = '2026-12-13.19'
 
     const RAIL_W = 44
     // 窄条一排最多画 10 个槽位（9 颗会话点 + 1 颗「＋N」）。槽位固定，超出时不许悄悄吞掉：
@@ -4308,6 +4308,90 @@ html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitw
 html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin]:not([data-skin="none"]) .dsh-pitwall-group{color:var(--bio-ink-2)}
 html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin]:not([data-skin="none"]) .dsh-pitwall-filters button[data-on]{color:var(--bio-mint)}
 html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin]:not([data-skin="none"]) .dsh-pitwall-sub b[data-tone="bad"]{color:var(--bio-rose)}
+
+/* ══════════ 第189轮视觉 V8：四套气质的纹理必须「看得见」══════════
+   R185 视觉评审原话：safety / patina / night / indigo 不能只靠背景色区分。
+   上一版的问题不是没写纹理，而是纹理太淡：深色下四条 ::before 的局部梯度能量
+   4.48–5.94，和普通渐变（biotech 4.38）几乎同档；浅色又被统一 opacity:.38 压掉。
+   修的时候先做重了一版：夜巡成了波点、铜绿成了布纹、安全成了满屏斜条 ——
+   数值达标但眼睛不接受。最终只留「远处看是面，近看有细节」的尺度：
+     safety  顶部 7px 黄黑警示带（唯一强记号），面本身保持干净
+     patina  1px 铜锈/铜绿细砂 + 2px 左缘铜线（像旧铜器，不是波点）
+     night   1px 星尘高密度两层 + 2px 冷光地平线（像夜空，不是雪花）
+     indigo  28px 蓝图细网格 + 115° 斜切纸光（像图纸，不是稿纸）
+   全部静态、不参与动画；浅色主题单独给一套更深墨色，压过统一 .38 规则。 */
+[data-skin="safety"]:not([data-skin="none"]) .dsh-pitwall-card::before,
+[data-skin="safety"]:not([data-skin="none"]) .dsh-pitwall-rail::before{
+  background:
+    repeating-linear-gradient(135deg,rgba(201,226,101,.80) 0 4px,rgba(9,12,8,.58) 4px 8px) top/100% 7px no-repeat,
+    linear-gradient(90deg,transparent 0%,rgba(201,226,101,.14) 50%,transparent 100%) top/100% 1px no-repeat,
+    radial-gradient(120% 60% at 50% 0%,rgba(201,226,101,.08),transparent 64%);
+}
+[data-skin="patina"]:not([data-skin="none"]) .dsh-pitwall-card::before,
+[data-skin="patina"]:not([data-skin="none"]) .dsh-pitwall-rail::before{
+  background:
+    radial-gradient(circle at 18% 24%,rgba(184,115,51,.55) 0 1.5px,transparent 2.5px) 0 0/137px 113px,
+    radial-gradient(circle at 76% 72%,rgba(111,191,168,.45) 0 1.3px,transparent 2.3px) 0 0/173px 149px,
+    radial-gradient(55% 38% at 16% 22%,rgba(184,115,51,.26),transparent 70%),
+    radial-gradient(45% 32% at 84% 76%,rgba(111,191,168,.22),transparent 72%),
+    linear-gradient(180deg,transparent 0%,rgba(184,115,51,.50) 30%,rgba(111,191,168,.42) 72%,transparent 100%) left/2px 100% no-repeat;
+}
+[data-skin="night"]:not([data-skin="none"]) .dsh-pitwall-card::before,
+[data-skin="night"]:not([data-skin="none"]) .dsh-pitwall-rail::before{
+  background:
+    radial-gradient(circle at 23% 17%,rgba(255,255,255,.70) 0 .9px,transparent 1.5px) 0 0/157px 131px,
+    radial-gradient(circle at 71% 63%,rgba(255,255,255,.60) 0 .8px,transparent 1.4px) 0 0/211px 173px,
+    radial-gradient(circle at 44% 86%,rgba(230,184,107,.60) 0 .8px,transparent 1.4px) 0 0/183px 151px,
+    radial-gradient(100% 46% at 50% 0%,rgba(230,184,107,.14),transparent 66%),
+    linear-gradient(90deg,transparent 0%,rgba(143,185,232,.45) 50%,transparent 100%) bottom/100% 2px no-repeat;
+}
+[data-skin="indigo"]:not([data-skin="none"]) .dsh-pitwall-card::before,
+[data-skin="indigo"]:not([data-skin="none"]) .dsh-pitwall-rail::before{
+  background:
+    linear-gradient(rgba(143,180,240,.09) 1px,transparent 1px) 0 0/28px 28px,
+    linear-gradient(90deg,rgba(143,180,240,.09) 1px,transparent 1px) 0 0/28px 28px,
+    linear-gradient(115deg,rgba(185,210,250,.10) 0%,transparent 38%),
+    radial-gradient(90% 50% at 100% 0%,rgba(143,180,240,.10),transparent 60%);
+}
+html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin="safety"]:not([data-skin="none"]) .dsh-pitwall-card::before,
+html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin="safety"]:not([data-skin="none"]) .dsh-pitwall-rail::before{
+  opacity:1;
+  background:
+    repeating-linear-gradient(135deg,rgba(91,114,8,.30) 0 4px,rgba(255,255,255,.12) 4px 8px) top/100% 7px no-repeat,
+    radial-gradient(120% 60% at 50% 0%,rgba(91,114,8,.07),transparent 64%);
+}
+html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin="patina"]:not([data-skin="none"]) .dsh-pitwall-card::before,
+html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin="patina"]:not([data-skin="none"]) .dsh-pitwall-rail::before{
+  opacity:1;
+  background:
+    radial-gradient(circle at 18% 24%,rgba(138,78,26,.45) 0 1.5px,transparent 2.5px) 0 0/137px 113px,
+    radial-gradient(circle at 76% 72%,rgba(14,122,99,.35) 0 1.3px,transparent 2.3px) 0 0/173px 149px,
+    linear-gradient(180deg,transparent 0%,rgba(138,78,26,.44) 30%,rgba(14,122,99,.36) 72%,transparent 100%) left/2px 100% no-repeat;
+}
+html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin="night"]:not([data-skin="none"]) .dsh-pitwall-card::before,
+html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin="night"]:not([data-skin="none"]) .dsh-pitwall-rail::before{
+  opacity:1;
+  background:
+    radial-gradient(circle at 23% 17%,rgba(52,94,168,.45) 0 .9px,transparent 1.5px) 0 0/157px 131px,
+    radial-gradient(circle at 71% 63%,rgba(52,94,168,.40) 0 .8px,transparent 1.4px) 0 0/211px 173px,
+    radial-gradient(circle at 44% 86%,rgba(138,90,24,.38) 0 .8px,transparent 1.4px) 0 0/183px 151px,
+    linear-gradient(90deg,transparent 0%,rgba(52,94,168,.40) 50%,transparent 100%) bottom/100% 2px no-repeat;
+}
+html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin="indigo"]:not([data-skin="none"]) .dsh-pitwall-card::before,
+html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin="indigo"]:not([data-skin="none"]) .dsh-pitwall-rail::before{
+  opacity:1;
+  background:
+    linear-gradient(rgba(52,94,168,.075) 1px,transparent 1px) 0 0/28px 28px,
+    linear-gradient(90deg,rgba(52,94,168,.075) 1px,transparent 1px) 0 0/28px 28px,
+    linear-gradient(115deg,rgba(52,94,168,.08) 0%,transparent 38%),
+    radial-gradient(90% 50% at 100% 0%,rgba(52,94,168,.08),transparent 60%);
+}
+/* 细颗粒：铜绿用褐色噪点（像氧化层），夜巡用中性噪点（像星空底噪）。
+   ::after 的噪点图是全局已有的 140px feTurbulence；这里只把这两套的透明度提上来，不新增图片。 */
+[data-skin="patina"]:not([data-skin="none"]) .dsh-pitwall-card::after,
+[data-skin="patina"]:not([data-skin="none"]) .dsh-pitwall-rail::after{opacity:.09;filter:sepia(.55) saturate(.65)}
+[data-skin="night"]:not([data-skin="none"]) .dsh-pitwall-card::after,
+[data-skin="night"]:not([data-skin="none"]) .dsh-pitwall-rail::after{opacity:.10}
 
 /* 浮层不在 .dsh-pitwall-node 里：右键菜单自己带 data-skin，快捷键面板在卡片内但用固定深底。
    2026-12-12 视觉评审：浅色主题下这两块仍是黑底，菜单文字 2.1:1。 */

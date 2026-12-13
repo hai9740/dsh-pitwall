@@ -1,0 +1,170 @@
+// 第189轮视觉 V8：safety / patina / night / indigo 的纹理要「看得见」且互不相同。
+//
+// 为什么不能只读 CSS 声明：R185 的四条 ::before 都在，声明里写着 radial/repeating，
+// 但实测局部梯度能量 4.48–5.94，和一条普通渐变（biotech 4.38）同档 —— 写了不等于看得见。
+// 这里把卡片子元素全部隐藏，只截背景层，逐像素算 Laplacian 高频能量，再量三个专属记号：
+//   safety 顶部 7px 黄黑警示带 → topDiff（整张卡唯一强记号，不靠满屏斜条）
+//   patina 左缘 2px 铜线 + 1px 细砂 → leftDiff
+//   night  星点密度 → grad + 底部冷光地平线 → bottomBR
+//   indigo 28px 蓝图网格 → lap（整体纹理能量）
+// 判据用「比同主题四套基础皮肤的最高值再高 1.0–2.0」，再要求四套指纹两两不同；不靠写死绝对值。
+import { startServer, launch, openBoard } from './harness.mjs'
+
+const PORT = 9066
+const SKINS = ['biotech', 'jade', 'cyber', 'deepseek', 'safety', 'patina', 'night', 'indigo']
+const TARGET = ['safety', 'patina', 'night', 'indigo']
+const BASE = ['biotech', 'jade', 'cyber', 'deepseek']
+const THEMES = ['dark', 'light']
+const mk = (o) => Object.assign({
+  total: 400, failed: false, turnOpen: false, lastStepKind: '', step: null, tools: null,
+  verify: null, events: null, git: null, cwd: 'D:/x', plan: false, goal: null,
+  todos: null, model: null, ctx: null,
+}, o || {})
+
+let failed = 0
+const check = (name, ok, detail) => {
+  if (!ok) failed += 1
+  console.log((ok ? '✓' : '✗') + ' ' + name + (detail ? ' — ' + detail : ''))
+}
+
+const server = await startServer(PORT, { sessions: { P1: mk() } })
+const browser = await launch()
+const shots = []
+
+for (const theme of THEMES) {
+  for (const skin of SKINS) {
+    const { ctx, page } = await openBoard({
+      browser, port: PORT, settle: 700,
+      context: { viewport: { width: 800, height: 900 }, deviceScaleFactor: 1 },
+      beforeMount: async (p) => {
+        await p.evaluate(([sk]) => {
+          localStorage.clear()
+          for (const [k, v] of Object.entries({
+            expanded: '1', hinted: '1', width: 'full', skin: sk, filter: 'all', showall: '1',
+          })) localStorage.setItem('dsh-pitwall:' + k, v)
+          localStorage.setItem('dsh-pitwall:dock', JSON.stringify({ side: 'left', center: false, top: 8 }))
+          window.__set(['P1'], { P1: { id: 'P1', title: '纹理测试', cwd: 'Documents/车辆管理工作', updatedAt: Date.now() - 60000, blank: false, origin: 'user' } }, new Map())
+        }, [skin])
+      },
+    })
+    if (theme === 'light') await page.evaluate(() => document.body.removeAttribute('data-ds-dark-theme'))
+    await page.waitForTimeout(150)
+    const rect = await page.evaluate(() => {
+      const card = document.querySelector('.dsh-pitwall-card')
+      if (!card) return null
+      for (const el of card.querySelectorAll('*')) el.style.visibility = 'hidden'
+      const r = card.getBoundingClientRect()
+      return { x: r.left, y: r.top, w: r.width, h: r.height }
+    })
+    if (!rect) throw new Error('找不到卡片：' + skin)
+    const buf = await page.screenshot({
+      clip: { x: rect.x, y: rect.y, width: rect.w, height: rect.h },
+      animations: 'disabled',
+    })
+    shots.push({ skin, theme, b64: buf.toString('base64') })
+    await ctx.close()
+  }
+}
+await browser.close()
+server.close()
+
+// 用浏览器自己的 canvas 解码（不引 pngjs / sharp，和 visual-readability 同一条路）
+const b2 = await launch()
+const c2 = await b2.newContext()
+const p2 = await c2.newPage()
+const stats = await p2.evaluate(async (arg) => {
+  const load = (b64) => new Promise((res, rej) => {
+    const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = 'data:image/png;base64,' + b64
+  })
+  const out = []
+  for (const s of arg) {
+    const im = await load(s.b64)
+    const cv = document.createElement('canvas'); cv.width = im.width; cv.height = im.height
+    const g = cv.getContext('2d'); g.drawImage(im, 0, 0)
+    const W = im.width, H = im.height
+    const d = g.getImageData(0, 0, W, H).data
+    const gray = new Float64Array(W * H)
+    let sum = 0
+    for (let i = 0; i < W * H; i += 1) {
+      const j = i * 4
+      gray[i] = 0.2126 * d[j] + 0.7152 * d[j + 1] + 0.0722 * d[j + 2]
+      sum += gray[i]
+    }
+    const mean = sum / (W * H)
+    let lapSum = 0, lapN = 0, gradSum = 0
+    for (let y = 4; y < H - 4; y += 1) {
+      for (let x = 4; x < W - 4; x += 1) {
+        const i = y * W + x
+        lapSum += Math.abs(4 * gray[i] - gray[i - 1] - gray[i + 1] - gray[i - W] - gray[i + W])
+        gradSum += Math.abs(gray[i + 1] - gray[i - 1]) + Math.abs(gray[i + W] - gray[i - W])
+        lapN += 1
+      }
+    }
+    const rowAvg = (y0, y1, x0, x1) => {
+      let v = 0, n = 0
+      for (let y = y0; y < y1; y += 1) for (let x = x0; x < x1; x += 1) { v += gray[y * W + x]; n += 1 }
+      return n ? v / n : 0
+    }
+    const topDiff = Math.abs(rowAvg(1, 8, 8, W - 8) - rowAvg(16, 34, 8, W - 8))
+    const leftDiff = Math.abs(rowAvg(16, H - 16, 1, 3) - rowAvg(16, H - 16, 10, 22))
+    let bBottom = 0, rBottom = 0, nBottom = 0
+    for (let y = H - 3; y < H - 1; y += 1) {
+      for (let x = 8; x < W - 8; x += 1) {
+        const j = (y * W + x) * 4
+        bBottom += d[j + 2]; rBottom += d[j]; nBottom += 1
+      }
+    }
+    const bottomBR = nBottom ? (bBottom - rBottom) / nBottom : 0
+    out.push({
+      skin: s.skin, theme: s.theme, w: W, h: H,
+      mean: Math.round(mean * 10) / 10,
+      lap: Math.round((lapSum / lapN) * 100) / 100,
+      grad: Math.round((gradSum / lapN) * 100) / 100,
+      topDiff: Math.round(topDiff * 10) / 10,
+      leftDiff: Math.round(leftDiff * 10) / 10,
+      bottomBR: Math.round(bottomBR * 10) / 10,
+    })
+  }
+  return out
+}, shots)
+await b2.close()
+
+const at = (theme, skin) => stats.find((s) => s.theme === theme && s.skin === skin)
+console.log('=== 纹理指纹（隐藏内容后的卡片背景）===')
+for (const s of stats) console.log(`  ${s.theme.padEnd(5)} ${s.skin.padEnd(9)} lap=${s.lap} grad=${s.grad} top=${s.topDiff} left=${s.leftDiff}`)
+
+for (const theme of THEMES) {
+  const baseMax = Math.max(...BASE.map((s) => at(theme, s).lap))
+  // 纹理是「看得见的细节」，不是「把画面糊满」：深色加 2.0 / 浅色加 1.0 已是同档里的明显差异；
+  // safety 的识别点是顶部警示带而不是全身颗粒，所以只量 topDiff，不拿 lap 凑数。
+  const need = theme === 'dark'
+    ? { patina: 2.0, night: 2.0, indigo: 1.0 }
+    : { patina: 1.0, night: 1.0, indigo: 1.0 }
+  for (const [skin, add] of Object.entries(need)) {
+    const v = at(theme, skin)
+    check(`${theme} ${skin}：纹理能量 > 基础皮肤最高值 ${baseMax} + ${add}`,
+      v.lap > baseMax + add, `lap=${v.lap}`)
+  }
+  // 四条目标纹理彼此不能是同一种花纹：用 [lap, grad, topDiff, leftDiff] 的归一化向量距离粗筛
+  for (let i = 0; i < TARGET.length; i += 1) {
+    for (let j = i + 1; j < TARGET.length; j += 1) {
+      const a = at(theme, TARGET[i]), b = at(theme, TARGET[j])
+      const dist = Math.sqrt(
+        ((a.lap - b.lap) / 12) ** 2 + ((a.grad - b.grad) / 12) ** 2 +
+        ((a.topDiff - b.topDiff) / 60) ** 2 + ((a.leftDiff - b.leftDiff) / 60) ** 2)
+      check(`${theme} ${TARGET[i]} 与 ${TARGET[j]} 的纹理指纹不同`, dist > 0.05, `dist=${dist.toFixed(3)}`)
+    }
+  }
+  const topOthers = Math.max(...SKINS.filter((s) => s !== 'safety').map((s) => at(theme, s).topDiff))
+  check(`${theme} safety：顶部警示带是全场最强（>${Math.round(topOthers * 2)}）`,
+    at(theme, 'safety').topDiff > topOthers * 2, `top=${at(theme, 'safety').topDiff} vs ${topOthers}`)
+  const leftOthers = Math.max(...SKINS.filter((s) => s !== 'patina').map((s) => at(theme, s).leftDiff))
+  check(`${theme} patina：左缘铜线是全场最强（>${Math.round(leftOthers * 1.5)}）`,
+    at(theme, 'patina').leftDiff > leftOthers * 1.5, `left=${at(theme, 'patina').leftDiff} vs ${leftOthers}`)
+  check(`${theme} night：底部冷光地平线（蓝-红 > 12）`,
+    at(theme, 'night').bottomBR > 12, `bottomBR=${at(theme, 'night').bottomBR}`)
+}
+
+console.log('')
+console.log(failed === 0 ? '第189轮四套皮肤纹理：看得见、互不同 ✅' : `有 ${failed} 项失败 ❌`)
+process.exit(failed === 0 ? 0 : 1)

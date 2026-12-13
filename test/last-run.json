@@ -1,7 +1,7 @@
 {
-  "at": "2026-12-13T05:34:38.302Z",
-  "groups": 90,
-  "pass": 1430,
+  "at": "2026-12-13T07:38:20.484Z",
+  "groups": 91,
+  "pass": 1454,
   "perGroup": [
     {
       "name": "toc-halfbroken",
@@ -451,6 +451,11 @@
     {
       "name": "interaction-r188",
       "pass": 6,
+      "ok": true
+    },
+    {
+      "name": "skin-texture-r189",
+      "pass": 24,
       "ok": true
     }
   ]
