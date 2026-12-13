@@ -121,7 +121,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-12-13.19'
+    const BUILD = '2026-12-13.21'
 
     const RAIL_W = 44
     // 窄条一排最多画 10 个槽位（9 颗会话点 + 1 颗「＋N」）。槽位固定，超出时不许悄悄吞掉：
@@ -8293,11 +8293,21 @@ function WhaleMark(props) {
       // using 的语义是「拿到引用→等 ready→执行回调→finally 释放」，
       // 返回的就是回调的返回值（这里即 RemoteResult），不是另一个包装。
       // 所以判据从「有没有 rename」改成「有没有 using」，缺 using 才是真的环境不支持。
-      const commitRename = () => {
+      const commitRename = (restoreFocus) => {
         const target = renaming
         if (target === null || target === undefined) return
         const next = String(target.value || '').trim()
-        if (next === '' || next === target.title) { setRenaming(null); return }
+        const wantFocus = restoreFocus === true
+        // 第190轮（交互 U4）：Enter 提交后输入框会卸载，焦点就掉回 BODY。
+        // 只有「用户按了 Enter」才把焦点送回原行；点别处造成的 blur 不许抢焦点。
+        const backToRow = () => {
+          if (wantFocus) focusRowById(target.id)
+        }
+        if (next === '' || next === target.title) {
+          setRenaming(null)
+          backToRow()
+          return
+        }
         const fail = (msg) => {
           setFlash(msg)
           window.setTimeout(() => setFlash(''), 2200)
@@ -8307,6 +8317,7 @@ function WhaleMark(props) {
         const failWhy = (r) => {
           const detail = r && r.error && typeof r.error.message === 'string' ? r.error.message : ''
           setRenaming(null)
+          backToRow()
           fail(detail === '' ? t('renameFailed') : t('renameFailed') + '：' + detail)
         }
         let api = null
@@ -8315,9 +8326,13 @@ function WhaleMark(props) {
         } catch (_) { api = null }
         if (api === null || api === undefined || typeof api.using !== 'function') {
           setRenaming(null)
+          backToRow()
           fail(t('renameUnsupported'))
           return
         }
+        // 先收起输入框再发请求：否则 Enter 提交后 input 卸载还会触发一次 onBlur，
+        // 第二遍 commit 拿着同一个 target 再发一次改名请求（重复写宿主）。
+        setRenaming(null)
         let out
         try {
           out = api.using(target.id, { source: 'workspaceOperation' }, (ref) => {
@@ -8330,16 +8345,16 @@ function WhaleMark(props) {
             return face.rename(next)
           })
         } catch (err) {
-          setRenaming(null)
+          backToRow()
           const detail = err && typeof err.message === 'string' ? err.message : ''
           fail(detail === '' ? t('renameFailed') : t('renameFailed') + '：' + detail)
           return
         }
         Promise.resolve(out).then((r) => {
-          if (r && r.ok) setRenaming(null)
+          if (r && r.ok) backToRow()
           else failWhy(r)
         }, (err) => {
-          setRenaming(null)
+          backToRow()
           const detail = err && typeof err.message === 'string' ? err.message : ''
           fail(detail === '' ? t('renameFailed') : t('renameFailed') + '：' + detail)
         })
@@ -9833,6 +9848,16 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
         }, 70)
       }
 
+      // 改名提交后行还在，只是输入框没了：按 id 精确送回原行，别用「相邻行」逻辑。
+      const focusRowById = (id) => {
+        window.setTimeout(() => {
+          const el = document.querySelector('.' + PREFIX + '-body .' + PREFIX + '-row[data-rowid="' + id + '"]')
+          if (el !== null && el !== undefined && typeof el.focus === 'function') {
+            try { el.focus() } catch (_) {}
+          }
+        }, 40)
+      }
+
       const hideOne = (id) => {
         focusRowNear(id)
         closeMenu()
@@ -10623,7 +10648,7 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
                   'aria-label': t('menuRename'),
                   onChange: (e) => setRenaming({ id: renaming.id, title: renaming.title, value: e.target.value }),
                   onKeyDown: (e) => {
-                    if (e.key === 'Enter') { e.preventDefault(); commitRename() }
+                    if (e.key === 'Enter') { e.preventDefault(); commitRename(true) }
                     else if (e.key === 'Escape') {
               // 必须 stopPropagation：否则这次 Esc 还会冒泡到全局 handler，
               // 把改名取消的同时顺手把整个面板收起（实测 expanded 变 "0"）。
@@ -10637,7 +10662,7 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
               }, 40)
             }
                   },
-                  onBlur: () => commitRename(),
+                  onBlur: () => commitRename(false),
                 }))
               : null,
             h(
@@ -11441,8 +11466,11 @@ compactW: mode === 'compact',
           type: 'button',
           role: 'menuitem',
           onClick: () => {
+            // 必须走统一出口：closeMenu 会把 menuWasOpen 复位、补回被摘掉的 title。
+            // 直接 setMenu(null) 会让 menuWasOpen 永远为 true，下一次右键菜单不再自动聚焦首项。
+            // 传 false 是故意的：马上要聚焦改名输入框，不能让 closeMenu 把焦点抢回行。
+            closeMenu(false)
             setRenaming({ id: menu.rowId, title: menu.rowTitle, value: menu.rowTitle })
-            setMenu(null)
           },
         }, t('menuRename')),
         h('button', {

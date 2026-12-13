@@ -271,7 +271,7 @@ node tools\test-all.mjs            全量测试（条数以 test/last-run.json �
 | `dedup-by-id` | 3 | ✅ | 去重按 part 身份不按段文本：事件正文含「待批准」且被 · 夹住时不许被删（第 133 轮） |
 | `title-fallback` | 9 | ✅ | 会话标题兜底：DSH useSessions 给 null 时必须吃宿主 title 投影（否则整板「新会话」）+ summary 优先 + 零 token 会话不许被丢掉 + 搜索同一判据（第 139 轮） |
 | `focus-offset` | 8 | ✅ | 焦点环偏移只有两档且都来自变量：Tab 走查读 computed style，证明兜底规则真的生效（第 138 轮写死 3px 时实测全是 2px，而静态正则照样全绿）（第 139 轮） |
-| `rename` | 18 | ✅ | 右键改名：走 sessions.using(id,{source},ref=>ref.binding.session.rename(t))，不是 sessions.rename(id,t)；四条分支（成功/宿主拒绝/回调抛错/无 using）都要看行标题真的变没变（第 139 轮） |
+| `rename` | 22 | ✅ | 右键改名：走 sessions.using(id,{source},ref=>ref.binding.session.rename(t))，不是 sessions.rename(id,t)；四条分支（成功/宿主拒绝/回调抛错/无 using）都要看行标题真的变没变（第 139 轮） |
 | `cyber` | 11 | ✅ | 赛博皮肤逐项生效 |
 | `regression` | 10 | ✅ | 10 项功能（筛选/周期/置顶/撤销/确认/定位/滚动/导出/收起） |
 | `visual-skins` | 7 | ✅ | 三套皮肤独有标识互不串 |
@@ -322,7 +322,7 @@ node tools\test-all.mjs            全量测试（条数以 test/last-run.json �
 | `interaction-r188` | 6 | ✅ | 第188轮交互 6 条：允许/拒绝命中区不重叠、置顶滚进视口、搜索期周期组头不可点 |
 | `skin-texture-r189` | 24 | ✅ | 第189轮视觉 24 条：四套皮肤纹理可见且互不相同（安全警示带、铜绿细砂、夜巡星点、靛蓝网格） |
 
-合计 **91 组 / 1454 条断言**，跑于 2026-12-13T07:38:20.484Z。
+合计 **91 组 / 1458 条断言**，跑于 2026-12-13T08:29:00.392Z。
 <!-- TESTTABLE:END -->
 
 ## 十、任务达成有几层（第 230 轮，先生问的）

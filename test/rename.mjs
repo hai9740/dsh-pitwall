@@ -10,6 +10,7 @@
    静态断言在这里没有意义：旧代码的字符串形态和正确代码完全不同，
    但「看起来对」的代码仍然可能调错对象——必须看行标题到底变没变。
    ══════════════════════════════════════════════════════════════════════════ */
+import { readFileSync } from 'node:fs'
 import { startServer, launch, openBoard, chromium } from './harness.mjs'
 
 if (!chromium) { console.log('无 playwright'); process.exit(1) }
@@ -81,6 +82,13 @@ async function rowTitles(page) {
     .map((r) => (r.textContent || '').replace(/\s+/g, ' ').trim()))
 }
 
+// 第190轮（交互 U4）：菜单只能有一个关闭出口。除了 closeMenu 内部那一处，
+// 任何地方直接 setMenu(null) 都会让 menuWasOpen 卡在 true，下次右键不聚焦首项。
+// 这条静态断言不是替代行为测试，只是把「旁路」钉死，防止修好又被人绕回去。
+const SRC = readFileSync(new URL('../client.js', import.meta.url), 'utf8')
+const menuNulls = SRC.split(/\r?\n/).filter((line) => /^\s*setMenu\(null\)/.test(line)).length
+check('A0 菜单关闭只有一个统一出口（setMenu(null) 仅 1 处）', menuNulls === 1, 'setMenu(null)=' + menuNulls)
+
 const browser = await launch()
 try {
   /* ── 夹具 A：成功改名 ───────────────────────────────────────────── */
@@ -122,6 +130,32 @@ try {
       check('A8 成功时不报错', flashText === '', flashText)
       const store = await page.evaluate(() => (window.__stubState ? window.__stubState.sessions.byId.r1.title : null))
       check('A9 写回的是宿主投影（不是只在本地改显示）', store === null || store === '加油台账核对', String(store))
+
+      // 第190轮 U4：Enter 提交后输入框卸载，焦点必须回到原行而不是 BODY。
+      const focusedRow = await page.evaluate(() => {
+        const a = document.activeElement
+        return a === null ? null : a.getAttribute('data-rowid')
+      })
+      check('A10 回车改名后焦点回到原行', focusedRow === 'r1', 'activeRow=' + String(focusedRow))
+
+      // 再开一次菜单：menuWasOpen 若被重命名分支绕过，这里会停在行上而不是首项。
+      await rightClickRow(page, '整理 ETC 发票')
+      const menuFocus = await page.evaluate(() => {
+        const a = document.activeElement
+        return {
+          role: a === null ? '' : (a.getAttribute('role') || ''),
+          text: a === null ? '' : (a.textContent || '').trim().slice(0, 20),
+          inMenu: !!(a && a.closest && a.closest('.dsh-pitwall-menu')),
+        }
+      })
+      check('A11 重命名后再开菜单，焦点落在首个菜单项', menuFocus.inMenu === true && menuFocus.role === 'menuitem', JSON.stringify(menuFocus))
+      await page.keyboard.press('Escape')
+      await page.waitForTimeout(120)
+      const escRow = await page.evaluate(() => {
+        const a = document.activeElement
+        return a === null ? null : a.getAttribute('data-rowid')
+      })
+      check('A12 菜单 Esc 关闭后焦点回到打开它的行', escRow === 'r2', 'activeRow=' + String(escRow))
     }
     await board.ctx.close()
     server.close()
