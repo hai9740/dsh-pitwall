@@ -1,7 +1,7 @@
 {
-  "at": "2026-12-14T06:06:53.671Z",
+  "at": "2026-12-14T09:25:09.643Z",
   "groups": 93,
-  "pass": 1544,
+  "pass": 1551,
   "perGroup": [
     {
       "name": "toc-halfbroken",
@@ -390,7 +390,7 @@
     },
     {
       "name": "period-fold",
-      "pass": 22,
+      "pass": 29,
       "ok": true
     },
     {

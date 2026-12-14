@@ -103,6 +103,8 @@ function compactRowLimit(rows) {
     // 周期任务分组（第 170 轮）：默认展开，收起状态跨刷新记住。
     // 只存一个布尔：目前只有一个总分组，不是每个周期各一个。
     const PERIOD_GROUP_KEY = 'dsh-pitwall:period-group'
+    // 置顶分组（第 195 轮）：同一套折叠心智，但和周期组各记各的状态。
+    const PIN_GROUP_KEY = 'dsh-pitwall:pin-group'
     const PERIOD_KEYS = ['day', 'week', 'month', 'quarter', 'year', 'custom']
     const PERIOD_RANK = { day: 0, week: 1, month: 2, quarter: 3, year: 4, custom: 5, none: 6 }
     const PERIOD_COLOR = {
@@ -121,7 +123,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-12-14.06'
+    const BUILD = '2026-12-14.08'
 
     const RAIL_W = 44
     // 窄条一排最多画 10 个槽位（9 颗会话点 + 1 颗「＋N」）。槽位固定，超出时不许悄悄吞掉：
@@ -340,6 +342,8 @@ const BOOT_AT = Date.now()
         groupRun: '正在跑',
         groupDone: '✦ 已达成',
         groupPinned: '★ 置顶',
+        groupPinnedFold: '收起置顶',
+        groupPinnedUnfold: '展开置顶',
         menuPin: '置顶这条',
         menuUnpin: '取消置顶',
         groupIdle: '更早',
@@ -609,6 +613,8 @@ const BOOT_AT = Date.now()
         groupRun: 'Running',
         groupDone: '✦ Achieved',
         groupPinned: '★ Pinned',
+        groupPinnedFold: 'Collapse pinned',
+        groupPinnedUnfold: 'Expand pinned',
         menuPin: 'Pin this session',
         menuUnpin: 'Unpin',
         groupIdle: 'Earlier',
@@ -8168,6 +8174,8 @@ function WhaleMark(props) {
       const [periodView, setPeriodView] = React.useState(readPeriodView)
       // 周期任务组是展开还是收起（第 170 轮）：默认展开，用户点一次记住
       const [periodGroupCollapsed, setPeriodGroupCollapsed] = React.useState(() => readFlag(PERIOD_GROUP_KEY, false))
+      // 置顶组也能折叠（第 195 轮）：默认展开，和周期组独立记忆
+      const [pinGroupCollapsed, setPinGroupCollapsed] = React.useState(() => readFlag(PIN_GROUP_KEY, false))
       // 底栏统计周期（今日/本周/本月），一个位置循环切换
       const [period, setPeriod] = React.useState(readPeriod)
       // 搜索词存 localStorage：刷新后不用重输；清空即恢复全部。也方便离线测试注入。
@@ -9313,6 +9321,8 @@ function WhaleMark(props) {
       // 按周期视图本身就是「把周期段摊开」，它必须无视手动折叠——否则用户先在
       // 状态视图把周期组收起，再切周期视图，会看到一段周期都没有（R186 实测）。
       const periodExpanded = periodView || !periodGroupCollapsed || periodFilterActive
+      // 置顶组同理：搜索/筛选时必须临时展开，否则命中项被组头吞掉。
+      const pinExpanded = !pinGroupCollapsed || periodFilterActive
       // 所有周期行都归周期组（哪怕这次被预算截断没画），绝不能混进「更早」里重复出现
       const periodAllIdSet = new Set(periodAll.map((row) => row.id))
       const normalRowsAllNonPeriod = mode === 'full'
@@ -9344,8 +9354,12 @@ function WhaleMark(props) {
       // 键盘巡览只走「真的画出来」的行：周期组折叠时 periodRows 仍在 rows 里，
       // 但它们没有 DOM，focusId 会停在一个看不见的行上，之后 Tab 进不了列表。
       // R194：周期优先视图也遵守同一个折叠组状态，隐藏行同样不能进键盘巡览。
-      const navRows = mode === 'full' && periodGroupCollapsed && !periodFilterActive
-        ? rows.filter((row) => !isPeriodicRow(row))
+      const navRows = mode === 'full'
+        ? rows.filter((row) => {
+          if (periodGroupCollapsed && !periodFilterActive && isPeriodicRow(row)) return false
+          if (pinGroupCollapsed && !periodFilterActive && pinIdSet.has(row.id)) return false
+          return true
+        })
         : rows
 
       // ── 第 163/164 轮：列表滚动的两条纪律 ──
@@ -9404,8 +9418,11 @@ function WhaleMark(props) {
         // 置顶组必须先画，且置顶行不能重复出现在周期组里。
         const parts = []
         if (pinRows.length > 0) {
-          parts.push({ kind: 'group', phase: 'pinned', count: pinRows.length })
-          for (const row of pinRows) parts.push({ kind: 'row', row })
+          parts.push({
+            kind: 'group', phase: 'pinned', count: pinRows.length,
+            collapsible: !periodFilterActive, collapsed: pinGroupCollapsed && !periodFilterActive,
+          })
+          if (pinExpanded) for (const row of pinRows) parts.push({ kind: 'row', row })
         }
         if (periodAll.length > 0) {
           parts.push({
@@ -9419,8 +9436,11 @@ function WhaleMark(props) {
       } else {
         const parts = []
         if (pinRows.length > 0) {
-          parts.push({ kind: 'group', phase: 'pinned', count: pinRows.length })
-          for (const row of pinRows) parts.push({ kind: 'row', row })
+          parts.push({
+            kind: 'group', phase: 'pinned', count: pinRows.length,
+            collapsible: !periodFilterActive, collapsed: pinGroupCollapsed && !periodFilterActive,
+          })
+          if (pinExpanded) for (const row of pinRows) parts.push({ kind: 'row', row })
         }
         // 状态组优先：等我/失败/在跑永远排在周期旧会话前面；周期组放在状态组之后。
         const phaseGroups = groupRows(restRows)
@@ -11269,14 +11289,25 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
                       role: item.collapsible ? 'button' : 'presentation',
                       tabIndex: item.collapsible ? 0 : undefined,
                       'aria-expanded': item.collapsible ? (item.collapsed ? 'false' : 'true') : undefined,
-                      'aria-label': item.collapsible ? (t('groupPeriodic') + ' ' + item.count + ' · ' + t(item.collapsed ? 'groupPeriodicUnfold' : 'groupPeriodicFold')) : undefined,
+                      'aria-label': item.collapsible
+                        ? ((item.phase === 'pinned' ? t('groupPinned') : t('groupPeriodic')) + ' ' + item.count + ' · ' +
+                          t(item.phase === 'pinned'
+                            ? (item.collapsed ? 'groupPinnedUnfold' : 'groupPinnedFold')
+                            : (item.collapsed ? 'groupPeriodicUnfold' : 'groupPeriodicFold')))
+                        : undefined,
                       onClick: item.collapsible
                         ? (e) => {
                           e.preventDefault()
                           e.stopPropagation()
-                          const next = !periodGroupCollapsed
-                          setPeriodGroupCollapsed(next)
-                          writeFlag(PERIOD_GROUP_KEY, next)
+                          if (item.phase === 'pinned') {
+                            const next = !pinGroupCollapsed
+                            setPinGroupCollapsed(next)
+                            writeFlag(PIN_GROUP_KEY, next)
+                          } else {
+                            const next = !periodGroupCollapsed
+                            setPeriodGroupCollapsed(next)
+                            writeFlag(PERIOD_GROUP_KEY, next)
+                          }
                         }
                         : undefined,
                       onKeyDown: item.collapsible
@@ -11284,9 +11315,15 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
                           if (e.key !== 'Enter' && e.key !== ' ') return
                           e.preventDefault()
                           e.stopPropagation()
-                          const next = !periodGroupCollapsed
-                          setPeriodGroupCollapsed(next)
-                          writeFlag(PERIOD_GROUP_KEY, next)
+                          if (item.phase === 'pinned') {
+                            const next = !pinGroupCollapsed
+                            setPinGroupCollapsed(next)
+                            writeFlag(PIN_GROUP_KEY, next)
+                          } else {
+                            const next = !periodGroupCollapsed
+                            setPeriodGroupCollapsed(next)
+                            writeFlag(PERIOD_GROUP_KEY, next)
+                          }
                         }
                         : undefined,
                       style: {

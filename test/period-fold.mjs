@@ -110,6 +110,7 @@ const snapshot = () => page.evaluate(() => {
     rows,
     more: Array.from(document.querySelectorAll('.dsh-pitwall-more')).map((b) => b.textContent.trim()),
     stored: localStorage.getItem('dsh-pitwall:period-group'),
+    storedPin: localStorage.getItem('dsh-pitwall:pin-group'),
     activeTitle: (() => {
       const a = document.activeElement
       const t = a && a.querySelector ? a.querySelector('.dsh-pitwall-ttl') : null
@@ -140,6 +141,29 @@ check('周期行都在这个组里', ['每周五周报', '车辆维修台账', '
 check('普通会话不在周期组里', !periodicRows.includes('今天的普通会话'), periodicRows.join(' / ') || 'EMPTY')
 check('置顶的周期行只出现在置顶组', pinnedGroup !== undefined && rowsInGroup('pinned').includes('置顶的月报') && !periodicRows.includes('置顶的月报'), pinnedGroup ? rowsInGroup('pinned').join(' / ') : 'NOGROUP')
 check('组头顺序：置顶在周期任务之前', pinnedGroup !== undefined && pg !== undefined && pinnedGroup.top < pg.top, pinnedGroup && pg ? `${Math.round(pinnedGroup.top)} < ${Math.round(pg.top)}` : 'NA')
+
+// 置顶组也能折叠（第 195 轮）：和周期组各自记忆，不许互相带塌
+check('置顶组是可折叠控件', pinnedGroup !== undefined && pinnedGroup.fold === '1' && pinnedGroup.ariaExpanded === 'true', pinnedGroup ? `fold=${pinnedGroup.fold} aria=${pinnedGroup.ariaExpanded}` : 'NOGROUP')
+check('置顶组读屏名带条数和动作', pinnedGroup !== undefined && /置顶 1 · 收起置顶/.test(pinnedGroup.ariaLabel || ''), pinnedGroup ? pinnedGroup.ariaLabel : 'NOGROUP')
+await page.locator('.dsh-pitwall-group[data-phase="pinned"]').click()
+await page.waitForTimeout(260)
+const pinFolded = await snapshot()
+const pinG2 = pinFolded.groups.find((g) => g.phase === 'pinned')
+const pgStill = pinFolded.groups.find((g) => g.phase === 'periodic')
+check('收起置顶后行不画、计数仍 1', pinG2 !== undefined && pinG2.count === '1' && !pinFolded.rows.some((r) => r.title === '置顶的月报'), pinG2 ? `count=${pinG2.count} rows=${pinFolded.rows.map((r) => r.title).join('/')}` : 'NOGROUP')
+check('收起置顶不影响周期组', pgStill !== undefined && pgStill.ariaExpanded === 'true' && pinFolded.rows.some((r) => r.title === '车辆维修台账'), pgStill ? `aria=${pgStill.ariaExpanded}` : 'NOGROUP')
+check('置顶折叠状态独立写入 localStorage', pinFolded.storedPin === '1' && pinFolded.stored !== '1', `pin=${pinFolded.storedPin} period=${pinFolded.stored}`)
+await page.locator('.dsh-pitwall-group[data-phase="pinned"]').click()
+await page.waitForTimeout(260)
+const pinUnfolded = await snapshot()
+check('再点置顶组展开，行回来', pinUnfolded.rows.some((r) => r.title === '置顶的月报') && pinUnfolded.storedPin === '0', `pin=${pinUnfolded.storedPin}`)
+await page.locator('.dsh-pitwall-group[data-phase="pinned"]').focus()
+await page.keyboard.press('Enter')
+await page.waitForTimeout(260)
+const pinKb = await snapshot()
+check('键盘 Enter 也能折叠置顶组', pinKb.groups.find((g) => g.phase === 'pinned') !== undefined && pinKb.groups.find((g) => g.phase === 'pinned').ariaExpanded === 'false', 'aria=' + (pinKb.groups.find((g) => g.phase === 'pinned') || {}).ariaExpanded)
+await page.keyboard.press('Enter')
+await page.waitForTimeout(260)
 
 // 点一下组头 → 收起
 await page.locator('.dsh-pitwall-group[data-phase="periodic"]').click()
@@ -205,5 +229,5 @@ check('周期优先视图置顶组还在，且置顶行不重复', pvPinned !== 
 await ctx.close()
 await browser.close()
 server.close()
-console.log(failed === 0 ? '\n周期任务分组折叠 22 条全过 ✅' : `\n有 ${failed} 项不对`)
+console.log(failed === 0 ? '\n周期任务/置顶分组折叠 29 条全过 ✅' : `\n有 ${failed} 项不对`)
 process.exit(failed === 0 ? 0 : 1)

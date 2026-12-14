@@ -1,4 +1,4 @@
-﻿// 赛博皮肤「真的生效了吗」——把两套皮肤的 computed style 逐项对比。
+// 赛博皮肤「真的生效了吗」——把两套皮肤的 computed style 逐项对比。
 // 这一类 bug（规则被基础选择器压住、看起来写了其实没生效）肉眼极难发现，
 // 只有读计算值才靠得住。跑法：node test/cyber.mjs
 //
@@ -121,6 +121,18 @@ for (const skin of ['biotech', 'cyber']) {
     null,
     { timeout: 10000 },
   ).catch(() => {})
+  // 赛博走光是无限脉冲动画，固定 120ms 可能恰好落在亮度峰值 1。
+  // 等它进入低亮半周期再读，避免并发下随机误报「cyber 不是脉冲」。
+  if (skin === 'cyber') {
+    await page.waitForFunction(
+      () => {
+        const beam = document.querySelector('.bio-rowbeam')
+        return beam !== null && parseFloat(getComputedStyle(beam).opacity) < 0.99
+      },
+      null,
+      { timeout: 4000 },
+    ).catch(() => {})
+  }
   await page.waitForTimeout(120)
   snap[skin] = await page.evaluate(() => {
     const node = document.querySelector('.dsh-pitwall-node')

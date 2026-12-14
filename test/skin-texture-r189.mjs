@@ -47,8 +47,13 @@ for (const theme of THEMES) {
         }, [skin])
       },
     })
-    if (theme === 'light') await page.evaluate(() => document.body.removeAttribute('data-ds-dark-theme'))
-    await page.waitForTimeout(150)
+    if (theme === 'light') {
+      await page.evaluate(() => document.body.removeAttribute('data-ds-dark-theme'))
+      // 并发跑时 CSS 主题切换的 300ms 过渡可能还没走完，浅色纹理只截到半途。
+      // 量的是静态纹理，不是过渡动画，先冻结再取样。
+      await page.addStyleTag({ content: '*,*::before,*::after{transition:none!important;animation:none!important}' })
+    }
+    await page.waitForTimeout(350)
     const rect = await page.evaluate(() => {
       const card = document.querySelector('.dsh-pitwall-card')
       if (!card) return null
