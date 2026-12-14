@@ -9,7 +9,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { zstdCompressSync } from 'node:zlib'
-import { startServer, launch, openBoard, contextMenu } from './harness.mjs'
+import { startServer, launch, openBoard } from './harness.mjs'
 import { periodOf, __internals } from '../index.js'
 
 const PORT = 8982
@@ -131,7 +131,17 @@ check('自动标签是虚线边', p2look !== null && p2look.src === 'auto' && p2
 check('自动标签五条都在', (await page.evaluate(() => document.querySelectorAll('.dsh-pitwall-ptag').length)) === 5)
 
 // 右键 P1 → 选「每月」
-await contextMenu(page.locator('.dsh-pitwall-row').filter({ hasText: '日报台账' }).first())
+const ctxPoint = await page.evaluate(() => {
+  const el = document.querySelector('.dsh-pitwall-row[data-rowid="P1"]')
+  const b = el.getBoundingClientRect()
+  const hit = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2)
+  const hitRow = hit && hit.closest ? hit.closest('.dsh-pitwall-row') : null
+  // R196：行在自动打标后重排，Playwright 的 pointer hit 偶发落到邻行（P2）。
+  // 这里直接对目标行派发 contextmenu（同 harness.contextMenu 的兜底路径），不让重排把测试带歪。
+  el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, view: window, clientX: b.left + b.width / 2, clientY: b.top + b.height / 2, button: 2, buttons: 2 }))
+  return hitRow ? hitRow.getAttribute('data-rowid') : null
+})
+check('右键落点是 P1 行', ctxPoint === 'P1', String(ctxPoint))
 await page.waitForTimeout(250)
 const menuInfo = await page.evaluate(() => {
   const menu = document.querySelector('.dsh-pitwall-menu')
@@ -173,7 +183,11 @@ check('周期任务组计数是 6', periodicGroups[0] !== undefined && periodicG
 check('周期视图开关已存盘', (await page.evaluate(() => localStorage.getItem('dsh-pitwall:period-view'))) === '1')
 
 // 清除 P1 → 墓碑
-await contextMenu(page.locator('.dsh-pitwall-row').filter({ hasText: '日报台账' }).first())
+await page.evaluate(() => {
+  const el = document.querySelector('.dsh-pitwall-row[data-rowid="P1"]')
+  const b = el.getBoundingClientRect()
+  el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, view: window, clientX: b.left + b.width / 2, clientY: b.top + b.height / 2, button: 2, buttons: 2 }))
+})
 await page.waitForTimeout(250)
 await page.evaluate(() => {
   const b = Array.prototype.find.call(document.querySelectorAll('.dsh-pitwall-menu button'), (x) => x.textContent.indexOf('清除') >= 0)

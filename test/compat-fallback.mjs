@@ -1,6 +1,7 @@
-﻿// 第179轮（兼容性评审）：color-mix 回退 + 极窄窗口不画残卡。
+// 第179轮（兼容性评审）：color-mix 回退 + 极窄窗口不画残卡。
 // 前四条读源码（回退声明必须存在且在 color-mix 消费之前，不是「写了注释」）；
-// 后三条真挂载量 DOM：180px 必须退回窄条、240/260px 必须是 >=200px 的卡。
+// 后几条真挂载量 DOM：180/240px 必须退回窄条。R196 起还要给正文留 200px 阅读区，
+// 280/300px 也留不出来，统一回窄条（425px 的「盖住历史提问」就是这条要治的）。
 import fs from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { startServer, launch, openBoard, chromium } from './harness.mjs'
@@ -72,10 +73,10 @@ check('180px：展开也退回窄条（不画残卡）', n180.active.length === 
 const n240 = await probe(240)
 check('240px：仍退回窄条（放不下 200px 卡）', n240.active.length === 1 && n240.active[0].hasRail && !n240.active[0].hasCard, JSON.stringify(n240.active))
 const n280 = await probe(280)
-check('280px：显示卡片且不是 80px 残条', n280.active.length === 1 && n280.active[0].hasCard && n280.active[0].cardW >= 200, JSON.stringify(n280.active))
-check('280px：卡片不超过窗口', n280.active.length === 1 && n280.active[0].cardW <= n280.views, `${n280.active[0] ? n280.active[0].cardW : 0} / ${n280.views}`)
+check('280px：留不出 200px 阅读区 → 退回窄条', n280.active.length === 1 && n280.active[0].hasRail && !n280.active[0].hasCard, JSON.stringify(n280.active))
+check('280px：不画会盖满窗口的卡', n280.active.length === 1 && !n280.active[0].hasCard, `${n280.active[0] ? n280.active[0].cardW : 0} / ${n280.views}`)
 const n300 = await probe(300)
-check('300px：卡片宽度在 [200,300]', n300.active.length === 1 && n300.active[0].hasCard && n300.active[0].cardW >= 200 && n300.active[0].cardW <= n300.views, JSON.stringify(n300.active))
+check('300px：留不出 200px 阅读区 → 退回窄条', n300.active.length === 1 && n300.active[0].hasRail && !n300.active[0].hasCard, JSON.stringify(n300.active))
 
 await browser.close()
 server.close()

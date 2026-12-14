@@ -1,7 +1,7 @@
 {
-  "at": "2026-12-14T09:25:09.643Z",
-  "groups": 93,
-  "pass": 1551,
+  "at": "2026-12-14T15:03:04.898Z",
+  "groups": 94,
+  "pass": 1560,
   "perGroup": [
     {
       "name": "toc-halfbroken",
@@ -375,7 +375,7 @@
     },
     {
       "name": "period-tag",
-      "pass": 30,
+      "pass": 31,
       "ok": true
     },
     {
@@ -466,6 +466,11 @@
     {
       "name": "r194-polish",
       "pass": 15,
+      "ok": true
+    },
+    {
+      "name": "narrow-cover-r196",
+      "pass": 8,
       "ok": true
     }
   ]

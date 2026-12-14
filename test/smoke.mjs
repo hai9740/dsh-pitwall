@@ -1340,7 +1340,7 @@ const T = plugin.__test
 // 7) 点菜单项不能自己把菜单关掉
 // pointerdown 会冒泡到 document；若无条件 close，元素在 pointerup 之前就没了，
 // onClick 永远不触发 —— 表现为「点菜单项完全没反应」（真机踩了很久）。
-if (!/target\.closest\('\.' \+ PREFIX \+ '-menu'\)/.test(code)) {
+if (!/target\.closest\('\.' \+ PREFIX \+ '-menu'\) !== null\) return/.test(code)) {
   throw new Error('菜单的「点外部关闭」没排除菜单自己 → 点菜单项会先关掉菜单，onClick 永不触发')
 }
 console.log('✓ 菜单：点菜单项不会被「点外部关闭」误杀')

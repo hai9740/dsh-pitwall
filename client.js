@@ -123,7 +123,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-12-14.08'
+    const BUILD = '2026-12-14.10'
 
     const RAIL_W = 44
     // 窄条一排最多画 10 个槽位（9 颗会话点 + 1 颗「＋N」）。槽位固定，超出时不许悄悄吞掉：
@@ -4981,7 +4981,11 @@ const tok = r.state !== null && r.state !== undefined && r.state.total > 0 ? Str
 
     /** 展开态卡片宽度：优先 344，窄窗时跟着窗口缩，但两边一定留出边距。 */
     const CARD_MIN_W = 200
-    function cardWidthOf(vw, dragW, dockSide, sidebarRight) {
+    // R196（先生 2026-12-14 反馈「对话看板盖着 历史提问」）：看板不能把正文/历史提问
+    // 挤到看不见。至少给窗口主区留 200px 的可读宽度；留不出就退回窄条。
+    // 425px 窄窗里原来 344px 的卡几乎盖满整窗，这一条就是那个实测场景。
+    const READING_RESERVE = 190
+    function cardWidthOf(vw, dragW, dockSide, sidebarRight, readMin) {
       // 可用空间要和 modeOf 用同一套算法：贴左时左边是会话栏、右边是窗口边。
       // 原来这里只算 vw - EDGE*2（不减侧栏），而 modeOf 减了 —— 于是拖宽后
       // 卡宽按前者（能到 460）、档位按后者（判 compact），结果是「卡很宽却走窄版表头」，
@@ -4989,7 +4993,7 @@ const tok = r.state !== null && r.state !== undefined && r.state.total > 0 ? Str
       const avail = dockSide === 'right' || !(sidebarRight > 0)
         ? vw - EDGE * 2
         : vw - (sidebarRight + EDGE) - EDGE
-      const room = Math.max(80, avail)
+      const room = Math.max(80, avail - (readMin > 0 ? readMin : 0))
       // 用户拖过宽度就听用户的，但永远不能超出可用空间（否则贴边被裁）
       const wanted = dragW > 0 ? Math.min(dragW, room) : CARD_MAX_W
       if (room <= CARD_MIN_W) return room
@@ -4999,8 +5003,8 @@ const tok = r.state !== null && r.state !== undefined && r.state.total > 0 ? Str
     /* 唯一的宽度出口：三处调用都走它。
        之前 `mode === 'compact' ? Math.min(COMPACT_W, cardWidthOf(vw, dragW)) : ...` 抄了三遍，
        compact 档下会把用户拖出来的宽度悄悄吃掉（min(264, 460) = 264），改一处漏两处。 */
-    function cardWOf(mode, vw, dragW, dockSide, sidebarRight) {
-      const room = cardWidthOf(vw, dragW, dockSide, sidebarRight)
+    function cardWOf(mode, vw, dragW, dockSide, sidebarRight, readMin) {
+      const room = cardWidthOf(vw, dragW, dockSide, sidebarRight, readMin)
       // 用户拖过宽度：宽度完全听用户的，mode 只决定「表头用满版还是窄版」。
       // 这两件事必须拆开：之前 mode=compact 会把宽度 clamp 到 264，
       // 结果拖到 400 反而缩小；而不 clamp 又会让满版表头挤在 240px 里把标题压成 0。
@@ -5022,33 +5026,34 @@ const tok = r.state !== null && r.state !== undefined && r.state.total > 0 ? Str
      * @param leftEdge 卡片左边起点（贴左＝会话栏右边，贴右＝窗口宽减卡宽）
      * @param dockSide 'left' | 'right'
      */
-    function modeOf(expanded, vw, dockSide, sidebarRight, widthPref, dragW) {
+    function modeOf(expanded, vw, dockSide, sidebarRight, widthPref, dragW, readMin) {
       if (!expanded) return 'rail'
       // 可用宽度和 cardWidthOf 用同一套算法：贴左时左边是会话栏，贴右时都是窗口边。
       const available = dockSide === 'right'
         ? vw - EDGE * 2
         : vw - (sidebarRight > 0 ? sidebarRight + EDGE : EDGE) - EDGE
+      const usable = available - (readMin > 0 ? readMin : 0)
       // 第179轮（兼容性评审）：窗口窄到连卡片最小宽度都放不下时，不画一张 80px 的
       // 残卡（表头固定项约 250px，会被裁成一条），直接回窄条；否则卡片声明
       // CARD_MIN_W=200 却返回 80，和「不比窗口宽、不被裁」的承诺直接矛盾。
-      if (available < CARD_MIN_W) return 'rail'
+      if (usable < CARD_MIN_W) return 'rail'
       // 手动指定宽度时优先听用户的：auto 才按空间自动判断
       // 用户拖过宽度就听用户的：不再让 compact 档把宽度卡在 264（拖了没反应），
       // 也不再让 mode 与 dragW 各说各话。宽度统一由 cardWOf 收。
       // 拖出来的宽度决定档位：< 满宽就用窄版表头（隐藏心电图、缩短标题区），
       // 否则表头按满版布局挤在 240px 里——标题变 0 宽、关闭键被 overflow 裁掉。
       if (dragW > 0) {
-        return Math.min(dragW, Math.max(80, available)) >= CARD_MAX_W ? 'full' : 'compact'
+        return Math.min(dragW, Math.max(80, usable)) >= CARD_MAX_W ? 'full' : 'compact'
       }
       // 手动指定宽度（菜单里的「宽版/窄版」）：auto 才按空间算。
       // 这两条上一轮被整块替换删掉了，导致宽度按钮成了死控件——点「窄版」写进了 localStorage，
       // 卡宽却一直是 344；重启也回不来。补回来。
       // widthPref=full 也要夹紧：原来直接 return full，窄窗口下满版表头挤在 280 里，
       // 标题被压成 0 宽（实测 vw=280/300 时 .htxt = 0px）。夹紧后放不下就回落 compact。
-      if (widthPref === 'full') return Math.min(CARD_MAX_W, Math.max(80, available)) >= CARD_MAX_W ? 'full' : 'compact'
+      if (widthPref === 'full') return Math.min(CARD_MAX_W, Math.max(80, usable)) >= CARD_MAX_W ? 'full' : 'compact'
       if (widthPref === 'compact') return 'compact'
       // 放得下满宽就满宽；放不下就缩成中间态（再窄的话 cardWidthOf 会继续收）
-      return available >= CARD_MAX_W ? 'full' : 'compact'
+      return usable >= CARD_MAX_W ? 'full' : 'compact'
     }
 
     function clamp(value, min, max) {
@@ -8723,7 +8728,7 @@ function WhaleMark(props) {
         const busy = (chipCounts.run || 0) + (chipCounts.wait || 0) + (chipCounts.fail || 0)
         pollMsRef.current = busy > 0 ? TOKEN_REFRESH_MS : TOKEN_REFRESH_IDLE_MS
       }, [chipCounts.run, chipCounts.wait, chipCounts.fail])
-      const mode = modeOf(expanded, vw, dock.side, sidebarEdge, widthPref, dragW)
+      const mode = modeOf(expanded, vw, dock.side, sidebarEdge, widthPref, dragW, READING_RESERVE)
       // 中间态：在跑/等我/失败的一个都不能少，剩余名额才补最近的空闲；满宽固定 10 条
       // ── 第 161 轮改口径 ──
       // 原来这里按「可用高度」砍行数，理由写在下面那句：卡片封顶后多出的行会被裁掉。
@@ -8744,7 +8749,7 @@ function WhaleMark(props) {
       // ── 位置：transform 由这里统一写，React 不管，免得和拖动直写打架 ──
       React.useLayoutEffect(() => {
         if (dragRef.current !== null) return
-        const cardW = cardWOf(mode, vw, dragW, dock.side, sidebarEdge)
+        const cardW = cardWOf(mode, vw, dragW, dock.side, sidebarEdge, READING_RESERVE)
         const rightLine = (w) => Math.max(EDGE, vw - w - EDGE)
         const leftLine = (w) => Math.max(EDGE, Math.min(sidebarEdge > 0 ? sidebarEdge + EDGE : EDGE, Math.max(EDGE, vw - w - EDGE)))
         // 形态指纹：展开与否 / 停靠侧 / 是否居中 / 视口 / 宽度形态。任一项变了才重新定心，
@@ -9141,6 +9146,26 @@ function WhaleMark(props) {
         document.addEventListener('keydown', onKey)
         return () => document.removeEventListener('keydown', onKey)
       }, [expanded, menu, keysOpen, archiveOpen, trashOpen])
+
+      // R196（先生 2026-12-14 反馈「对话看板盖着 历史提问」）：点到看板外面（正文、会话栏）
+      // 就自动收起，别让悬着的卡一直挡着正文。卡片自己的点击不算；挂在卡片外的菜单和
+      // 快捷键浮层也是自己人（它们是 root fragment 的兄弟，不在 cardRef 里面），必须豁免，
+      // 否则点菜单项时 pointerdown 先把看板收起，菜单项点不到。
+      React.useEffect(() => {
+        if (!expanded) return undefined
+        const onDown = (event) => {
+          const target = event !== null && event !== undefined ? event.target : null
+          const host = cardRef.current
+          if (host !== null && host !== undefined && target !== null && target !== undefined
+            && typeof host.contains === 'function' && host.contains(target)) return
+          if (target !== null && target !== undefined && typeof target.closest === 'function'
+            && (target.closest('.' + PREFIX + '-menu') !== null || target.closest('.' + PREFIX + '-keys') !== null)) return
+          setExpanded(false)
+          writeFlag(EXPAND_KEY, false)
+        }
+        document.addEventListener('pointerdown', onDown, true)
+        return () => document.removeEventListener('pointerdown', onDown, true)
+      }, [expanded])
 
       // R191：归档/回收站面板打开后焦点必须落进面板。React 的 autoFocus 在
       // 条件挂载 + 同一轮 setState 里偶尔不生效（交互评审实测 active 仍是 BODY），
@@ -9759,7 +9784,7 @@ if (item.row.phase === 'wait' && avatarCount < 3) {
       // 展开/收起/中间态切换时形态立刻变，宽度同步跟上（place 里也会写，两处保险）
       React.useLayoutEffect(() => {
         applyWidth(railRef.current, RAIL_W)
-        applyWidth(cardRef.current, cardWOf(mode, vw, dragW, dock.side, sidebarEdge))
+        applyWidth(cardRef.current, cardWOf(mode, vw, dragW, dock.side, sidebarEdge, READING_RESERVE))
       }, [expanded, mode, vw])
 
       const setHint = (side) => {
@@ -10452,7 +10477,7 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
               'data-dock': dock.side,
               role: 'complementary',
               'aria-label': t('title'),
-              style: { width: cardWOf('full', vw, 0, dock.side, sidebarEdge) + 'px' },
+              style: { width: cardWOf('full', vw, 0, dock.side, sidebarEdge, READING_RESERVE) + 'px' },
             }, bootInner)),
         )
       }
@@ -10465,7 +10490,7 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
       // 「不占地方」只适用于唯一会话且它没事——有待处理的必须留窄条。
       if (others === 0 && !keepAlive && chipCounts.wait + chipCounts.fail === 0) return null
 
-      const cardW = cardWOf(mode, vw, dragW, dock.side, sidebarEdge)
+      const cardW = cardWOf(mode, vw, dragW, dock.side, sidebarEdge, READING_RESERVE)
       const focusIndex = navRows.findIndex((row) => row.id === focusId)
 
       // 收缩态要「一眼看出 + 伸手可及」：
@@ -12311,7 +12336,7 @@ compactW: mode === 'compact',
       // 省掉「第一次点改名时服务还没起」的时序问题。少写它功能也能用，写了更稳。
       inject: ['slots', 'locale', 'sessions'],
       // 测试钩子：纯计算函数，生产环境没人调用，便于离线验证贴边四种边界
-      __test: { shouldCompactRow,  computeSidebarRight, cardWidthOf, PHASE_ORDER, makeLocalizer, DICT, waitLabel, shouldRetryPrimary, ROUTE_RETRY_MS, buildRows, modeOf, COMPACT_W, COMPACT_ROWS, compactRowLimit, groupRows, activityOf, STALL_MS, verdictOf, ctxRatio, readHidden, writeHidden, copyText, csvEscape, HIDDEN_KEY, Row, writeRouteUrl, postJson, getJson, sameIdSet, sameStateMap, ACTIVE_ARCHIVED, ARCHIVE_AVAILABLE, runSpeedLevel, speedRateOf, readStatePayload, SPEED_BOUNDS, SPEED_MULT, tokenTip, makeLocalizer },
+      __test: { shouldCompactRow,  computeSidebarRight, cardWidthOf, PHASE_ORDER, makeLocalizer, DICT, waitLabel, shouldRetryPrimary, ROUTE_RETRY_MS, buildRows, modeOf, COMPACT_W, COMPACT_ROWS, compactRowLimit, groupRows, activityOf, STALL_MS, verdictOf, ctxRatio, readHidden, writeHidden, copyText, csvEscape, HIDDEN_KEY, Row, writeRouteUrl, postJson, getJson, sameIdSet, sameStateMap, ACTIVE_ARCHIVED, ARCHIVE_AVAILABLE, runSpeedLevel, speedRateOf, readStatePayload, SPEED_BOUNDS, SPEED_MULT, tokenTip, makeLocalizer, READING_RESERVE },
 
       apply(ctx) {
         let fallback = zh

@@ -106,7 +106,8 @@ const PURPOSE = {
   'period-tag': '周期标签与周期分组（第 168 轮）：右键六档手工打标与清除墓碑（机器不许把用户清掉的标签再贴回来）、宿主从日志原文识别周期性任务并写明整句依据（助手不能单独贴标）、周期视图按 每天→每周→每月→每季→每年→自定义 分段、胶囊在标题之后且自动虚线手工实线、localStorage 跨刷新仍在',
   'menu-a11y': '菜单与行交互联合回归（第 180 轮，无障碍/交互评审）：菜单项执行后焦点回行、列表滚动/窗口变化关菜单、点菜单外不穿透到下一行、子按钮 Enter 不打开父会话且真展开子会话、窄条主数字 Enter 可展开、收起后焦点回窄条、六个周期项 role=menuitemradio 且 aria-checked 都有值',
 'ui-r182': '第 182/185 轮 UI 评审：表头是 role=toolbar、内部标题是 role=button 的菜单触发器，Shift+F10 打开、Esc/执行菜单项后焦点回表头；? 浮层 aria-modal=true、打开即聚焦关闭按钮、Tab 六次不跑出、Esc 关闭回原行；停止两段确认由 actions 守，周期组折叠不计入「另有」由 period-fold 守',
-  'only-session-alert': '唯一会话告警（第 180 轮，产品评审）：只剩 1 个会话且它在等我/挂了时，看板不能整块消失；窄条必须保留并说清「1 个要你管」',}
+  'only-session-alert': '唯一会话告警（第 180 轮，产品评审）：只剩 1 个会话且它在等我/挂了时，看板不能整块消失；窄条必须保留并说清「1 个要你管」',
+  'narrow-cover-r196': '窄窗不盖正文（第 196 轮，先生截图）：看板给窗口阅读区留 ≥200px，留不出就退窄条或压缩卡片；425px 现场退回窄条、760px 卡片右侧至少留 200px 正文、600px 退中间态',}
 
 const lines = []
 lines.push('## 测试清单（自动生成）')
@@ -136,4 +137,3 @@ if (src.indexOf(begin) >= 0 && src.indexOf(end) > 0) {
 }
 fs.writeFileSync(DOC, out, 'utf8')
 console.log('已生成测试清单：' + last.perGroup.length + ' 组 / ' + last.pass + ' 条')
-

@@ -133,8 +133,8 @@ const CASES = [
   },
   {
     name: '卡片宽度窄窗留边距（不溢出被裁）',
-    from: 'const room = Math.max(80, avail)',
-    to: 'const room = Math.max(120, avail)',
+    from: 'const room = Math.max(80, avail - (readMin > 0 ? readMin : 0))',
+    to: 'const room = Math.max(120, avail - (readMin > 0 ? readMin : 0))',
     test: DOCK,
   },
   {
@@ -145,7 +145,7 @@ const CASES = [
   },
   {
     name: '空间不够时缩成中间态（不盖掉大半个正文）',
-    from: "return available >= CARD_MAX_W ? 'full' : 'compact'",
+    from: "return usable >= CARD_MAX_W ? 'full' : 'compact'",
     to: "return 'full'",
     test: DOCK,
   },
