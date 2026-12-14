@@ -162,13 +162,14 @@ check('标签存进 localStorage（手工来源）', stored.P1 && stored.P1.key 
 // 周期分组
 await page.click('.dsh-pitwall-pv')
 await page.waitForTimeout(500)
-const groups = await page.evaluate(() => Array.from(document.querySelectorAll('.dsh-pitwall-group[data-period]')).map((g) => ({
-  k: g.getAttribute('data-period'),
+const groups = await page.evaluate(() => Array.from(document.querySelectorAll('.dsh-pitwall-group')).map((g) => ({
+  k: g.getAttribute('data-phase'),
   n: g.querySelector('b') === null ? '' : g.querySelector('b').textContent,
   t: g.textContent,
 })))
-check('周期分组顺序正确', groups.map((g) => g.k).join(',') === 'day,week,month,quarter,year,custom', groups.map((g) => g.k).join(','))
-check('每组各一条', groups.every((g) => g.n === '1'), JSON.stringify(groups.map((g) => g.n)))
+const periodicGroups = groups.filter((g) => g.k === 'periodic')
+check('周期优先仍只有一个周期任务组', periodicGroups.length === 1, JSON.stringify(groups.map((g) => g.k)))
+check('周期任务组计数是 6', periodicGroups[0] !== undefined && periodicGroups[0].n === '6', JSON.stringify(periodicGroups.map((g) => g.n)))
 check('周期视图开关已存盘', (await page.evaluate(() => localStorage.getItem('dsh-pitwall:period-view'))) === '1')
 
 // 清除 P1 → 墓碑

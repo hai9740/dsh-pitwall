@@ -41,6 +41,8 @@ async function openSkin(skin) {
       window.__set(ids, byId, new Map())
     }, { ids, byId, skin }) })
   await page.waitForTimeout(600)
+  // 颜色断言只量最终值：慢组并发时 250ms 内还在 color 过渡里，会读到上一帧的深色。
+  await page.addStyleTag({ content: '*{transition-duration:0s!important;animation:none!important}' })
   await page.evaluate(() => {
     document.body.removeAttribute('data-ds-dark-theme')
     document.documentElement.style.colorScheme = 'light'
@@ -61,7 +63,7 @@ try {
   const cyber = await openSkin('cyber')
   check('浅色 cyber 失败行是浅底不是深底', lum(cyber.fb) > 0.75, `rgb(${cyber.fb.join(',')}) lum=${lum(cyber.fb).toFixed(2)}`)
   check('浅色 cyber 失败行标题 ≥ 4.5:1', cr(parse(cyber.failRow.title), cyber.fb) >= 4.5, `${cyber.failRow.title} on rgb(${cyber.fb.join(',')}) = ${cr(parse(cyber.failRow.title), cyber.fb).toFixed(2)}:1`)
-  check('皮肤紧凑档 padding 是 4px 8px（没被皮肤规则压回）', cyber.rows.every((r) => r.pad === '4px 8px'), cyber.rows.map((r) => r.pad).join(' / '))
+  check('皮肤紧凑档 padding 是 3px 8px（R194 真压缩）', cyber.rows.every((r) => r.pad === '3px 8px'), cyber.rows.map((r) => r.pad).join(' / '))
   const misc = await cyber.page.evaluate(() => {
     const h = document.querySelector('.dsh-pitwall-h'); const hr = h.getBoundingClientRect()
     const si = document.querySelector('.dsh-pitwall-search input'); si.focus(); const cs = getComputedStyle(si)
@@ -73,7 +75,7 @@ try {
   check('标题按钮命中高度 ≥ 24', misc.header.h >= 24, `${misc.header.w.toFixed(1)}×${misc.header.h.toFixed(1)}`)
   check('标题按钮的无障碍名字以可见标题开头', misc.header.aria.startsWith('会话看板'), misc.header.aria)
   check('搜索框 focus-visible 有 2px 实线轮廓', misc.search.outline === '2px' && misc.search.style === 'solid', `${misc.search.outline} ${misc.search.style}`)
-  check('列表容器 role=list', misc.bodyRole === 'list', String(misc.bodyRole))
+  check('列表容器 role=group（R194 修正）', misc.bodyRole === 'group', String(misc.bodyRole))
   check('行 role=listitem', misc.rowRole === 'listitem', String(misc.rowRole))
   check('菜单项命中高度 ≥ 24', menuH >= 24, `${menuH.toFixed(1)}px`)
   await cyber.ctx.close()

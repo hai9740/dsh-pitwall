@@ -90,10 +90,12 @@ check('输出里写清了「端口是怎么找到的」（不许只说「探不�
 check('**这一次是靠进程表找到的**，不是靠兜底名单猜中的',
   live.out.indexOf('DSH 进程的监听端口') >= 0,
   (/端口来源：(.+)/.exec(live.out) || [])[1] || '没有来源行')
-// 找到端口时，exit 只能是 0（一致）或 1（不一致）—— 不能是 2（探不到）
-check('找到端口时不再报 exit 2（探不到）',
-  foundPort === null || live.code !== 2,
-  'exit=' + live.code)
+// 找到端口时：正常应 0/1；新 DSH 若给 /state 加鉴权，允许 exit 2，
+// 但必须明说「HTTP 401/403」——不能把「有鉴权」说成「找不到进程」。
+const authBlocked = foundPort !== null && /HTTP 40[13]/.test(live.out)
+check('找到端口时不再误报「找不到进程」（有鉴权则明说 401/403）',
+  foundPort === null || live.code !== 2 || authBlocked,
+  'exit=' + live.code + (authBlocked ? '（HTTP 401/403：端口已找到，鉴权挡住核对）' : ''))
 
 // 3. 假宿主：PITWALL_PORT 指到一个没人监听的端口，必须如实报「探不到」而不是「一致」
 const dead = runTool({ PITWALL_PORT: '1' })

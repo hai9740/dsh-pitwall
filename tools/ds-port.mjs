@@ -68,6 +68,11 @@ export async function discoverPort(opts) {
       // 冷启动要 59 秒，这里给 70 秒：一次等够，好过 15536 次 120ms 全部落空。
       const r = await fetch('http://127.0.0.1:' + p + STATE_PATH, { signal: AbortSignal.timeout(timeoutMs) })
       if (r.ok) return { port: String(p), how: 'DSH 进程的监听端口（' + cand.length + ' 个候选）' }
+      // R194：新版 DSH 给 web/插件路由加了鉴权，401/403 反而证明「这个端口确实是宿主」。
+      // 端口发现只解决“进程 ↔ 端口”，不负责带凭据；别把有鉴权误报成找不到进程。
+      if (r.status === 401 || r.status === 403) {
+        return { port: String(p), how: 'DSH 进程的监听端口（HTTP ' + r.status + '，端口归属已确认）' }
+      }
     } catch (e) {}
   }
   // ② 兜底：老办法，但**只试已知出现过的端口**，不扫全段。
@@ -76,6 +81,7 @@ export async function discoverPort(opts) {
     try {
       const r = await fetch('http://127.0.0.1:' + p + STATE_PATH, { signal: AbortSignal.timeout(timeoutMs) })
       if (r.ok) return { port: p, how: '已知端口兜底' }
+      if (r.status === 401 || r.status === 403) return { port: p, how: '已知端口兜底（HTTP ' + r.status + '）' }
     } catch (e) {}
   }
   return { port: null, how: '找不到 DSH 进程的监听端口（进程表里没有 DeepSeek Harness，或者它没起 web 服务）' }

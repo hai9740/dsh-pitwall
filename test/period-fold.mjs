@@ -5,7 +5,7 @@
 //   ① 默认（按状态）视图里，所有带周期标签的非置顶行集中在一个「周期任务」组；
 //   ② 置顶的周期行留在置顶组，不许在周期组重复出现；
 //   ③ 点组头能收起/展开，收起后行真的不画、组头计数仍是总条数、状态被记住；
-//   ④ 切到「按周期」视图时，仍是六个周期段，不混进这个总组。
+//   ④ 切到「周期优先」视图时，仍只有一个周期组，置顶组不能被吞掉。
 import { startServer, launch, openBoard } from './harness.mjs'
 
 const PORT = 8989
@@ -192,16 +192,18 @@ await page.waitForTimeout(220)
 const kbEnd = await snapshot()
 check('折叠后 End 落在最后一条可见行，不穿隐藏行', kbEnd.activeTitle === '今天的普通会话', `active=${kbEnd.activeTitle || 'NONE'}`)
 
-// 切「按周期」视图：应回到六段周期分组，不出现总组
+// 切「周期优先」视图：仍然只有一个周期折叠组，置顶组不能被吞掉
 await page.locator('.dsh-pitwall-pv').click()
 await page.waitForTimeout(500)
 const pv = await snapshot()
-const pvPeriods = pv.groups.filter((g) => g.period !== null).map((g) => g.period)
-check('按周期视图没有「周期任务」总组', !pv.groups.some((g) => g.phase === 'periodic'), JSON.stringify(pv.groups.map((g) => g.phase || g.period)))
-check('按周期视图仍是六段周期', ['day', 'week', 'month', 'quarter', 'year', 'custom'].every((x) => pvPeriods.includes(x)), pvPeriods.join(',') || 'NONE')
+const pvPeriodic = pv.groups.find((g) => g.phase === 'periodic')
+const pvPinned = pv.groups.find((g) => g.phase === 'pinned')
+check('周期优先视图仍只有一个「周期任务」组', pvPeriodic !== undefined && pv.groups.filter((g) => g.phase === 'periodic').length === 1, JSON.stringify(pv.groups.map((g) => g.phase || g.period)))
+check('周期优先视图没有六段周期分组', pv.groups.every((g) => g.period === null), JSON.stringify(pv.groups.map((g) => g.phase || g.period)))
+check('周期优先视图置顶组还在，且置顶行不重复', pvPinned !== undefined && pv.rows.filter((r) => r.title === '置顶的月报').length === 1 && pvPinned.top < pvPeriodic.top, pvPinned && pvPeriodic ? `pinned=${Math.round(pvPinned.top)} periodic=${Math.round(pvPeriodic.top)}` : 'NOGROUP')
 
 await ctx.close()
 await browser.close()
 server.close()
-console.log(failed === 0 ? '\n周期任务分组折叠 21 条全过 ✅' : `\n有 ${failed} 项不对`)
+console.log(failed === 0 ? '\n周期任务分组折叠 22 条全过 ✅' : `\n有 ${failed} 项不对`)
 process.exit(failed === 0 ? 0 : 1)

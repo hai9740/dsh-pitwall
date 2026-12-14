@@ -39,7 +39,7 @@ export const name = 'dsh-pitwall'
 export const inject = ['webServer']
 // 宿主构建标记：和 client.js 的 BUILD 一起更新。
 // 两边不一致 = 服务端是新的、浏览器还在用旧模块（缓存），排查时一眼可判。
-const HOST_BUILD = '2026-12-14.04'
+const HOST_BUILD = '2026-12-14.06'
 
 // ⚠ 模块加载时算一次 index.js 自己的 sha256（第 126 轮，产品对标十二审）。
 // 为什么需要它：HOST_BUILD 是**手写**的版本串，只在 bump-build 时变。
@@ -1296,7 +1296,7 @@ async function collectFromServices(ctx) {
 	const projections = ctx.get('sessionProjections')
 	const cache = ctx.get('sessionProjectionCache')
 	const sessions = ctx.get('sessions')
-	if (query === undefined || projections === undefined || cache === undefined) return null
+	if (query === undefined || projections === undefined ) return null
 	if (typeof query.listSessions !== 'function') return null
 
 	const records = await query.listSessions()
@@ -1311,7 +1311,7 @@ async function collectFromServices(ctx) {
 			const live = typeof sessions?.get === 'function' ? sessions.get(id) : undefined
 			block = live !== undefined && live !== null
 				? projections.snapshot(live, KEYS)
-				: cache.cachedSnapshot(record.header, KEYS)
+				: projections.getProjectionsFromCache(record.header, KEYS)
 		} catch {
 			continue
 		}

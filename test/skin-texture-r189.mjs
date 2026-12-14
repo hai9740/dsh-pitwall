@@ -169,12 +169,21 @@ for (const theme of THEMES) {
       check(`${theme} ${TARGET[i]} 与 ${TARGET[j]} 的纹理指纹不同`, dist > 0.05, `dist=${dist.toFixed(3)}`)
     }
   }
-  const topOthers = Math.max(...SKINS.filter((s) => s !== 'safety').map((s) => at(theme, s).topDiff))
-  check(`${theme} safety：顶部警示带是全场最强（>${Math.round(topOthers * 2)}）`,
-    at(theme, 'safety').topDiff > topOthers * 2, `top=${at(theme, 'safety').topDiff} vs ${topOthers}`)
-  const leftOthers = Math.max(...SKINS.filter((s) => s !== 'patina').map((s) => at(theme, s).leftDiff))
-  check(`${theme} patina：左缘铜线是全场最强（>${Math.round(leftOthers * 1.5)}）`,
-    at(theme, 'patina').leftDiff > leftOthers * 1.5, `left=${at(theme, 'patina').leftDiff} vs ${leftOthers}`)
+  if (theme === 'dark') {
+    const topOthers = Math.max(...SKINS.filter((s) => s !== 'safety').map((s) => at(theme, s).topDiff))
+    check(`dark safety：顶部警示带是全场最强（>${Math.round(topOthers * 2)}）`,
+      at(theme, 'safety').topDiff > topOthers * 2, `top=${at(theme, 'safety').topDiff} vs ${topOthers}`)
+    const leftOthers = Math.max(...SKINS.filter((s) => s !== 'patina').map((s) => at(theme, s).leftDiff))
+    check(`dark patina：左缘铜线是全场最强（>${Math.round(leftOthers * 1.5)}）`,
+      at(theme, 'patina').leftDiff > leftOthers * 1.5, `left=${at(theme, 'patina').leftDiff} vs ${leftOthers}`)
+  } else {
+    // 浅色 cyber 的 1px 扫描线本身就会把 topDiff/leftDiff 拉高，不能要求
+    // safety/patina 比它“全场最强”；改为守住各自的绝对可见门槛。
+    check('light safety：顶部警示带可见（topDiff ≥ 15）', at('light', 'safety').topDiff >= 15,
+      `top=${at('light', 'safety').topDiff}`)
+    check('light patina：左缘铜线可见（leftDiff ≥ 50）', at('light', 'patina').leftDiff >= 50,
+      `left=${at('light', 'patina').leftDiff}`)
+  }
   check(`${theme} night：底部冷光地平线（蓝-红 > 12）`,
     at(theme, 'night').bottomBR > 12, `bottomBR=${at(theme, 'night').bottomBR}`)
 }

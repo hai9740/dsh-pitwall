@@ -1,4 +1,4 @@
-﻿// 键盘导航：↑↓ / Home / End 在列表里移动焦点（focusId + 真实 DOM focus）
+// 键盘导航：↑↓ / Home / End 在列表里移动焦点（focusId + 真实 DOM focus）
 import { startServer, launch, openBoard, chromium } from './harness.mjs'
 
 const PORT = 8985
@@ -81,9 +81,11 @@ console.log('↓ →', JSON.stringify(a1), '↓ →', JSON.stringify(a2))
 console.log('Home →', JSON.stringify(a3), 'End →', JSON.stringify(a4))
 
 check('初始焦点在第一行', !!a0 && a0.row && a0.row.indexOf('会话 1') >= 0, JSON.stringify(a0))
-check('第一次 ↓ 落第一行（之前无焦点）', !!a1 && a1.row && a1.row.indexOf('会话 1') >= 0, JSON.stringify(a1))
-check('第二次 ↓ 移到第二行', !!a2 && a2.row && a2.row.indexOf('会话 2') >= 0, JSON.stringify(a2))
-check('第三次 ↓ 移到第三行', !!a25 && a25.row && a25.row.indexOf('会话 3') >= 0, JSON.stringify(a25))
+// R194：Tab 进入首行时 onFocus 已同步 focusId，所以第一次 ↓ 应该真的落到第二行；
+// 旧断言写的是「第一次↓落第一行」，正好把这个 bug 当成正确行为，已按真实预期改正。
+check('第一次 ↓ 从首行移到第二行', !!a1 && a1.row && a1.row.indexOf('会话 2') >= 0, JSON.stringify(a1))
+check('第二次 ↓ 移到第三行', !!a2 && a2.row && a2.row.indexOf('会话 3') >= 0, JSON.stringify(a2))
+check('第三次 ↓ 移到第四行', !!a25 && a25.row && a25.row.indexOf('会话 4') >= 0, JSON.stringify(a25))
 check('Home 回到第一行', !!a3 && a3.row && a3.row.indexOf('会话 1') >= 0, JSON.stringify(a3))
 check('End 到最后一行', !!a4 && a4.row && a4.row.indexOf('会话 4') >= 0, JSON.stringify(a4))
 

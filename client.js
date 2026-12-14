@@ -121,7 +121,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-12-14.04'
+    const BUILD = '2026-12-14.06'
 
     const RAIL_W = 44
     // 窄条一排最多画 10 个槽位（9 颗会话点 + 1 颗「＋N」）。槽位固定，超出时不许悄悄吞掉：
@@ -357,10 +357,10 @@ const BOOT_AT = Date.now()
         periodNone: '未标注',
         menuPeriod: '周期标签',
         menuPeriodClear: '清除周期标签',
-        periodViewOn: '按周期',
+        periodViewOn: '周期优先',
     periodShort: '周期',
         periodViewOff: '按状态',
-        periodViewOnHint: '按周期分组（每段前面标出周期）',
+        periodViewOnHint: '周期任务收进一个可折叠组，置顶组仍然保留',
         periodViewOffHint: '关闭周期分组，回到按状态分组',
   periodViewNeedsFull: '展开成全宽后才能按周期分组',
         periodTagged: '已打周期标签',
@@ -624,10 +624,10 @@ const BOOT_AT = Date.now()
         periodNone: 'No cycle',
         menuPeriod: 'Cycle tag',
         menuPeriodClear: 'Clear cycle tag',
-        periodViewOn: 'By cycle',
+        periodViewOn: 'Cycles first',
     periodShort: 'Cycle',
         periodViewOff: 'By state',
-        periodViewOnHint: 'Group by cycle',
+        periodViewOnHint: 'Keep cycles in one collapsible group; pinned stays on top',
         periodViewOffHint: 'Back to grouping by state',
   periodViewNeedsFull: 'Expand to full width to group by cycle',
         periodTagged: 'Cycle tag set',
@@ -1217,6 +1217,9 @@ const BOOT_AT = Date.now()
 .${PREFIX}-chev{width:6px;height:6px;border-right:1.5px solid var(--dsw-alias-label-secondary,#8a8f98);border-bottom:1.5px solid var(--dsw-alias-label-secondary,#8a8f98);transform:rotate(135deg);margin-top:2px}
 .${PREFIX}-head{flex:none;display:flex;align-items:center;gap:3px;padding:10px 8px 9px 7px;border-bottom:1px solid var(--dsw-alias-border-l2,var(--pw-tint-line));cursor:grab;touch-action:none;user-select:none;background:linear-gradient(180deg,var(--pw-tint-soft),transparent)}
 .${PREFIX}-head:active{cursor:grabbing}
+/* R194：标题是菜单按钮，不是拖拽抓手足迹；给 pointer + 轻量 hover 反馈。 */
+.${PREFIX}-h{cursor:pointer;border-radius:4px}
+.${PREFIX}-h:hover{background:color-mix(in srgb,var(--pw-pc,#64748b) 10%,transparent)}
 .${PREFIX}-grip{flex:none;width:10px;display:flex;flex-direction:column;gap:2px;align-items:center;opacity:.7;padding:2px 0}
 .${PREFIX}-grip span{display:block;width:3px;height:3px;border-radius:50%;background:var(--dsw-alias-brand-primary,#1476ff)}
 .${PREFIX}-head:hover .${PREFIX}-grip{opacity:1}
@@ -1458,7 +1461,13 @@ const BOOT_AT = Date.now()
 .${PREFIX}-dim{font-weight:400;opacity:.65}
 .${PREFIX}-more:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.06))}
 .${PREFIX}-badge[data-ping="1"]{animation:${PREFIX}-ping var(--pw-dur-3) var(--pw-ease-out) 1}
-.${PREFIX}-card[data-density="compact"] .${PREFIX}-row{padding:4px 8px}
+/* R194：紧凑档要真的更密。R193 只把 padding 从 8/9 改成 4，主行只缩短 2px，
+   评审实测紧凑卡反而比 cozy 高 2px。这里同时收紧行距/字号，并用 32px 下限
+   保住点击目标（不低于 24px）。 */
+.${PREFIX}-card[data-density="compact"] .${PREFIX}-row{padding:3px 8px;margin-bottom:2px;min-height:32px}
+.${PREFIX}-card[data-density="compact"] .${PREFIX}-txt{gap:0}
+.${PREFIX}-card[data-density="compact"] .${PREFIX}-ttl{font-size:11.5px;line-height:15px}
+.${PREFIX}-card[data-density="compact"] .${PREFIX}-sub{font-size:9.5px;line-height:11px}
 /* 中间态（没有需要你管的会话时）：半宽、只列最近几条，
    搜索框与状态筛选条在这么窄的宽度里没意义，直接收起来。
    ⚠ 副标题不能收：那行字才是「这条在干什么」（报错/卡住/待办/目录），
@@ -1655,7 +1664,7 @@ const BOOT_AT = Date.now()
 .${PREFIX}-group .${PREFIX}-ptag{height:15px;padding:0 5px;font-size:10px}
 /* 右键菜单里的六宫格：每个格子本身就是一个小胶囊，点一下即打标（第184轮压紧：22→19px） */
 .${PREFIX}-pmenu{display:grid;grid-template-columns:repeat(3,1fr);gap:3px;padding:1px 7px 4px}
-.${PREFIX}-pbtn{display:inline-flex;align-items:center;justify-content:center;height:19px;padding:0 3px;border-radius:5px;border:1px solid color-mix(in srgb,var(--pw-pc,#64748b) 34%,transparent);background:color-mix(in srgb,var(--pw-pc,#64748b) 12%,transparent);color:var(--pw-pc,#64748b);font-size:10px;font-weight:700;cursor:pointer;white-space:nowrap}
+.${PREFIX}-pbtn{display:inline-flex;align-items:center;justify-content:center;height:24px;padding:0 3px;border-radius:5px;border:1px solid color-mix(in srgb,var(--pw-pc,#64748b) 34%,transparent);background:color-mix(in srgb,var(--pw-pc,#64748b) 12%,transparent);color:var(--pw-pc,#64748b);font-size:10px;font-weight:700;cursor:pointer;white-space:nowrap}
 .${PREFIX}-pbtn:hover{background:color-mix(in srgb,var(--pw-pc,#64748b) 24%,transparent)}
 .${PREFIX}-pbtn[data-on="1"]{background:var(--pw-pc,#64748b);color:#0b1512;border-color:var(--pw-pc,#64748b)}
 /* 第184轮·视觉 11-7：八套皮用 4×2 满格（8 个正好两行），不再有落单的第九格 */
@@ -2040,11 +2049,11 @@ const BOOT_AT = Date.now()
 .${PREFIX}-archivepop{flex:none;margin:0 8px 6px;max-height:190px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:4px;border-radius:9px;background:var(--bio-surface-2,var(--dsw-alias-card-fill,#fff));border:1px solid var(--bio-hair,var(--dsw-alias-border-l2,rgba(0,0,0,.12)));box-shadow:0 8px 20px rgb(0 0 0 / .16);animation:${PREFIX}-in var(--pw-dur-2) var(--pw-ease-out)}
 .${PREFIX}-archivepop-head{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:2px 4px 4px;margin-bottom:3px;border-bottom:1px solid var(--bio-hair,var(--dsw-alias-border-l2,rgba(0,0,0,.08)))}
 .${PREFIX}-archivepop-heading{font-size:10px;font-weight:700;color:var(--bio-ink-3,var(--dsw-alias-label-secondary,#8a8f98))}
-.${PREFIX}-archivepop-all{all:unset;cursor:pointer;flex:none;font-size:10px;line-height:1;padding:2px 4px;border-radius:4px;color:var(--dsw-alias-brand-primary,#1476ff)}
+.${PREFIX}-archivepop-all{all:unset;box-sizing:border-box;cursor:pointer;flex:none;display:inline-flex;align-items:center;justify-content:center;min-height:24px;font-size:10px;line-height:1;padding:4px 7px;border-radius:4px;color:var(--dsw-alias-brand-primary,#1476ff)}
 .${PREFIX}-archivepop-row{display:flex;align-items:center;gap:6px;padding:3px 4px;border-radius:5px}
 .${PREFIX}-archivepop-row:hover{background:var(--pw-tint-soft,rgba(127,217,180,.10))}
 .${PREFIX}-archivepop-title{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10.5px;color:var(--bio-ink,var(--dsw-alias-label-primary,#222))}
-.${PREFIX}-archivepop-btn{all:unset;cursor:pointer;flex:none;font-size:9.5px;line-height:1;padding:3px 6px;border-radius:5px;color:var(--dsw-alias-brand-primary,#1476ff);background:var(--pw-tint-soft,rgba(127,217,180,.10))}
+.${PREFIX}-archivepop-btn{all:unset;box-sizing:border-box;cursor:pointer;flex:none;display:inline-flex;align-items:center;justify-content:center;min-height:24px;font-size:9.5px;line-height:1;padding:4px 7px;border-radius:5px;color:var(--dsw-alias-brand-primary,#1476ff);background:var(--pw-tint-soft,rgba(127,217,180,.10))}
 .${PREFIX}-archivepop-empty{padding:8px 6px;font-size:10px;color:var(--dsw-alias-label-secondary,#8a8f98)}
 /* R191：只作用于菜单的直接子按钮。旧写法 (0,1,1) 会压过 .skinbtn 的
    position:relative，把选中对勾的 ::after 送到菜单右上角（幽灵勾）。 */
@@ -2280,6 +2289,9 @@ const BOOT_AT = Date.now()
   --bio-void:#070B09;
   --bio-surface:rgba(19,27,23,.74);
   --bio-surface-2:rgba(13,19,16,.70);
+  /* R194：菜单必须是实色。--bio-surface-2 是半透明面，直接铺到浮层上会把
+     底下的行标题透出来（视觉评审实测 jade .62）。这里给每套皮一个不透明等价色。 */
+  --bio-menu-bg:#101713;
   --bio-well:rgba(8,12,10,.55);
   --bio-row:rgba(150,210,185,.038);
   --bio-row-hover:rgba(150,210,185,.072);
@@ -2319,6 +2331,7 @@ const BOOT_AT = Date.now()
    [data-skin="jade"]:not([data-skin="none"]){
   --bio-surface:rgba(14,32,25,.66);
   --bio-surface-2:rgba(9,23,18,.62);
+  --bio-menu-bg:#0D1F18;
   --bio-well:rgba(6,16,12,.52);
   --bio-row:rgba(138,226,186,.048);
   --bio-row-hover:rgba(138,226,186,.085);
@@ -2363,6 +2376,7 @@ const BOOT_AT = Date.now()
    因为所有规则都写在 [data-skin]:not([data-skin="none"]) 下，切皮肤等于换一组变量，不重写结构。 */
 [data-skin="cyber"]:not([data-skin="biotech"]){
   --bio-void:#05070C;
+  --bio-menu-bg:#070C16;
   --bio-ink:#E4ECF6; --bio-ink-2:#94A6BC; --bio-ink-3:#8496B8;
   --bio-mint:#6FD3F2; --bio-mint-2:#A7E8FF;
   --bio-amber:#C9B36C; --bio-rose:#D98A9C; --bio-cyan:#8FC9E8;
@@ -2565,7 +2579,9 @@ const BOOT_AT = Date.now()
   border-radius:999px;padding:3px 9px;font-size:10.5px;
 }
 [data-skin]:not([data-skin="none"]) .dsh-pitwall-filters button:hover{border-color:var(--bio-hair-2);color:var(--bio-ink)}
-[data-skin]:not([data-skin="none"]) .dsh-pitwall-filters button[data-on]{background:var(--bio-mint-soft);border-color:var(--bio-mint-line);color:var(--bio-mint-2)}
+/* R194：选中筛选不能再用 --bio-mint-soft（浅色下 alpha .12 叠在白底上，实测 1.16:1）。
+   改用不透明菜单底 + 皮肤墨色，深浅两套主题都靠皮肤变量自己保证对比。 */
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-filters button[data-on]{background:var(--bio-menu-bg);border-color:var(--bio-mint-line);color:var(--bio-ink)}
 [data-skin]:not([data-skin="none"]) .dsh-pitwall-filters button[data-fail]{border-color:var(--bio-rose-ring);color:var(--bio-rose)}
 
 /* ══════════ ⑥ 列表底：稀疏「培养孔」方格 ══════════
@@ -2592,8 +2608,12 @@ const BOOT_AT = Date.now()
   margin-bottom:4px;padding:8px 9px 9px 11px;
 }
 [data-skin]:not([data-skin="none"]) .dsh-pitwall-row:hover{background:var(--bio-row-hover);border-color:var(--bio-hair)}
-/* R193：紧凑档不能只写在皮肤规则之前，否则被上面的 padding（(0,3,1)）压回 cozy。 */
-[data-skin]:not([data-skin="none"]) .dsh-pitwall-card[data-density="compact"] .dsh-pitwall-row{padding:4px 8px}
+/* R193：紧凑档不能只写在皮肤规则之前，否则被上面的 padding（(0,3,1)）压回 cozy。
+   R194：不止 padding——字号、行距、行间距一起收，32px 下限保点击目标。 */
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-card[data-density="compact"] .dsh-pitwall-row{padding:3px 8px;margin-bottom:2px;min-height:32px}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-card[data-density="compact"] .dsh-pitwall-txt{gap:0}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-card[data-density="compact"] .dsh-pitwall-ttl{font-size:11.5px;line-height:15px}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-card[data-density="compact"] .dsh-pitwall-sub{font-size:9.5px;line-height:11px}
 /* 悬停一道斜光扫过一次（不循环） */
 [data-skin]:not([data-skin="none"]) .dsh-pitwall-row::after{
   content:"";position:absolute;inset:0;pointer-events:none;opacity:0;
@@ -3945,6 +3965,7 @@ h2 em{font-style:normal;color:var(--bio-ink-3);text-transform:none;letter-spacin
   --bio-void:#03060F;
   --bio-surface:rgba(12,19,36,.90);
   --bio-surface-2:rgba(7,12,24,.86);
+  --bio-menu-bg:#060B18;
   --bio-well:rgba(4,8,18,.68);
   --bio-row:rgba(77,107,254,.055);
   --bio-row-hover:rgba(77,107,254,.11);
@@ -4054,6 +4075,7 @@ h2 em{font-style:normal;color:var(--bio-ink-3);text-transform:none;letter-spacin
   --bio-void:#070A08;
   --bio-surface:rgba(24,31,24,.88);
   --bio-surface-2:rgba(16,22,17,.84);
+  --bio-menu-bg:#161D16;
   --bio-well:rgba(9,13,10,.66);
   --bio-row:rgba(201,226,101,.045);
   --bio-row-hover:rgba(201,226,101,.085);
@@ -4073,6 +4095,7 @@ h2 em{font-style:normal;color:var(--bio-ink-3);text-transform:none;letter-spacin
   --bio-void:#0B0906;
   --bio-surface:rgba(38,31,24,.88);
   --bio-surface-2:rgba(26,21,16,.84);
+  --bio-menu-bg:#231C15;
   --bio-well:rgba(14,11,8,.66);
   --bio-row:rgba(205,160,120,.05);
   --bio-row-hover:rgba(205,160,120,.09);
@@ -4092,6 +4115,7 @@ h2 em{font-style:normal;color:var(--bio-ink-3);text-transform:none;letter-spacin
   --bio-void:#05070C;
   --bio-surface:rgba(19,26,40,.88);
   --bio-surface-2:rgba(12,17,28,.84);
+  --bio-menu-bg:#0F1522;
   --bio-well:rgba(7,10,17,.66);
   --bio-row:rgba(230,184,107,.04);
   --bio-row-hover:rgba(230,184,107,.082);
@@ -4111,6 +4135,7 @@ h2 em{font-style:normal;color:var(--bio-ink-3);text-transform:none;letter-spacin
   --bio-void:#070A12;
   --bio-surface:rgba(22,30,48,.88);
   --bio-surface-2:rgba(14,20,35,.84);
+  --bio-menu-bg:#121A2C;
   --bio-well:rgba(8,12,22,.66);
   --bio-row:rgba(143,180,240,.045);
   --bio-row-hover:rgba(143,180,240,.085);
@@ -4201,7 +4226,9 @@ h2 em{font-style:normal;color:var(--bio-ink-3);text-transform:none;letter-spacin
    菜单 fallback 会落到 #fff，暗色宿主上就是白底白字（实测 1.05:1）。
    皮肤自己知道底色，菜单直接跟皮肤走。浅色主题由下面更高特异性的白底覆盖。 */
 .dsh-pitwall-menu[data-skin]:not([data-skin="none"]){
-  background:var(--bio-surface-2);color:var(--bio-ink);border-color:var(--bio-hair)
+  /* R194：浮层用不透明菜单底，不能再用半透明的 --bio-surface-2；
+     后者会把底下的会话行透出来（jade 实测 alpha .62，菜单与行文字叠字）。 */
+  background:var(--bio-menu-bg,var(--bio-void,#101713));color:var(--bio-ink);border-color:var(--bio-hair)
 }
 .dsh-pitwall-menu[data-skin]:not([data-skin="none"]) > button{color:var(--bio-ink)}
 .dsh-pitwall-menu[data-skin]:not([data-skin="none"]) .dsh-pitwall-menu-label{color:var(--bio-ink-2,var(--bio-ink))}
@@ -4246,6 +4273,7 @@ html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitw
   --bio-void:#FFFFFF;
   --bio-surface:rgba(255,255,255,.96);
   --bio-surface-2:rgba(247,250,255,.97);
+  --bio-menu-bg:#FFFFFF;
   --bio-well:rgba(236,242,252,.96);
   --bio-row:rgba(24,45,90,.035);
   --bio-row-hover:rgba(24,45,90,.07);
@@ -4337,7 +4365,7 @@ html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitw
 /* 浅色对比度（兼容性评审 2026-12-12 实测：组标题 3.32、选中筛选 3.29~4.09、失败红 4.03）。
    全部改用皮肤自己的深墨/深强调色，不读宿主 tertiary token。 */
 html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin]:not([data-skin="none"]) .dsh-pitwall-group{color:var(--bio-ink-2)}
-html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin]:not([data-skin="none"]) .dsh-pitwall-filters button[data-on]{color:var(--bio-mint)}
+html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin]:not([data-skin="none"]) .dsh-pitwall-filters button[data-on]{color:#116B50!important;background:#FFFFFF!important;border-color:var(--bio-mint-line)!important}
 html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin]:not([data-skin="none"]) .dsh-pitwall-sub b[data-tone="bad"]{color:var(--bio-rose)}
 /* R193：浅色皮肤不能沿用深色的失败/完成行底色。深底叠深墨字会掉到 1.3–3.6:1。 */
 html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin="cyber"]:not([data-skin="none"]) .dsh-pitwall-row[data-phase="fail"]{
@@ -6461,42 +6489,6 @@ const PROVIDER_NAME = {
           for (let k = i; k < rows.length && gpOf(rows[k]) === gp; k += 1) count += 1
           out.push({ kind: 'group', phase: gp, count })
           last = gp
-        }
-        out.push({ kind: 'row', row })
-      }
-      return out
-    }
-
-    /**
-     * 按周期分组（第 168 轮）：日 → 周 → 月 → 季 → 年 → 自定义 → 未标注。
-     * 行对象上带 periodTag（见 buildRows 之后的挂载），没标的归「未标注」。
-     * 组内保持原顺序（sort 稳定），不另排——周期组的价值是「同一节奏的放一起」，
-     * 组内谁先谁后仍按原来的状态/时间规则。
-     */
-    function periodGroups(rows, countRows) {
-      const rankOfRow = (r) => {
-        if (r.periodTag === null || r.periodTag === undefined) return PERIOD_RANK.none
-        const k = PERIOD_RANK[r.periodTag.key]
-        return typeof k === 'number' ? k : PERIOD_RANK.custom
-      }
-      const sorted = rows.slice().sort((a, b) => rankOfRow(a) - rankOfRow(b))
-      // R191：预算只截断「画出来的行」，组头计数必须按全量周期行算。否则
-      // 20 条每周 + 20 条每月在 14 行预算下会变成「每周 14」，月组直接消失。
-      const countOf = new Map()
-      const countRows2 = Array.isArray(countRows) ? countRows : sorted
-      for (let i = 0; i < countRows2.length; i += 1) {
-        const r = countRows2[i]
-        const k = r.periodTag === null || r.periodTag === undefined ? 'none' : r.periodTag.key
-        countOf.set(k, (countOf.get(k) || 0) + 1)
-      }
-      const out = []
-      let last = null
-      for (let i = 0; i < sorted.length; i += 1) {
-        const row = sorted[i]
-        const key = row.periodTag === null || row.periodTag === undefined ? 'none' : row.periodTag.key
-        if (key !== last) {
-          out.push({ kind: 'group', period: key, count: countOf.get(key) || 0 })
-          last = key
         }
         out.push({ kind: 'row', row })
       }
@@ -9351,7 +9343,8 @@ function WhaleMark(props) {
       const rows = pinRows.concat(periodRows).concat(restRows)
       // 键盘巡览只走「真的画出来」的行：周期组折叠时 periodRows 仍在 rows 里，
       // 但它们没有 DOM，focusId 会停在一个看不见的行上，之后 Tab 进不了列表。
-      const navRows = mode === 'full' && !periodView && periodGroupCollapsed && !periodFilterActive
+      // R194：周期优先视图也遵守同一个折叠组状态，隐藏行同样不能进键盘巡览。
+      const navRows = mode === 'full' && periodGroupCollapsed && !periodFilterActive
         ? rows.filter((row) => !isPeriodicRow(row))
         : rows
 
@@ -9407,9 +9400,22 @@ function WhaleMark(props) {
       if (mode !== 'full') {
         grouped = rows.map((row) => ({ kind: 'row', row }))
       } else if (periodView) {
-        // 周期视图：不再单独插「置顶」组——置顶行按自己的周期归组，
-        // 否则同一周的会话被拆成「置顶」和「每周」两段，读起来反而乱。
-        grouped = periodGroups(rows, periodAll)
+        // R194（先生）：周期任务只保留一个可折叠组，不再拆成六段周期；
+        // 置顶组必须先画，且置顶行不能重复出现在周期组里。
+        const parts = []
+        if (pinRows.length > 0) {
+          parts.push({ kind: 'group', phase: 'pinned', count: pinRows.length })
+          for (const row of pinRows) parts.push({ kind: 'row', row })
+        }
+        if (periodAll.length > 0) {
+          parts.push({
+            kind: 'group', phase: 'periodic', count: periodAll.length,
+            collapsible: !periodFilterActive, collapsed: periodGroupCollapsed && !periodFilterActive,
+          })
+          if (!periodGroupCollapsed || periodFilterActive) for (const row of periodRows) parts.push({ kind: 'row', row })
+        }
+        for (const item of groupRows(restRows)) parts.push(item)
+        grouped = parts
       } else {
         const parts = []
         if (pinRows.length > 0) {
@@ -9889,8 +9895,10 @@ if (item.row.phase === 'wait' && avatarCount < 3) {
       const onHeadMenu = (event) => {
         event.preventDefault()
         // 右键可能落在表头里的子按钮上：焦点要还给真正被点的那个按钮。
+        // R194：标题区是 span[role=button]，旧写法只找原生 button，结果回退到父级
+        // toolbar，Esc 关闭后焦点掉到 BODY。这里把 role=button 也算作 opener。
         const btn = event.target !== null && event.target !== undefined && typeof event.target.closest === 'function'
-          ? event.target.closest('button')
+          ? event.target.closest('button,[role="button"]')
           : null
         openHeadMenuAt(btn || event.currentTarget || null, event.clientX, event.clientY)
       }
@@ -10147,7 +10155,9 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
                 : t('archiveFailed'))
             return
           }
-          if (un !== true) focusRowNear(id)
+          // R194：取消归档后行会重新出现，按 id 精确送回原行；归档则送相邻行。
+          if (un === true) focusRowById(id)
+          else focusRowNear(id)
           // 用宿主回报的集合，而不是本地猜的那一份
           if (Array.isArray(r.out.ids) || Array.isArray(r.out.items)) applyArchivedPayload(r.out)
           else {
@@ -10240,6 +10250,8 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
               })
               setTrashIds((prev) => prev.filter((x) => x !== ids[i]))
               setTrashItems((prev) => prev.filter((x) => x.id !== ids[i]))
+              // R194：逐条还原后按钮会被卸载，焦点不能掉回 BODY；送回刚回来的行。
+              focusRowById(ids[i])
             }
             step(i + 1)
           })
@@ -10323,6 +10335,8 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
             left -= 1
             if (left === 0) {
               if (bad === 0) {
+                // R194：面板会整体收起，先把焦点交给重新出现的第一行。
+                focusRowNear(ids[0])
                 setArchivedItems([])
                 setArchiveOpen(false)
               } else {
@@ -10966,7 +10980,9 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
                 'aria-haspopup': 'menu',
                 'aria-expanded': menu !== null && menu.kind === 'head' ? 'true' : 'false',
                 'aria-label': t('title') + ' — ' + t('menuLabel'),
-                onContextMenu: onHeadMenu,
+                // R194：标题自己的右键不能冒泡给父级 toolbar，否则后一次 onHeadMenu
+                // 会把 opener 覆盖成 toolbar，Esc 后焦点丢 BODY。
+                onContextMenu: (event) => { event.stopPropagation(); onHeadMenu(event) },
                 // 标题是菜单按钮，不能把 pointerdown 交给表头拖拽：拖拽处理器虽然
                 // 会按 role=button 放行，但不同浏览器对合成点击的顺序不完全一致，
                 // 实测有评审夹具里点击被吞掉。这里显式截断，点击只做「开菜单」。
@@ -11199,6 +11215,12 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
                       onClick: () => {
                         setSearch('')
                         writeSearch('')
+                        // R194：清空后按钮自己会消失，焦点不能掉回 BODY。
+                        window.setTimeout(() => {
+                          if (searchRef.current !== null && searchRef.current !== undefined && typeof searchRef.current.focus === 'function') {
+                            try { searchRef.current.focus() } catch (_) {}
+                          }
+                        }, 30)
                       },
                     }, t('clearSearch'))
                     : (filter !== 'all'
@@ -11208,6 +11230,12 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
                         onClick: () => {
                           setFilter('all')
                           writeFilter('all')
+                          // R194：同上，清空筛选后回到搜索框，别让焦点悬空。
+                          window.setTimeout(() => {
+                            if (searchRef.current !== null && searchRef.current !== undefined && typeof searchRef.current.focus === 'function') {
+                              try { searchRef.current.focus() } catch (_) {}
+                            }
+                          }, 30)
                         },
                       }, t('clearFilter'))
                       : null),
@@ -11219,7 +11247,9 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
                 // 第185轮无障碍：原来是 role=list，但直接子节点是组头/子行这些 button，
                 // 不满足 list 的 required owned elements。这里不需要列表语义，
                 // 用 group 容器承载一组可聚焦控件，避免「非法列表」。
-                role: 'list',
+                // R194：注释一直写 group，实现却还是 list——评审实测 18 个直接子项含
+                // button，故真正改为 group。
+                role: 'group',
                 'aria-label': t('title'),
                 ref: bodyEl,
                 onKeyDown: onListKeyDown,
@@ -11379,6 +11409,9 @@ compactW: mode === 'compact',
                     fx: fx,
                     loading: !tokenReady,
                     onOpen: openRow,
+                    // R194：Row 内部 onFocus 依赖 props.onFocus，之前调用点没传，
+                    // 导致 Tab 进入首行后 focusId 仍是空，第一次 ↓ 从 -1 算回第 0 行，看起来没动。
+                    onFocus: (id) => setFocusId(id),
                     onMenu: onRowMenu,
                     // 子会话展开状态（第 52 轮）：Row 里画「N 子 ▾」按钮，
                     // 点了回调 Board 的 toggleKids。
@@ -11410,7 +11443,7 @@ compactW: mode === 'compact',
                   h('button', {
                     type: 'button',
                     className: PREFIX + '-archivepop-all',
-                    autoFocus: true,
+                    // R194：默认焦点放首个条目，不能落在批量操作上（误按 Enter 会全取消归档）。
                     onClick: unarchiveAll,
                   }, t('archiveRestoreAll')),
                 ),
@@ -11418,13 +11451,14 @@ compactW: mode === 'compact',
                   ? h('div', { className: PREFIX + '-archivepop-empty' }, t('archiveLoading'))
                   : archivedItems.length === 0
                     ? h('div', { className: PREFIX + '-archivepop-empty' }, t('archiveEmpty'))
-                    : archivedItems.map((item) => {
+                    : archivedItems.map((item, index) => {
                     const label = item.title !== '' ? item.title : t('newSession') + ' · ' + item.id.slice(-8)
                     return h('div', { key: 'ap-' + item.id, className: PREFIX + '-archivepop-row' },
                       h('span', { className: PREFIX + '-archivepop-title', title: item.title !== '' ? item.title : item.id }, label),
                       h('button', {
                         type: 'button',
                         className: PREFIX + '-archivepop-btn',
+                        autoFocus: index === 0,
                         'aria-label': t('archiveRestore') + ' ' + label,
                         onClick: () => doArchive(item.id, true),
                       }, t('archiveRestore')),
@@ -11445,7 +11479,7 @@ compactW: mode === 'compact',
                     type: 'button',
                     className: PREFIX + '-archivepop-all',
                     'data-danger': trashAllArmed ? '1' : undefined,
-                    autoFocus: true,
+                    // R194：同归档面板，默认焦点给首个条目，批量按钮只靠 Tab 到。
                     onClick: () => {
                       if (trashIds.length === 0) return
                       if (trashAllArmed !== true) {
@@ -11459,13 +11493,14 @@ compactW: mode === 'compact',
                 ),
                 trashItems.length === 0
                   ? h('div', { className: PREFIX + '-archivepop-empty' }, t('archiveLoading'))
-                  : trashItems.map((item) => {
+                  : trashItems.map((item, index) => {
                     const label = item.title !== '' ? item.title : t('newSession') + ' · ' + item.id.slice(-8)
                     return h('div', { key: 'tp-' + item.id, className: PREFIX + '-archivepop-row' },
                       h('span', { className: PREFIX + '-archivepop-title', title: item.title !== '' ? item.title : item.id }, label),
                       h('button', {
                         type: 'button',
                         className: PREFIX + '-archivepop-btn',
+                        autoFocus: index === 0,
                         'aria-label': t('trashRestoreOne') + ' ' + label,
                         onClick: () => restoreTrashIds([item.id]),
                       }, t('trashRestoreOne')),
@@ -11799,7 +11834,7 @@ compactW: mode === 'compact',
                 showFlash(t('periodCleared'))
               },
             }, t('menuPeriodClear'))),
-        h('div', { className: PREFIX + '-menu-label', 'aria-hidden': 'true' }, t('menuGroupCopy')),
+        // R194：改名不是“复制”类动作，放在复制组标签之前。
         h('button', {
           type: 'button',
           role: 'menuitem',
@@ -11811,6 +11846,7 @@ compactW: mode === 'compact',
             setRenaming({ id: menu.rowId, title: menu.rowTitle, value: menu.rowTitle })
           },
         }, t('menuRename')),
+        h('div', { className: PREFIX + '-menu-label', 'aria-hidden': 'true' }, t('menuGroupCopy')),
         h('button', {
           type: 'button',
           role: 'menuitem',

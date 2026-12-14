@@ -226,8 +226,8 @@ const CASES = [
   },
   {
     name: '会话行右键（没有就等于右键没功能）',
-    from: "onContextMenu: (event) => {",
-    to: "onContextMenuFake: (event) => {",
+    from: "if (typeof onMenu === 'function') onMenu(row, event, detailText)",
+    to: "if (typeof onMenu === 'function') onMenuFake(row, event, detailText)",
     test: SMOKE,
   },
   {

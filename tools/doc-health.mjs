@@ -206,8 +206,15 @@ console.log('')
       const hit = counts.find((c) => c.file === n)
       return hit && !hit.pw
     })
-    say(browserGroups === slowNames.length && mismatched.length === 0,
-      '慢组 ' + slowNames.length + ' 个且都用浏览器，实测浏览器组 ' + browserGroups + ' 个' + (mismatched.length ? '（不该进慢组：' + mismatched.join(',') + '）' : ''))
+    // 第194轮：skin-texture 从慢组挪到快组顺序跑（慢组并发时资源争抢会误判纹理）。
+    // 快组可以有浏览器组，但必须显式登记——否则「忘了标 @browser-group」的组会被漏掉。
+    const fastBrowser = counts.filter((c) => c.pw && slowNames.indexOf(c.file) < 0).map((c) => c.file)
+    const allowedFast = ['skin-texture-r189']
+    const unexpectedFast = fastBrowser.filter((n) => allowedFast.indexOf(n) < 0)
+    say(mismatched.length === 0 && unexpectedFast.length === 0,
+      '慢组 ' + slowNames.length + ' 个都用浏览器；快组顺序跑的浏览器组 ' + (fastBrowser.join(', ') || '无') +
+      (mismatched.length ? '（不该进慢组：' + mismatched.join(',') + '）' : '') +
+      (unexpectedFast.length ? '（快组浏览器组未登记：' + unexpectedFast.join(',') + '）' : ''))
   }
 
 // 4. 文档里写的「N 条断言」要与上次 test-all 实测一致（没有记录就跳过）
