@@ -125,7 +125,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-12-15.02'
+    const BUILD = '2026-12-16.01'
 
     const RAIL_W = 44
     // 窄条一排最多画 10 个槽位（9 颗会话点 + 1 颗「＋N」）。槽位固定，超出时不许悄悄吞掉：
@@ -423,6 +423,7 @@ const BOOT_AT = Date.now()
         keySearch: '聚焦搜索框',
         keyCollapse: '收起 / 关浮层',
         keyMove: '在列表里移动',
+        keyPage: '整屏翻页（PageUp / PageDown）',
         keyOpen: '打开选中会话',
         keyMenu: '更多操作（复制 / 置顶 / 隐藏）',
         keyReset: '把面板位置复位',
@@ -689,6 +690,7 @@ const BOOT_AT = Date.now()
         keySearch: 'Focus search',
         keyCollapse: 'Collapse / close',
         keyMove: 'Move in list',
+        keyPage: 'Page up / down',
         keyOpen: 'Open selected session',
         keyMenu: 'More actions',
         keyReset: 'Reset panel position',
@@ -4779,23 +4781,45 @@ html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitw
        必须由父组件把 hlKey 塞进行数据（见 makeRow 那行的 Object.assign）。 */
     function highlightTitle(title, search, prefix) {
       const text = typeof title === 'string' ? title : ''
-      const key = typeof search === 'string' ? search.trim() : ''
+      let key = typeof search === 'string' ? search.trim().toLowerCase() : ''
+      // R198：多词搜索的词条高亮——@pin/@done 前缀照旧剥掉，空格分词逐个标。
+      if (key.indexOf('@pin ') === 0) key = key.slice(5).trim()
+      else if (key.indexOf('@done ') === 0) key = key.slice(6).trim()
+      if (key === '@pin' || key === '@done') key = ''
       if (text === '' || key === '') return text
       const lower = text.toLowerCase()
-      const target = key.toLowerCase()
+      const terms = key.split(/\s+/).filter(Boolean)
+      const spans = []
+      for (let ti = 0; ti < terms.length; ti += 1) {
+        const term = terms[ti]
+        let from = 0
+        let guard = 0
+        while (from <= lower.length - term.length && guard < 50) {
+          const hit = lower.indexOf(term, from)
+          if (hit < 0) break
+          guard += 1
+          spans.push([hit, hit + term.length])
+          from = hit + term.length
+        }
+      }
+      if (spans.length === 0) return text
+      spans.sort((a, b) => a[0] - b[0] || b[1] - a[1])
+      const merged = []
+      for (let i = 0; i < spans.length; i += 1) {
+        const last = merged[merged.length - 1]
+        if (last !== undefined && spans[i][0] <= last[1]) {
+          if (spans[i][1] > last[1]) last[1] = spans[i][1]
+        } else merged.push(spans[i].slice())
+      }
       const parts = []
       let at = 0
-      let hit = lower.indexOf(target, at)
-      let guard = 0
-      while (hit >= 0 && guard < 50) {
-        guard += 1
-        if (hit > at) parts.push({ t: text.slice(at, hit), hit: false })
-        parts.push({ t: text.slice(hit, hit + target.length), hit: true })
-        at = hit + target.length
-        hit = lower.indexOf(target, at)
+      for (let i = 0; i < merged.length && i < 50; i += 1) {
+        parts.push(text.slice(at, merged[i][0]))
+        parts.push(h('mark', { key: 'h' + i, className: prefix + '-hit' }, text.slice(merged[i][0], merged[i][1])))
+        at = merged[i][1]
       }
-      if (at < text.length) parts.push({ t: text.slice(at), hit: false })
-      return parts.map((p, i) => (p.hit ? h('mark', { key: 'h' + i, className: prefix + '-hit' }, p.t) : p.t))
+      if (at < text.length) parts.push(text.slice(at))
+      return parts
     }
     /* 分批展开的步长。改它要同步 shs 里的实测（10→20→30…到全部），
        以及 showMore 的落盘语义——见文档 §七十八。 */
@@ -6160,6 +6184,8 @@ const PROVIDER_NAME = {
     else if (query.indexOf('@pin ') === 0) { onlyState = 'pin'; query = query.slice(5).trim() }
     else if (query === '@done') { onlyState = 'done'; query = '' }
     else if (query.indexOf('@done ') === 0) { onlyState = 'done'; query = query.slice(6).trim() }
+      // R198：多词 AND 搜索——空格分词后每个词都要命中（任一字段）。单词行为不变。
+      const queryTerms = query === '' ? [] : query.split(/\s+/).filter(Boolean)
       let rows = []
       // 未过滤的各档计数（给筛选 chip 用），随遍历一起统计，避免二次全量扫
       const tally = { run: 0, wait: 0, fail: 0 }
@@ -6278,7 +6304,7 @@ const PROVIDER_NAME = {
         // 搜索：标题 + 目录 + 会话ID + git分支，大小写不敏感子串。
         // 后两项来自调研（Gemini 长ID反查 / Copilot 分支过滤）：多 worktree 并发时，
         // 直接搜分支名或粘一个会话ID就能定位，不用记住标题。
-        if (query !== '') {
+        if (queryTerms.length > 0) {
           // 搜索也要吃标题兜底（第 139 轮）：否则「屏上明明写着『整理加油台账』，
           // 搜『加油』却说没找到」——同一行两张脸。
           const title = titleOf(summary, t, state).toLowerCase()
@@ -6287,8 +6313,16 @@ const PROVIDER_NAME = {
           const git = state !== null && state !== undefined && state.git !== null && state.git !== undefined ? state.git : null
           const branch = git !== null && typeof git.branch === 'string' ? git.branch.toLowerCase() : ''
           const wt = git !== null && typeof git.worktree === 'string' ? git.worktree.toLowerCase() : ''
+          let allHit = true
+          for (let qi = 0; qi < queryTerms.length; qi += 1) {
+            const query = queryTerms[qi]
           if (title.indexOf(query) < 0 && path.indexOf(query) < 0
-            && sid.indexOf(query) < 0 && branch.indexOf(query) < 0 && wt.indexOf(query) < 0) continue
+            && sid.indexOf(query) < 0 && branch.indexOf(query) < 0 && wt.indexOf(query) < 0) {
+              allHit = false
+              break
+            }
+          }
+          if (!allHit) continue
         }
         // 被右键「隐藏」掉的会话直接跳过——放在最前面，这样它也不进 chip 计数，
         // 否则底栏会显示一个你根本点不进去的数字。
@@ -7229,22 +7263,25 @@ function WhaleMark(props) {
       // 搜索命中的不是标题时，标题上看不出这条为什么被搜出来：
       // 副标题标出命中的字段（目录 / 会话ID），只在搜索态出现。
       if (typeof row.hlKey === 'string' && row.hlKey !== '') {
-        const key = row.hlKey.toLowerCase()
+        // R198：与多词搜索同口径（先剥 @pin/@done 前缀，再逐词要求全中）。
+        const key = row.hlKey.toLowerCase().replace(/^@(?:pin|done)(?:\s+|$)/, '').trim()
+        const keyTerms = key === '' ? [] : key.split(/\s+/).filter(Boolean)
+        const allKeyIn = (low) => keyTerms.length > 0 && keyTerms.every((word) => low.indexOf(word) >= 0)
         const titleLow = typeof row.title === 'string' ? row.title.toLowerCase() : ''
-        if (titleLow.indexOf(key) < 0) {
+        if (!allKeyIn(titleLow)) {
           const cwdLow = typeof row.cwd === 'string' ? row.cwd.toLowerCase() : ''
           const idLow = typeof row.id === 'string' ? row.id.toLowerCase() : ''
-          if (cwdLow.indexOf(key) >= 0) {
+          if (allKeyIn(cwdLow)) {
             // 目录命中：显示末两级目录，够认出是哪儿
             const parts = String(row.cwd).split(/[\\/]/).filter(Boolean)
             subParts.push({ text: t('hitCwd') + ' ' + parts.slice(-2).join('/'), tone: 'idhit' })
-          } else if (idLow.indexOf(key) >= 0) {
+          } else if (allKeyIn(idLow)) {
             subParts.push({ text: t('hitId') + ' ' + String(row.id).slice(0, 8), tone: 'idhit' })
           } else {
             // 分支命中：state.git.branch（Row 已经拿到 row.state，不必再走 props）
             const git = row.state !== null && row.state !== undefined ? row.state.git : null
             const branch = git !== null && git !== undefined && typeof git.branch === 'string' ? git.branch : ''
-            if (branch !== '' && branch.toLowerCase().indexOf(key) >= 0) {
+            if (branch !== '' && allKeyIn(branch.toLowerCase())) {
               subParts.push({ text: t('hitBranch') + ' ' + branch, tone: 'idhit' })
             }
           }
@@ -10552,12 +10589,25 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
         else if (event.key === 'ArrowUp') next = index < 0 ? 0 : Math.max(0, index - 1)
         else if (event.key === 'Home') next = 0
         else if (event.key === 'End') next = navRows.length - 1
+        else if (event.key === 'PageDown' || event.key === 'PageUp') {
+          // R198：按当前视口能显示的行数整屏翻页（对标终端/编辑器的 PageUp/PageDown）。
+          const box = bodyEl.current
+          const boxH = box !== null && box !== undefined ? box.clientHeight : 0
+          const curEl = index >= 0 ? rowEls.current.get(navRows[index].id) : null
+          const rowH = curEl !== null && curEl !== undefined ? curEl.getBoundingClientRect().height : 54
+          const page = Math.max(1, Math.floor(boxH / Math.max(1, rowH)) - 1)
+          if (event.key === 'PageDown') next = index < 0 ? 0 : Math.min(navRows.length - 1, index + page)
+          else next = index < 0 ? 0 : Math.max(0, index - page)
+        }
         else return
         event.preventDefault()
         const id = navRows[next].id
         setFocusId(id)
         const el = rowEls.current.get(id)
-        if (el !== null && el !== undefined) el.focus()
+        if (el !== null && el !== undefined) {
+          el.focus()
+          if (typeof el.scrollIntoView === 'function') el.scrollIntoView({ block: 'nearest' })
+        }
       }
 
       // 什么时候「不占地方」：只有「压根没有第二个会话」时才整块隐藏。
@@ -12283,7 +12333,7 @@ compactW: mode === 'compact',
         ['/', t('keySearch')],
         ['Esc', t('keyCollapse')],
         ['?', t('keyHelp')],
-        ['↑ ↓', t('keyMove')],
+        ['↑ ↓ PgUp PgDn', t('keyMove') + ' / ' + t('keyPage')],
         ['Enter', t('keyOpen')],
         ['右键', t('keyMenu')],
         ['表头右键', t('keyHeadMenu')],
