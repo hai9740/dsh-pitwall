@@ -105,6 +105,8 @@ function compactRowLimit(rows) {
     const PERIOD_GROUP_KEY = 'dsh-pitwall:period-group'
     // 置顶分组（第 195 轮）：同一套折叠心智，但和周期组各记各的状态。
     const PIN_GROUP_KEY = 'dsh-pitwall:pin-group'
+    // 第 197 轮（先生）：置顶/周期/更早这些分组都要能折叠，不再只有置顶、周期两组的特例。
+    const GROUP_FOLD_KEY = 'dsh-pitwall:group-fold'
     const PERIOD_KEYS = ['day', 'week', 'month', 'quarter', 'year', 'custom']
     const PERIOD_RANK = { day: 0, week: 1, month: 2, quarter: 3, year: 4, custom: 5, none: 6 }
     const PERIOD_COLOR = {
@@ -123,7 +125,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-12-14.10'
+    const BUILD = '2026-12-15.02'
 
     const RAIL_W = 44
     // 窄条一排最多画 10 个槽位（9 颗会话点 + 1 颗「＋N」）。槽位固定，超出时不许悄悄吞掉：
@@ -910,7 +912,7 @@ const BOOT_AT = Date.now()
 .${PREFIX}-resizer:hover{background:linear-gradient(90deg,transparent,rgba(127,217,180,.18))}
 .${PREFIX}-card[data-dock="right"] .${PREFIX}-resizer:hover{background:linear-gradient(270deg,transparent,rgba(127,217,180,.18))}
 .${PREFIX}-rail,.${PREFIX}-card{pointer-events:auto;box-sizing:border-box;font:inherit;background:var(--dsw-alias-card-fill,#fff);border:1px solid var(--dsw-alias-border-l2,var(--pw-tint-line));box-shadow:inset 0 0 0 1px var(--pw-tint-soft),0 6px 20px rgb(0 0 0 / .4)}
-.${PREFIX}-rail{display:flex;flex-direction:column;align-items:center;gap:6px;width:${RAIL_W}px;padding:9px 0;border-radius:12px;user-select:none;cursor:grab;touch-action:none}
+.${PREFIX}-rail{display:flex;flex-direction:column;align-items:center;gap:6px;width:${RAIL_W}px;padding:9px 0;border-radius:12px;user-select:none;cursor:grab;touch-action:none;position:relative}
 .${PREFIX}-rail:hover{box-shadow:inset 0 0 0 1px var(--pw-tint-line),0 8px 26px rgb(0 0 0 / .48)}
 /* ── 收缩态：单一前注意通道（只用色相表状态）+ 大数字 ─────────────
    参考 racc 的认知设计：状态只走「颜色」一个通道，形状/大小/位置编码别的维度。
@@ -1221,6 +1223,11 @@ const BOOT_AT = Date.now()
 .${PREFIX}-badge i{display:block;width:7px;height:7px;border-radius:50%;margin-bottom:1px}
 .${PREFIX}-badge b{font-size:12px;font-weight:600;color:var(--dsw-alias-label-primary,#222);font-variant-numeric:tabular-nums}
 .${PREFIX}-chev{width:6px;height:6px;border-right:1.5px solid var(--dsw-alias-label-secondary,#8a8f98);border-bottom:1.5px solid var(--dsw-alias-label-secondary,#8a8f98);transform:rotate(135deg);margin-top:2px}
+/* R197（先生）：窄条底部要有看得见的「展开」手动按钮，不再只有可猜的箭头。 */
+.${PREFIX}-railexpand{all:unset;box-sizing:border-box;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;width:34px;min-height:24px;padding:2px 0;border-radius:5px;cursor:pointer;color:var(--dsw-alias-label-secondary,#8a8f98);font-size:8px;line-height:1;position:absolute;left:50%;top:100%;margin-top:2px;transform:translateX(-50%);z-index:2}
+.${PREFIX}-railexpand:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.06));color:var(--dsw-alias-label-primary,#222)}
+.${PREFIX}-railexpand:focus-visible{outline:2px solid var(--dsw-alias-brand-primary,#1476ff);outline-offset:var(--pw-focus-offset-tight)}
+.${PREFIX}-railexpandtxt{font-size:8px;letter-spacing:0}
 .${PREFIX}-head{flex:none;display:flex;align-items:center;gap:3px;padding:10px 8px 9px 7px;border-bottom:1px solid var(--dsw-alias-border-l2,var(--pw-tint-line));cursor:grab;touch-action:none;user-select:none;background:linear-gradient(180deg,var(--pw-tint-soft),transparent)}
 .${PREFIX}-head:active{cursor:grabbing}
 /* R194：标题是菜单按钮，不是拖拽抓手足迹；给 pointer + 轻量 hover 反馈。 */
@@ -1453,12 +1460,17 @@ const BOOT_AT = Date.now()
 }
 .${PREFIX}-ctx[data-level="warn"]{color:var(--dsw-alias-state-warn-primary,#b06a00);background:rgba(245,165,36,.16)}
 .${PREFIX}-ctx[data-level="danger"]{color:var(--dsw-alias-state-error-primary,#e33);background:rgba(229,72,77,.18)}
-.${PREFIX}-search{padding:7px 8px 1px}
+.${PREFIX}-search{padding:7px 8px 1px;position:relative}
 .${PREFIX}-search input{box-sizing:border-box;width:100%;height:26px;padding:0 8px;border-radius:7px;border:1px solid var(--dsw-alias-border-l2,rgba(0,0,0,.12));background:var(--dsw-alias-interactive-bg-active,rgba(0,0,0,.06));color:var(--dsw-alias-label-primary,#222);font:inherit;font-size:11px;outline:none;transition:border-color var(--pw-dur-1) linear,background var(--pw-dur-1) linear}
 .${PREFIX}-search input::placeholder{color:var(--dsw-alias-label-tertiary,#9aa0a8)}
 .${PREFIX}-search input:focus{border-color:var(--dsw-alias-brand-primary,#1476ff);background:var(--dsw-alias-card-fill,#fff)}
 /* R193：1px 边框只有 1.5:1，键盘用户看不见焦点；补 2px 外轮廓。 */
 .${PREFIX}-search input:focus-visible{outline:2px solid var(--dsw-alias-brand-primary,#1476ff);outline-offset:var(--pw-focus-offset-tight)}
+/* R197（先生）：输入文字后要有一个看得见的清除按钮。 */
+.${PREFIX}-search input{padding-right:26px}
+.${PREFIX}-searchclear{all:unset;box-sizing:border-box;position:absolute;right:13px;top:11px;width:20px;height:20px;display:flex;align-items:center;justify-content:center;border-radius:5px;cursor:pointer;font-size:13px;line-height:1;color:var(--dsw-alias-label-secondary,#8a8f98)}
+.${PREFIX}-searchclear:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.06));color:var(--dsw-alias-label-primary,#222)}
+.${PREFIX}-searchclear:focus-visible{outline:2px solid var(--dsw-alias-brand-primary,#1476ff);outline-offset:var(--pw-focus-offset-tight)}
 .${PREFIX}-filters{display:flex;gap:4px;padding:8px 8px 3px;flex-wrap:wrap}.${PREFIX}-filters button{all:unset;cursor:pointer;font-size:10px;line-height:1;min-height:20px;padding:4px 8px;border-radius:999px;color:var(--dsw-alias-label-secondary,#8a8f98);background:var(--pw-tint-soft);border:1px solid var(--pw-tint);transition:background var(--pw-dur-1) linear,color var(--pw-dur-1) linear}
 .${PREFIX}-filters button[data-on]{background:var(--dsw-alias-brand-primary,#1476ff);color:var(--dsw-alias-card-fill,#fff);font-weight:600;border-color:transparent;box-shadow:none}
 .${PREFIX}-filters button[data-fail="1"]{color:var(--dsw-alias-state-error-primary,#d33)}
@@ -2025,6 +2037,12 @@ const BOOT_AT = Date.now()
 .${PREFIX}-gchev{display:flex;align-items:center;justify-content:center;width:12px;height:12px;flex:none;margin-left:-2px;color:var(--dsw-alias-label-tertiary,#9aa0a8);transition:transform .12s linear}
 .${PREFIX}-group[data-collapsed="1"] .${PREFIX}-gchev{transform:rotate(-90deg)}
 .${PREFIX}-gchev .${PREFIX}-ico{width:12px;height:12px}
+/* R197：折叠后的组头要能看见「里面还有 N 条在跑」，不能把最要紧的信息一起折没。 */
+.${PREFIX}-grun{flex:none;font-size:9px;font-weight:600;color:var(--dsw-alias-state-success-primary,#12a150);letter-spacing:0}
+/* R197：组内「加载更多」——按组分页的入口，样式跟组头对齐，不占整行高度。 */
+.${PREFIX}-gmore{all:unset;box-sizing:border-box;display:block;width:calc(100% - 16px);margin:0 8px 4px;padding:4px 8px;border-radius:5px;cursor:pointer;font-size:10px;line-height:16px;color:var(--dsw-alias-brand-primary,#1476ff);text-align:center}
+.${PREFIX}-gmore:hover{background:var(--pw-tint-soft,rgba(0,0,0,.06))}
+.${PREFIX}-gmore:focus-visible{outline:2px solid var(--dsw-alias-brand-primary,#1476ff);outline-offset:var(--pw-focus-offset-tight)}
 .${PREFIX}-emptyact{all:unset;cursor:pointer;display:inline-block;margin-top:8px;padding:4px 10px;border-radius:999px;font-size:10px;line-height:1;color:var(--dsw-alias-brand-primary,#1476ff);background:var(--dsw-alias-bg-multi-select,rgba(20,118,255,.12));transition:background var(--pw-dur-1) linear}
 .${PREFIX}-emptyact:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.06))}
 /* 「需刷新」提示：服务端已更新但本页还是旧模块时出现 */
@@ -4555,6 +4573,25 @@ html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitw
       } catch (_) {}
     }
 
+    /** 第 197 轮：状态分组的折叠表（{wait:true}），只记 true 的档；缺省展开。 */
+    function readGroupFold() {
+      try {
+        const raw = window.localStorage.getItem(GROUP_FOLD_KEY)
+        if (raw === null || raw === '') return {}
+        const obj = JSON.parse(raw)
+        if (obj === null || typeof obj !== 'object' || Array.isArray(obj)) return {}
+        const out = {}
+        for (const k of Object.keys(obj)) if (obj[k] === true) out[k] = true
+        return out
+      } catch (_) {
+        return {}
+      }
+    }
+
+    function writeGroupFold(value) {
+      try { window.localStorage.setItem(GROUP_FOLD_KEY, JSON.stringify(value)) } catch (_) {}
+    }
+
     /**
      * 演示模式三态：off（关）/ fail（演示失败态）/ done（演示达成特效）。
      * 失败和达成是两种完全不同的视觉，得能分别演示——
@@ -6446,6 +6483,12 @@ const PROVIDER_NAME = {
         const pa = phaseRank(a)
         const pb = phaseRank(b)
         if (pa !== pb) return pa - pb
+        // R197 自动排序：文档口径「在跑 / 完成 / 其他：最新的在前」以前被「粘住上一屏」
+        // 的临时逻辑整个盖住了（首次渲染之后就再也不会重排）。完成/其他档按 updatedAt
+        // 重排，和 docs/DETAIL.md 的承诺一致；「在跑」档仍走下面的粘序——它每隔几秒就
+        // 推 updatedAt，按新近度重排会互相换位（1.8 秒换 6 次）。等我和失败的
+        // 「等得越久越靠前」仍走下面原有分支（不能在这里再写同一句，audit 的锚点只认一处）。
+        if (pa === PHASE_ORDER.done || pa === PHASE_ORDER.idle) return b.at - a.at
         // 档位内**粘住上次的先后次序**：正在跑的会话每隔几秒就把 updatedAt 推到最新，
         // 若照新近度重排，几个并发会话会互相换位——一行 54px 上下乱窜，
         // 用户看到的就是「什么都不点，它自己隔一会儿抖一下」（复现台实测 1.8 秒换位 6 次）。
@@ -8181,6 +8224,8 @@ function WhaleMark(props) {
       const [periodGroupCollapsed, setPeriodGroupCollapsed] = React.useState(() => readFlag(PERIOD_GROUP_KEY, false))
       // 置顶组也能折叠（第 195 轮）：默认展开，和周期组独立记忆
       const [pinGroupCollapsed, setPinGroupCollapsed] = React.useState(() => readFlag(PIN_GROUP_KEY, false))
+      // 第 197 轮：状态分组（等我/失败/正在跑/已达成/更早）也能折叠，按 phase 独立记忆
+      const [groupFold, setGroupFold] = React.useState(readGroupFold)
       // 底栏统计周期（今日/本周/本月），一个位置循环切换
       const [period, setPeriod] = React.useState(readPeriod)
       // 搜索词存 localStorage：刷新后不用重输；清空即恢复全部。也方便离线测试注入。
@@ -9152,6 +9197,7 @@ function WhaleMark(props) {
       // 快捷键浮层也是自己人（它们是 root fragment 的兄弟，不在 cardRef 里面），必须豁免，
       // 否则点菜单项时 pointerdown 先把看板收起，菜单项点不到。
       React.useEffect(() => {
+        // R197：R196 的「点外面自动收」已修好窄条豁免（见下），恢复启用。
         if (!expanded) return undefined
         const onDown = (event) => {
           const target = event !== null && event !== undefined ? event.target : null
@@ -9160,6 +9206,10 @@ function WhaleMark(props) {
             && typeof host.contains === 'function' && host.contains(target)) return
           if (target !== null && target !== undefined && typeof target.closest === 'function'
             && (target.closest('.' + PREFIX + '-menu') !== null || target.closest('.' + PREFIX + '-keys') !== null)) return
+          // R197（先生 2026-12-15）：「展开」按钮在卡片外（右侧窄条里），原来的「点外面就收」把
+          // 刚点开的自己又收回去——展开一下又缩回去。自己人（整条插件窄条）不算外面。
+          if (target !== null && target !== undefined && typeof target.closest === 'function'
+            && target.closest('.' + PREFIX + '-rail') !== null) return
           setExpanded(false)
           writeFlag(EXPAND_KEY, false)
         }
@@ -9353,6 +9403,23 @@ function WhaleMark(props) {
       const normalRowsAllNonPeriod = mode === 'full'
         ? allRows.filter((row) => !pinIdSet.has(row.id) && !periodAllIdSet.has(row.id))
         : allRows
+      // R197：折叠后的组头要能报「N 在跑」；以整组（不是被 limit 截过的那一段）为口径数。
+      const groupRunCounts = {}
+      const groupTotals = {}
+      for (let gri = 0; gri < normalRowsAllNonPeriod.length; gri += 1) {
+        const gr = normalRowsAllNonPeriod[gri]
+        const gp = gr.groupPhase !== undefined && gr.groupPhase !== null ? gr.groupPhase : gr.phase
+        groupTotals[gp] = (groupTotals[gp] || 0) + 1
+        if (gp === 'run') groupRunCounts[gp] = (groupRunCounts[gp] || 0) + 1
+      }
+      for (let gri = 0; gri < pinRows.length; gri += 1) {
+        const gp = pinRows[gri].groupPhase !== undefined && pinRows[gri].groupPhase !== null ? pinRows[gri].groupPhase : pinRows[gri].phase
+        if (gp === 'run') groupRunCounts.pinned = (groupRunCounts.pinned || 0) + 1
+      }
+      for (let gri = 0; gri < periodAll.length; gri += 1) {
+        const gp = periodAll[gri].groupPhase !== undefined && periodAll[gri].groupPhase !== null ? periodAll[gri].groupPhase : periodAll[gri].phase
+        if (gp === 'run') groupRunCounts.periodic = (groupRunCounts.periodic || 0) + 1
+      }
       // R191：普通状态视图不能先让周期组吃满 limit——40 条周期旧会话会把 3 条
       // 「等我/失败/在跑」挤进「另有 N」。周期组最多先拿 1/4 预算，剩余留给状态行；
       // 状态行不足时周期组再补足。周期视图则按档轮转，保证每个周期档都露头。
@@ -9383,6 +9450,9 @@ function WhaleMark(props) {
         ? rows.filter((row) => {
           if (periodGroupCollapsed && !periodFilterActive && isPeriodicRow(row)) return false
           if (pinGroupCollapsed && !periodFilterActive && pinIdSet.has(row.id)) return false
+          // R197：状态分组收起后，藏在组里的行同样不能进入键盘巡览。
+          const gpr = row.groupPhase !== undefined && row.groupPhase !== null ? row.groupPhase : row.phase
+          if (!periodFilterActive && groupFold[gpr] === true) return false
           return true
         })
         : rows
@@ -9480,6 +9550,40 @@ function WhaleMark(props) {
           if (!periodGroupCollapsed || periodFilterActive) for (const row of periodRows) parts.push({ kind: 'row', row })
         }
         grouped = parts
+      }
+      // R197（先生）：置顶/周期/更早等分组都要能折叠、报在跑数、给组内「加载更多」。
+      // 前两种已有专用状态；其余状态组统一走 groupFold 表（只记 true，默认展开）。
+      if (mode === 'full') {
+        const out = []
+        let cur = null
+        const pushMore = () => {
+          if (cur !== null && cur.collapsible !== true) cur.collapsible = !periodFilterActive
+          if (cur !== null && cur.collapsible && !cur.collapsed && cur.hiddenCount > 0) {
+            out.push({ kind: 'gmore', phase: cur.phase, rest: cur.hiddenCount })
+          }
+        }
+        for (let gi = 0; gi < grouped.length; gi += 1) {
+          const it = grouped[gi]
+          if (it.kind === 'group') {
+            pushMore()
+            if (it.phase !== 'pinned' && it.phase !== 'periodic') {
+              it.collapsible = !periodFilterActive
+              it.collapsed = !periodFilterActive && groupFold[it.phase] === true
+              const beforeCount = it.count
+              if (groupTotals[it.phase] !== undefined && groupTotals[it.phase] > beforeCount) it.count = groupTotals[it.phase]
+              it.hiddenCount = Math.max(0, (groupTotals[it.phase] || beforeCount) - beforeCount)
+            } else if (it.phase === 'periodic') {
+              it.hiddenCount = Math.max(0, periodAll.length - periodRows.length)
+            }
+            cur = it
+            out.push(it)
+            continue
+          }
+          if (cur !== null && cur.collapsed === true) continue
+          out.push(it)
+        }
+        pushMore()
+        grouped = out
       }
       // 面板闪光：只要「刚完成（90 秒内）」的行**新出现**一条就触发一次。
       // 用 id 集合做键——同一行反复重渲染不会重复闪。
@@ -9710,6 +9814,53 @@ if (item.row.phase === 'wait' && avatarCount < 3) {
           return next
         })
       }, [])
+
+      // R197 真机：展开按钮在宿主页面里被原来的会话点击捕获层吃了——pointerdown
+      // 还没冒到我们的 onClick，宿主就先把当前会话切走了。抢在 window 捕获阶段
+      // 先拦下这次 pointerdown（只认 .dsh-pitwall-railexpand），不让宿主把它当「切会话」。
+      // 注意：pointerdown 里不能直接 toggle——一 toggle 窄条立刻 inert，Playwright 的
+      // 点击就永远等不到完成（element is inert 超时）。真正的 toggle 放到同一次点击的
+      // click 捕获里做（window 捕获仍早于 document 上宿主的监听）。
+      const railExpandHit = React.useRef(false)
+      React.useEffect(() => {
+        let lastRailExpand = 0
+        const hit = (event) => {
+          const target = event !== null && event !== undefined ? event.target : null
+          if (target === null || target === undefined || typeof target.closest !== 'function') return false
+          return target.closest('.' + PREFIX + '-railexpand') !== null
+        }
+        const block = (event) => {
+          if (!hit(event)) return
+          event.stopPropagation()
+          if (typeof event.stopImmediatePropagation === 'function') event.stopImmediatePropagation()
+        }
+        const onClick = (event) => {
+          if (!hit(event)) return
+          event.preventDefault()
+          event.stopPropagation()
+          if (typeof event.stopImmediatePropagation === 'function') event.stopImmediatePropagation()
+          const now = Date.now()
+          // 只挡同一手势的重复派发。不能设 500ms：Esc 收起后马上再点「展开」会被吞（reviewer 2026-12-15）。
+          if (now - lastRailExpand < 50) return
+          lastRailExpand = now
+          railExpandHit.current = true
+          toggle()
+          window.setTimeout(() => {
+            const el = document.querySelector('.' + PREFIX + '-h')
+            if (el !== null && el !== undefined && typeof el.focus === 'function') { try { el.focus() } catch (_) {} }
+          }, 80)
+          window.setTimeout(() => { railExpandHit.current = false }, 600)
+        }
+        // Window 捕获阶段早于 document 上宿主先注册的监听，才抢得到。
+        window.addEventListener('pointerdown', block, true)
+        window.addEventListener('mousedown', block, true)
+        window.addEventListener('click', onClick, true)
+        return () => {
+          window.removeEventListener('pointerdown', block, true)
+          window.removeEventListener('mousedown', block, true)
+          window.removeEventListener('click', onClick, true)
+        }
+      }, [toggle])
 
       const scopeTo = React.useCallback((next) => {
         const all = next === 'all'
@@ -10873,7 +11024,25 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
                 h('span', { className: PREFIX + '-dna', 'aria-hidden': 'true' }, h('i'), h('i')),
                 String(railCounts.run))
               : null,
-            h('span', { className: PREFIX + '-chev' }),
+            // R197（先生）：收起后不能只靠点数字——加一颗看得见的「展开」按钮。
+            h('button', {
+              type: 'button',
+              className: PREFIX + '-railexpand',
+              'aria-label': t('expand') + ' · ' + t('railExpandTip'),
+              title: t('railExpandTip'),
+              onClick: (event) => {
+                event.preventDefault()
+                event.stopPropagation()
+                if (railExpandHit.current) { railExpandHit.current = false; return }
+                toggle()
+                window.setTimeout(() => {
+                  const el = document.querySelector('.' + PREFIX + '-h')
+                  if (el !== null && el !== undefined && typeof el.focus === 'function') { try { el.focus() } catch (_) {} }
+                }, 80)
+              },
+            },
+              h('span', { className: PREFIX + '-chev', 'aria-hidden': 'true' }),
+              h('span', { className: PREFIX + '-railexpandtxt', 'aria-hidden': 'true' }, t('expand'))),
             // 悬停预览：前 3 条要你管的（或正在跑的），点一行直接切过去。
             // 外层留透明 padding 当「桥」，鼠标从窄条横穿到卡片时 hover 不断。
             h(
@@ -11164,6 +11333,21 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
                   }
                 },
               }),
+              search !== ''
+                ? h('button', {
+                  type: 'button',
+                  className: PREFIX + '-searchclear',
+                  'aria-label': t('clearSearch'),
+                  title: t('clearSearch'),
+                  onClick: () => {
+                    setSearch('')
+                    writeSearch('')
+                    if (searchRef.current !== null && searchRef.current !== undefined && typeof searchRef.current.focus === 'function') {
+                      try { searchRef.current.focus() } catch (_) {}
+                    }
+                  },
+                }, '×')
+                : null,
             ),
             h(
               'div',
@@ -11315,10 +11499,14 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
                       tabIndex: item.collapsible ? 0 : undefined,
                       'aria-expanded': item.collapsible ? (item.collapsed ? 'false' : 'true') : undefined,
                       'aria-label': item.collapsible
-                        ? ((item.phase === 'pinned' ? t('groupPinned') : t('groupPeriodic')) + ' ' + item.count + ' · ' +
-                          t(item.phase === 'pinned'
-                            ? (item.collapsed ? 'groupPinnedUnfold' : 'groupPinnedFold')
-                            : (item.collapsed ? 'groupPeriodicUnfold' : 'groupPeriodicFold')))
+                        ? ((item.phase === 'pinned' ? t('groupPinned')
+                          : item.phase === 'periodic' ? t('groupPeriodic')
+                            : t('group' + item.phase.charAt(0).toUpperCase() + item.phase.slice(1))) + ' ' + item.count + ' · ' +
+                          (item.phase === 'pinned'
+                            ? t(item.collapsed ? 'groupPinnedUnfold' : 'groupPinnedFold')
+                            : item.phase === 'periodic'
+                              ? t(item.collapsed ? 'groupPeriodicUnfold' : 'groupPeriodicFold')
+                              : (item.collapsed ? t('showMore') : t('collapse'))))
                         : undefined,
                       onClick: item.collapsible
                         ? (e) => {
@@ -11328,10 +11516,16 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
                             const next = !pinGroupCollapsed
                             setPinGroupCollapsed(next)
                             writeFlag(PIN_GROUP_KEY, next)
-                          } else {
+                          } else if (item.phase === 'periodic') {
                             const next = !periodGroupCollapsed
                             setPeriodGroupCollapsed(next)
                             writeFlag(PERIOD_GROUP_KEY, next)
+                          } else {
+                            const next = Object.assign({}, groupFold)
+                            if (groupFold[item.phase] === true) delete next[item.phase]
+                            else next[item.phase] = true
+                            setGroupFold(next)
+                            writeGroupFold(next)
                           }
                         }
                         : undefined,
@@ -11344,10 +11538,16 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
                             const next = !pinGroupCollapsed
                             setPinGroupCollapsed(next)
                             writeFlag(PIN_GROUP_KEY, next)
-                          } else {
+                          } else if (item.phase === 'periodic') {
                             const next = !periodGroupCollapsed
                             setPeriodGroupCollapsed(next)
                             writeFlag(PERIOD_GROUP_KEY, next)
+                          } else {
+                            const next = Object.assign({}, groupFold)
+                            if (groupFold[item.phase] === true) delete next[item.phase]
+                            else next[item.phase] = true
+                            setGroupFold(next)
+                            writeGroupFold(next)
                           }
                         }
                         : undefined,
@@ -11363,6 +11563,9 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
                         ? h('span', { className: PREFIX + '-pglabel', 'data-k': item.period }, item.period === 'none' ? t('periodNone') : periodName({ key: item.period, label: '' }, t))
                         : t('group' + item.phase.charAt(0).toUpperCase() + item.phase.slice(1))),
                     h('b', null, String(item.count)),
+                    item.collapsed && (groupRunCounts[item.phase] || 0) > 0
+                      ? h('span', { className: PREFIX + '-grun', 'data-run-count': String(groupRunCounts[item.phase]) }, String(groupRunCounts[item.phase]) + ' ' + t('running'))
+                      : null,
                   )
                   : item.kind === 'kid'
                     ? h('div', {
@@ -11452,6 +11655,20 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
                         },
                         style: { '--row-i': String(index) },
                       }, '还有 ' + item.rest + ' 个 ▸')
+                      : item.kind === 'gmore'
+                        ? h('button', {
+                          key: 'gmore-' + item.phase + '-' + index,
+                          type: 'button',
+                          className: PREFIX + '-gmore',
+                          'aria-label': t('showMore') + ' ' + item.rest + ' ' + (item.phase === 'pinned' ? t('groupPinned') : item.phase === 'periodic' ? t('groupPeriodic') : t('group' + item.phase.charAt(0).toUpperCase() + item.phase.slice(1))),
+                          onClick: (event) => {
+                            event.preventDefault()
+                            event.stopPropagation()
+                            setShowMore(true)
+                            writeFlag(SHOWMORE_KEY, true)
+                            setMoreStep((n) => n + 1)
+                          },
+                        }, t('showMore') + ' ' + item.rest + ' 条')
                       : h(Row, {
                     key: item.row.id,                    // 入场次序：让每行比上一行晚 26ms 滑入，像水波一层层推过来
                     bootIndex: index,

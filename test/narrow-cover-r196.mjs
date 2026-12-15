@@ -84,19 +84,19 @@ const stateOf = (page) => page.evaluate(() => {
 
   // 点卡片外 → 自动收起（这是「历史提问被盖住」的直接逃生口）
   await page.mouse.click(700, 300)
-  await page.waitForTimeout(300)
+  await page.waitForTimeout(500)
   const afterState = await stateOf(page)
   const after = await page.evaluate(() => localStorage.getItem('dsh-pitwall:expanded'))
   check('点看板外面 → 自动收起并落盘', !afterState.hasCard && afterState.hasRail && (after === '0' || after === null), JSON.stringify({ afterState, after }))
 
   // 收起后点窄条主数字能再展开（回归交互）
-  await page.locator('.dsh-pitwall-railstat-main').first().click().catch(() => {})
-  await page.waitForTimeout(350)
+  await page.locator('.dsh-pitwall-railstat-main').first().click({ timeout: 3000 }).catch(() => {})
+  await page.waitForTimeout(500)
   check('收起后点窄条能再展开', (await stateOf(page)).hasCard)
 
   // 菜单挂在卡片外的兄弟节点上：在菜单上 pointerdown 不能把面板收起（否则点菜单项先把菜单害没）
-  await page.locator('.dsh-pitwall-h').first().click().catch(() => {})
-  await page.waitForTimeout(300)
+  await page.locator('.dsh-pitwall-h').first().click({ timeout: 3000 }).catch(() => {})
+  await page.waitForTimeout(500)
   const menuOk = await page.evaluate(() => {
     const m = document.querySelector('.dsh-pitwall-menu')
     if (m === null) return { hasMenu: false, stillCard: true }

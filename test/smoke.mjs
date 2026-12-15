@@ -435,14 +435,14 @@ console.log('✓ 失败置顶 + 失败标签 + 计划/待办 + 上下文档位')
 // ── 状态联动的基础：行必须带 data-phase，且状态带元素真的渲染出来 ──
 // 状态带 / 徽章 / 圆点 / 标题的配色与动画全靠 data-phase 驱动（CSS 里查这个属性），
 // 属性漏了 → 整行联动全哑，所以这条一定要在渲染层面锁住。
-const failRowEl = clickables(failTree).find((el) => el.props && el.props['data-phase'] === 'fail')
+const failRowEl = clickables(failTree).find((el) => el.props && el.props['data-phase'] === 'fail' && String(el.props.className || '').includes('dsh-pitwall-row'))
 if (failRowEl === undefined) throw new Error('失败行缺 data-phase="fail"（联动取色/取动画靠它）')
 const rowKids = failRowEl.children || []
 const railEl = rowKids.find((c) => c && c.props && String(c.props.className || '').includes('dsh-pitwall-sbar'))
 if (railEl === undefined) throw new Error('行里没有状态带元素 .dsh-pitwall-sbar')
 if (railEl.props['aria-hidden'] !== 'true') throw new Error('状态带是纯装饰，应 aria-hidden（别让读屏念它）')
 // 四种状态都要能取到（run 行也得带）
-const runPhaseEl = clickables(expanded).find((el) => el.props && el.props['data-phase'] === 'run')
+const runPhaseEl = clickables(expanded).find((el) => el.props && el.props['data-phase'] === 'run' && String(el.props.className || '').includes('dsh-pitwall-row'))
 if (runPhaseEl === undefined) throw new Error('在跑的行缺 data-phase="run"')
 console.log('✓ 状态联动基础：行带 data-phase + 状态带元素（装饰性 aria-hidden）')
 
