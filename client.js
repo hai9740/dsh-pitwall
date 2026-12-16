@@ -125,7 +125,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-12-16.07'
+    const BUILD = '2026-12-16.08'
 
     const RAIL_W = 44
     // 窄条一排最多画 10 个槽位（9 颗会话点 + 1 颗「＋N」）。槽位固定，超出时不许悄悄吞掉：
@@ -9838,9 +9838,30 @@ if (item.row.phase === 'wait' && avatarCount < 3) {
       const hiddenCount = mode === 'full'
         ? Math.max(0, normalRowsAll.length - restRows.length) + periodHiddenByCap
         : Math.max(0, allRows.length - rows.length)
-      // 本工作区之外的会话数：总数 - 当前列出 - 已隐藏。够用即可，不必为它再跑一遍 buildRows。
-      const otherScopeCount = showAll ? 0
-        : Math.max(0, (list !== null && list !== undefined && Array.isArray(list.ids) ? list.ids.length : 0) - allRows.length - hiddenIds.size)
+      // R206：旧算式把 662 条 subagent、已归档、空白会话都算进了「其他工作区」：
+      // 934 - 139 = 795，可点「全部」实际只多 133 条（272 非子 - 139）。归档的 id 从
+      // allRows 里扣了、这里没扣，每归档 1 条这个数反而 +1。现在只数「点全部后真会多出来
+      // 的可显示行」：非 subagent、不在 skipIds（hidden+archived+trashed）里、不是空白 idle、
+      // 且 cwd 与当前会话不同。与 buildRows(showAll=true) 用同一套可显示条件，账对得上。
+      const otherScopeCount = showAll ? 0 : (() => {
+        const otherIds = list !== null && list !== undefined && Array.isArray(list.ids) ? list.ids : []
+        const otherById = list !== null && list !== undefined && list.byId ? list.byId : {}
+        const curSum = currentId !== undefined && currentId !== null ? otherById[currentId] : undefined
+        const curCwd = curSum !== undefined && curSum !== null ? curSum.cwd : undefined
+        let otherN = 0
+        for (let oi = 0; oi < otherIds.length; oi += 1) {
+          const oid = otherIds[oi]
+          const os = otherById[oid]
+          if (os === undefined || os === null) continue
+          if (os.origin === 'subagent') continue
+          if (skipIds.has(oid)) continue
+          if (curCwd !== undefined && curCwd !== null && os.cwd === curCwd) continue
+          const ost = stateMap !== null && stateMap !== undefined ? stateMap.get(oid) : undefined
+          if (os.blank === true && phaseOf(os, statusOf(statusMap, oid), ost) === 'idle' && oid !== currentId) continue
+          otherN += 1
+        }
+        return otherN
+      })()
 
       // 行换位：FLIP（先按旧位置反向位移，再归零）
       //
