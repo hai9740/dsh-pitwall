@@ -285,6 +285,8 @@
 
 **周期任务 × 在跑组同屏（第 201 轮，先生）**：R192 的 `periodBudget = Math.max(0, limit - normalRowsAllNonPeriod.length)` 在普通行一多时预算归 0，周期组只剩 `data-count` 光组头、一条周期行都不画，还和在跑组互相挤没。改为 `urgentNormalCount`（普通行的等我/失败/在跑先占，且至少保留 3 个普通名额），剩余空位优先给周期组；`limit` 上限不变。
 
+**周期组预算回归（第 202 轮，先生）**：R201 的 `periodBudget = limit - urgentNormalCount` 把 11/14 条预算全给了周期组——20 条普通空闲 + 3 条普通在跑 + 30 条周期空闲时，普通行只剩 3 条在跑可见，20 条普通空闲全被挤没。恢复 R191 的 1/4 上限：`periodCap = max(1, floor(limit/4))`，`periodBudget = min(periodAll.length, max(periodCap, limit - normalRowsAllNonPeriod.length), limit - urgentNormalCount)`——周期组最多先占 1/4，普通行排满后再补足，且活跃行仍有 `limit - urgentNormalCount` 硬上限，一个不被挤。
+
 **省电**：token 轮询与会话栏兜底测量（3s）在页面隐藏时**彻底停掉定时器**（不是空转 return），切回来立刻补一次再恢复，所以切回 DSH 看到的是新数据、不用等一个周期。收起态不轮询 token。
 
 **轮询间隔只降不升**（真机量过：宿主冷扫描 240 个会话 500~650ms，缓存命中约 200ms）：

@@ -125,7 +125,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-12-16.03'
+    const BUILD = '2026-12-16.04'
 
     const RAIL_W = 44
     // 窄条一排最多画 10 个槽位（9 颗会话点 + 1 颗「＋N」）。槽位固定，超出时不许悄悄吞掉：
@@ -9478,6 +9478,11 @@ function WhaleMark(props) {
         // 算周期预算，普通行一多预算就成 0 —— 周期组只剩光组头，周期任务一条都看不见。
         // 现在只让不能少的活跃行（等我/失败/在跑）先占，剩下的空位优先给周期组；
         // 周期组仍吃同一份 limit 预算，不绕过上限。
+        // R202（先生）：R201 把「limit - 活跃行数」全部先给周期组 —— 20 条普通空闲 +
+        // 3 条普通在跑 + 30 条周期空闲时 periodBudget=11，普通行只剩 3 条在跑，
+        // 20 条普通空闲一条不显示（「不能显示所有会话」）。恢复 R191 的 1/4 上限：
+        // 周期组最多先占 limit 的 1/4，普通行排满后再补足；同时保留 R201 的活跃行
+        // 硬上限 `limit - urgentNormalCount`，绝不把等我/失败/在跑挤掉。
         const urgentNormalCount = Math.max(
           Math.min(3, normalRowsAllNonPeriod.length),
           normalRowsAllNonPeriod.reduce((n, r) => {
@@ -9485,8 +9490,13 @@ function WhaleMark(props) {
             return gp === 'wait' || gp === 'fail' || gp === 'run' ? n + 1 : n
           }, 0),
         )
+        const periodCap = Math.max(1, Math.floor(limit / 4))
         const periodBudget = periodExpanded
-          ? Math.min(periodAll.length, Math.max(0, limit - urgentNormalCount))
+          ? Math.min(
+            periodAll.length,
+            Math.max(periodCap, limit - normalRowsAllNonPeriod.length),
+            Math.max(0, limit - urgentNormalCount),
+          )
           : 0
         restRows = normalRowsAllNonPeriod.slice(0, Math.max(0, limit - periodBudget))
         periodRows = periodExpanded ? periodRowsWithin(periodAll, Math.min(periodBudget, Math.max(0, limit - restRows.length))) : []

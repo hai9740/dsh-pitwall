@@ -1,7 +1,7 @@
 {
-  "at": "2026-12-16T07:07:30.430Z",
-  "groups": 99,
-  "pass": 1601,
+  "at": "2026-12-16T08:24:37.116Z",
+  "groups": 100,
+  "pass": 1607,
   "perGroup": [
     {
       "name": "toc-halfbroken",
@@ -496,6 +496,11 @@
     {
       "name": "period-run-r201",
       "pass": 7,
+      "ok": true
+    },
+    {
+      "name": "period-budget-r202",
+      "pass": 6,
       "ok": true
     }
   ]
