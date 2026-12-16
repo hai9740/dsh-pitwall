@@ -77,7 +77,7 @@ await page.waitForTimeout(350)
 const b = await snap()
 check('点「展开」后多画一批，仍不超过总数', b.rows > before && b.rows <= 40, `${before} → ${b.rows}`)
 
-// 一路展开到 40，再点「收起」必须真的回到一屏（R186：以前 periodView 分支对收起免疫）
+// R204：取消 40 封顶后一路展开到全部 43 行，再点「收起」必须真的回到一屏（R186：以前 periodView 分支对收起免疫）
 for (let i = 0; i < 8; i += 1) {
   const cur = await snap()
   if (cur.rows >= 40) break
@@ -89,7 +89,7 @@ for (let i = 0; i < 8; i += 1) {
   await page.waitForTimeout(300)
 }
 const full = await snap()
-check('连续展开能到 40 行封顶', full.rows === 40, `rows=${full.rows}`)
+check('连续展开能到全部 43 行', full.rows === 43, `rows=${full.rows}`)
 await page.locator('.dsh-pitwall-more', { hasText: '收起' }).first().click()
 await page.waitForTimeout(350)
 const folded = await snap()
@@ -121,4 +121,3 @@ console.log(failed === 0 ? '\n周期行 limit 预算与周期视图 11 条全过
 await browser.close()
 await server.close()
 process.exit(failed === 0 ? 0 : 1)
-

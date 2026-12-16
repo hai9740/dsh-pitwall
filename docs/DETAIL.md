@@ -264,8 +264,8 @@
 
 三档开关 `dsh-pitwall:fx`：
 
-- `full`（默认）：全部动效
-- `lite`：在跑状态点只留主环 + 中心核，关呼吸与 FLIP，时长压到 120–200ms
+- `full`：全部动效（原默认）
+- `lite`（默认）：在跑状态点只留主环 + 中心核，关呼吸与 FLIP，时长压到 120–200ms
 - `off`：全关，等同于系统的「减少动态效果」
 
 系统 `prefers-reduced-motion: reduce` 时直接按 `off` 走。**没有自动降档**：档位由用户手动选，避免弱机上动画被静默改掉、体感跳变；要省电就手动切 `lite` / `off`。
@@ -286,6 +286,10 @@
 **周期任务 × 在跑组同屏（第 201 轮，先生）**：R192 的 `periodBudget = Math.max(0, limit - normalRowsAllNonPeriod.length)` 在普通行一多时预算归 0，周期组只剩 `data-count` 光组头、一条周期行都不画，还和在跑组互相挤没。改为 `urgentNormalCount`（普通行的等我/失败/在跑先占，且至少保留 3 个普通名额），剩余空位优先给周期组；`limit` 上限不变。
 
 **周期组预算回归（第 202 轮，先生）**：R201 的 `periodBudget = limit - urgentNormalCount` 把 11/14 条预算全给了周期组——20 条普通空闲 + 3 条普通在跑 + 30 条周期空闲时，普通行只剩 3 条在跑可见，20 条普通空闲全被挤没。恢复 R191 的 1/4 上限：`periodCap = max(1, floor(limit/4))`，`periodBudget = min(periodAll.length, max(periodCap, limit - normalRowsAllNonPeriod.length), limit - urgentNormalCount)`——周期组最多先占 1/4，普通行排满后再补足，且活跃行仍有 `limit - urgentNormalCount` 硬上限，一个不被挤。
+
+**全场景性能：默认 lite 档（第 203 轮）**：`readFx()` 无存储时原来返回 `full`（deepseek 实测 2314ms/10s）。改为默认 `lite`，并在 lite 档点名停掉仍最贵的 `.dsh-pitwall-dot` 循环动画（dotcore 262ms、bio-blink-soft 175ms、bio-wave；状态仍由静止形状/颜色表达）。同机 10s 窗口实测：默认路径 deepseek 2314→157ms（14.7×；anims 41→14）。显式存过 `full` 的用户仍按保存值走，不覆盖用户选择。`perf_probe.mjs deepseek lite` → taskMs 157。**（本轮只改默认与 lite 档，不动 full 视觉与任何状态语义）**
+
+**取消 40 行封顶（第 204 轮，先生）**：普通视图的 `limitCap` 原来是 `Math.min(allRows.length, MAX_ROWS_MORE)`（40）。120 条会话连点「另有 N · 展开」到 40 行就卡死、`另有 80` 还在。改为 `allRows.length`：仍按 `MORE_BATCH=10` 分批，但可一直展开到全部会话。
 
 **省电**：token 轮询与会话栏兜底测量（3s）在页面隐藏时**彻底停掉定时器**（不是空转 return），切回来立刻补一次再恢复，所以切回 DSH 看到的是新数据、不用等一个周期。收起态不轮询 token。
 
@@ -338,7 +342,7 @@
 4. 搜标题、目录、**会话 ID、git 分支名、worktree 名**：点搜索框直接输入；焦点在看板里时按 `/` 也能聚焦搜索框（不会劫持 DSH 主输入框里的斜杠）；在搜索框按 Esc 先清搜索、不收起面板。
    - 搜 ID / 分支来自调研：Gemini CLI 支持粘短 ID 反查会话，Copilot / conversation-graph 支持按分支/worktree 组织。多 worktree 并发时，直接搜分支名比记标题更快。
 5. 拖动改变停靠位置，松手自动吸附；双击表头复位，右键表头出停靠菜单（含「演示失败态」开关）。
-6. 行多时底栏「另有 N 个 · 展开」每次加 10 行、封顶 40 行，再点「收起」回到默认 14 行。
+6. 行多时底栏「另有 N 个 · 展开」每次加 10 行，可一直展开到全部会话（第 204 轮取消 40 行封顶），再点「收起」回到默认 14 行。
 
 ## 演示开关
 
@@ -384,7 +388,7 @@ token 口径与输入框下方「会话总用量」一致：未缓存输入 + �
 ## 已知边界
 
 - **子智能体不单列**。它们挂在父会话里，混进来会把板子冲垮；本版直接过滤掉 `origin === 'subagent'`。
-- **默认最多 14 行**，点「另有 N 个 · 展开」每次加 10 行、封顶 40 行（弱机上不再多）；「收起」回到 14 行。
+- **默认最多 14 行**，点「另有 N 个 · 展开」每次加 10 行，可展开到全部会话（第 204 轮取消 40 行封顶）；「收起」回到 14 行。
 - 失败判定依赖 `conversationContinuation` 投影；冷会话取不到这块缓存时不会误判为失败。
 - 「本工作区」按 `cwd` 精确相等判断，同一目录的会话才算同区。
 - 通过 `usePanelInfo` 拿不到当前会话时，范围固定为「全部」。

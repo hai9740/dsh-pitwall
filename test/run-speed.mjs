@@ -305,7 +305,7 @@ const board = await openBoard({
   context: { viewport: { width: 900, height: 760 }, deviceScaleFactor: 2 },
   beforeMount: (p) => p.evaluate((a) => {
     localStorage.clear()
-    const kv = { expanded: '1', hinted: '1', width: 'full', skin: 'neutral', filter: 'all', showall: '1' }
+    const kv = { expanded: '1', hinted: '1', width: 'full', skin: 'neutral', filter: 'all', showall: '1', fx: 'full' }
     for (const [k, v] of Object.entries(kv)) localStorage.setItem('dsh-pitwall:' + k, v)
     localStorage.setItem('dsh-pitwall:dock', JSON.stringify({ side: 'left', center: false, top: 8 }))
     const nowMs = Date.now()
@@ -395,7 +395,7 @@ const seedBoard = await openBoard({
   context: { viewport: { width: 900, height: 760 }, deviceScaleFactor: 2 },
   beforeMount: (p) => p.evaluate(() => {
     localStorage.clear()
-    const kv = { expanded: '1', hinted: '1', width: 'full', skin: 'neutral', filter: 'all', showall: '1' }
+    const kv = { expanded: '1', hinted: '1', width: 'full', skin: 'neutral', filter: 'all', showall: '1', fx: 'full' }
     for (const [k, v] of Object.entries(kv)) localStorage.setItem('dsh-pitwall:' + k, v)
     localStorage.setItem('dsh-pitwall:dock', JSON.stringify({ side: 'left', center: false, top: 8 }))
     // 一小时前落下的快照：那时它只有 1000 token，现在宿主说 400（已经结束了这一轮）

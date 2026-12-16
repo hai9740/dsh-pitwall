@@ -181,7 +181,7 @@ const server = await startServer(PORT, payload)
 const a = await openBoard({
   browser, port: PORT, settle: 2600, hour: 14,
   context: { viewport: { width: 900, height: 760 }, deviceScaleFactor: 2 },
-  beforeMount: (p) => setup(p, { skin: 'neutral', fx: null, ids: IDs, titles: ['在跑·当前', '在跑·非当前', '闲着'], running: ['r1', 'r2'], current: 'r1' }),
+  beforeMount: (p) => setup(p, { skin: 'neutral', fx: 'full', ids: IDs, titles: ['在跑·当前', '在跑·非当前', '闲着'], running: ['r1', 'r2'], current: 'r1' }),
 })
 await a.page.waitForTimeout(1200)
 
@@ -380,7 +380,7 @@ const server2 = await startServer(PORT + 1, payload)
 const b = await openBoard({
   browser, port: PORT + 1, settle: 2600, hour: 14,
   context: { viewport: { width: 900, height: 760 }, deviceScaleFactor: 2 },
-  beforeMount: (p) => setup(p, { skin: 'biotech', fx: null, ids: IDs, titles: ['在跑·当前', '在跑·非当前', '闲着'], running: ['r1', 'r2'], current: 'r1' }),
+  beforeMount: (p) => setup(p, { skin: 'biotech', fx: 'full', ids: IDs, titles: ['在跑·当前', '在跑·非当前', '闲着'], running: ['r1', 'r2'], current: 'r1' }),
 })
 await b.page.waitForTimeout(1200)
 const bioFx = await b.page.evaluate(ANIM_PROBE)
@@ -441,7 +441,7 @@ const server3 = await startServer(PORT + 2, payload)
 const c = await openBoard({
   browser, port: PORT + 2, settle: 2400, hour: 14,
   context: { viewport: { width: 900, height: 760 }, deviceScaleFactor: 2 },
-  beforeMount: (p) => setup(p, { skin: 'cyber', fx: null, ids: IDs, titles: ['在跑·当前', '在跑·非当前', '闲着'], running: ['r1', 'r2'], current: 'r1' }),
+  beforeMount: (p) => setup(p, { skin: 'cyber', fx: 'full', ids: IDs, titles: ['在跑·当前', '在跑·非当前', '闲着'], running: ['r1', 'r2'], current: 'r1' }),
 })
 await c.page.waitForTimeout(1200)
 const cyberFx = await c.page.evaluate(ANIM_PROBE)
@@ -470,7 +470,7 @@ const mount = (port, arg) => openBoard({
 })
 
 const cases = [
-  { port: PORT + 10, skin: 'neutral', fx: null, stall: true, label: 'stall（标成卡住）', silentAll: true },
+  { port: PORT + 10, skin: 'neutral', fx: 'full', stall: true, label: 'stall（标成卡住）', silentAll: true },
   { port: PORT + 11, skin: 'neutral', fx: 'lite', label: 'lite 档', silentAll: false },
   { port: PORT + 12, skin: 'neutral', fx: 'off', label: 'off 档', silentAll: true },
 ]
@@ -485,8 +485,8 @@ for (const c of cases) {
   if (c.silentAll) {
     check(c.label + '：六层全停（含行横扫）', live.length === 0, JSON.stringify(live))
   } else {
-    check(c.label + '：只剩主环 + 中心核在动（lite 的规矩）',
-      live.length <= 2 && live.indexOf('dot') >= 0, JSON.stringify(live))
+    check(c.label + '：动画全停，状态用静止形状/颜色表达（R203 的规矩）',
+      live.length === 0, JSON.stringify(live))
     check(c.label + '：横扫与三圈弧都停了',
       r.sweep === 'none' && r.orbit === 'none' && r.shock === 'none' && r.dash === 'none', JSON.stringify(live))
   }

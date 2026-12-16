@@ -125,7 +125,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-12-16.04'
+    const BUILD = '2026-12-16.06'
 
     const RAIL_W = 44
     // 窄条一排最多画 10 个槽位（9 颗会话点 + 1 颗「＋N」）。槽位固定，超出时不许悄悄吞掉：
@@ -2297,6 +2297,11 @@ html.dsh-pitwall-idle [class*="dsh-pitwall-"] *::after{animation-play-state:paus
      lite 的规矩是「只留主环 + 中心核」，把主环也关了就成了「只有一颗核在闪」，
      反而看不出在加载。皮肤那层的水纹已改由 ::after 承担（也在下面 1320 那条里关了）。 */
 .${PREFIX}-node[data-fx="lite"] .${PREFIX}-dot[data-run="1"]::after{animation:none!important;opacity:0!important}
+/* R203：默认档降到 lite 后，lite 里仍最贵的 dot 动效（dotcore 262ms、bio-blink-soft 175ms，
+   加 bio-wave）占掉大头；状态点靠形状/颜色本身也分得清，停掉循环后 lite 411→157ms。 */
+.${PREFIX}-node[data-fx="lite"] .${PREFIX}-dot{animation:none!important}
+.${PREFIX}-node[data-fx="lite"] .${PREFIX}-dot::before{animation:none!important}
+.${PREFIX}-node[data-fx="lite"] .${PREFIX}-dot[data-run="1"] > i{animation:none!important}
 /* 徽章呼吸 + 窄条的 DNA 双螺旋：纯装饰，lite 档一律静态 */
 .${PREFIX}-node[data-fx="lite"] .${PREFIX}-badge,
 .${PREFIX}-node[data-fx="lite"] .${PREFIX}-dna i{animation:none!important}
@@ -4916,7 +4921,9 @@ const tok = r.state !== null && r.state !== undefined && r.state.total > 0 ? Str
         const raw = window.localStorage.getItem(FX_KEY)
         if (raw === 'off' || raw === 'lite' || raw === 'full') return raw
       } catch (_) {}
-      return 'full'
+      // R203：默认档从 full 降到 lite。无存储时全动效实测算力最贵（deepseek 2314ms/10s），
+      // lite 档是它的 1/5.6；用户显式选过 full 的仍走保存值，不覆盖用户选择。
+      return 'lite'
     }
 
     function writeFx(value) {
@@ -9396,14 +9403,14 @@ function WhaleMark(props) {
       }, [])
 
       // 搜索时直接放到 40 行：找特定会话时只显示 10 行会让人以为没搜到
-      // 分批展开：搜索时全放（要看全部命中）；否则每次多放 MORE_BATCH 条，封顶 MAX_ROWS_MORE
+      // 分批展开：搜索时全放（要看全部命中）；否则每次多放 MORE_BATCH 条。
       // 搜索时基础给 40（找特定会话要一次看够），不搜索按窗口高度算。
       // 两者都要能「展开更多」——以前搜索分支写死 MAX_ROWS_MORE，
       // 底栏明明显示「另有 60」却点不动，是个死按钮。
       const baseLimit = search.trim() !== '' ? MAX_ROWS_MORE : rowLimit
-      // 搜索命中的条数可能上百：搜索允许展开到全部；普通视图必须封顶 MAX_ROWS_MORE。
-      // R191：原来 cap 直接传 allRows.length，40 周期 + 3 活跃时能画到 43 行，绕过「封顶 40」。
-      const limitCap = search.trim() !== '' ? allRows.length : Math.min(allRows.length, MAX_ROWS_MORE)
+      // R204（先生）：原来普通视图封顶 MAX_ROWS_MORE=40 —— 120 条会话点到 40 行就卡死，
+      // 「另有 80 · 展开」永远点不动（不能显示所有会话）。取消 40 封顶，以 allRows.length 为上限。
+      const limitCap = allRows.length
       const limit = projectBatchLimit(baseLimit, moreStep, limitCap, MORE_BATCH)
       // 分组只在满宽时做：中间态/搜索时列表短，插标题反而占地方
       // 置顶：把这些行从原来的分组里摘出来，单独顶到最上面一组。
