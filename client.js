@@ -125,7 +125,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-12-16.02'
+    const BUILD = '2026-12-16.03'
 
     const RAIL_W = 44
     // 窄条一排最多画 10 个槽位（9 颗会话点 + 1 颗「＋N」）。槽位固定，超出时不许悄悄吞掉：
@@ -9474,11 +9474,19 @@ function WhaleMark(props) {
         // 那条会话在同一次渲染里被 periodAll 排除、又因 restRows=[] 不画，看起来像丢了。
         restRows = normalRowsAllNonPeriod.slice(0, Math.max(0, limit - periodRows.length))
       } else if (mode === 'full') {
-        // R192（产品评审 P1）：普通状态行先占满预算，周期组只吃「剩下的」。
-        // 旧版固定预留 1/4（limit=14 时 3 行）给周期组，14 条活跃时仍会藏掉 3 条正在跑；
-        // 现在活跃行 <= limit 时全部可见，周期组只补足空位（有组头时也占 1 行）。
+        // R201（先生）：周期组和「在跑」组不能互相挤没。R192 用 `limit - 普通行总数`
+        // 算周期预算，普通行一多预算就成 0 —— 周期组只剩光组头，周期任务一条都看不见。
+        // 现在只让不能少的活跃行（等我/失败/在跑）先占，剩下的空位优先给周期组；
+        // 周期组仍吃同一份 limit 预算，不绕过上限。
+        const urgentNormalCount = Math.max(
+          Math.min(3, normalRowsAllNonPeriod.length),
+          normalRowsAllNonPeriod.reduce((n, r) => {
+            const gp = r.groupPhase !== undefined && r.groupPhase !== null ? r.groupPhase : r.phase
+            return gp === 'wait' || gp === 'fail' || gp === 'run' ? n + 1 : n
+          }, 0),
+        )
         const periodBudget = periodExpanded
-          ? Math.min(periodAll.length, Math.max(0, limit - normalRowsAllNonPeriod.length))
+          ? Math.min(periodAll.length, Math.max(0, limit - urgentNormalCount))
           : 0
         restRows = normalRowsAllNonPeriod.slice(0, Math.max(0, limit - periodBudget))
         periodRows = periodExpanded ? periodRowsWithin(periodAll, Math.min(periodBudget, Math.max(0, limit - restRows.length))) : []
