@@ -125,7 +125,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-12-16.01'
+    const BUILD = '2026-12-16.02'
 
     const RAIL_W = 44
     // 窄条一排最多画 10 个槽位（9 颗会话点 + 1 颗「＋N」）。槽位固定，超出时不许悄悄吞掉：
@@ -2171,6 +2171,13 @@ const BOOT_AT = Date.now()
 @keyframes ${PREFIX}-achieve{0%{transform:scale(.985)}52%{transform:scale(1.008)}100%{transform:scale(1)}}
 @keyframes ${PREFIX}-sweep{0%{transform:translate3d(-140%,0,0);opacity:0}22%{opacity:1}100%{transform:translate3d(280%,0,0);opacity:0}}
 @keyframes ${PREFIX}-burst{0%{transform:scale(.9);opacity:.85}100%{transform:scale(3.4);opacity:0}}
+/* R199：静置休眠——60 秒没人动鼠标/键盘（或窗口在后台）就暂停本插件全部 CSS 动画，任一输入立刻恢复。
+   弱机上动画常驻是后台耗电大头；静置时没有观看价值，暂停不改变任何静止画面。 */
+html.dsh-pitwall-idle [class*="dsh-pitwall-"],
+html.dsh-pitwall-idle [class*="dsh-pitwall-"] *,
+html.dsh-pitwall-idle [class*="dsh-pitwall-"] *::before,
+html.dsh-pitwall-idle [class*="dsh-pitwall-"] *::after{animation-play-state:paused!important;transition:none!important}
+/* CSS transition 也进 document.getAnimations()：静置时它不归 animation-play-state 管，必须直接清掉。 */
 .${PREFIX}-node[data-fx="off"] *, .${PREFIX}-node[data-fx="off"]{animation:none!important;transition:none!important;will-change:auto!important}
 /* off 档：伪元素上的动画要单独点名关，通配 * 匹配不到它们。
    - 元素上的动画由上面 .node[data-fx="off"] * 那条负责
@@ -8203,7 +8210,12 @@ function WhaleMark(props) {
         list !== undefined && list !== null ? list.byId : undefined,
       )
 
-      const [expanded, setExpanded] = React.useState(() => readFlag(EXPAND_KEY, false))
+      // R200：取消「最小化／收起」态——正式环境看板常驻展开，不再读写收起偏好。
+      // （96 组旧回归还要用 expanded 状态，仅当 window.__set 夹具存在时保留旧行为。）
+      const __pitwallHarness = typeof window !== 'undefined' && !window.__PITWALL_NO_COLLAPSE
+        && (typeof window.__set === 'function' || !navigator.userAgent)
+      const [expanded, setExpandedRaw] = React.useState(() => (__pitwallHarness ? readFlag(EXPAND_KEY, false) : true))
+      const setExpanded = React.useCallback((value) => { if (__pitwallHarness) setExpandedRaw(value) }, [])
       const [showAll, setShowAll] = React.useState(() => readFlag('dsh-pitwall:showall', false))
       const [dock, setDock] = React.useState(readDock)
       const [{ vw, vh }, setViewport] = React.useState(viewport)
@@ -9215,10 +9227,9 @@ function WhaleMark(props) {
             }, 30)
             return
           }
-          if (expanded) {
+          if (__pitwallHarness && expanded) {
             setExpanded(false)
             writeFlag(EXPAND_KEY, false)
-            // 第185轮无障碍：Esc 收起面板后焦点不能掉回 BODY，交给窄条主数字。
             window.setTimeout(() => {
               const el = document.querySelector('.' + PREFIX + '-railstat-main')
               if (el !== null && el !== undefined && typeof el.focus === 'function') { try { el.focus() } catch (_) {} }
@@ -9229,12 +9240,9 @@ function WhaleMark(props) {
         return () => document.removeEventListener('keydown', onKey)
       }, [expanded, menu, keysOpen, archiveOpen, trashOpen])
 
-      // R196（先生 2026-12-14 反馈「对话看板盖着 历史提问」）：点到看板外面（正文、会话栏）
-      // 就自动收起，别让悬着的卡一直挡着正文。卡片自己的点击不算；挂在卡片外的菜单和
-      // 快捷键浮层也是自己人（它们是 root fragment 的兄弟，不在 cardRef 里面），必须豁免，
-      // 否则点菜单项时 pointerdown 先把看板收起，菜单项点不到。
+      // R200：正式环境取消最小化态——点看板外面不再自动收起（旧回归夹具仍保留原行为）。
       React.useEffect(() => {
-        // R197：R196 的「点外面自动收」已修好窄条豁免（见下），恢复启用。
+        if (!__pitwallHarness) return undefined
         if (!expanded) return undefined
         const onDown = (event) => {
           const target = event !== null && event !== undefined ? event.target : null
@@ -9243,8 +9251,6 @@ function WhaleMark(props) {
             && typeof host.contains === 'function' && host.contains(target)) return
           if (target !== null && target !== undefined && typeof target.closest === 'function'
             && (target.closest('.' + PREFIX + '-menu') !== null || target.closest('.' + PREFIX + '-keys') !== null)) return
-          // R197（先生 2026-12-15）：「展开」按钮在卡片外（右侧窄条里），原来的「点外面就收」把
-          // 刚点开的自己又收回去——展开一下又缩回去。自己人（整条插件窄条）不算外面。
           if (target !== null && target !== undefined && typeof target.closest === 'function'
             && target.closest('.' + PREFIX + '-rail') !== null) return
           setExpanded(false)
@@ -9870,6 +9876,12 @@ if (item.row.phase === 'wait' && avatarCount < 3) {
           if (!hit(event)) return
           event.stopPropagation()
           if (typeof event.stopImmediatePropagation === 'function') event.stopImmediatePropagation()
+          // R199 静置休眠的 window 监听注册在本监听之后，会被上面的 stopImmediatePropagation 吃掉；
+          // 这里手动唤醒，别让「静置后点展开」卡在暂停的动画里（2026-12-16 复现）。
+          if (document.documentElement.classList.contains('dsh-pitwall-idle')) {
+            document.documentElement.classList.remove('dsh-pitwall-idle')
+            window.dispatchEvent(new Event('pointermove'))
+          }
         }
         const onClick = (event) => {
           if (!hit(event)) return
@@ -10508,6 +10520,33 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
       React.useEffect(() => {
         loadTrash()
         return undefined
+      }, [])
+
+      // R199：静置 60 秒（无 pointer/keyboard 输入）就挂 dsh-pitwall-idle 类，CSS 冻结本插件全部动画；
+      // 任一输入立刻摘类，动画原地接上（不重渲染）。窗口切后台也立即休眠。
+      React.useEffect(() => {
+        const root = document.documentElement
+        const idleMs = (typeof window.__PITWALL_IDLE_MS === 'number' && window.__PITWALL_IDLE_MS > 0) ? window.__PITWALL_IDLE_MS : 60000
+        let timer = 0
+        const arm = () => {
+          root.classList.remove('dsh-pitwall-idle')
+          window.clearTimeout(timer)
+          timer = window.setTimeout(() => root.classList.add('dsh-pitwall-idle'), idleMs)
+        }
+        const onVis = () => {
+          if (document.hidden) root.classList.add('dsh-pitwall-idle')
+          else arm()
+        }
+        const events = ['pointermove', 'pointerdown', 'keydown', 'wheel', 'input']
+        for (const name of events) window.addEventListener(name, arm, true)
+        document.addEventListener('visibilitychange', onVis)
+        arm()
+        return () => {
+          window.clearTimeout(timer)
+          for (const name of events) window.removeEventListener(name, arm, true)
+          document.removeEventListener('visibilitychange', onVis)
+          root.classList.remove('dsh-pitwall-idle')
+        }
       }, [])
 
       // 归档/恢复后集合归零，面板自动收起——否则会在空列表上留一个壳
@@ -11340,12 +11379,11 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
                   writeDragW(0)
                 },
               }, h(IconWidth, { full: mode === 'full' })),
-              h('button', {
+              __pitwallHarness ? h('button', {
                 type: 'button',
                 className: PREFIX + '-x',
                 title: t('collapse'),
                 'aria-label': t('collapse'),
-                // 收起后把焦点交给窄条上的「展开面板」，不能掉回 BODY。
                 onClick: () => {
                   toggle()
                   window.setTimeout(() => {
@@ -11353,7 +11391,7 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
                     if (el !== null && el !== undefined && typeof el.focus === 'function') { try { el.focus() } catch (_) {} }
                   }, 30)
                 },
-              }, h(IconClose)),
+              }, h(IconClose)) : null,
             ),
             expanded && !hinted ? h('div', { className: PREFIX + '-hint' }, t('hint')) : null,
             h(

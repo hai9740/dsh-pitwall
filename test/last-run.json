@@ -1,7 +1,7 @@
 {
-  "at": "2026-12-15T17:02:00.662Z",
-  "groups": 96,
-  "pass": 1583,
+  "at": "2026-12-16T04:11:41.486Z",
+  "groups": 98,
+  "pass": 1594,
   "perGroup": [
     {
       "name": "toc-halfbroken",
@@ -481,6 +481,16 @@
     {
       "name": "list-r198",
       "pass": 7,
+      "ok": true
+    },
+    {
+      "name": "idle-pause-r199",
+      "pass": 6,
+      "ok": true
+    },
+    {
+      "name": "no-minimize-r200",
+      "pass": 5,
       "ok": true
     }
   ]

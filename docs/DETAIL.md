@@ -279,6 +279,10 @@
 
 **底栏只画非 0 的档**：0 的那一项不渲染——「没有这一项」本身就等于 0；三档全 0 时给一个安静的空闲标记。中间态 264px 下「0 待处理」会把底栏挤成两行（预览页实测），去掉后一行放得下。
 
+**静置休眠（第 199 轮）**：60 秒没有任何指针 / 键盘 / 滚轮 / 输入，或页面切到后台（`document.hidden`），给 `<html>` 挂 `dsh-pitwall-idle` 类，本插件节点的全部 CSS 动画 `animation-play-state: paused`；任一输入立刻摘类接上，不重渲染。实测（biotech / full）静置后 TaskDuration 从 3.5–5.3 s/10s 降到 62 ms/10s。它不改任何 `data-fx` 档位；`window.__PITWALL_IDLE_MS` 可在测试里改短 60 秒的阈值。
+
+**取消最小化态（第 200 轮，先生）**：正式环境看板常驻展开，没有收起按钮（`.dsh-pitwall-x` 不渲染）、Esc 不收起、点看板外面不自动收起，旧 `localStorage` 的 `expanded=0` 也无效；旧回归夹具（`window.__set` / node 桩）用 `__pitwallHarness` 豁免保留旧行为，`window.__PITWALL_NO_COLLAPSE=true` 强制走正式环境。
+
 **省电**：token 轮询与会话栏兜底测量（3s）在页面隐藏时**彻底停掉定时器**（不是空转 return），切回来立刻补一次再恢复，所以切回 DSH 看到的是新数据、不用等一个周期。收起态不轮询 token。
 
 **轮询间隔只降不升**（真机量过：宿主冷扫描 240 个会话 500~650ms，缓存命中约 200ms）：
