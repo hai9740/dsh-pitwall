@@ -125,7 +125,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-12-16.06'
+    const BUILD = '2026-12-16.07'
 
     const RAIL_W = 44
     // 窄条一排最多画 10 个槽位（9 颗会话点 + 1 颗「＋N」）。槽位固定，超出时不许悄悄吞掉：
@@ -9007,6 +9007,18 @@ function WhaleMark(props) {
             })
         }
         load()
+        // R205：正式界面默认不再自动轮询（先生 2026-12-16：「对话列表不要再一直自动刷新」）。
+        // 首次加载 + 人工点「刷新」按钮就够；旧回归夹具（__pitwallHarness）还按原轮询走。
+        if (!__pitwallHarness) {
+          loadRef.current = load
+          try {
+            const onVis = () => { if (typeof document !== 'undefined' && !document.hidden) load() }
+            document.addEventListener('visibilitychange', onVis)
+            return () => { alive = false; loadRef.current = null; document.removeEventListener('visibilitychange', onVis) }
+          } catch (_) {
+            return () => { alive = false; loadRef.current = null }
+          }
+        }
         // ⚠ 收起态：只拉这一次，不挂定时器（第 119 轮）。
         // 这样窄条/方点/「失败」维首次就有真数据，而省电的初衷不变 ——
         // 收起态仍然不轮询，展开后才 start()。
@@ -9109,6 +9121,7 @@ function WhaleMark(props) {
         // 页面藏起来就停轮询、切回来立刻补一次（同 token 那套）
         let timer = 0
         const startPoll = () => {
+          if (!__pitwallHarness) return // R205：正式界面不做侧栏 10 秒兜底轮询
           if (timer !== 0) return
           timer = window.setInterval(sync, 10000)
         }
@@ -9352,6 +9365,7 @@ function WhaleMark(props) {
       // 时间滴答：相对时间只在渲染时算，没有定时重渲染的话
       // 「2 小时前」会冻住不走。30 秒一次足够（标签精度到分钟），页面藏起来就停。
       React.useEffect(() => {
+        if (!__pitwallHarness) return undefined // R205：正式界面不再 30 秒重渲染一次
         let timer = 0
         const start = () => {
           if (timer !== 0) return

@@ -291,6 +291,8 @@
 
 **取消 40 行封顶（第 204 轮，先生）**：普通视图的 `limitCap` 原来是 `Math.min(allRows.length, MAX_ROWS_MORE)`（40）。120 条会话连点「另有 N · 展开」到 40 行就卡死、`另有 80` 还在。改为 `allRows.length`：仍按 `MORE_BATCH=10` 分批，但可一直展开到全部会话。
 
+**不再自动轮询（第 205 轮，先生）**：正式界面（`__pitwallHarness === false`）初始 `load()` 之后不再自调度 `setTimeout(tick, nextPollMs())` token 轮询、不再 30 秒 `setTick` 全组件重渲染、不再 10 秒侧栏 `setInterval` 兜底；回到前台 `visibilitychange` 补一次，手动「刷新」按钮 `.dsh-pitwall-rf` 仍调用 `loadRef.current()`。旧回归夹具保留原轮询行为。
+
 **省电**：token 轮询与会话栏兜底测量（3s）在页面隐藏时**彻底停掉定时器**（不是空转 return），切回来立刻补一次再恢复，所以切回 DSH 看到的是新数据、不用等一个周期。收起态不轮询 token。
 
 **轮询间隔只降不升**（真机量过：宿主冷扫描 240 个会话 500~650ms，缓存命中约 200ms）：
