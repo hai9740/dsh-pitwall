@@ -4,6 +4,8 @@
 // R192 的 periodBudget = limit - normalRowsAllNonPeriod.length 把 14 条预算全给了普通行，
 // 周期组只剩一个光组头（data-count=3 但没有一行），周期任务一条都看不见。
 // 修后：普通活跃（等我/失败/在跑）保底，剩余空位优先给周期组；两组同屏都有行。
+// R207 改口径：周期在跑 / 等我 / 失败的行归状态组，不再归「周期任务」组——
+// 本夹具的「在跑」组应为 5 条（3 普通 + 2 周期在跑），「周期任务」组只剩 1 条周期空闲。
 import { startServer, launch, openBoard } from './harness.mjs'
 
 const PORT = 9107
@@ -74,8 +76,9 @@ const a = await snap()
 const run = a.groups.find((g) => g.phase === 'run') || null
 const per = a.groups.find((g) => g.phase === 'periodic') || null
 check('默认视图仍只画 14 行（没破 limit）', a.nrows === 14, 'nrows=' + a.nrows)
-check('「在跑」组 3 条普通在跑仍可见', !!run && run.rows.length === 3 && ['普通在跑0', '普通在跑1', '普通在跑2'].every((x) => run.rows.includes(x)), JSON.stringify(run && run.rows))
-check('「周期任务」组计数 3 且 3 条周期行都画出来了', !!per && per.count === '3' && per.rows.length === 3 && ['周期在跑1', '周期在跑2', '周期空闲1'].every((x) => per.rows.includes(x)), JSON.stringify(per))
+check('「在跑」组 5 条（3 普通 + 2 周期在跑）都可见', !!run && run.rows.length === 5 && ['普通在跑0', '普通在跑1', '普通在跑2', '周期在跑1', '周期在跑2'].every((x) => run.rows.includes(x)), JSON.stringify(run && run.rows))
+check('「周期任务」组只剩 1 条周期空闲（活跃周期行归在跑组）', !!per && per.count === '1' && per.rows.length === 1 && per.rows.includes('周期空闲1'), JSON.stringify(per))
+check('周期在跑不再被周期组重复画', !!per && !per.rows.includes('周期在跑1') && !per.rows.includes('周期在跑2'), JSON.stringify(per && per.rows))
 check('两组同屏：在跑组与周期组都有行（不再只有光组头）', !!run && !!per && run.rows.length > 0 && per.rows.length > 0, JSON.stringify(a.groups.map((g) => g.phase + ':' + g.rows.length)))
 check('顶部「在跑」筛选片仍是 5（别把总数改错）', a.filterRun.indexOf('5') >= 0, a.filterRun)
 check('原先可见的普通在跑没被挤掉', a.texts.includes('普通在跑0') && a.texts.includes('普通在跑1') && a.texts.includes('普通在跑2'), a.texts.slice(0, 6).join(' / '))

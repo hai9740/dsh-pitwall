@@ -125,7 +125,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-12-16.08'
+    const BUILD = '2026-12-17.01'
 
     const RAIL_W = 44
     // 窄条一排最多画 10 个槽位（9 颗会话点 + 1 颗「＋N」）。槽位固定，超出时不许悄悄吞掉：
@@ -6163,7 +6163,7 @@ const PROVIDER_NAME = {
       return best
     }
 
-    function buildRows(list, statusMap, showAll, currentId, t, stateMap, filter, demoFail, search, hidden, doneAck, prevOrder) {
+    function buildRows(list, statusMap, showAll, currentId, t, stateMap, filter, demoFail, search, hidden, doneAck, prevOrder, periodTagIds) {
       // 今天 0 点（本地）：'today' 这一档和底栏「今日完成」共用同一个口径
       const dayStart = (() => {
         const d = new Date()
@@ -6285,7 +6285,15 @@ const PROVIDER_NAME = {
         const basePhase = phaseOf(summary, status, state)
         const isCurrent = id === currentId
         if (summary.blank === true && basePhase === 'idle' && !isCurrent) continue
-        if (!showAll && cwd !== undefined && cwd !== null && summary.cwd !== cwd) continue
+        if (!showAll && cwd !== undefined && cwd !== null && summary.cwd !== cwd) {
+          // R207（先生 00:12）：本工作区筛选不能把「别区还在跑/等我/失败」的会话藏掉 ——
+          // 「我开发 Magpie 性能跟踪插件和这个看板对话明明在跑」都是 default-workspace，被 cwd 过滤后
+          // 整块板一条「在跑」都没有。带周期标签的也别区行同样保留（季度那个任务就是这么没的）。
+          const ep = effectivePhaseOf(id, basePhase)
+          const hot = ep === 'wait' || ep === 'fail' || ep === 'run'
+          const tagged = periodTagIds !== undefined && periodTagIds !== null && typeof periodTagIds.has === 'function' && periodTagIds.has(id)
+          if (!hot && !tagged) continue
+        }
         // ── 计票必须放在搜索过滤**之前**（第 51 轮修）──────────────
         // 可预测评审第 50 轮的实测：
         //   「搜索前：行数 3、底栏徽章 = 2 待处理
@@ -8785,7 +8793,13 @@ function WhaleMark(props) {
       // 不做 memo：三个集合通常是空的，空的时候直接把 hiddenIds 原样返回；
       // 非空时合并一次也就是几条 Set.add，比给假 React（测试桩）多造一个 hook 面更划算。
       const skipIds = skipIdsOf(hiddenIds, archivedIds, trashedNow)
-      const allRows = buildRows(list, statusMap, showAll, currentId, t, stateMap, filter, demoFail, search, skipIds, doneAck, orderIds.current)
+      // R207：带周期标签的会话跨工作区也要能看见（季度那个任务就落在 default-workspace）。
+      const periodTagIds = new Set()
+      for (const pk of Object.keys(periodTags)) {
+        const pv = periodTags[pk]
+        if (pv !== undefined && pv !== null && pv.key !== 'none') periodTagIds.add(pk)
+      }
+      const allRows = buildRows(list, statusMap, showAll, currentId, t, stateMap, filter, demoFail, search, skipIds, doneAck, orderIds.current, periodTagIds)
       // 周期标签挂到行上（第 168 轮）：手动优先；手动 clear 的墓碑（key='none'）不显示也不被自动覆盖。
       for (let pi = 0; pi < allRows.length; pi += 1) {
         const tg = periodTags[allRows[pi].id]
@@ -9441,11 +9455,18 @@ function WhaleMark(props) {
       // 周期任务往往是旧会话，按状态排会沉到「更早」的十几行之外，从 restRows 取等于
       // 「标签打了但分组里一条都没有」。置顶行例外：它已经在上面的置顶组里，不能再出现一次。
       const isPeriodicRow = (row) => row.periodTag !== null && row.periodTag !== undefined && row.periodTag.key !== 'none'
+      // R207（先生 00:12 截图）：顶部明明有「在跑 2」，列表里却一条「正在跑」组都没有 —— 那 2 条
+      // 恰好都带周期标签，被下面 periodAll 从 normalRowsAllNonPeriod 里整条摘走，groupRows 自然没有 run。
+      // 口径：等我/失败/在跑 是「要立刻看到」的档，必须留在状态组；周期任务组只收非活跃的周期行。
+      const isActiveGroupRow = (row) => {
+        const p = row.groupPhase !== undefined && row.groupPhase !== null ? row.groupPhase : row.phase
+        return p === 'wait' || p === 'fail' || p === 'run'
+      }
       // R177：搜索/筛选期间周期组必须强制展开。否则命中项被折叠组整组吞掉，
       // 屏幕上只剩「周期任务 1」的组头，用户看到的是「搜了却没有」。
       const periodFilterActive = search.trim() !== '' || (filter !== undefined && filter !== null && filter !== 'all')
       const periodAll = mode === 'full'
-        ? allRows.filter((row) => !pinIdSet.has(row.id) && isPeriodicRow(row)).slice()
+        ? allRows.filter((row) => !pinIdSet.has(row.id) && isPeriodicRow(row) && !isActiveGroupRow(row)).slice()
           .sort((a, b) => {
             const rankOf = (r) => {
               const k = PERIOD_RANK[r.periodTag.key]
@@ -9857,7 +9878,12 @@ if (item.row.phase === 'wait' && avatarCount < 3) {
           if (skipIds.has(oid)) continue
           if (curCwd !== undefined && curCwd !== null && os.cwd === curCwd) continue
           const ost = stateMap !== null && stateMap !== undefined ? stateMap.get(oid) : undefined
-          if (os.blank === true && phaseOf(os, statusOf(statusMap, oid), ost) === 'idle' && oid !== currentId) continue
+          const ophase = phaseOf(os, statusOf(statusMap, oid), ost)
+          // R207：别区的活跃行 / 带周期标签的行现在本工作区也画（buildRows 放行）——
+          // 它们不再是「点全部才多出来」的那份，必须从 otherScopeCount 里扣掉，账才对得上。
+          if (ophase === 'wait' || ophase === 'fail' || ophase === 'run') continue
+          if (periodTagIds.has(oid)) continue
+          if (os.blank === true && ophase === 'idle' && oid !== currentId) continue
           otherN += 1
         }
         return otherN
