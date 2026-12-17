@@ -109,8 +109,8 @@ const CASES = [
   {
     name: '窄条计数用全局 railCounts 而非受筛选的 counts',
     // railnum 现在带 DNA 元素，回退只打计数变量那一段（保留 DNA 结构）
-    from: "String(railCounts.run))\r\n              : null,",
-    to: "String(counts.run))\r\n              : null,",
+    from: "String(railCounts.run))\n              : null,",
+    to: "String(counts.run))\n              : null,",
   },
   {
     name: '空结果保留面板（筛选/搜索时不整块消失）',
@@ -147,8 +147,8 @@ const CASES = [
   },
   {
     name: '搜索同时匹配标题与目录（及ID/分支）',
-    from: "if (title.indexOf(query) < 0 && path.indexOf(query) < 0\r\n            && sid.indexOf(query) < 0",
-    to: "if (title.indexOf(query) < 0\r\n            && sid.indexOf(query) < 0",
+    from: "if (title.indexOf(query) < 0 && path.indexOf(query) < 0\n            && sid.indexOf(query) < 0",
+    to: "if (title.indexOf(query) < 0\n            && sid.indexOf(query) < 0",
   },
   {
     name: '演示行带「演示」标记（不冒充真失败）',
@@ -198,8 +198,8 @@ const CASES = [
     // ⚠ 回退必须打在 client.js 上（审计只改 client.js / index.js，从不改 smoke.mjs）。
     // 原来这条把 smoke 里的断言行当 from，永远找不到、静默跳过——改标记注释才真的能破。
     name: '报错信息排副标题最前（截断不被吃掉）',
-    from: '// 1. 最要紧：出错 / 中止 / 打断（红色，一眼看出这行有问题）',
-    to: '// 1. 出错 / 中止 / 打断（红色，一眼看出这行有问题）',
+    from: 'const verdict = verdictOf(state)',
+    to: 'const verdict0 = verdictOf(state)',
     test: SMOKE,
   },
   {
@@ -256,7 +256,7 @@ const CASES = [
     // 这个串在源码里出现两次（load() 之后 / start() 里），必须带上下文才唯一。
     // 工程六审第 39 轮就说过「锚点不唯一 = 只证明了其中一条路径」，
     // 第 58 轮加的「锚点必须恰好 1 次」预检把它抓出来了。
-    from: 'load()\r\n          timer = window.setTimeout(tick, nextPollMs())',
+    from: 'load()\n          timer = window.setTimeout(tick, nextPollMs())',
     to: 'window.setTimeout(tick, TOKEN_REFRESH_MS)',
     test: SMOKE,
   },
@@ -271,8 +271,8 @@ const CASES = [
     // 0 的档位画出来 = 窄面板下把底栏挤成两行。
     // 用行首缩进的那个写法做锚点（`chipCounts.run > 0` 在筛选 chip 里也出现，会换错地方）
     name: '底栏 0 的档位不画',
-    from: '              chipCounts.run > 0',
-    to: '              chipCounts.run >= 0',
+    from: "chipCounts.run > 0 && atGroup === ''",
+    to: "chipCounts.run >= 0 && atGroup === ''",
     test: SMOKE,
   },
   {

@@ -310,6 +310,8 @@
 
 **未读（已达成）的已读口径（第 211 轮，先生）**：DSH 自己的 `acknowledge.ts` 在「主视图可见 + 窗口聚焦 + 内容到了」时自动 acknowledge，`status.ts` 又把 viewing 的会话 unread 直接算 false —— 等于摆到眼前就算读过。改成插件自己记账：`dsh-pitwall:unread`（localStorage 数组）+ 既有 `dsh-pitwall:done-ack`。发现未读：宿主 `completionUnread===true` 或 `running` 真→假 跳变（当前正在看的会话跑完，宿主永远报 false）。算已读只有两种：① 点看板里这一行（`openRow→ackSession`）；② 当前主视图就是这条会话、且在会话页面上操作（wheel/pointerdown/mousedown/keydown/input/touchstart/scroll 捕获 + window focus；target 在看板浮窗 `[class*="dsh-pitwall"]` 里的不算）。`withLocalUnread` 把未读叠回 statusMap → phaseOf/buildRows/未读描边/鲸鱼循环/达成演出都自然按新口径。新增 `test/unread-r211.mjs` 12 条。
 
+**源码瘦身（第 212 轮，先生）**：只砍源码、行为不变 —— ① acorn `onComment` 删历史注释（client+index 约 2,400 条）；② `const CSS` 模板删 CSS 注释（保留 `SKIN:BEGIN/END` 锚点）并把规则并成一行（3887→1038 行）；③ JS 续行合并（acorn TemplateLiteral 区间保护；行尾是 `{ ( [ , = => ? : && || + - * / % | & ^ ! ~ < >` 才并）；④ `smoke.mjs` 副标题顺序锚点从注释改锚代码、`statemap-fields.mjs` 改花括号配平取字段、`audit.mjs` 5 条 `from` 跟新排版。client 13,180 → **5,021** 行（−61.9%），index 1,905 → **1,026** 行（−46.1%），合计 **−59.9% 行 / −41.8% 字节**。详见 `docs/R212-COMPACT.md`。
+
 **省电**：token 轮询与会话栏兜底测量（3s）在页面隐藏时**彻底停掉定时器**（不是空转 return），切回来立刻补一次再恢复，所以切回 DSH 看到的是新数据、不用等一个周期。收起态不轮询 token。
 
 **轮询间隔只降不升**（真机量过：宿主冷扫描 240 个会话 500~650ms，缓存命中约 200ms）：

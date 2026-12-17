@@ -450,10 +450,11 @@ console.log('✓ 状态联动基础：行带 data-phase + 状态带元素（装�
 // 副标题是单行 nowrap，超长会被省略号截掉。顺序由源码保证：
 // 报错 → 活动状态 → 待办 → 目录/分支。这里做源码级校验（运行时注入 state 太绕）。
 const subOrderSrc = code
-const vIdx = subOrderSrc.indexOf("// 1. 最要紧：出错 / 中止 / 打断")
-const aIdx = subOrderSrc.indexOf('// 2. 它此刻在干嘛')
-const bIdx = subOrderSrc.indexOf('// 3. 正在做什么')
-const cIdx = subOrderSrc.indexOf('// 4. 在哪（同 repo 多会话时 worktree 名 / 分支才是区分点）')
+// R212：源码压缩后历史注释已删（注释不是代码）；改锚代码本身，顺序断言不变。
+const vIdx = subOrderSrc.indexOf('const verdict = verdictOf(state)')
+const aIdx = subOrderSrc.indexOf("if (activityLabel !== '')")
+const bIdx = subOrderSrc.indexOf('const busyNow = state !== null')
+const cIdx = subOrderSrc.indexOf('const g = state !== null ? state.git : null')
 if (!(vIdx > 0 && aIdx > vIdx && bIdx > aIdx && cIdx > bIdx)) {
   throw new Error('副标题顺序乱了：应是 报错 → 活动 → 待办 → 位置')
 }

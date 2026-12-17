@@ -29,14 +29,47 @@ if (entryStart < 0) {
   console.log('❌ ✗ 找不到 stateMap 的 entry 字面量（源码结构变了，这组要跟着改）')
   process.exit(1)
 }
-const tail = code.slice(entryStart)
-const entryEnd = tail.indexOf('\n          }')
-const entrySrc = entryEnd < 0 ? tail.slice(0, 4000) : tail.slice(0, entryEnd)
+// R212：源码压缩后对象字面量不再一行一个字段 —— 改成按花括号配平取整个字面量、再按顶层逗号切字段。
+const entryBrace = code.indexOf('{', entryStart)
+let depth = 0
+let quote = ''
+let entryEndIdx = entryBrace
+for (let i = entryBrace; i < code.length; i += 1) {
+  const c = code[i]
+  if (quote !== '') {
+    if (c === '\\') { i += 1; continue }
+    if (c === quote) quote = ''
+    continue
+  }
+  if (c === "'" || c === '"' || c === '`') { quote = c; continue }
+  if (c === '{') depth += 1
+  else if (c === '}') { depth -= 1; if (depth === 0) { entryEndIdx = i; break } }
+}
+const entrySrc = code.slice(entryBrace + 1, entryEndIdx)
 const entryKeys = []
-for (const line of entrySrc.split('\n').slice(1)) {
-  // 只认「12 个空格 + 标识符 + (':' 或 ',')」，多行值（last: …）的续行不在此列
-  const m = line.match(/^ {12}([A-Za-z_$][\w$]*)\s*[:,]/)
-  if (m !== null && entryKeys.indexOf(m[1]) < 0) entryKeys.push(m[1])
+{
+  let d = 0
+  let q = ''
+  let cur = ''
+  const take = (s) => {
+    const m = s.match(/^\s*([A-Za-z_$][\w$]*)\s*(?:[:,=]|$)/)
+    if (m !== null && entryKeys.indexOf(m[1]) < 0) entryKeys.push(m[1])
+  }
+  for (let k = 0; k < entrySrc.length; k += 1) {
+    const c = entrySrc[k]
+    if (q !== '') {
+      cur += c
+      if (c === '\\') { cur += entrySrc[k + 1] || ''; k += 1; continue }
+      if (c === q) q = ''
+      continue
+    }
+    if (c === "'" || c === '"' || c === '`') { q = c; cur += c; continue }
+    if (c === '{' || c === '(' || c === '[') d += 1
+    else if (c === '}' || c === ')' || c === ']') d -= 1
+    if (c === ',' && d === 0) { take(cur); cur = ''; continue }
+    cur += c
+  }
+  take(cur)
 }
 check('解析到了 entry 的字段清单（不是空对空）', entryKeys.length >= 15, entryKeys.length + ' 个：' + entryKeys.join(','))
 
