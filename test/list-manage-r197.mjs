@@ -60,8 +60,9 @@ const done0 = s0.groups.find((g) => g.phase === 'idle')
 const run0 = s0.groups.find((g) => g.phase === 'run')
 check('状态分组变成可折叠组头（不再只有置顶/周期）', !!done0 && done0.fold === '1' && done0.aria === 'true', JSON.stringify(done0))
 check('组头计数用全组总数（不被 14 条上限截断）', !!done0 && done0.count === '30' && !!run0 && run0.count === '5', JSON.stringify(done0) + ' / ' + JSON.stringify(run0))
-check('全组只画上限内的行（5 跑 + 9 完）', s0.rows === 14, String(s0.rows))
-check('组尾出现「展开 N 条」的组内加载更多', s0.gmore.some((x) => /21/.test(x)), JSON.stringify(s0.gmore))
+// R209：改成滚动条全量渲染后一次画出全部 35 行（5 跑 + 30 完），组尾不再有「展开 N 条」
+check('R209：全量渲染 35 行（5 跑 + 30 完）', s0.rows === 35, String(s0.rows))
+check('R209：组尾不再有「展开 N 条」的组内加载更多（滚动看全部）', s0.gmore.length === 0, JSON.stringify(s0.gmore))
 
 // 「优化自动排序」：非在跑档按 updatedAt 最新在前（在跑档仍按 prevOrder 粘序）。
 const rowTitles = () => page.evaluate(() => Array.from(document.querySelectorAll('.dsh-pitwall-row .dsh-pitwall-ttl')).map((e) => e.textContent.trim()))
@@ -80,13 +81,13 @@ await page.locator('.dsh-pitwall-group[data-phase="idle"]').click()
 await page.waitForTimeout(400)
 const s1 = await snap()
 const done1 = s1.groups.find((g) => g.phase === 'idle')
-check('点组头能折叠（行真的少 9）', !!done1 && done1.collapsed === '1' && s1.rows === 5, JSON.stringify(done1) + ' rows=' + s1.rows)
+check('点组头能折叠（30 条 idle 行真的不画，只剩 5 行在跑）', !!done1 && done1.collapsed === '1' && s1.rows === 5, JSON.stringify(done1) + ' rows=' + s1.rows)
 check('折叠状态记进 localStorage(dsh-pitwall:group-fold)', /"idle":true/.test(s1.stored || ''), s1.stored)
 
 await page.locator('.dsh-pitwall-group[data-phase="idle"]').click()
 await page.waitForTimeout(400)
 const s2 = await snap()
-check('再点能展开并清掉记忆', s2.rows === 14 && !/"idle":true/.test(s2.stored || ''), JSON.stringify(s2.stored))
+check('再点能展开（回到 35 行）并清掉记忆', s2.rows === 35 && !/"idle":true/.test(s2.stored || ''), JSON.stringify(s2.stored))
 
 // 折叠「在跑」组必须仍报在跑数。
 await page.locator('.dsh-pitwall-group[data-phase="run"]').click()
@@ -98,16 +99,14 @@ const grun = await page.evaluate(() => {
   return e ? { text: e.textContent.trim(), count: e.getAttribute('data-run-count') } : null
 })
 check('折叠后的组头显示「N 在跑」', !!run3 && run3.collapsed === '1' && !!grun && grun.count === '5', JSON.stringify({ run3, grun }))
-check('折叠组里的 5 行真的不画', s3.rows === 9, String(s3.rows))
+check('折叠组里的 5 行真的不画（只剩 30 条 idle）', s3.rows === 30, String(s3.rows))
 
-// 组内「加载更多」：点一次 +10 条，数字跟着变。
+// R209：没有「组内加载更多」了——再点展开「在跑」组回到 35 行，gmore 始终为空。
 await page.locator('.dsh-pitwall-group[data-phase="run"]').click()
 await page.waitForTimeout(400)
-await page.locator('.dsh-pitwall-gmore').first().click()
-await page.waitForTimeout(500)
 const s4 = await snap()
-check('组尾「展开 N 条」点一次多放 10 条', s4.rows === 24, String(s4.rows))
-check('展开后余数同步变小', s4.gmore.length > 0 && /11/.test(s4.gmore.join(' ')), JSON.stringify(s4.gmore))
+check('再点「在跑」组头展开 → 回到 35 行', s4.rows === 35, String(s4.rows))
+check('R209：没有组内「展开 N 条」按钮', s4.gmore.length === 0, JSON.stringify(s4.gmore))
 
 // 搜索清除按钮。
 await page.locator('.dsh-pitwall-search input').fill('完成的会话')

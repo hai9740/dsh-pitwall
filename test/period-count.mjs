@@ -1,9 +1,7 @@
-// 第180轮（对抗性评审 P1）：周期组折叠时，「另有 N」不许把周期组算进去。
-//
-// 先生看到的 bug：收起「周期任务」组后，底栏仍写着「另有 6 · 展开」，
-// 点一次只加 moreStep，hiddenCount 被周期组条数顶住，按钮永远消不掉。
-// 这里用 30 条普通会话 + 6 条周期会话、限高 560：折叠后可见行 N、
-// 底栏必须 = 总数 - 可见行 - 周期组条数；展开后 = 总数 - 可见行。
+// 第180轮立的「周期组折叠时，另有 N 不许把周期组算进去」在 R209（滚动列表）后换了口径：
+// 已经没有「另有 N · 展开」按钮了 —— 36 条会话（30 普通 + 6 周期）一次全铺出、靠滚动条看。
+// 这里守：默认 36 行全在；点周期组头收起 → 那 6 条不再画（可见 30 行）、组头计数仍是 6；
+// 再点展开 → 回到 36 行；两种状态下底栏都没有「另有 / 展开」按钮冒出来。
 import { startServer, launch, openBoard } from './harness.mjs'
 
 const PORT = 8903
@@ -40,7 +38,7 @@ const total = Object.keys(sessions).length
 
 const server = await startServer(PORT, { sessions })
 const browser = await launch()
-const { ctx, page } = await openBoard({
+const { page } = await openBoard({
   browser, port: PORT, settle: 1400, hour: 14,
   context: { viewport: { width: 720, height: 560 } },
   beforeMount: async (p) => {
@@ -58,34 +56,36 @@ await page.waitForTimeout(700)
 
 const snap = () => page.evaluate(() => {
   const g = document.querySelector('.dsh-pitwall-group[data-phase="periodic"]')
-  const folds = [...document.querySelectorAll('.dsh-pitwall-more.dsh-pitwall-fold')]
-  const more = folds.find((x) => x.querySelector('b') !== null) || null
-  const b = more ? more.querySelector('b') : null
+  const foot = document.querySelector('.dsh-pitwall-foot')
+  const more = foot ? [...foot.querySelectorAll('.dsh-pitwall-more')].map((b) => b.textContent.trim()).join('|') : ''
   return {
     visible: document.querySelectorAll('.dsh-pitwall-row').length,
     periodCount: g ? Number(g.getAttribute('data-count')) : -1,
-    more: b ? Number(b.textContent) : -1,
     collapsed: g ? g.getAttribute('data-collapsed') : null,
+    more,
   }
 })
 
 const a = await snap()
 check('默认周期组是展开的、计数为 6', a.periodCount === 6 && (a.collapsed === null || a.collapsed === '0'), JSON.stringify(a))
-check('展开时「另有 N」= 总数 - 可见行', a.more === total - a.visible, `more=${a.more} total=${total} visible=${a.visible}`)
+check('默认 36 行全在（不再只画一屏 14 行）', a.visible === total, `visible=${a.visible} total=${total}`)
+check('默认底栏没有「另有 N · 展开」按钮', !/另有|展开/.test(a.more), a.more)
 
 await page.locator('.dsh-pitwall-group[data-phase="periodic"]').click()
-await page.waitForTimeout(900)
+await page.waitForTimeout(500)
 const b2 = await snap()
 check('点一下收起周期组', b2.collapsed === '1', JSON.stringify(b2))
-check('收起时「另有 N」只算普通会话（腾出的位置补满，所以从 22 降到 16）', b2.more === 30 - b2.visible && b2.more < a.more, `collapsed=${b2.more} expanded=${a.more} normalVisible=${b2.visible}`)
+check('收起后只画 30 条普通会话（6 条周期行不再渲染）', b2.visible === 30, `visible=${b2.visible}`)
+check('收起后组头计数仍是 6', b2.periodCount === 6, `count=${b2.periodCount}`)
+check('收起后底栏也不冒「另有 N · 展开」', !/另有|展开/.test(b2.more), b2.more)
 
 await page.locator('.dsh-pitwall-group[data-phase="periodic"]').click()
 await page.waitForTimeout(400)
 const c2 = await snap()
 check('再点一下展开周期组', c2.collapsed === null || c2.collapsed === '0', JSON.stringify(c2))
-check('展开后「另有 N」= 总数 - 可见行', c2.more === total - c2.visible, `more=${c2.more} total=${total} visible=${c2.visible}`)
+check('展开后回到 36 行全在', c2.visible === total, `visible=${c2.visible}`)
 
 await browser.close()
 server.close()
-console.log(failed === 0 ? '\n周期折叠底栏计数正确 ✅' : `\n有 ${failed} 项不正确`)
+console.log(failed === 0 ? '\n周期折叠与全量渲染正确 ✅' : `\n有 ${failed} 项不正确`)
 process.exit(failed === 0 ? 0 : 1)

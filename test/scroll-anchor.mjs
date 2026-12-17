@@ -177,8 +177,9 @@ check('A2 视野顶部那一条是 idle 行（不是最前面那三条失败）'
   `id=${A.id} first=${A.first.slice(0, 8)}`)
 await push([{ id: 'fresh1', title: '刚到的会话甲', dt: 9000 }])
 const A2 = await st()
-check('A3 新会话插到最前 → 行数没变、可滚量没变（挤掉的是最后一条）',
-  A2.rows === A.rows && A2.max === A.max, `rows ${A.rows}→${A2.rows} max ${A.max}→${A2.max}`)
+// R209：满宽改滚动列表全量渲染后，新会话进来是「+1 行」，不再把最后一条挤出 14 行上限
+check('A3 新会话插到最前 → 行数 +1、可滚量跟着变大（全量渲染，不再挤掉最后一条）',
+  A2.rows === A.rows + 1 && A2.max > A.max, `rows ${A.rows}→${A2.rows} max ${A.max}→${A2.max}`)
 check('A4 视野钉住了：原来那条还在列表里、相对偏移没变（±2px 内）',
   (await posOf(A.id)) !== null && Math.abs((await posOf(A.id)) - A.off) <= 2,
   `${A.id} ${A.off} → ${await posOf(A.id)}`)
@@ -245,12 +246,12 @@ for (let i = 0; i < 3; i += 1) {
   await push([{ id: 'extra' + i, title: '陆续到达' + i, dt: 7000 - i }])
 }
 const F = await st()
+// R209：全量渲染后 max 变大（不再是 14 行的小列表），判据改成「仍在原位附近、没被甩回顶部」
 check('F1 连续来三条新会话后仍然可用（行在、scrollTop 合法、没被甩回顶部）',
-  F.rows > 0 && F.top >= 0 && F.top <= F.max && F.top > F0.max * 0.3,
+  F.rows > 0 && F.top >= 0 && F.top <= F.max && F.top >= F0.top - 2,
   `${F0.top} → ${F.top}（max ${F.max}）rows=${F.rows}`)
 
 console.log(bad === 0 ? '\n全部通过' : '\n有 ' + bad + ' 条没过')
 await browser.close()
 server.close()
 process.exit(bad === 0 ? 0 : 1)
-

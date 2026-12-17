@@ -149,7 +149,7 @@ async function collapseIfOpen(page) {
   await a.server.close()
 }
 
-// ④：条数很多时，芯片文字仍要在 16px 里放得下（N 最多两位）
+// ④：条数很多时（R209 全量渲染后可达三位数），芯片文字仍要在 16px 里放得下：>99 只写 +99，精确数进 aria/title
 {
   const b = await mount(PORT_MANY, MANY)
   const p = b.page
@@ -167,8 +167,8 @@ async function collapseIfOpen(page) {
       })(),
     }
   })
-  check('**芯片文字不溢出 16px**（两位 N 也放得下）', dom.text === '+5' && dom.textW !== null && dom.textW <= 14, 'text=' + dom.text + ' w=' + (dom.textW === null ? 'null' : dom.textW.toFixed(1)))
-  check('**精确条数仍可读**：aria/title 含 5', dom.aria !== null && dom.aria.includes('5') && dom.title !== null && dom.title.includes('5'), 'aria=' + dom.aria)
+  check('**芯片文字不溢出 16px**（120 条 → 111 条没画，标签封顶 +99）', dom.text === '+99' && dom.textW !== null && dom.textW <= 14, 'text=' + dom.text + ' w=' + (dom.textW === null ? 'null' : dom.textW.toFixed(1)))
+  check('**精确条数仍可读**：aria/title 含 111', dom.aria !== null && dom.aria.includes('111') && dom.title !== null && dom.title.includes('111'), 'aria=' + dom.aria)
   await b.browser.close()
   await b.server.close()
 }

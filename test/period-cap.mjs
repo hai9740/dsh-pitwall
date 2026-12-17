@@ -1,7 +1,7 @@
 /**
- * 第 177 轮（对抗性评审）：周期行也必须吃 limit 预算。
- * 以前 periodRows 从 allRows 全量取、全量画，1000+ 会话时绕过行数上限；
- * 这里用 40 条周期会话守「默认只画一屏、组头仍报总数、展开能继续加」。
+ * 第 177 轮立的「周期行也要吃行数预算」在 R209 换成了滚动列表：
+ * 满宽视图一次铺出全部 40 条周期行 + 3 条普通活跃行（43 行），不再分批「另有 N · 展开」。
+ * 这里守：全量渲染、组头计数、普通活跃不被周期行挤掉、周期视图也全量、切回后置顶同步仍生效、滚动条能滚到底。
  */
 import { startServer, launch, openBoard } from './harness.mjs'
 
@@ -25,7 +25,7 @@ for (let i = 0; i < 40; i += 1) {
   }
   byId[id] = { id, title: '周期会话 ' + i, cwd: 'D:/x', updatedAt: now - (i + 1) * 3600e3, blank: false, origin: 'user' }
 }
-// R191：40 条周期会话把 limit 吃满时，普通活跃会话不能被整体藏掉。
+// R191：40 条周期会话不能把普通活跃会话挤没。
 for (const [id, title, phase] of [['AR', '活跃-在跑', 'run'], ['AW', '活跃-等我', 'wait'], ['AF', '活跃-失败', 'fail']]) {
   sessions[id] = {
     total: 9000, failed: phase === 'fail', plan: false, ctx: null, todos: null, events: null,
@@ -55,56 +55,45 @@ await page.waitForTimeout(1000)
 
 const snap = () => page.evaluate(() => {
   const g = document.querySelector('.dsh-pitwall-group[data-phase="periodic"]')
-  const foot = document.querySelector('.dsh-pitwall-more')
+  const box = document.querySelector('.dsh-pitwall-body')
   return {
     count: g ? g.getAttribute('data-count') : '',
     rows: document.querySelectorAll('.dsh-pitwall-row').length,
-    foot: foot ? foot.textContent : '',
+    foot: Array.from(document.querySelectorAll('.dsh-pitwall-more')).map((b) => b.textContent.trim()).join('|'),
     firstGroup: (document.querySelector('.dsh-pitwall-group') || {}).getAttribute ? document.querySelector('.dsh-pitwall-group').getAttribute('data-phase') : '',
     firstRow: (() => { const r = document.querySelector('.dsh-pitwall-row .dsh-pitwall-ttl'); return r ? r.textContent : '' })(),
+    scrollH: box ? box.scrollHeight : 0,
+    clientH: box ? box.clientHeight : 0,
   }
 })
 const a = await snap()
 check('40 条周期会话的组头计数是 40', a.count === '40', `data-count=${a.count}`)
-check('默认只画一屏（不是 40 条全画）', a.rows > 0 && a.rows < 40, `rows=${a.rows}`)
-check('底栏有「另有 N · 展开」入口', /另有\s*\d+/.test(a.foot), a.foot)
+check('满宽视图一次铺出全部 43 行（40 周期 + 3 普通活跃）', a.rows === 43, `rows=${a.rows}`)
+check('底栏不再有「另有 N · 展开」入口（改成滚动）', !/另有/.test(a.foot) && !a.foot.includes('展开'), a.foot)
 const activeTitles = await page.evaluate(() => Array.from(document.querySelectorAll('.dsh-pitwall-row .dsh-pitwall-ttl')).map((x) => x.textContent))
-check('周期占满时仍先保 3 条普通活跃会话', ['活跃-在跑', '活跃-等我', '活跃-失败'].every((x) => activeTitles.indexOf(x) >= 0), activeTitles.slice(0, 6).join(' / '))
+check('周期行再多，3 条普通活跃会话也都在（不被挤掉）', ['活跃-在跑', '活跃-等我', '活跃-失败'].every((x) => activeTitles.indexOf(x) >= 0), activeTitles.slice(0, 6).join(' / '))
+check('43 行超一屏 → 列表区可滚动（scrollHeight > clientHeight）', a.scrollH > a.clientH, `${a.scrollH} > ${a.clientH}`)
 
-const before = a.rows
-await page.locator('.dsh-pitwall-more').first().click()
-await page.waitForTimeout(350)
-const b = await snap()
-check('点「展开」后多画一批，仍不超过总数', b.rows > before && b.rows <= 40, `${before} → ${b.rows}`)
+// 滚到底能看到最后一个周期会话（列表没有偷偷截断）
+await page.evaluate(() => { const b = document.querySelector('.dsh-pitwall-body'); b.scrollTop = b.scrollHeight })
+await page.waitForTimeout(250)
+// 滚到底后底栏多出「↑ 回顶」按钮 → 底栏换行高 16px → 再补滚一次到底
+await page.evaluate(() => { const b = document.querySelector('.dsh-pitwall-body'); b.scrollTop = b.scrollHeight })
+await page.waitForTimeout(200)
+const bottomSeen = await page.evaluate(() => {
+  const b = document.querySelector('.dsh-pitwall-body').getBoundingClientRect()
+  const rows = [...document.querySelectorAll('.dsh-pitwall-row')]
+  const r = rows[rows.length - 1].getBoundingClientRect()
+  return r.bottom <= b.bottom + 2 && r.top >= b.top - 2
+})
+check('滚到底后最后一行在视口内', bottomSeen === true)
 
-// R204：取消 40 封顶后一路展开到全部 43 行，再点「收起」必须真的回到一屏（R186：以前 periodView 分支对收起免疫）
-for (let i = 0; i < 8; i += 1) {
-  const cur = await snap()
-  if (cur.rows >= 40) break
-  // 展开后底栏同时有「收起」和「另有 N · 展开」，两个都带 -more；
-  // 必须按文案挑「展开」，否则第二次点的是收起，永远停在 24 条。
-  const more = page.locator('.dsh-pitwall-more', { hasText: '展开' }).first()
-  if (await more.count() === 0) break
-  await more.click()
-  await page.waitForTimeout(300)
-}
-const full = await snap()
-check('连续展开能到全部 43 行', full.rows === 43, `rows=${full.rows}`)
-await page.locator('.dsh-pitwall-more', { hasText: '收起' }).first().click()
-await page.waitForTimeout(350)
-const folded = await snap()
-check('点「收起」回到一屏，不是按不动的按钮', folded.rows > 0 && folded.rows < 40, `40 → ${folded.rows}`)
-
-// R186：按周期分组视图也必须吃同一份 limit，且「另有 N」能继续展开
+// 按周期分组视图：同样全量 43 行、没有「另有 N」
 await page.locator('.dsh-pitwall-pv').first().click()
 await page.waitForTimeout(400)
 const pv = await snap()
-check('周期视图默认也只画一屏', pv.rows > 0 && pv.rows < 40, `rows=${pv.rows}`)
-check('周期视图底栏也有「另有 N · 展开」', /另有\s*\d+/.test(pv.foot), pv.foot)
-await page.locator('.dsh-pitwall-more').first().click()
-await page.waitForTimeout(350)
-const pvMore = await snap()
-check('周期视图点「展开」能多画一批', pvMore.rows > pv.rows && pvMore.rows <= 40, `${pv.rows} → ${pvMore.rows}`)
+check('周期视图也一次铺出全部 43 行', pv.rows === 43, `rows=${pv.rows}`)
+check('周期视图底栏没有「另有 N · 展开」', !/另有/.test(pv.foot) && !pv.foot.includes('展开'), pv.foot)
 // 关掉周期视图，下面的置顶断言仍按状态分组验证
 await page.locator('.dsh-pitwall-pv').first().click()
 await page.waitForTimeout(300)
@@ -117,7 +106,7 @@ await page.evaluate(() => {
 await page.waitForTimeout(350)
 const c = await snap()
 check('另一个窗口置顶后，本窗口立刻出现置顶组且 P00 在首行', c.firstGroup === 'pinned' && c.firstRow === '周期会话 0', 'group=' + c.firstGroup + ' first=' + c.firstRow)
-console.log(failed === 0 ? '\n周期行 limit 预算与周期视图 11 条全过 ✅' : '\n有 ' + failed + ' 条没过')
+console.log(failed === 0 ? '\n周期行全量渲染与周期视图 9 条全过 ✅' : '\n有 ' + failed + ' 条没过')
 await browser.close()
 await server.close()
 process.exit(failed === 0 ? 0 : 1)

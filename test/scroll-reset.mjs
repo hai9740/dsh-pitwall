@@ -183,25 +183,14 @@ check('F1 轮询重渲染（内容不变）不会把人甩回顶部',
   F0.top > 0 && F1.rows === F0.rows && F1.top > F0.max * 0.5,
   `${F0.top} → ${F1.top}（max ${F0.max}）rows ${F0.rows} → ${F1.rows}`)
 
-// ── G 点「展开」加载更多：增量追加，不许把人甩回顶部 ──
-const moreText = await page.evaluate(() => {
-  const el = document.querySelector('.dsh-pitwall-more')
-  return el ? (el.textContent || '').trim() : ''
+// ── G R209：没有「展开」按钮了——40 条全量在 DOM 里，用滚动条看 ──
+const footMore = await page.evaluate(() => {
+  const foot = document.querySelector('.dsh-pitwall-foot')
+  return foot ? Array.from(foot.querySelectorAll('button')).map((b) => b.textContent.trim()).filter((x) => x.includes('另有') || x.includes('展开')).join('|') : ''
 })
-if (moreText !== '') {
-  const before = await bodyState()
-  await page.evaluate(() => {
-    const el = document.querySelector('.dsh-pitwall-more')
-    if (el) el.click()
-  })
-  await page.waitForTimeout(650)
-  const after = await bodyState()
-  check('G1 点「展开」追加更多 → 行数变多', after.rows > before.rows, `${before.rows} → ${after.rows}`)
-  check('G2 点「展开」不把人弹回顶部（加载更多是接着往下看）', after.top >= before.top - 2, `${before.top} → ${after.top}`)
-} else {
-  check('G1 展开入口存在（夹具应有多于 14 条）', false, '没找到 .dsh-pitwall-more')
-  check('G2 略', false, 'skipped')
-}
+const gRows = await bodyState()
+check('G1 底栏没有「另有 N · 展开」按钮（满宽全量渲染）', footMore === '', footMore)
+check('G2 40 行全在 DOM 里（滚轮/滚动条看，不用点展开）', gRows.rows === 40, String(gRows.rows))
 
 // ── H 键盘到头尾（Home/End）也要把选中行带进视口 ──
 // 同一个滚动容器上的第二个坑：onListKeyDown 只是 el.focus()，行在视口外时
@@ -231,6 +220,5 @@ console.log(bad === 0 ? 'ALL OK' : 'FAILED ' + bad)
 await browser.close()
 server.close()
 process.exit(bad === 0 ? 0 : 1)
-
 
 

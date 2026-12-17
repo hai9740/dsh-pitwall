@@ -75,7 +75,8 @@ const snap = () => page.evaluate(() => {
 const a = await snap()
 const run = a.groups.find((g) => g.phase === 'run') || null
 const per = a.groups.find((g) => g.phase === 'periodic') || null
-check('默认视图仍只画 14 行（没破 limit）', a.nrows === 14, 'nrows=' + a.nrows)
+// R209：满宽列表改滚动条全量渲染 —— 20 普通空闲 + 3 普通在跑 + 2 周期在跑 + 1 周期空闲 = 26 行全在
+check('R209：全量 26 行一次铺出（不再只画 14 行）', a.nrows === 26, 'nrows=' + a.nrows)
 check('「在跑」组 5 条（3 普通 + 2 周期在跑）都可见', !!run && run.rows.length === 5 && ['普通在跑0', '普通在跑1', '普通在跑2', '周期在跑1', '周期在跑2'].every((x) => run.rows.includes(x)), JSON.stringify(run && run.rows))
 check('「周期任务」组只剩 1 条周期空闲（活跃周期行归在跑组）', !!per && per.count === '1' && per.rows.length === 1 && per.rows.includes('周期空闲1'), JSON.stringify(per))
 check('周期在跑不再被周期组重复画', !!per && !per.rows.includes('周期在跑1') && !per.rows.includes('周期在跑2'), JSON.stringify(per && per.rows))

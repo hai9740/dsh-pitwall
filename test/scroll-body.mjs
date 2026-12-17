@@ -64,7 +64,7 @@ const probe = (p) => p.evaluate(() => {
       for (const rule of rules) {
         const sel = rule.selectorText || ''
         if (sel.indexOf('::-webkit-scrollbar') < 0) continue
-        if (/width:\s*8px/.test(rule.cssText) && sel.indexOf('thumb') < 0) sbWidth = true
+        if (/width:\s*(8|10)px/.test(rule.cssText) && sel.indexOf('thumb') < 0) sbWidth = true
         if (sel.indexOf('thumb') >= 0 && /var\(--pw-scroll-thumb/.test(rule.cssText)) sbThumb = true
       }
     }
@@ -100,11 +100,11 @@ const main = async () => {
     const m = await probe(a.page)
     check('列表能拿到 body', m.ok === true)
     check('满宽档拿到了（data-mode=full）', m.mode === 'full', String(m.mode))
-    check('40 条会话渲染出 MAX_ROWS=14 行（不再被窗口高度砍成一屏 6 行）', m.rowCount === 14, '实际 ' + m.rowCount + ' 行')
+    check('R209：40 条会话一次全渲染（不再只画 14 行，也不分批展开）', m.rowCount === 40, '实际 ' + m.rowCount + ' 行')
     check('body 真的溢出了（scrollHeight > clientHeight）', m.scrollH > m.clientH + 20, m.scrollH + ' vs ' + m.clientH)
     check('body 的 overflow-y 是 auto', m.overflowY === 'auto', m.overflowY)
     check('body 有 flex-grow 且 min-height:0（否则滚不动）', /1 1 auto/.test(m.flex) && m.minH === '0px', m.flex + ' / minH ' + m.minH)
-    check('滑条样式规则在（::-webkit-scrollbar 宽 8px）', m.sbWidth === true)
+    check('滑条样式规则在（::-webkit-scrollbar 宽 8~10px）', m.sbWidth === true)
     check('拇指规则用主题变量（--pw-scroll-thumb）', m.sbThumb === true)
     check('滑条颜色来自主题变量（非空）', m.thumbVar !== '', m.thumbVar.slice(0, 48))
     check('表头没被挤缩（>0 且 <60）', m.headH > 0 && m.headH < 60, m.headH + 'px')
@@ -146,24 +146,14 @@ const main = async () => {
     })
     check('滚到底时最后一行真的进视口了', s3.visible === true, JSON.stringify(s3))
 
-    // ── 场景 B：点「展开」后行数增加，且仍可滚到底 ──
-    const before = (await probe(a.page)).rowCount
-    const moreBtn = await a.page.$('.dsh-pitwall-foot .dsh-pitwall-more')
-    if (moreBtn) {
-      await moreBtn.click()
-      await a.page.waitForTimeout(250)
-      const after = await probe(a.page)
-      check('点「展开」后行数增加（分批追加仍有效）', after.rowCount > before, before + ' → ' + after.rowCount)
-      const s4 = await a.page.evaluate(async () => {
-        const b = document.querySelector('.dsh-pitwall-body')
-        b.scrollTop = b.scrollHeight
-        await new Promise((r) => setTimeout(r, 80))
-        return { max: b.scrollHeight - b.clientHeight, top: b.scrollTop }
-      })
-      check('追加后仍能滚到新底部（maxScroll 变大）', s4.max > 0 && Math.abs(s4.top - s4.max) <= 2, JSON.stringify(s4))
-    } else {
-      check('底栏能找到「展开」按钮', false, '没找到 .dsh-pitwall-more')
-    }
+    // ── 场景 B：R209 改成滚动条后，「另有 N · 展开 / 收起」按钮不应再出现 ──
+    const footMore = await a.page.evaluate(() => {
+      const foot = document.querySelector('.dsh-pitwall-foot')
+      return foot ? [...foot.querySelectorAll('button')].map((b) => b.textContent.trim()).filter((x) => x.includes('另有') || x.includes('展开') || x.includes('收起')) : []
+    })
+    check('底栏不再有「另有 N · 展开 / 收起」按钮', footMore.length === 0, JSON.stringify(footMore))
+    const after = await probe(a.page)
+    check('滚动之后行数不会变（一次铺完，不需要追加）', after.rowCount === 40, String(after.rowCount))
 
     // ── 场景 C：默认皮肤（skin=none）下也必须有滑条规则和拇指变量 ──
     const c = await openBoard({
@@ -181,7 +171,7 @@ const main = async () => {
     })
     const md = await probe(d.page)
     check('窄档 data-mode=compact', md.mode === 'compact', String(md.mode))
-    check('窄档仍按可用高度收（远少于满宽 14 条，不靠滚动）', md.rowCount > 0 && md.rowCount < 14, md.rowCount + ' 行 vs 满宽 14')
+    check('窄档仍按可用高度收（远少于满宽的 40 条，不靠滚动）', md.rowCount > 0 && md.rowCount < 14, md.rowCount + ' 行 vs 满宽 40')
 
     // ── 静态：rowLimit 那行不许再出现「满宽按高度砍」 ──
     const fsMod = await import('node:fs')

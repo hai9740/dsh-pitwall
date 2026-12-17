@@ -5,7 +5,7 @@
 // 这里守五件事：
 //   ① 老会话置顶必须出现在 ★置顶 组（不管它排在第几页）
 //   ② 置顶行不能重复出现（不能既在置顶组、又在「更早」里）
-//   ③ 「另有 N」与非置顶行同口径（置顶不参与分批，展开只加非置顶行）
+//   ③ R209 起满宽列表全量渲染（无「另有 N · 展开」），置顶 3 条 + 其余 37 条 = 40 行都在
 //   ④ 置顶 id 已经不在列表里（归档/删掉）时不许崩、不许画空组
 //   ⑤ 满 8 条再置顶会顶掉最早的一条 —— 这件事必须说出来，不许悄悄丢
 import { startServer, launch, openBoard, contextMenu } from './harness.mjs'
@@ -84,25 +84,25 @@ const snapshot = (page) => page.evaluate(() => {
   // 不重复：置顶那三条不能在「更早」里再出现一次
   const restTitles = s.grouped.filter((r) => r.group.indexOf('置顶') < 0).map((r) => r.title)
   check('A5 置顶行没有在「更早」里重复出现', restTitles.indexOf('会话 36') < 0 && restTitles.indexOf('会话 37') < 0 && restTitles.indexOf('会话 38') < 0, JSON.stringify(restTitles.slice(0, 5)))
-  // 非置顶行仍按 14 行分批：3 + 14 = 17
-  check('A6 非置顶行仍只放 14 条（共 17 行）', s.rowTexts.length === 17, String(s.rowTexts.length))
-  check('A7 底栏「另有」= 40-17 = 23', s.foot.indexOf('23') >= 0, s.foot.replace(/\s+/g, ' '))
+  // R209：改成滚动列表后全量渲染：3 条置顶 + 37 条非置顶 = 40 行
+  check('A6 全量渲染：3 条置顶 + 37 条非置顶 = 40 行', s.rowTexts.length === 40, String(s.rowTexts.length))
+  check('A7 底栏不再有「另有 N · 展开」按钮', !/另有/.test(s.foot), s.foot.replace(/\s+/g, ' '))
   await browser.close(); server.close()
 }
 
-// ── B. 展开只追加非置顶行，置顶不动 ────────────────────────────
+// ── B. R209：没有「展开」按钮了——滚到底，置顶不重复、行数不变 ──────
 {
   const { browser, server, page } = await boot({ pinned: ['s35', 's36', 's37'] })
   await page.evaluate(() => {
-    const b = Array.prototype.find.call(document.querySelectorAll('.dsh-pitwall-foot button'), (x) => x.textContent.indexOf('展开') >= 0)
-    if (b) b.click()
+    const box = document.querySelector('.dsh-pitwall-body')
+    if (box) box.scrollTop = box.scrollHeight
   })
   await page.waitForTimeout(400)
   const s = await snapshot(page)
   const inPin = s.grouped.filter((r) => r.group.indexOf('置顶') >= 0).map((r) => r.title)
-  check('B1 展开后置顶仍是 3 条', inPin.length === 3, JSON.stringify(inPin))
-  check('B2 展开后总行数 3+24=27', s.rowTexts.length === 27, String(s.rowTexts.length))
-  check('B3 展开后「另有」= 13', s.foot.indexOf('13') >= 0, s.foot.replace(/\s+/g, ' '))
+  check('B1 滚到底后置顶仍是 3 条', inPin.length === 3, JSON.stringify(inPin))
+  check('B2 滚到底后总行数仍是 40', s.rowTexts.length === 40, String(s.rowTexts.length))
+  check('B3 底栏没有「另有 / 展开」按钮', !/另有/.test(s.foot) && !s.foot.includes('展开'), s.foot.replace(/\s+/g, ' '))
   await browser.close(); server.close()
 }
 
@@ -111,7 +111,7 @@ const snapshot = (page) => page.evaluate(() => {
   const { browser, server, page } = await boot({ pinned: ['ghost-a', 'ghost-b'] })
   const s = await snapshot(page)
   check('C1 失效置顶不画空组', s.groups.every((g) => g.indexOf('置顶') < 0), JSON.stringify(s.groups))
-  check('C2 失效置顶不崩、行数仍是 14', s.rowTexts.length === 14, String(s.rowTexts.length))
+  check('C2 失效置顶不崩、40 行照常全量渲染', s.rowTexts.length === 40, String(s.rowTexts.length))
   await browser.close(); server.close()
 }
 

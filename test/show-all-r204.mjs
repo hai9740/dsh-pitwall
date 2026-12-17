@@ -1,4 +1,5 @@
-// R204 — 普通视图不能再被 MAX_ROWS_MORE=40 封顶：120 条会话连点「另有 N · 展开」要能显示全部。
+// R204 → R209 — 显示全部会话：不再分批「另有 N · 展开」，120 条一次铺出来用滚动条看。
+// （R204 当时是取消 40 行封顶；R209 起满宽列表直接全量渲染，滚动条代替「展开」。）
 import { startServer, launch, openBoard } from './harness.mjs'
 
 const PORT = 9126
@@ -32,38 +33,44 @@ const { page } = await openBoard({
 })
 await page.waitForTimeout(800)
 
-const snap = () => page.evaluate(() => ({
-  rows: document.querySelectorAll('.dsh-pitwall-row').length,
-  more: Array.from(document.querySelectorAll('.dsh-pitwall-more')).map((b) => b.textContent.trim()).join(' | '),
-}))
+const snap = () => page.evaluate(() => {
+  const box = document.querySelector('.dsh-pitwall-body')
+  const rows = [...document.querySelectorAll('.dsh-pitwall-row')]
+  return {
+    rows: rows.length,
+    more: Array.from(document.querySelectorAll('.dsh-pitwall-more')).map((b) => b.textContent.trim()).join(' | '),
+    scrollH: box ? box.scrollHeight : 0,
+    clientH: box ? box.clientHeight : 0,
+    scrollTop: box ? box.scrollTop : 0,
+    last: rows.length > 0 ? rows[rows.length - 1].querySelector('.dsh-pitwall-ttl').textContent.trim() : '',
+  }
+})
 const s0 = await snap()
-check('默认只画一屏 14 行', s0.rows === 14, `rows=${s0.rows}`)
-check('底栏显示「另有 106 · 展开」', /另有\s*106/.test(s0.more), s0.more)
+check('满宽列表一次铺出全部 120 条（不再只画 14 行 / 不用点展开）', s0.rows === 120, `rows=${s0.rows}`)
+check('底栏不再有「另有 N · 展开 / 收起」按钮', !/另有/.test(s0.more) && !s0.more.includes('展开'), s0.more)
+check('列表区真的可滚：scrollHeight 远大于 clientHeight', s0.scrollH > s0.clientH * 2, `${s0.scrollH} > ${s0.clientH}`)
 
-const clickMore = async () => {
-  const ok = await page.evaluate(() => {
-    const b = Array.from(document.querySelectorAll('.dsh-pitwall-more')).find((x) => x.textContent.includes('另有'))
-    if (!b) return false
-    b.click()
-    return true
-  })
-  await page.waitForTimeout(120)
-  return ok
-}
-await clickMore()
-const s1 = await snap()
-check('第一次「展开」多画一批（14→24）', s1.rows === 24, `rows=${s1.rows}`)
-for (let i = 0; i < 2; i += 1) await clickMore()
-const s3 = await snap()
-check('连续展开越过旧 40 行封顶（>40）', s3.rows > 40, `rows=${s3.rows}`)
-
-for (let i = 0; i < 20; i += 1) {
-  const more = await clickMore()
-  if (!more) break
-}
-const sf = await snap()
-check('一直点「展开」最终显示全部 120 条会话', sf.rows === 120, `rows=${sf.rows}`)
-check('显示全部后不再有「另有 N · 展开」死按钮', !/另有/.test(sf.more), sf.more)
+// 滚到底 → 最后一行进入视口（滚动条真的能看全）
+await page.evaluate(() => {
+  const box = document.querySelector('.dsh-pitwall-body')
+  box.scrollTop = box.scrollHeight
+})
+await page.waitForTimeout(250)
+// 第一次滚到底会让底栏多出「↑ 回顶」按钮（底栏换行高 16px、body 矮 16px），再补滚一次到底
+await page.evaluate(() => {
+  const box = document.querySelector('.dsh-pitwall-body')
+  box.scrollTop = box.scrollHeight
+})
+await page.waitForTimeout(200)
+const s1 = await page.evaluate(() => {
+  const box = document.querySelector('.dsh-pitwall-body')
+  const rows = [...document.querySelectorAll('.dsh-pitwall-row')]
+  const last = rows[rows.length - 1]
+  const b = box.getBoundingClientRect()
+  const r = last.getBoundingClientRect()
+  return { atBottom: Math.abs(box.scrollTop + box.clientHeight - box.scrollHeight) <= 2, lastVisible: r.bottom <= b.bottom + 2 && r.top >= b.top - 2, title: last.querySelector('.dsh-pitwall-ttl').textContent.trim() }
+})
+check('滚到底：滚到了底、最后一条「全部会话 119」在视口里', s1.atBottom && s1.lastVisible && s1.title === '全部会话 119', JSON.stringify(s1))
 
 await browser.close()
 server.close()

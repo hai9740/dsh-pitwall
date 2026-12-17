@@ -1,7 +1,7 @@
 {
-  "at": "2026-12-17T05:03:38.119Z",
-  "groups": 106,
-  "pass": 1652,
+  "at": "2026-12-17T07:31:21.617Z",
+  "groups": 107,
+  "pass": 1665,
   "perGroup": [
     {
       "name": "toc-halfbroken",
@@ -70,7 +70,7 @@
     },
     {
       "name": "audit",
-      "pass": 38,
+      "pass": 37,
       "ok": true
     },
     {
@@ -385,7 +385,7 @@
     },
     {
       "name": "period-count",
-      "pass": 6,
+      "pass": 9,
       "ok": true
     },
     {
@@ -395,7 +395,7 @@
     },
     {
       "name": "period-cap",
-      "pass": 11,
+      "pass": 9,
       "ok": true
     },
     {
@@ -510,7 +510,7 @@
     },
     {
       "name": "show-all-r204",
-      "pass": 6,
+      "pass": 4,
       "ok": true
     },
     {
@@ -530,6 +530,11 @@
     },
     {
       "name": "scope-all-r208",
+      "pass": 15,
+      "ok": true
+    },
+    {
+      "name": "interaction-r209",
       "pass": 15,
       "ok": true
     }

@@ -70,10 +70,11 @@ const snap = () => page.evaluate(() => {
 const a = await snap()
 const run = a.groups.find((g) => g.phase === 'run') || null
 const per = a.groups.find((g) => g.phase === 'periodic') || null
-check('默认视图仍只画 14 行（没破 limit）', a.nrows === 14, 'nrows=' + a.nrows)
+// R209：改成滚动条全量渲染后不再有 limit 预算分配 —— 53 行全在
+check('R209：全量 53 行一次铺出（20 空闲 + 3 在跑 + 30 周期）', a.nrows === 53, 'nrows=' + a.nrows)
 check('普通在跑 3 条全在（活跃行不被挤掉）', !!run && run.rows.length === 3 && ['普通在跑0', '普通在跑1', '普通在跑2'].every((x) => run.rows.includes(x)), JSON.stringify(run && run.rows))
-check('普通空闲仍能看到（前 8 条不掉）', ['普通空闲0', '普通空闲1', '普通空闲2', '普通空闲3', '普通空闲4', '普通空闲5', '普通空闲6', '普通空闲7'].every((x) => a.texts.includes(x)), a.texts.slice(0, 16).join(' / '))
-check('周期组仍只占 1/4 预算（≤3 条）', !!per && per.rows.length > 0 && per.rows.length <= 3, JSON.stringify(per && per.rows.length))
+check('普通空闲 20 条全在（不再被周期组挤没）', ['普通空闲0', '普通空闲7', '普通空闲12', '普通空闲19'].every((x) => a.texts.includes(x)), a.texts.slice(0, 16).join(' / '))
+check('周期组 30 条全在（不再只放 3 条）', !!per && per.rows.length === 30, JSON.stringify(per && per.rows.length))
 check('周期组计数仍是全量 30', !!per && per.count === '30', JSON.stringify(per && per.count))
 check('两组同屏：在跑组与周期组都有行', !!run && !!per && run.rows.length > 0 && per.rows.length > 0, JSON.stringify(a.groups.map((g) => g.phase + ':' + g.rows.length)))
 

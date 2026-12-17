@@ -125,7 +125,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-12-17.04'
+    const BUILD = '2026-12-17.05'
 
     const RAIL_W = 44
     // 窄条一排最多画 10 个槽位（9 颗会话点 + 1 颗「＋N」）。槽位固定，超出时不许悄悄吞掉：
@@ -414,6 +414,12 @@ const BOOT_AT = Date.now()
         showMore: '展开',
         showLess: '收起',
         allShown: '已全部展开 · 收起',
+        // R209：窗口调宽把手 / 滚动列表
+        resizeLabel: '调整面板宽度',
+        resizeTip: '左右拖动调宽（双击恢复自动宽度）',
+        widthAuto: '宽度已恢复自动',
+        widthNow: '宽度',
+        scrollHint: '列表可滚动，上下滚轮看全部',
         hitCwd: '目录',
         hitBranch: '分支',
         hitId: 'ID',
@@ -684,6 +690,11 @@ const BOOT_AT = Date.now()
         showMore: 'Show',
         showLess: 'Less',
         allShown: 'All shown · less',
+        resizeLabel: 'Resize panel width',
+        resizeTip: 'Drag left/right to resize (double-click to reset width)',
+        widthAuto: 'Width reset to auto',
+        widthNow: 'Width',
+        scrollHint: 'Scroll the list to see everything',
         hitCwd: 'dir',
         hitBranch: 'branch',
         hitId: 'ID',
@@ -910,14 +921,26 @@ const BOOT_AT = Date.now()
   border-color:rgba(127,217,180,.3);
 }
 [data-skin]:not([data-skin="none"]) .${PREFIX}-rename input:focus{border-color:rgba(127,217,180,.7)}
+/* R209：调宽把手 —— 6px 热区太小（实测十次有八次点不中），加到 12px，并在中段画一根
+   可见的竖条（悬停/聚焦/拖动时亮起）；键盘 Tab 也能聚焦到它。 */
 .${PREFIX}-resizer{
-  position:absolute;top:0;bottom:0;right:0;width:6px;
-  cursor:ew-resize;z-index:6;background:transparent;
+  position:absolute;top:0;bottom:0;right:0;width:12px;
+  cursor:ew-resize;z-index:6;background:transparent;touch-action:none;
 }
+.${PREFIX}-resizer::before{
+  content:'';position:absolute;top:50%;right:2px;width:4px;height:30px;transform:translateY(-50%);
+  border-radius:2px;background:var(--pw-scroll-thumb,rgba(140,150,160,.55));opacity:0;
+  transition:opacity var(--pw-dur-1) linear;
+}
+.${PREFIX}-card:hover .${PREFIX}-resizer::before,.${PREFIX}-resizer:hover::before,.${PREFIX}-resizer:focus-visible::before{opacity:.62}
+.${PREFIX}-resizer:focus-visible{outline:2px solid var(--dsw-alias-brand-primary,#1476ff);outline-offset:var(--pw-focus-offset-tight);border-radius:4px}
 .${PREFIX}-card[data-dock="right"] .${PREFIX}-resizer{right:auto;left:0;cursor:ew-resize}
+.${PREFIX}-card[data-dock="right"] .${PREFIX}-resizer::before{right:auto;left:2px}
 /* 悬停时给一条极淡的提示，不然用户不知道这里能拖 */
 .${PREFIX}-resizer:hover{background:linear-gradient(90deg,transparent,rgba(127,217,180,.18))}
 .${PREFIX}-card[data-dock="right"] .${PREFIX}-resizer:hover{background:linear-gradient(270deg,transparent,rgba(127,217,180,.18))}
+/* 拖动中：整条卡片都显示「抓着」的光标（头部按钮之外的地方也能拖，光标别还停在 grab） */
+.${PREFIX}-node[data-dragging="1"],.${PREFIX}-node[data-dragging="1"] .${PREFIX}-head{cursor:grabbing}
 .${PREFIX}-rail,.${PREFIX}-card{pointer-events:auto;box-sizing:border-box;font:inherit;background:var(--dsw-alias-card-fill,#fff);border:1px solid var(--dsw-alias-border-l2,var(--pw-tint-line));box-shadow:inset 0 0 0 1px var(--pw-tint-soft),0 6px 20px rgb(0 0 0 / .4)}
 .${PREFIX}-rail{display:flex;flex-direction:column;align-items:center;gap:6px;width:${RAIL_W}px;padding:9px 0;border-radius:12px;user-select:none;cursor:grab;touch-action:none;position:relative}
 .${PREFIX}-rail:hover{box-shadow:inset 0 0 0 1px var(--pw-tint-line),0 8px 26px rgb(0 0 0 / .48)}
@@ -1010,6 +1033,8 @@ const BOOT_AT = Date.now()
   letter-spacing:-.1px;opacity:.8;
 }
 .${PREFIX}-railmore:hover{opacity:1;border-color:var(--bio-mint,#7FD9B4);color:var(--bio-mint,#7FD9B4)}
+/* R209：全量渲染后 hidden 可到三位数，'+99' 在 9px 下量出来 16.9px 放不进 16px 方点 → 长标签缩到 7px */
+.${PREFIX}-railmore[data-long="1"]{font-size:7px;letter-spacing:-.2px}
 /* 阶段徽章：画在方块内右下角（不外扩），不依赖窄条底色，深/浅主题都不用换描边色 */
 .${PREFIX}-railbadge{
   position:absolute;right:0;bottom:0;width:7px;height:7px;border-radius:50%;
@@ -1285,8 +1310,9 @@ const BOOT_AT = Date.now()
      所以「永不溢出」；可「另有 N · 展开」解出来的那一批比一屏多，就被卡片裁掉，
      既看不见、也滚不到（用户的原始抱怨）。滚动交给 body 之后，
      行数上限也不必再按高度砍（见 rowLimit 那行）。 */
+  overscroll-behavior:contain;
   scrollbar-width:thin;
-  scrollbar-color:var(--pw-scroll-thumb,rgba(140,150,160,.42)) transparent}
+  scrollbar-color:var(--pw-scroll-thumb,rgba(140,150,160,.55)) var(--pw-scroll-track,rgba(140,150,160,.10))}
 /* 只在手指真的在滚时提层；停下 160ms 摘掉，避免常驻 will-change 白吃显存。 */
 .${PREFIX}-body[data-scrolling="1"]{will-change:scroll-position}
 /* 细滑条：宽 8、拇指圆角、轨道透明，跟面板同色系。border+background-clip
@@ -1295,10 +1321,10 @@ const BOOT_AT = Date.now()
    简写里带 var() 时 Chromium 会把整条声明判成不可用、展开成一串空的
    longhand（第 161 轮实测 cssText 里 background-image 等全空），
    拇指就没颜色了。 */
-.${PREFIX}-body::-webkit-scrollbar{width:8px;height:8px}
-.${PREFIX}-body::-webkit-scrollbar-track{background:transparent}
-.${PREFIX}-body::-webkit-scrollbar-thumb{background-color:var(--pw-scroll-thumb,rgba(140,150,160,.42));border-radius:4px;border:2px solid transparent;background-clip:padding-box}
-.${PREFIX}-body::-webkit-scrollbar-thumb:hover{background-color:var(--pw-scroll-thumb-hover,rgba(140,150,160,.68));background-clip:padding-box}
+.${PREFIX}-body::-webkit-scrollbar{width:10px;height:10px}
+.${PREFIX}-body::-webkit-scrollbar-track{background:var(--pw-scroll-track,rgba(140,150,160,.10));border-radius:5px}
+.${PREFIX}-body::-webkit-scrollbar-thumb{background-color:var(--pw-scroll-thumb,rgba(140,150,160,.55));border-radius:5px;border:2px solid transparent;background-clip:padding-box;min-height:32px}
+.${PREFIX}-body::-webkit-scrollbar-thumb:hover{background-color:var(--pw-scroll-thumb-hover,rgba(140,150,160,.78));background-clip:padding-box}
 .${PREFIX}-body::-webkit-scrollbar-corner{background:transparent}
 .${PREFIX}-row{position:relative;display:flex;align-items:center;gap:8px;padding:8px 8px 9px 16px;margin-bottom:3px;border-radius:6px;cursor:pointer;min-width:0;background:var(--pw-tint-soft);border:1px solid var(--pw-tint);transition:background var(--pw-dur-1) linear,transform var(--pw-dur-2) var(--pw-ease-std)}
   /* 行入场：新挂载的行淡入并上移 3px 归位。React 按 key 复用元素，
@@ -2073,8 +2099,8 @@ const BOOT_AT = Date.now()
 .${PREFIX}-card[data-mode="compact"] .${PREFIX}-foot{padding:5px 8px 6px;gap:5px;font-size:9px}
 .${PREFIX}-flash{padding:5px 12px;font-size:10px;line-height:14px;color:var(--dsw-alias-state-warn-primary,#b06a00);border-top:1px solid var(--dsw-alias-border-l2,rgba(0,0,0,.08));animation:${PREFIX}-in var(--pw-dur-2) var(--pw-ease-out)}
 .${PREFIX}-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-.${PREFIX}-snap{position:fixed;top:0;bottom:0;width:3px;border-radius:2px;background:var(--dsw-alias-brand-primary,#1476ff);opacity:0;pointer-events:none;z-index:59;transition:opacity var(--pw-dur-2) var(--pw-ease-std)}
-.${PREFIX}-snap[data-on="1"]{opacity:.6}
+.${PREFIX}-snap{position:fixed;top:0;bottom:0;width:4px;border-radius:2px;background:var(--dsw-alias-brand-primary,#1476ff);opacity:0;pointer-events:none;z-index:59;transition:opacity var(--pw-dur-2) var(--pw-ease-std)}
+.${PREFIX}-snap[data-on="1"]{opacity:.85;box-shadow:0 0 14px 2px color-mix(in srgb,var(--dsw-alias-brand-primary,#1476ff) 55%,transparent)}
 .${PREFIX}-menu{position:fixed;z-index:70;min-width:132px;max-height:calc(100vh - 16px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:3px;border-radius:10px;background:var(--dsw-alias-card-fill,#fff);border:1px solid var(--dsw-alias-border-l2,rgba(0,0,0,.12));box-shadow:0 12px 30px rgb(0 0 0 / .22);animation:${PREFIX}-in var(--pw-dur-2) var(--pw-ease-out)}
 /* R187：已归档清单（卡片内、底栏上方），逐条恢复；不抢右键菜单的浮层层级 */
 .${PREFIX}-archivepop{flex:none;margin:0 8px 6px;max-height:190px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:4px;border-radius:9px;background:var(--bio-surface-2,var(--dsw-alias-card-fill,#fff));border:1px solid var(--bio-hair,var(--dsw-alias-border-l2,rgba(0,0,0,.12)));box-shadow:0 8px 20px rgb(0 0 0 / .16);animation:${PREFIX}-in var(--pw-dur-2) var(--pw-ease-out)}
@@ -8657,6 +8683,53 @@ function WhaleMark(props) {
       // 原来每次 pointermove 都 setDragW → 整个组件重渲染 → buildRows 遍历全部会话
       // （300 会话时每帧算一遍标题/时间），而且 transform 过渡没关，表现为拖尾、松手还在滑。
       // 现在：拖的时候直接改 el.style.width（浏览器只重排一次），松手才落状态并写盘。
+      // R209：① 上限按「可用空间」夹紧（原来死夹 460，窄窗口会顶出窗口）；
+      //        ② 松手报一句「宽度 N px」；③ 键盘可调（把手 role=separator，←/→ ±16，Shift ±4，
+      //        Home/双击 恢复自动宽，End 到最宽）。
+      const resizeBounds = () => {
+        const avail = dock.side === 'right' || !(sidebarEdge > 0)
+          ? vw - EDGE * 2
+          : vw - (sidebarEdge + EDGE) - EDGE
+        const room = Math.max(80, avail - READING_RESERVE)
+        return { min: Math.min(DRAG_MIN_W, room), max: Math.max(80, Math.min(DRAG_MAX_W, room)) }
+      }
+      const commitWidth = (w) => {
+        setDragW(w)
+        writeDragW(w)
+      }
+      const resetWidthAuto = () => {
+        setDragW(0)
+        writeDragW(0)
+        showFlash(t('widthAuto'))
+      }
+      const onResizerKeyDown = (event) => {
+        const k = event.key
+        if (k !== 'ArrowLeft' && k !== 'ArrowRight' && k !== 'Home' && k !== 'End') return
+        event.preventDefault()
+        event.stopPropagation()
+        if (k === 'Home') { resetWidthAuto(); return }
+        const el = cardRef.current
+        const cur = dragW > 0 ? dragW : (el !== null && el !== undefined ? Math.round(el.getBoundingClientRect().width) : 0)
+        const b = resizeBounds()
+        if (k === 'End') {
+          if (b.max !== cur) { commitWidth(b.max); showFlash(t('widthNow') + ' ' + b.max + 'px') }
+          return
+        }
+        const step = event.shiftKey ? 4 : 16
+        const dir = k === 'ArrowRight' ? 1 : -1
+        // 把手长在「靠窗那一侧」的反边：贴左时把手在右缘（← 变窄、→ 变宽）；
+        // 贴右时把手在左缘（→ 变窄、← 变宽）—— 方向始终是「把把手往哪边拖」。
+        const grow = dir * (dock.side === 'right' ? -1 : 1)
+        const next = Math.max(b.min, Math.min(b.max, Math.round(cur + grow * step)))
+        if (next === cur) return
+        commitWidth(next)
+        showFlash(t('widthNow') + ' ' + next + 'px')
+      }
+      const onResizerDoubleClick = (event) => {
+        event.preventDefault()
+        event.stopPropagation()
+        resetWidthAuto()
+      }
       const startResize = (event) => {
         try {
           event.preventDefault()
@@ -8669,13 +8742,14 @@ function WhaleMark(props) {
         const startX = event.clientX
         const startW = rect.width
         const startY = Math.round(rect.top)
+        const b = resizeBounds()
 
         let lastW = Math.round(startW)
         // 复古：复用现成的 data-dragging（CSS 里已经写好 transition:none）
         const host = typeof el.closest === 'function' ? el.closest('.dsh-pitwall-node') : null
         const onMove = (e) => {
           const next = Math.round(startW + (e.clientX - startX) * side)
-          lastW = Math.max(DRAG_MIN_W, Math.min(DRAG_MAX_W, next))
+          lastW = Math.max(b.min, Math.min(b.max, next))
           if (host !== null && host !== undefined) host.style.setProperty('--pw-resize-w', lastW + 'px')
           el.style.width = lastW + 'px'
           // 右停靠要同步位置：左边线固定在 vw-旧宽-EDGE，只加宽会把卡片右缘推出窗口
@@ -8708,8 +8782,8 @@ function WhaleMark(props) {
           // 悄悄钉成固定值，而用户看不出任何变化——只发现宽版/窄版按钮哑了，且无法自愈
           // （dragW 是持久化的，重启也回不来，只能清 localStorage）。
           if (lastW === Math.round(startW)) return
-          setDragW(lastW)
-          writeDragW(lastW)
+          commitWidth(lastW)
+          showFlash(t('widthNow') + ' ' + lastW + 'px')
         }
         // 同步置位，不等 useEffect：cleanup 里对称复位，保证松手那一帧守卫已经放开
         // （只靠 useEffect 的话，松手那帧 ref 还是 true，place() 跳过写宽，
@@ -9266,6 +9340,11 @@ function WhaleMark(props) {
             return
           }
           if (event.key !== 'Escape') return
+          // R209：拖动中途按 Esc = 取消这次拖动，位置原样退回（不落盘、不换边）
+          if (dragRef.current !== null) {
+            cancelDrag()
+            return
+          }
           if (keysOpen) {
             setKeysOpen(false)
             return
@@ -9460,16 +9539,13 @@ function WhaleMark(props) {
         return () => window.removeEventListener('storage', onStorage)
       }, [])
 
-      // 搜索时直接放到 40 行：找特定会话时只显示 10 行会让人以为没搜到
-      // 分批展开：搜索时全放（要看全部命中）；否则每次多放 MORE_BATCH 条。
-      // 搜索时基础给 40（找特定会话要一次看够），不搜索按窗口高度算。
-      // 两者都要能「展开更多」——以前搜索分支写死 MAX_ROWS_MORE，
-      // 底栏明明显示「另有 60」却点不动，是个死按钮。
-      const baseLimit = search.trim() !== '' ? MAX_ROWS_MORE : rowLimit
-      // R204（先生）：原来普通视图封顶 MAX_ROWS_MORE=40 —— 120 条会话点到 40 行就卡死，
-      // 「另有 80 · 展开」永远点不动（不能显示所有会话）。取消 40 封顶，以 allRows.length 为上限。
+      // R209（先生）：「展开列表」改用滚动条 —— 满宽 / 周期视图 / 搜索一律把全部命中行摆出来，
+      // 一屏放不下的交给 .body 滚动条，不再有「另有 N · 展开」的分批，也不再需要「收起」。
+      // 窄档（compact，概览竖条）只有 3 条、不滚，仍按原来的紧凑上限截断。
       const limitCap = allRows.length
-      const limit = projectBatchLimit(baseLimit, moreStep, limitCap, MORE_BATCH)
+      const limit = mode === 'compact'
+        ? projectBatchLimit(Math.min(rowLimit, allRows.length), moreStep, limitCap, MORE_BATCH)
+        : limitCap
       // 分组只在满宽时做：中间态/搜索时列表短，插标题反而占地方
       // 置顶：把这些行从原来的分组里摘出来，单独顶到最上面一组。
       // 只在「完整」视图里分组；其它视图本来就不分组，置顶没有意义。
@@ -10128,9 +10204,12 @@ if (item.row.phase === 'wait' && avatarCount < 3) {
       const startDrag = (event) => {
         if (event.button !== 0) return
         const target = event.target
-        // 头部里除了标题空白还有分段按钮和关闭键：按在控件上就交给控件处理
+        // 头部里真正的控件（分段 / 周期 / 刷新 / 换边 / 宽窄 / 关闭）交给控件自己。
+        // R209：不再把 [role="button"] 的标题区排掉 —— 表头能拖的地方原来只剩 10px 的
+        // 三点把手，344 宽的表头几乎全被按钮占满，十次有九次拖不动。现在整条表头
+        // （含标题文字）都能起拖：没位移＝照常点开菜单，过了阈值才算拖（click 会被吞）。
         if (target !== null && target !== undefined && typeof target.closest === 'function'
-          && target.closest('button, input, [role="button"]') !== null) return
+          && target.closest('button, input, textarea, select, a') !== null) return
         const host = event.currentTarget
         const node = host !== null && host !== undefined && typeof host.closest === 'function'
           ? host.closest('.' + PREFIX + '-node')
@@ -10151,6 +10230,9 @@ if (item.row.phase === 'wait' && avatarCount < 3) {
           bounds,
           lastX: box.left,
           lastY: box.top,
+          originX: box.left,
+          originY: box.top,
+          snapSide: '',
           samples: [],
         }
     // 只标「拖拽中」关掉过渡；真正的指针捕获放到越过阈值后（否则双击收不到）
@@ -10186,13 +10268,22 @@ if (item.row.phase === 'wait' && avatarCount < 3) {
         drag.lastY = y
         drag.samples.push({ t: performance.now(), x })
         if (drag.samples.length > 4) drag.samples.shift()
-        // 靠近停靠线：提示线点亮 + 轻微吸附
-        const nearLeft = Math.abs(x - drag.bounds.left) <= SNAP_EDGE
-        const nearRight = Math.abs(x - drag.bounds.right) <= SNAP_EDGE
+        // R209：目标侧按「卡片中心在窗口哪半边」判，带 ±24px 回差防在中线来回闪。
+        // 旧版只有离边 56px 才亮提示线，可松手在中间也照样吸到最近侧 —— 提示和结果对不上；
+        // 现在拖动一开始就亮起将要贴的那一侧（左右两条 dockhint），松手落哪边一目了然。
+        const centerX = x + drag.w / 2
+        let side = drag.snapSide
+        if (side === '' || Math.abs(centerX - vw / 2) > 24) side = centerX < vw / 2 ? 'left' : 'right'
+        if (side !== drag.snapSide) {
+          drag.snapSide = side
+          setHint(side)
+          drag.node.setAttribute('data-snap', side)
+        }
+        // 靠近停靠线：磁吸一点（最多 MAGNET px，越近越贴线）
+        const line = side === 'left' ? drag.bounds.left : drag.bounds.right
+        const dist = side === 'left' ? x - line : line - x
         let visualX = x
-        if (nearLeft && x > drag.bounds.left) visualX = x + Math.min(MAGNET, (drag.bounds.left - x) * 0.25)
-        else if (nearRight && x < drag.bounds.right) visualX = x + Math.max(-MAGNET, (drag.bounds.right - x) * 0.25)
-        setHint(nearLeft ? 'left' : nearRight ? 'right' : null)
+        if (dist > 0 && dist <= SNAP_EDGE) visualX = x + (side === 'left' ? -1 : 1) * Math.min(MAGNET, dist * 0.25)
         scheduleWrite(drag.node, visualX, y)
       }
 
@@ -10217,19 +10308,11 @@ if (item.row.phase === 'wait' && avatarCount < 3) {
         // 拖完若浏览器没补 click（拖到窗外/标题区截断），这个标记会一直挂着，
         // 下一次正常点标题被静默吃掉（R191 交互评审实测：拖完 200ms 点标题菜单不开）。
         window.setTimeout(() => { suppressClick.current = false }, 120)
-        // 甩得快就往甩的方向补一格
+        // 松手落到哪侧：用拖动中已经点亮的 snapSide（没有就按中线判），不再用甩动速度改判——
+        // 上一版「甩一下改边」会出现提示线亮左边、松手却贴到右边的分裂。竖向仍保留居中吸附。
         let x = drag.lastX
-        if (drag.samples.length >= 2) {
-          const first = drag.samples[0]
-          const last = drag.samples[drag.samples.length - 1]
-          const dt = last.t - first.t
-          if (dt > 0) {
-            const speed = (last.x - first.x) / dt
-            if (speed > 0.6) x = Math.max(x, drag.bounds.right - SNAP_EDGE)
-            else if (speed < -0.6) x = Math.min(x, drag.bounds.left + SNAP_EDGE)
-          }
-        }
-        const side = Math.abs(x - drag.bounds.left) <= Math.abs(x - drag.bounds.right) ? 'left' : 'right'
+        const side = drag.snapSide !== '' ? drag.snapSide : ((x + drag.w / 2) < vw / 2 ? 'left' : 'right')
+        drag.node.removeAttribute('data-snap')
         const centerY = drag.lastY + drag.h / 2
         const centered = Math.abs(centerY - vh / 2) <= SNAP_CENTER
         const next = centered
@@ -10237,6 +10320,24 @@ if (item.row.phase === 'wait' && avatarCount < 3) {
           : { side, center: false, top: Math.round(clamp(drag.lastY, 8, Math.max(8, vh - drag.h - 8))) }
         setDock(next)
         writeDock(next)
+      }
+
+      // R209：Esc 取消拖动 —— 把拖到一半的 transform 写回起点，不 setDock、不落盘。
+      const cancelDrag = () => {
+        const drag = dragRef.current
+        if (drag === null) return
+        dragRef.current = null
+        setHint(null)
+        drag.node.removeAttribute('data-dragging')
+        drag.node.removeAttribute('data-snap')
+        if (rafRef.current !== 0) {
+          window.cancelAnimationFrame(rafRef.current)
+          rafRef.current = 0
+        }
+        pendingRef.current = null
+        drag.node.style.transform = 'translate3d(' + Math.round(drag.originX) + 'px,' + Math.round(drag.originY) + 'px,0)'
+        suppressClick.current = true
+        window.setTimeout(() => { suppressClick.current = false }, 120)
       }
 
       const nodeHandlers = {
@@ -11190,14 +11291,16 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
                     if (!over) return dots
                     // 「＋N」不是会话，只说一件事：还有 N 条没画出来。点它展开面板看全部。
                     // 和方点一样吃掉 Enter/Space，否则 node 级 onKeyDown 会把它变成「展开面板」+ 焦点丢失。
-                    // 上限由 MAX_ROWS（14）+ 置顶（8）决定：最多 22 条进 rows，所以 N 最多两位，
-                    // 9px 字号在 16px 里放得下 —— 不需要三位数封顶那套（那会是永远走不到的死分支）。
-                    const moreLabel = '+' + hidden
+                    // R209：满宽改全量渲染后 rows 不再封顶 14 条，「还有 N 条」可以到三位数——
+                    // 「+111」在 16px 方点里放不下（实测 19.1px）。超过 99 时标签只写 +99，
+                    // 精确数仍在 title / aria-label 里（title=还有几条没显示（111）），读屏照旧念全。
+                    const moreLabel = hidden > 99 ? '+99' : '+' + hidden
                     dots.push(h('button', {
                       key: 'rd-more',
                       type: 'button',
                       className: PREFIX + '-raildot ' + PREFIX + '-railmore',
                       'data-dot': 'more',
+                      'data-long': moreLabel.length > 2 ? '1' : undefined,
                       tabIndex: -1,
                       title: t('railMoreTip') + '（' + hidden + '）',
                       'aria-label': t('railMoreAria') + '（' + hidden + '）',
@@ -11350,8 +11453,22 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
               h('span', { className: 'bio-aurora', 'aria-hidden': 'true', key: 'sk-aurora' }, h('i'), h('i')),
               h('span', { className: 'bio-panel-flash', 'aria-hidden': 'true', key: 'sk-pflash' }),
             ] : []),
-            // 右边缘 6px 热区：只有它接拖拽，免得和卡片自身的移动拖拽打架
-            h('i', { className: PREFIX + '-resizer', 'aria-hidden': 'true', onPointerDown: startResize }),
+            // R209：调宽把手（热区 12px，见 CSS）—— 鼠标拖、键盘 ←/→ 都能调，双击/Home 回自动宽。
+            // role=separator 是 WAI-ARIA 给「可调分隔条」的标准角色，带 value 三件套。
+            h('i', {
+              className: PREFIX + '-resizer',
+              role: 'separator',
+              'aria-orientation': 'vertical',
+              'aria-label': t('resizeLabel'),
+              'aria-valuemin': 240,
+              'aria-valuemax': DRAG_MAX_W,
+              'aria-valuenow': Math.round(cardW),
+              tabIndex: 0,
+              title: t('resizeTip'),
+              onPointerDown: startResize,
+              onDoubleClick: onResizerDoubleClick,
+              onKeyDown: onResizerKeyDown,
+            }),
             // 重命名浮层：卡片内居中，回车提交 / Esc 取消 / 失焦提交
             renaming !== null && renaming !== undefined
               ? h('div', { className: PREFIX + '-rename', key: 'rename' },
@@ -11404,11 +11521,12 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
                 // R194：标题自己的右键不能冒泡给父级 toolbar，否则后一次 onHeadMenu
                 // 会把 opener 覆盖成 toolbar，Esc 后焦点丢 BODY。
                 onContextMenu: (event) => { event.stopPropagation(); onHeadMenu(event) },
-                // 标题是菜单按钮，不能把 pointerdown 交给表头拖拽：拖拽处理器虽然
-                // 会按 role=button 放行，但不同浏览器对合成点击的顺序不完全一致，
-                // 实测有评审夹具里点击被吞掉。这里显式截断，点击只做「开菜单」。
-                onPointerDown: (event) => event.stopPropagation(),
+                // R209：标题区也交给表头起拖（见 startDrag）—— 单击照常开菜单；过了阈值就是拖动，
+                // 拖完紧跟着的 click 由 suppressClick 吞掉，不会拖完又弹菜单。
+                // 旧版在这里 stopPropagation、startDrag 又把 [role=button] 排除，结果只剩 10px
+                // 的三点把手能拖，表头几乎全被按钮占满。
                 onClick: (event) => {
+                  if (suppressClick.current) { suppressClick.current = false; return }
                   const r = event.currentTarget.getBoundingClientRect()
                   openHeadMenuAt(event.currentTarget, r.left + 8, r.bottom + 4)
                 },
@@ -12140,52 +12258,8 @@ compactW: mode === 'compact',
                 onClick: () => scopeTo('all'),
               }, t('otherScope') + ' ', h('b', { className: PREFIX + '-dim' }, String(otherScopeCount)))
               : null,
-              // 只要展开过一次，就必须能收回去——以前只在「已经没有更多」时才给收起，
-              // 结果点了两下展开（还有 61 条没显示）就没有回头路。
-              hiddenCount > 0
-                ? [
-                  moreStep > 0
-                    ? h('button', {
-                      key: 'less',
-                      type: 'button',
-                      className: PREFIX + '-more ' + PREFIX + '-fold',
-                      title: t('showLess'),
-                      onClick: () => {
-                        setMoreStep(0)
-                        setShowMore(false)
-                        writeFlag(SHOWMORE_KEY, false)
-                      },
-                    }, t('showLess'))
-                    : null,
-                  h('button', {
-                    key: 'more',
-                    type: 'button',
-                    className: PREFIX + '-more ' + PREFIX + '-fold',
-                    onClick: () => {
-                      setShowMore(true)
-                      writeFlag(SHOWMORE_KEY, true)
-                      setMoreStep((n) => n + 1)
-                      // 折叠的周期组也要一起打开，否则这个按钮对它是死路。
-                      if (!periodFilterActive && periodGroupCollapsed) {
-                        setPeriodGroupCollapsed(false)
-                        writeFlag(PERIOD_GROUP_KEY, false)
-                      }
-                    },
-                  }, t('more') + ' ',
-                    h('b', { className: PREFIX + '-dim' }, String(hiddenCount)),
-                    ' · ' + t('showMore'))
-                ]
-                : (rows.length > rowLimit
-                  ? h('button', {
-                    type: 'button',
-                    className: PREFIX + '-more ' + PREFIX + '-fold',
-                    onClick: () => {
-                      setShowMore(false)
-                      writeFlag(SHOWMORE_KEY, false)
-                      setMoreStep(0)
-                    },
-                  }, hiddenCount === 0 ? t('allShown') : t('showLess'))
-                  : null),
+              // R209（先生）：分批「另有 N · 展开 / 收起」整套拿掉 —— 满宽列表一次性铺出全部行，
+              // 一屏之外的内容用 .body 滚动条看（滚动条常显、加宽，见 CSS）。
               // 完成统计：一个位置，按周期显示（今日 / 本周 / 本月），右边小箭头切周期。
               // 原来「今日」「本周」各占一个 badge，底栏在 264px 中间态会挤成两行。
               h('button', {
