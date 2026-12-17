@@ -308,6 +308,8 @@
 
 **面板上下高度可调（第 210 轮，先生）**：底部 5px `.dsh-pitwall-hresizer`（不挡底栏按钮）+ 中段 36×3 横条；拖底边上下改高度、顶边钉住（居中态先落成固定 top）、`dsh-pitwall:dragh` 落盘、`DRAG_MIN_H=220`、上限 `vh − top − 8`、键盘 ↑/↓ ±16（Shift ±4）/ End / Home 与双击回自动。`cardRef` 是外层 node，高度写内层 `.card`（`cardElOf()`）。新增 `test/height-resize-r210.mjs` 14 条。
 
+**未读（已达成）的已读口径（第 211 轮，先生）**：DSH 自己的 `acknowledge.ts` 在「主视图可见 + 窗口聚焦 + 内容到了」时自动 acknowledge，`status.ts` 又把 viewing 的会话 unread 直接算 false —— 等于摆到眼前就算读过。改成插件自己记账：`dsh-pitwall:unread`（localStorage 数组）+ 既有 `dsh-pitwall:done-ack`。发现未读：宿主 `completionUnread===true` 或 `running` 真→假 跳变（当前正在看的会话跑完，宿主永远报 false）。算已读只有两种：① 点看板里这一行（`openRow→ackSession`）；② 当前主视图就是这条会话、且在会话页面上操作（wheel/pointerdown/mousedown/keydown/input/touchstart/scroll 捕获 + window focus；target 在看板浮窗 `[class*="dsh-pitwall"]` 里的不算）。`withLocalUnread` 把未读叠回 statusMap → phaseOf/buildRows/未读描边/鲸鱼循环/达成演出都自然按新口径。新增 `test/unread-r211.mjs` 12 条。
+
 **省电**：token 轮询与会话栏兜底测量（3s）在页面隐藏时**彻底停掉定时器**（不是空转 return），切回来立刻补一次再恢复，所以切回 DSH 看到的是新数据、不用等一个周期。收起态不轮询 token。
 
 **轮询间隔只降不升**（真机量过：宿主冷扫描 240 个会话 500~650ms，缓存命中约 200ms）：
@@ -342,7 +344,7 @@
   - **底栏「已归档 N」**点开是一张清单：每条显示标题（标题读不到时显示 id 尾号），可**单条取消归档**，也可「全部取消归档」。清单数据由宿主 `/archive` 的 `items` 随 `ids` 一起返回，不再只能一键全放。
   - **删除是移入回收站**，不是抹掉：文件搬到 `~/.dsh/_pitwall_trash/<会话id>/session/`，同时写一份 `meta.json`（原组目录、目录名、投影路径、标题、时间）。点两下才真搬（第一下按钮文案变成「再点一次移入回收站」），底栏出现「回收站 N」，点开是清单，可逐条还原或全部还原（全部还原需再点一次确认）。**还原时不猜位置**：`meta.json` 缺了或读不出来就报 `meta-incomplete` / `meta-missing`，不会硬塞到某个组目录里造成数据错位。
   - 两个入口都不吃本地隐藏标记：`hiddenIds` 是偏好、`archivedIds` / `trashedNow` 是事实，混在一起会造出点不动的假入口。
-- **完成态「点开才清」**：某个会话跑完后会一直标「已达成」；**点开它一次**才算确认，视觉降级为普通。记录存在 `dsh-pitwall:done-ack`，值是 `{会话ID: 确认时的 updatedAt}`——会话重跑后 `updatedAt` 变大，确认自动失效，下次完成会重新提醒，不用手动清除。来自调研：session-bar 的橙卡永久保留到点开、VS Code Inbox 的需处理项批量确认。
+- **完成态「点开才清」（第 211 轮补充口径）**：某个会话跑完后会一直标「已达成」（未读，行上呼吸描边/鲸鱼循环/达成演出跟着它走）；**只有两种情形算已读**：① 在看板里手动点这一行（`openRow→ackSession`）；② 当前主视图就是这条会话、且已经在会话页面上做了操作（滚轮/滚动/点击/按键/输入/窗口 focus——事件 target 在看板浮窗里的不算）。DSH 自带的 completionUnread 会在「主视图可见+窗口聚焦+内容到了」时自动 acknowledge（等于摆到眼前就算读过），所以插件改用自己的账本 `dsh-pitwall:unread` + `dsh-pitwall:done-ack`（`{会话ID: 确认时的 updatedAt}`）：宿主 completionUnread=true 或当前会话 `running` 真→假 时记未读；点行/页面操作时写 doneAck 并清 unread；重跑后 updatedAt 变大旧的确认自然失效。详见 `docs/R211-UNREAD.md`。
 - **键盘**：`Tab` 进列表后 `↑↓` 选、`Enter` 打开、`Shift+F10` 或菜单键等同右键
 
 > **为什么菜单要留一道 `closest()` 判断**：关闭监听挂在 document 的 `pointerdown` 上，而它**会冒泡**。若不判断目标是不是菜单自己，按下菜单项的瞬间菜单就被关了、元素在 `pointerup` 之前消失，「点菜单项没反应」就是这么来的——表头那几项曾经因此整整一版都没生效过。现在 `test/audit.mjs` 有一条回退验证锁住它。

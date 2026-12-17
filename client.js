@@ -120,12 +120,17 @@ function compactRowLimit(rows) {
     // 用时间戳而不是单纯 id，是为了让「会话重跑后又完成」自动重新变未读——
     // 新一轮的 updatedAt 会变大，旧的确认记录自然失效，不用额外清除逻辑。
     const DONE_ACK_KEY = 'dsh-pitwall:done-ack'
+    // R211：插件自己的「未读（已达成）」集合 —— 数组 of sessionId。
+    // 为什么不用宿主 completionUnread 当唯一真源：DSH 自己的规则是「主视图可见且窗口聚焦 + 内容到了」
+    // 就自动 acknowledge（session-status/acknowledge.ts），等于「把会话摆在眼前」就算读过；
+    // 先生要的是「点看板这一行」或「已经在当前会话页面里做了操作（滚动/点击/按键/聚焦…）」才算已读。
+    const UNREAD_KEY = 'dsh-pitwall:unread'
     const PREFIX = 'dsh-pitwall'
 // 面板「开机」时刻：入场动画只在这之后 2.5 秒内播，避免轮询时满屏闪。
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-12-17.06'
+    const BUILD = '2026-12-17.07'
 
     const RAIL_W = 44
     // 窄条一排最多画 10 个槽位（9 颗会话点 + 1 颗「＋N」）。槽位固定，超出时不许悄悄吞掉：
@@ -4845,6 +4850,44 @@ html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitw
       } catch (_) {}
     }
 
+    // R211：插件自己的未读集合（读/写）。数组形式，方便 JSON；只留字符串 id。
+    function readUnreadIds() {
+      try {
+        const raw = window.localStorage.getItem(UNREAD_KEY)
+        if (typeof raw !== 'string' || raw === '') return []
+        const arr = JSON.parse(raw)
+        return Array.isArray(arr) ? arr.filter((x) => typeof x === 'string' && x !== '') : []
+      } catch (_) {
+        return []
+      }
+    }
+    function writeUnreadIds(ids) {
+      try {
+        if (ids.length === 0) window.localStorage.removeItem(UNREAD_KEY)
+        else window.localStorage.setItem(UNREAD_KEY, JSON.stringify(ids))
+      } catch (_) {}
+    }
+    // 把插件自己的未读集合叠到宿主 statusMap 上（返回新 Map/对象；没变化时原样返回）。
+    // 之后所有 phaseOf / buildRows / countsOf 都自然认「已达成」——不用改每个消费方。
+    function withLocalUnread(statusMap, ids) {
+      if (statusMap === undefined || statusMap === null) return statusMap
+      if (!Array.isArray(ids) || ids.length === 0) return statusMap
+      const isMap = typeof statusMap.get === 'function'
+      const getSt = (id) => (isMap ? statusMap.get(id) : statusMap[id])
+      let copy = null
+      for (let i = 0; i < ids.length; i += 1) {
+        const id = ids[i]
+        const st = getSt(id)
+        if (st !== undefined && st !== null && st.completionUnread === true) continue
+        if (copy === null) copy = isMap ? new Map(statusMap) : Object.assign({}, statusMap)
+        const base = st !== undefined && st !== null && typeof st === 'object' ? st : {}
+        const next = Object.assign({}, base, { completionUnread: true })
+        if (isMap) copy.set(id, next)
+        else copy[id] = next
+      }
+      return copy === null ? statusMap : copy
+    }
+
     /**
      * 复制文本。桌面壳里 navigator.clipboard 可能被权限挡住（或不是安全上下文），
      * 所以退回 execCommand；两条都不行就返回 false，让调用方提示「复制失败」而不是假装成功。
@@ -8297,7 +8340,8 @@ function WhaleMark(props) {
       }
 
       const list = useSessions((snapshot) => snapshot)
-      const statusMap = useSessionStatus((snapshot) => snapshot)
+      // R211：宿主状态原样收下（raw），「未读」由插件自己的账本决定（见 unreadLocal / withLocalUnread）
+      const rawStatusMap = useSessionStatus((snapshot) => snapshot)
       let panelCurrent
       if (typeof usePanelInfo === 'function') {
         panelCurrent = usePanelInfo((info) => (info === undefined || info === null ? undefined : info.activePanel))
@@ -8412,6 +8456,91 @@ function WhaleMark(props) {
       // 这里只是让行在宿主下次刷新之前先从屏幕上消失（DSH 的内存列表还没更新）。
       const [trashedNow, setTrashedNow] = React.useState(() => new Set())
       const [doneAck, setDoneAck] = React.useState(readDoneAck)
+      // ── R211：未读（已达成）由插件自己记账 ──────────────────────────────
+      // 只有两种情形算「已读」：① 在看板里手动点这一行（openRow → ackSession）；
+      // ② 当前主视图就是这条会话、且在会话页面上做了操作（滚轮/滚动/点击/按键/输入/窗口聚焦）。
+      // DSH 自带的 completionUnread 在主视图可见+窗口聚焦+内容到了时会自动 acknowledge（等于
+      // 「把会话摆在眼前」就算读过）—— 那个信号仍用来发现「别处完成了」，但不能直接当未读展示；
+      // 所以这里维护插件自己的 unreadLocal（localStorage dsh-pitwall:unread），再用
+      // withLocalUnread 把未读叠回 statusMap，phaseOf / buildRows / 行内动画就都自然认它。
+      const [unreadLocal, setUnreadLocal] = React.useState(readUnreadIds)
+      const prevRunningRef = React.useRef(new Map())
+      const listByIdRef = React.useRef(null)
+      listByIdRef.current = list !== null && list !== undefined ? list.byId : null
+      React.useEffect(() => {
+        if (rawStatusMap === null || rawStatusMap === undefined) return
+        const each = typeof rawStatusMap.forEach === 'function'
+          ? (fn) => rawStatusMap.forEach((st, id) => fn(st, id))
+          : (fn) => { for (const id of Object.keys(rawStatusMap)) fn(rawStatusMap[id], id) }
+        const add = []
+        each((st, id) => {
+          if (st === null || st === undefined) return
+          const wasRunning = prevRunningRef.current.get(id) === true
+          const running = st.running === true
+          if (running) prevRunningRef.current.set(id, true)
+          else prevRunningRef.current.delete(id)
+          // ① 宿主报未读（别处跑完 / 手动标未读）
+          // ② 正在看的这条刚跑完（running 真→假）—— 宿主的 completionUnread 对「可见又聚焦的当前条」
+          //    永远是 false（它把 unread 藏了），所以只能靠这个跳变补记账
+          if ((wasRunning && !running) || st.completionUnread === true) add.push(id)
+        })
+        if (add.length === 0) return
+        setUnreadLocal((prev) => {
+          const set = new Set(prev)
+          let changed = false
+          for (const id of add) if (set.has(id) !== true) { set.add(id); changed = true }
+          if (!changed) return prev
+          const next = [...set]
+          writeUnreadIds(next)
+          return next
+        })
+      }, [rawStatusMap])
+      const statusMap = withLocalUnread(rawStatusMap, unreadLocal)
+      // 算已读（幂等）：写 doneAck[id]=updatedAt（挡住宿主 completionUnread 的回弹）+ 从 unreadLocal 清掉
+      const ackSession = React.useCallback((id) => {
+        if (typeof id !== 'string' || id === '') return
+        const summaries = listByIdRef.current
+        const sum = summaries !== null && summaries !== undefined ? summaries[id] : undefined
+        const upd = sum !== undefined && sum !== null ? sum.updatedAt : undefined
+        if (typeof upd === 'number') {
+          setDoneAck((prev) => {
+            if (prev !== null && prev !== undefined && prev[id] === upd) return prev
+            const next = Object.assign({}, prev)
+            next[id] = upd
+            writeDoneAck(next)
+            return next
+          })
+        }
+        setUnreadLocal((prev) => {
+          if (prev.indexOf(id) < 0) return prev
+          const next = prev.filter((x) => x !== id)
+          writeUnreadIds(next)
+          return next
+        })
+      }, [])
+      // ② 在「当前会话页面」里的操作 → 这一条算已读。看板自己的浮窗/菜单里的操作不算。
+      const currentIdRef = React.useRef(currentId)
+      currentIdRef.current = currentId
+      const ackRef = React.useRef(null)
+      ackRef.current = ackSession
+      React.useEffect(() => {
+        const onAct = (e) => {
+          const id = currentIdRef.current
+          if (typeof id !== 'string' || id === '') return
+          const tgt = e !== undefined && e !== null ? e.target : undefined
+          if (tgt !== undefined && tgt !== null && typeof tgt.closest === 'function'
+            && tgt.closest('[class*="dsh-pitwall"]') !== null) return
+          if (typeof ackRef.current === 'function') ackRef.current(id)
+        }
+        const opts = { capture: true, passive: true }
+        const evs = ['wheel', 'pointerdown', 'keydown', 'input', 'touchstart', 'mousedown', 'scroll']
+        for (const ev of evs) document.addEventListener(ev, onAct, opts)
+        window.addEventListener('focus', onAct)
+        return () => {
+          for (const ev of evs) document.removeEventListener(ev, onAct, opts)
+          window.removeEventListener('focus', onAct)
+        }
+      }, [])
       // 宽度偏好：auto（跟随空间）/ full（强制宽）/ compact（强制窄），存 localStorage
       const [widthPref, setWidthPref] = React.useState(readWidthPref)
       // 用户拖过的宽度（0 = 没拖过，走三档偏好）
@@ -10280,20 +10409,11 @@ if (item.row.phase === 'wait' && avatarCount < 3) {
         const ok = openSession(id)
         if (ok === false) showFlash(t('cannotSwitch'))
         else {
-          // 完成态「点开才清」：点开成功后记下当前 updatedAt，这一条完成态就此确认。
-          // 会话重跑后 updatedAt 变大，记录自动失效，下次完成会重新提醒。
-          const summary = list !== null && list !== undefined && list.byId ? list.byId[id] : undefined
-          const upd = summary !== undefined && summary !== null ? summary.updatedAt : undefined
-          if (typeof upd === 'number') {
-            setDoneAck((prev) => {
-              const next = Object.assign({}, prev)
-              next[id] = upd
-              writeDoneAck(next)
-              return next
-            })
-          }
+          // R211：在看板里手动点这一行 = 已读（写 doneAck + 清 unreadLocal，见 ackSession）。
+          // 会话重跑后 updatedAt 变大，旧的确认记录自动失效，下次完成会重新提醒。
+          ackSession(id)
         }
-      }, [openSession, showFlash, t, list])
+      }, [openSession, showFlash, t, ackSession])
 
       // ── 拖动：只写 transform，不进 React 状态 ──────────────────────────
       const RESIST = 0.25
