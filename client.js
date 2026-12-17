@@ -125,7 +125,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-12-17.05'
+    const BUILD = '2026-12-17.06'
 
     const RAIL_W = 44
     // 窄条一排最多画 10 个槽位（9 颗会话点 + 1 颗「＋N」）。槽位固定，超出时不许悄悄吞掉：
@@ -420,6 +420,10 @@ const BOOT_AT = Date.now()
         widthAuto: '宽度已恢复自动',
         widthNow: '宽度',
         scrollHint: '列表可滚动，上下滚轮看全部',
+        hresizeLabel: '调整面板高度',
+        hresizeTip: '上下拖动调高（双击恢复自动高度）',
+        heightAuto: '高度已恢复自动',
+        heightNow: '高度',
         hitCwd: '目录',
         hitBranch: '分支',
         hitId: 'ID',
@@ -695,6 +699,10 @@ const BOOT_AT = Date.now()
         widthAuto: 'Width reset to auto',
         widthNow: 'Width',
         scrollHint: 'Scroll the list to see everything',
+        hresizeLabel: 'Resize panel height',
+        hresizeTip: 'Drag up/down to resize height (double-click to reset height)',
+        heightAuto: 'Height reset to auto',
+        heightNow: 'Height',
         hitCwd: 'dir',
         hitBranch: 'branch',
         hitId: 'ID',
@@ -941,6 +949,13 @@ const BOOT_AT = Date.now()
 .${PREFIX}-card[data-dock="right"] .${PREFIX}-resizer:hover{background:linear-gradient(270deg,transparent,rgba(127,217,180,.18))}
 /* 拖动中：整条卡片都显示「抓着」的光标（头部按钮之外的地方也能拖，光标别还停在 grab） */
 .${PREFIX}-node[data-dragging="1"],.${PREFIX}-node[data-dragging="1"] .${PREFIX}-head{cursor:grabbing}
+/* R210：底部高度把手 —— 5px 热区：底栏 padding-bottom 9px、按钮负 margin 占掉 4px，还剩 5px 空带；
+   把手(z-index 8)正好贴在这条空带里，不会挡住底栏按钮。中段 36×3 横条悬停/聚焦时亮起。 */
+.${PREFIX}-hresizer{position:absolute;left:12px;right:12px;bottom:0;height:5px;cursor:ns-resize;z-index:8;background:transparent;touch-action:none}
+.${PREFIX}-hresizer::before{content:'';position:absolute;left:50%;bottom:1px;width:36px;height:3px;transform:translateX(-50%);border-radius:2px;background:var(--pw-scroll-thumb,rgba(140,150,160,.55));opacity:0;transition:opacity var(--pw-dur-1) linear}
+.${PREFIX}-card:hover .${PREFIX}-hresizer::before,.${PREFIX}-hresizer:hover::before,.${PREFIX}-hresizer:focus-visible::before{opacity:.62}
+.${PREFIX}-hresizer:focus-visible{outline:2px solid var(--dsw-alias-brand-primary,#1476ff);outline-offset:var(--pw-focus-offset-tight);border-radius:4px}
+.${PREFIX}-hresizer:hover{background:linear-gradient(0deg,rgba(127,217,180,.16),transparent)}
 .${PREFIX}-rail,.${PREFIX}-card{pointer-events:auto;box-sizing:border-box;font:inherit;background:var(--dsw-alias-card-fill,#fff);border:1px solid var(--dsw-alias-border-l2,var(--pw-tint-line));box-shadow:inset 0 0 0 1px var(--pw-tint-soft),0 6px 20px rgb(0 0 0 / .4)}
 .${PREFIX}-rail{display:flex;flex-direction:column;align-items:center;gap:6px;width:${RAIL_W}px;padding:9px 0;border-radius:12px;user-select:none;cursor:grab;touch-action:none;position:relative}
 .${PREFIX}-rail:hover{box-shadow:inset 0 0 0 1px var(--pw-tint-line),0 8px 26px rgb(0 0 0 / .48)}
@@ -5005,6 +5020,22 @@ const tok = r.state !== null && r.state !== undefined && r.state.total > 0 ? Str
         else window.localStorage.removeItem(DRAGW_KEY)
       } catch (_) {}
     }
+    /** R210（先生）：上下高度也要能调 —— 拖出来的面板高度（px）。0 = 自动（按内容长，最高 100vh-20px）。 */
+    const DRAGH_KEY = 'dsh-pitwall:dragh'
+    const DRAG_MIN_H = 220
+    function readDragH() {
+      try {
+        const n = Number(window.localStorage.getItem(DRAGH_KEY))
+        if (Number.isFinite(n) && n >= DRAG_MIN_H && n <= 4000) return Math.round(n)
+      } catch (_) {}
+      return 0
+    }
+    function writeDragH(v) {
+      try {
+        if (v > 0) window.localStorage.setItem(DRAGH_KEY, String(Math.round(v)))
+        else window.localStorage.removeItem(DRAGH_KEY)
+      } catch (_) {}
+    }
     
     /** 宽度偏好：auto（跟随空间）/ full（强制宽）/ compact（强制窄）。 */
     function readWidthPref() {
@@ -8385,6 +8416,8 @@ function WhaleMark(props) {
       const [widthPref, setWidthPref] = React.useState(readWidthPref)
       // 用户拖过的宽度（0 = 没拖过，走三档偏好）
       const [dragW, setDragW] = React.useState(readDragW)
+      // R210：用户拖过的面板高度（0 = 自动，按内容长）
+      const [dragH, setDragH] = React.useState(readDragH)
       // 是否正在拖拽调宽：只用来切 data-dragging（关过渡），不是每帧变量
       const [resizing, setResizing] = React.useState(false)
       // 给 place() 用的镜像：place 在 effect 闭包里，读不到最新 state
@@ -8432,6 +8465,13 @@ function WhaleMark(props) {
 
       const railRef = React.useRef(null)
       const cardRef = React.useRef(null)
+      // R210：cardRef 指的是外层 .node（宽度载体）；高度要写在内层 .card 上（它是 flex 列，
+      // 有 max-height:calc(100vh-20px)，body 才能跟着缩）。取内层元素的唯一出口：
+      const cardElOf = () => {
+        const node = cardRef.current
+        if (node === null || node === undefined) return null
+        return typeof node.querySelector === 'function' ? node.querySelector('.' + PREFIX + '-card') : null
+      }
       const searchRef = React.useRef(null)
       const hintLeft = React.useRef(null)
       const hintRight = React.useRef(null)
@@ -8729,6 +8769,108 @@ function WhaleMark(props) {
         event.preventDefault()
         event.stopPropagation()
         resetWidthAuto()
+      }
+      // ── R210：上下高度可调 ─────────────────────────────────────────────────
+      // 拖「底部边缘」那 8px 的把手：顶边不动、底边跟着指针上下走。
+      // 高度记住在 dsh-pitwall:dragh（0 = 自动，按内容长，最高 100vh-20px）。
+      // 键盘：↑/↓ 每次 ±16（Shift ±4，方向＝把底边往哪拖），End 最高，Home/双击 回自动。
+      const heightBounds = (top) => ({ min: DRAG_MIN_H, max: Math.max(DRAG_MIN_H, Math.round(vh - top - 8)) })
+      const commitHeight = (h) => {
+        setDragH(h)
+        writeDragH(h)
+      }
+      const resetHeightAuto = () => {
+        setDragH(0)
+        writeDragH(0)
+        showFlash(t('heightAuto'))
+      }
+      // 垂直拖动的起点：「居中」先落成具体的 top（顶边钉住），否则一改高度整块跟着定心上下跳。
+      const anchorTopForHeight = () => {
+        const el = cardElOf()
+        const rect = el !== null && el !== undefined ? el.getBoundingClientRect() : null
+        const top = rect !== null ? Math.round(rect.top) : (dock.center ? 8 : dock.top)
+        if (dock.center) {
+          const nd = { side: dock.side, center: false, top }
+          setDock(nd)
+          writeDock(nd)
+        }
+        return top
+      }
+      const onHeightResizerKeyDown = (event) => {
+        const k = event.key
+        if (k !== 'ArrowUp' && k !== 'ArrowDown' && k !== 'Home' && k !== 'End') return
+        event.preventDefault()
+        event.stopPropagation()
+        if (k === 'Home') { resetHeightAuto(); return }
+        const el = cardElOf()
+        const rect = el !== null && el !== undefined ? el.getBoundingClientRect() : null
+        const cur = dragH > 0 ? dragH : (rect !== null ? Math.round(rect.height) : DRAG_MIN_H)
+        const top = rect !== null ? Math.round(rect.top) : (dock.center ? 8 : dock.top)
+        const b = heightBounds(top)
+        if (k === 'End') {
+          if (b.max !== cur) { if (dock.center) anchorTopForHeight(); commitHeight(b.max); showFlash(t('heightNow') + ' ' + b.max + 'px') }
+          return
+        }
+        const step = event.shiftKey ? 4 : 16
+        const next = Math.max(b.min, Math.min(b.max, Math.round(cur + (k === 'ArrowDown' ? step : -step))))
+        if (next === cur) return
+        if (dock.center) anchorTopForHeight()
+        commitHeight(next)
+        showFlash(t('heightNow') + ' ' + next + 'px')
+      }
+      const onHeightResizerDoubleClick = (event) => {
+        event.preventDefault()
+        event.stopPropagation()
+        resetHeightAuto()
+      }
+      const startHeightResize = (event) => {
+        if (event.button !== 0) return
+        try { event.preventDefault(); event.stopPropagation() } catch (_) {}
+        const el = cardElOf()
+        if (el === null || el === undefined) return
+        const rect = el.getBoundingClientRect()
+        const prevDock = { side: dock.side, center: dock.center, top: dock.top }
+        const wasCentered = dock.center === true
+        const top = Math.round(rect.top)
+        if (wasCentered) {
+          const nd = { side: dock.side, center: false, top }
+          setDock(nd)
+          writeDock(nd)
+        }
+        const startY = event.clientY
+        const startH = Math.round(rect.height)
+        const b = heightBounds(top)
+        let lastH = startH
+        const onMove = (e) => {
+          const next = Math.round(startH + (e.clientY - startY))
+          lastH = Math.max(b.min, Math.min(b.max, next))
+          el.style.height = lastH + 'px'
+        }
+        let done = false
+        const cleanup = () => {
+          window.removeEventListener('pointermove', onMove)
+          window.removeEventListener('pointerup', finish)
+          window.removeEventListener('pointercancel', finish)
+          setResizing(false)
+          resizingRef.current = false
+        }
+        const finish = () => {
+          if (done) return
+          done = true
+          cleanup()
+          if (lastH === startH) {
+            // 零位移：只是点了一下，把「居中」落回去（别因为点了一下把手就变成固定 top）
+            if (wasCentered) { setDock(prevDock); writeDock(prevDock) }
+            return
+          }
+          commitHeight(lastH)
+          showFlash(t('heightNow') + ' ' + lastH + 'px')
+        }
+        resizingRef.current = true
+        setResizing(true)
+        window.addEventListener('pointermove', onMove)
+        window.addEventListener('pointerup', finish)
+        window.addEventListener('pointercancel', finish)
       }
       const startResize = (event) => {
         try {
@@ -10169,6 +10311,14 @@ if (item.row.phase === 'wait' && avatarCount < 3) {
         // 拖拽中不写：同上，用旧 state 会打回用户拖出来的宽度
         if (el !== null && el !== undefined && !resizingRef.current) el.style.width = Math.round(w) + 'px'
       }
+      // R210：面板高度 —— dragH>0 固定 px（窗口变矮时夹到 vh-20），=0 时清掉内联高度回到按内容自动长
+      const applyHeight = () => {
+        if (resizingRef.current) return
+        const el = cardElOf()
+        if (el === null || el === undefined) return
+        const want = dragH > 0 ? Math.round(Math.min(dragH, Math.max(DRAG_MIN_H, vh - 20))) + 'px' : ''
+        if (el.style.height !== want) el.style.height = want
+      }
       const scheduleWrite = (el, x, y) => {
         pendingRef.current = { el, x, y }
         if (rafRef.current !== 0) return
@@ -10179,7 +10329,8 @@ if (item.row.phase === 'wait' && avatarCount < 3) {
       React.useLayoutEffect(() => {
         applyWidth(railRef.current, RAIL_W)
         applyWidth(cardRef.current, cardWOf(mode, vw, dragW, dock.side, sidebarEdge, READING_RESERVE))
-      }, [expanded, mode, vw])
+        applyHeight()
+      }, [expanded, mode, vw, dragH, vh])
 
       const setHint = (side) => {
         const l = hintLeft.current
@@ -11469,6 +11620,23 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
               onDoubleClick: onResizerDoubleClick,
               onKeyDown: onResizerKeyDown,
             }),
+            // R210：底部 8px 高度把手（只满宽态给）—— 上下拖调高，键盘 ↑/↓、双击回自动
+            mode === 'full'
+              ? h('i', {
+                className: PREFIX + '-hresizer',
+                role: 'separator',
+                'aria-orientation': 'horizontal',
+                'aria-label': t('hresizeLabel'),
+                'aria-valuemin': DRAG_MIN_H,
+                'aria-valuemax': Math.max(DRAG_MIN_H, Math.round(vh - 20)),
+                'aria-valuenow': Math.round(dragH > 0 ? dragH : (sizes.card || 0)),
+                tabIndex: 0,
+                title: t('hresizeTip'),
+                onPointerDown: startHeightResize,
+                onDoubleClick: onHeightResizerDoubleClick,
+                onKeyDown: onHeightResizerKeyDown,
+              })
+              : null,
             // 重命名浮层：卡片内居中，回车提交 / Esc 取消 / 失焦提交
             renaming !== null && renaming !== undefined
               ? h('div', { className: PREFIX + '-rename', key: 'rename' },

@@ -194,12 +194,13 @@
 - 停靠位置（贴哪边 / 是否居中 / 纵向像素）存在 `localStorage` 的 `dsh-pitwall:dock`，刷新与重启都保留。
 - 拖完松手不会误触展开/收起（拖完紧跟着的 click 被 `suppressClick` 吞掉，标题单击照常开菜单）；按在分段按钮和 `×` 上不会被当成拖动。
 
-## 调宽与滚动列表（第 209 轮）
+## 调宽、调高与滚动列表（第 209–210 轮）
 
 - **调宽把手**：贴在「非停靠那一侧」内缘（贴左时在右缘、贴右时在左缘）。热区从 6px 加到 **12px**，悬停/聚焦/拖动时亮起一根 4×30px 的竖条（`::before`）——旧版只有 6px 透明热区，几乎点不中。
 - **键盘可调**：把手是 `role="separator"` + `tabIndex=0` + `aria-valuemin/max/now`；`←/→` 每次 ±16px（`Shift` ±4px，方向＝把把手往哪边拖），`End` 到可用最宽，`Home` 或**双击**恢复自动宽（清掉 `dsh-pitwall:dragw`）。松手/按键会 flash 一句「宽度 N px」。
 - **可用空间夹紧**：`resizeBounds()` 用与 `cardWidthOf` 相同的 `avail − READING_RESERVE` 算 room，`min = min(264, room)`、`max = max(80, min(460, room))` —— 旧版死夹 264~460，窄窗口一拖就把卡片顶出窗口。
 - **列表改滚动条**：满宽 / 周期视图 / 搜索一律**全量渲染** `allRows`（置顶 + 周期 + 其余；`limit = allRows.length`），`body` 是唯一滚动容器；底栏的「另有 N · 展开 / 收起」整套删掉（`MORE_BATCH` 分批只留给 compact 窄档）。120 条会话一次铺出、滚动条加宽到 10px 并带轨道底色、`overscroll-behavior:contain`。滚动位置复位/锚定仍按第 163/164 轮：换内容（搜索/筛选/范围/形态）回顶，同一内容里行集变化按布局表补差。
+- **上下高度可调（第 210 轮，先生「现在面板上下高度不可以调」）**：`.card` 底边贴一条 5px 的 `.dsh-pitwall-hresizer`（占底栏 `padding-bottom` 9px 里没被按钮负 margin 占掉的那 5px，`z-index:8`，不挡底栏按钮），中段 36×3 横条悬停/聚焦时亮起。拖它＝改 `dsh-pitwall:dragh`（px，0＝自动按内容长；`DRAG_MIN_H=220`，上限＝`vh − top − 8`，窗口变矮时 `applyHeight()` 夹到 `vh−20`）。**拖动时顶边钉住**：若当前是居中态，先落成 `dock.center=false, top=当前 top`（不然一改高度整块跟着定心上下跳）；零位移（只点一下把手）把居中态还原。键盘：`↑/↓` ±16（`Shift` ±4，方向＝把底边往哪拖）、`End` 到可用最高、`Home`/双击回自动；`role=separator` + `aria-orientation=horizontal` + value 三件套，flash「高度 N px / 高度已恢复自动」。**坑**：`cardRef` 指的是外层 `.node`（宽度载体），高度必须写在内层 `.card` 上（`cardElOf()`），写错层内层 auto 高度不跟；flash 条在卡片流内占 25px，量「自动高度」要等 flash 消失。`test/height-resize-r210.mjs` 14 条。
 
 ## 动效
 
@@ -304,6 +305,8 @@
 **点开别区会话把置顶/更早整组筛没（第 208 轮，先生）**：「本工作区」的范围取当前会话的 `cwd`。点开新目录里的会话（如 `D:\dsh插件开发`，只有 2 条）后，别区的置顶与更早整组被 cwd 过滤没 —— 同一份 241 条会话按当前会话切成两套「版本」（截图① 70+171、截图② 144+97，都等于 241）；不是真的有两套记录。修：① `showAll` 默认改 `true`（全部工作区）；② 旧版隐式默认的 `dsh-pitwall:showall=0` 在挂载时一次性迁移为 `1`（`dsh-pitwall:scope-default-v2` 标记，之后用户手动点回「本工作区」不再被改）；③ `buildRows` 的 cwd 过滤放行置顶行（`pinnedNow`），`otherScopeCount` 同步扣掉它们；④ 两个范围按钮加 `title` 说明「本工作区」= 当前会话所在目录。`test/scope-all-r208.mjs` 15 条。
 
 **窗口手感与滚动列表（第 209 轮，先生）**：① 表头整条都能起拖（含标题文字；旧版只剩 10px 三点把手，标题区被 stopPropagation 挡住 + startDrag 排掉 role=button）；② 贴边判定改「卡片中心在窗口哪半边」（±24px 回差），拖动中一直亮目标侧提示线，松手就贴那一侧（去掉「甩动改边」，不再亮左贴右）；③ Esc 取消拖动原样回退；④ 调宽把手 6→12px 热区 + 悬停亮竖条、role=separator 可键盘（←/→ ±16、Shift ±4、End 最宽、Home/双击回自动宽）、夹紧到可用空间；⑤ 满宽/周期/搜索**全量渲染**（`limit = allRows.length`），删掉「另有 N · 展开 / 收起」，`.body` 滚动条加宽到 10px 带轨道底。新增 `test/interaction-r209.mjs` 15 条；`show-all-r204` / `period-cap` / `period-count` / `pin-visible` / `scroll-body` / `scroll-reset` / `period-budget-r202` / `period-run-r201` 按新口径改。
+
+**面板上下高度可调（第 210 轮，先生）**：底部 5px `.dsh-pitwall-hresizer`（不挡底栏按钮）+ 中段 36×3 横条；拖底边上下改高度、顶边钉住（居中态先落成固定 top）、`dsh-pitwall:dragh` 落盘、`DRAG_MIN_H=220`、上限 `vh − top − 8`、键盘 ↑/↓ ±16（Shift ±4）/ End / Home 与双击回自动。`cardRef` 是外层 node，高度写内层 `.card`（`cardElOf()`）。新增 `test/height-resize-r210.mjs` 14 条。
 
 **省电**：token 轮询与会话栏兜底测量（3s）在页面隐藏时**彻底停掉定时器**（不是空转 return），切回来立刻补一次再恢复，所以切回 DSH 看到的是新数据、不用等一个周期。收起态不轮询 token。
 
