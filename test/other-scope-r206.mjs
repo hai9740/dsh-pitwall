@@ -37,7 +37,8 @@ const { page } = await openBoard({
   beforeMount: async (p) => {
     await p.evaluate(() => {
       localStorage.clear()
-      for (const [k, v] of Object.entries({ expanded: '1', hinted: '1', width: 'full', skin: 'neutral', filter: 'all' })) localStorage.setItem('dsh-pitwall:' + k, v)
+      // R208 起默认范围是「全部」；本组测的是「本工作区」口径下的「其他工作区 N」，显式种上 showall=0。
+      for (const [k, v] of Object.entries({ expanded: '1', hinted: '1', width: 'full', skin: 'neutral', filter: 'all', showall: '0' })) localStorage.setItem('dsh-pitwall:' + k, v)
       window.__current = 'CUR1'
     })
     await p.evaluate((arg) => window.__set(arg.ids, arg.byId, new Map()), { ids, byId })

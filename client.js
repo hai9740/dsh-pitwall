@@ -125,7 +125,7 @@ function compactRowLimit(rows) {
 const BOOT_AT = Date.now()
     // 构建标记（改代码时顺手更新，两边要一起改）：DSH 缓存客户端模块时，靠它确认加载的是哪一版。
     // 在开发者工具里看 .dsh-pitwall-node 的 data-build 就知道。
-    const BUILD = '2026-12-17.02'
+    const BUILD = '2026-12-17.04'
 
     const RAIL_W = 44
     // 窄条一排最多画 10 个槽位（9 颗会话点 + 1 颗「＋N」）。槽位固定，超出时不许悄悄吞掉：
@@ -148,6 +148,9 @@ const BOOT_AT = Date.now()
         // 深夜才出现的一句：只在「恰好没有会话可看」的时候说，不打扰。
         scopeWorkspace: '本工作区',
         scopeAll: '全部',
+        // R208：范围按钮的说明 —— 「本工作区」= 当前会话所在目录（跟着点开的会话走）。
+        scopeWorkspaceTip: '只看当前会话所在目录的会话（点开别区的会话会跟着换）',
+        scopeAllTip: '所有工作区的会话都显示（默认）',
         collapse: '收起',
         refresh: '刷新',
         // 导出 CSV 的状态列：不能复用分组标题（「要你管」带情绪、「更早」是时间词），
@@ -438,6 +441,8 @@ const BOOT_AT = Date.now()
         empty: 'Quiet in here — start a session and it will show up',
         scopeWorkspace: 'This workspace',
         scopeAll: 'All',
+        scopeWorkspaceTip: 'Only sessions in the current session’s directory (follows the session you open)',
+        scopeAllTip: 'Sessions from every workspace (default)',
         collapse: 'Collapse',
         refresh: 'Refresh',
         csvScopeView: 'view',
@@ -4587,6 +4592,23 @@ html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitw
       } catch (_) {}
     }
 
+    // ── R208：默认范围从「本工作区」改成「全部工作区」─────────────────────────
+    // 为什么：本工作区 = 当前会话的 cwd。它跟着「点开的那个会话」走 —— 点开别区
+    // （尤其新目录里只有 1 条会话的）会话，整张板只剩那个区的 1~2 条，
+    // 置顶/更早整组消失（先生 12-17 截图）。旧版默认写进 localStorage 的
+    // showall=0 是隐式默认、不是用户的选择，升级后一次性翻成 1；
+    // 之后用户手动点「本工作区」仍会照常记住（scopeTo 会写回 0）。
+    // 测试夹具（window.__set 存在）不迁移 —— 它们显式种 showall=0 是在测本工作区口径。
+    const SCOPE_KEY = 'dsh-pitwall:showall'
+    const SCOPE_DEFAULT_V2_KEY = 'dsh-pitwall:scope-default-v2'
+    function migrateScopeDefaultV2() {
+      try {
+        if (window.localStorage.getItem(SCOPE_DEFAULT_V2_KEY) === '1') return
+        window.localStorage.setItem(SCOPE_DEFAULT_V2_KEY, '1')
+        if (window.localStorage.getItem(SCOPE_KEY) === '0') window.localStorage.setItem(SCOPE_KEY, '1')
+      } catch (_) {}
+    }
+
     /** 第 197 轮：状态分组的折叠表（{wait:true}），只记 true 的档；缺省展开。 */
     function readGroupFold() {
       try {
@@ -6201,6 +6223,11 @@ const PROVIDER_NAME = {
       // R198：多词 AND 搜索——空格分词后每个词都要命中（任一字段）。单词行为不变。
       const queryTerms = query === '' ? [] : query.split(/\s+/).filter(Boolean)
       let rows = []
+      // R208：置顶是用户亲手挑的跨工作区「一直要看」的行。它是全局的（localStorage），
+      // 不能因为当前会话切到别的工作区就被「本工作区」筛掉 —— 那正是先生截图里
+      // 「点开一个别区会话，置顶整组没了」的一半原因。这里读一次，两处（cwd 过滤、
+      // @pin 搜索）共用同一份名单。
+      const pinnedNow = new Set(readPinned())
       // 未过滤的各档计数（给筛选 chip 用），随遍历一起统计，避免二次全量扫
       const tally = { run: 0, wait: 0, fail: 0 }
       // 演示会话要从「已经通过过滤的行」里挑：早先在这里预挑 id、没走 cwd 过滤，
@@ -6289,10 +6316,11 @@ const PROVIDER_NAME = {
           // R207（先生 00:12）：本工作区筛选不能把「别区还在跑/等我/失败」的会话藏掉 ——
           // 「我开发 Magpie 性能跟踪插件和这个看板对话明明在跑」都是 default-workspace，被 cwd 过滤后
           // 整块板一条「在跑」都没有。带周期标签的也别区行同样保留（季度那个任务就是这么没的）。
+          // R208（先生 11:xx 截图）：置顶同理 —— 用户亲手置顶的会话不该随「当前会话在哪个目录」消失。
           const ep = effectivePhaseOf(id, basePhase)
           const hot = ep === 'wait' || ep === 'fail' || ep === 'run'
           const tagged = periodTagIds !== undefined && periodTagIds !== null && typeof periodTagIds.has === 'function' && periodTagIds.has(id)
-          if (!hot && !tagged) continue
+          if (!hot && !tagged && pinnedNow.has(id) !== true) continue
         }
         // ── 计票必须放在搜索过滤**之前**（第 51 轮修）──────────────
         // 可预测评审第 50 轮的实测：
@@ -6566,8 +6594,7 @@ const PROVIDER_NAME = {
       // 状态前缀过滤（@pin / @done）：在排序后的结果上再筛一道
     if (onlyState === 'pin') {
       // 直接读落盘的置顶列表：prevOrder 只在本次会话内点过置顶后才有值，刷新后是空的
-      const pinnedSet = new Set(readPinned())
-      rows = rows.filter((r) => pinnedSet.has(r.id))
+      rows = rows.filter((r) => pinnedNow.has(r.id))
     } else if (onlyState === 'done') {
       rows = rows.filter((r) => r.phase === 'done')
     }
@@ -8231,7 +8258,10 @@ function WhaleMark(props) {
         && (typeof window.__set === 'function' || !navigator.userAgent)
       const [expanded, setExpandedRaw] = React.useState(() => (__pitwallHarness ? readFlag(EXPAND_KEY, false) : true))
       const setExpanded = React.useCallback((value) => { if (__pitwallHarness) setExpandedRaw(value) }, [])
-      const [showAll, setShowAll] = React.useState(() => readFlag('dsh-pitwall:showall', false))
+      // R208（先生 12-17）：默认范围 = 全部工作区。旧默认「本工作区」跟着当前会话的
+      // cwd 走，点开别的会话（尤其刚建的新目录）会把置顶/更早整组筛没 → 像两块板子
+      // 「两个会话版本」。默认全部后，怎么点行都不换名单；要只看本区仍可点「本工作区」。
+      const [showAll, setShowAll] = React.useState(() => readFlag(SCOPE_KEY, true))
       const [dock, setDock] = React.useState(readDock)
       const [{ vw, vh }, setViewport] = React.useState(viewport)
       const [sidebarEdge, setSidebarEdge] = React.useState(() => sidebarRight())
@@ -9883,6 +9913,8 @@ if (item.row.phase === 'wait' && avatarCount < 3) {
           // 它们不再是「点全部才多出来」的那份，必须从 otherScopeCount 里扣掉，账才对得上。
           if (ophase === 'wait' || ophase === 'fail' || ophase === 'run') continue
           if (periodTagIds.has(oid)) continue
+          // R208：置顶行在本工作区也画（见 buildRows 的 cwd 过滤），同样不算「点全部才多出来」。
+          if (pinnedSet.has(oid)) continue
           if (os.blank === true && ophase === 'idle' && oid !== currentId) continue
           otherN += 1
         }
@@ -11386,8 +11418,8 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
               h(
                 'div',
                 { className: PREFIX + '-seg', role: 'group', 'aria-label': t('scopeGroup') },
-                h('button', { type: 'button', 'data-on': showAll ? undefined : '1', 'aria-pressed': showAll ? 'false' : 'true', onClick: () => scopeTo('workspace') }, t('scopeWorkspace')),
-                h('button', { type: 'button', 'data-on': showAll ? '1' : undefined, 'aria-pressed': showAll ? 'true' : 'false', onClick: () => scopeTo('all') }, t('scopeAll')),
+                h('button', { type: 'button', title: t('scopeWorkspaceTip'), 'data-on': showAll ? undefined : '1', 'aria-pressed': showAll ? 'false' : 'true', onClick: () => scopeTo('workspace') }, t('scopeWorkspace')),
+                h('button', { type: 'button', title: t('scopeAllTip'), 'data-on': showAll ? '1' : undefined, 'aria-pressed': showAll ? 'true' : 'false', onClick: () => scopeTo('all') }, t('scopeAll')),
               ),
               // 周期视图开关（第 168 轮）：按状态 ↔ 按周期。只在满宽模式下有意义，
               // 中间态/窄条本来就不分组；但按钮常驻，用户不用先切宽度再找入口。
@@ -12727,13 +12759,18 @@ compactW: mode === 'compact',
       // 省掉「第一次点改名时服务还没起」的时序问题。少写它功能也能用，写了更稳。
       inject: ['slots', 'locale', 'sessions'],
       // 测试钩子：纯计算函数，生产环境没人调用，便于离线验证贴边四种边界
-      __test: { shouldCompactRow,  computeSidebarRight, cardWidthOf, PHASE_ORDER, makeLocalizer, DICT, waitLabel, shouldRetryPrimary, ROUTE_RETRY_MS, buildRows, modeOf, COMPACT_W, COMPACT_ROWS, compactRowLimit, groupRows, activityOf, STALL_MS, verdictOf, ctxRatio, readHidden, writeHidden, copyText, csvEscape, HIDDEN_KEY, Row, writeRouteUrl, postJson, getJson, sameIdSet, sameStateMap, ACTIVE_ARCHIVED, ARCHIVE_AVAILABLE, runSpeedLevel, speedRateOf, readStatePayload, SPEED_BOUNDS, SPEED_MULT, tokenTip, makeLocalizer, READING_RESERVE },
+      __test: { shouldCompactRow,  computeSidebarRight, cardWidthOf, PHASE_ORDER, makeLocalizer, DICT, waitLabel, shouldRetryPrimary, ROUTE_RETRY_MS, buildRows, modeOf, COMPACT_W, COMPACT_ROWS, compactRowLimit, groupRows, activityOf, STALL_MS, verdictOf, ctxRatio, readHidden, writeHidden, copyText, csvEscape, HIDDEN_KEY, Row, writeRouteUrl, postJson, getJson, sameIdSet, sameStateMap, ACTIVE_ARCHIVED, ARCHIVE_AVAILABLE, runSpeedLevel, speedRateOf, readStatePayload, SPEED_BOUNDS, SPEED_MULT, tokenTip, makeLocalizer, READING_RESERVE, migrateScopeDefaultV2, SCOPE_KEY, SCOPE_DEFAULT_V2_KEY },
 
       apply(ctx) {
         let fallback = zh
         try {
           if (typeof navigator !== 'undefined' && typeof navigator.language === 'string'
             && !/^zh/i.test(navigator.language)) fallback = en
+        } catch (_) {}
+
+        // R208：旧版隐式默认（showall=0）一次性迁移到「全部」；夹具不迁移。
+        try {
+          if (typeof window.__set !== 'function') migrateScopeDefaultV2()
         } catch (_) {}
 
         try {

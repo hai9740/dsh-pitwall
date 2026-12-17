@@ -1,7 +1,7 @@
 {
-  "at": "2026-12-16T18:07:05.058Z",
-  "groups": 105,
-  "pass": 1637,
+  "at": "2026-12-17T05:03:38.119Z",
+  "groups": 106,
+  "pass": 1652,
   "perGroup": [
     {
       "name": "toc-halfbroken",
@@ -526,6 +526,11 @@
     {
       "name": "visible-active-r207",
       "pass": 9,
+      "ok": true
+    },
+    {
+      "name": "scope-all-r208",
+      "pass": 15,
       "ok": true
     }
   ]
