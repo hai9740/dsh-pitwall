@@ -320,6 +320,8 @@
 
 **整页样式重算降本（第 216 轮，先生）**：接「💬 为什么dsh还是卡」的结论再采样（R215 后 60s：Task 41.3s、Script 5.2s、RecalcStyle 8.3s/1660 次；本插件 Board 60s 仅 85ms inclusive）。Trace 显示 4 次整页 UpdateLayoutTree（7539~7540 元素）占 3.72s/4.2s，前因是 React `commitDeletionEffectsOnFiber` 触发 `:has()` 失效（DSH 聊天，改不了触发源）；本插件 1048 条规则/2816 节点参与每次重算，html 上 `dsh-pitwall-idle` 类切换实测 517ms（禁本表 207ms）。修：① 删掉 client.js 里误注入的「皮肤预览页」CSS（106 条，含裸 html,body/h2/* 全局污染；1048→943 条），box-sizing 只作用本插件节点/菜单；② idle 类改挂 `.dsh-pitwall-node`，静置/唤醒不再整页重算。新增 test/perf-r216.mjs 15 条；idle-pause-r199 改查节点类。详见 docs/R216-PERF.md。
 
+**离屏紧凑行跳过重算（第 217 轮，先生）**：R216 后复测（61715，build .07）安静 45s 只剩 Task 4.7s，但流式更新时整页重算 224.5ms；活宿主 254 行里紧凑行 19.6×207、带 kidbtn 22×33、非紧凑 44×14，本插件元素占文档一半。改：只给 `[data-compact="1"]` 紧凑行开 `content-visibility:auto`，fallback=内容盒 15.6 / 18（带 data-kids=1），非紧凑行不动；活宿主重测行高分布不变、scrollHeight 6474（原 6478）、整页重算 224.5→132ms（−41%）。新增 test/perf-r217.mjs 10 条。详见 docs/R217-PERF.md。
+
 **省电**：token 轮询与会话栏兜底测量（3s）在页面隐藏时**彻底停掉定时器**（不是空转 return），切回来立刻补一次再恢复，所以切回 DSH 看到的是新数据、不用等一个周期。收起态不轮询 token。
 
 **轮询间隔只降不升**（真机量过：宿主冷扫描 240 个会话 500~650ms，缓存命中约 200ms）：

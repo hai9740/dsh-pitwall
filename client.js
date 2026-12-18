@@ -47,7 +47,7 @@ function compactRowLimit(rows) { let active = 0
     const UNREAD_KEY = 'dsh-pitwall:unread'
     const PREFIX = 'dsh-pitwall'
 const BOOT_AT = Date.now()
-    const BUILD = '2026-12-18.07'
+    const BUILD = '2026-12-18.11'
     const RAIL_W = 44
     const RAIL_MAX_DOTS = 10
     const CARD_MAX_W = 344
@@ -105,6 +105,8 @@ const BOOT_AT = Date.now()
 .${PREFIX}-row[data-compact="1"] .${PREFIX}-ttl{font-size:11.5px;line-height:1.25;opacity:.92}
 .${PREFIX}-row[data-compact="1"]:hover .${PREFIX}-ttl{opacity:1}
 .${PREFIX}-row[data-compact="1"] .${PREFIX}-dot{transform:scale(.78)}
+.${PREFIX}-row[data-compact="1"]{content-visibility:auto;contain-intrinsic-size:auto 15.6px}
+.${PREFIX}-row[data-compact="1"][data-kids="1"]{contain-intrinsic-size:auto 18px}
 .${PREFIX}-railstat{display:flex;flex-direction:column;align-items:center;gap:2px;line-height:1;position:relative}
 .${PREFIX}-railstat-main{all:unset;display:flex;flex-direction:column;align-items:center;gap:2px;min-width:24px;min-height:24px;justify-content:center;cursor:pointer;border-radius:6px}
 .${PREFIX}-railstat-main:focus-visible{outline:2px solid var(--dsw-alias-brand-primary,#1476ff);outline-offset:var(--pw-focus-offset)}
@@ -2571,7 +2573,7 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
       const detailText = (row.cwd === '' ? row.title : row.title + '\n' + row.cwd)
         + (state !== null && state !== undefined ? '\n' + tokenTip(state, t) : '')
       return h('div', { className: PREFIX + '-row', style: { '--row-i': String(typeof props.bootIndex === 'number' ? props.bootIndex : 0) }, ref: (el) => { if (typeof registerRow === 'function') registerRow(row.id, el)
-          }, 'data-cur': row.isCurrent ? '1' : undefined, 'data-rowid': row.id, 'data-phase': eff, 'data-spd': eff === 'run' ? String(spd) : undefined, 'data-fail': eff === 'fail' ? '1' : undefined, 'data-done': eff === 'done' ? '1' : undefined, 'data-fresh': eff === 'done' && doneFresh ? '1' : undefined, 'data-waited': waitedLong ? '1' : undefined, 'data-stall': activity.kind === 'stalled' ? '1' : undefined, 'data-compact': shouldCompactRow(row, narrow) ? '1' : undefined, 'data-narrow': narrow === true ? '1' : undefined, 'data-compact-w': compactW === true ? '1' : undefined, 'data-settle': showSettle ? '1' : undefined, role: 'listitem', tabIndex: tabIndex, 'aria-label': label, 'aria-current': row.isCurrent ? 'true' : undefined, title: row.cwd === '' ? row.title : row.title + '\n' + row.cwd, onClick: () => onOpen(row.id), onFocus: () => { if (typeof props.onFocus === 'function') props.onFocus(row.id) }, onContextMenu: (event) => { event.preventDefault()
+          }, 'data-cur': row.isCurrent ? '1' : undefined, 'data-rowid': row.id, 'data-phase': eff, 'data-spd': eff === 'run' ? String(spd) : undefined, 'data-fail': eff === 'fail' ? '1' : undefined, 'data-done': eff === 'done' ? '1' : undefined, 'data-fresh': eff === 'done' && doneFresh ? '1' : undefined, 'data-waited': waitedLong ? '1' : undefined, 'data-stall': activity.kind === 'stalled' ? '1' : undefined, 'data-compact': shouldCompactRow(row, narrow) ? '1' : undefined, 'data-kids': (onToggleKids !== null && onToggleKids !== undefined && row.subCounts !== null && row.subCounts !== undefined && row.subCounts.total > 0) ? '1' : undefined, 'data-narrow': narrow === true ? '1' : undefined, 'data-compact-w': compactW === true ? '1' : undefined, 'data-settle': showSettle ? '1' : undefined, role: 'listitem', tabIndex: tabIndex, 'aria-label': label, 'aria-current': row.isCurrent ? 'true' : undefined, title: row.cwd === '' ? row.title : row.title + '\n' + row.cwd, onClick: () => onOpen(row.id), onFocus: () => { if (typeof props.onFocus === 'function') props.onFocus(row.id) }, onContextMenu: (event) => { event.preventDefault()
             event.stopPropagation()
             if (typeof onMenu === 'function') onMenu(row, event, detailText)
           }, onKeyDown: (event) => { if (event.target !== event.currentTarget) return

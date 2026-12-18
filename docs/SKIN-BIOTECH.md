@@ -342,8 +342,9 @@ node tools\test-all.mjs            全量测试（条数以 test/last-run.json �
 | `perf-r213` | 14 | ✅ | R213 流式性能：place 的 useLayoutEffect 有了依赖数组且不再在 place 里读 offsetWidth；useSessions / useSessionStatus 带相等函数——快照换了内容没变不重渲染（0 次 DOM 变更 / 0 次 offsetWidth 读） |
 | `compact-width-r215` | 8 | ✅ | R215 窄版宽度口径（先生）：满宽拖宽 420 再拖窄跨 344 → 窄版宽度按 min(COMPACT_W=264, room)，不继承 dragW；满宽自定义 420 仍有效、窄版窗口 460→250、按钮切回满宽 344 |
 | `perf-r216` | 15 | ✅ | R216 整页重算降本：摘掉误注入运行时的皮肤预览页 CSS（106 条，含 html,body / h2 / * 全局污染；1048→943 条规则）＋ box-sizing 只作用本插件节点/菜单；idle 类从 <html> 改挂 .dsh-pitwall-node（静置/唤醒不再触发整页重算） |
+| `perf-r217` | 10 | ✅ | R217 满宽列表紧凑行 content-visibility:auto（离屏跳过样式/布局）：fallback 用内容盒 15.6 / 18（带 kidbtn）精确对齐 19.6 / 22 行高；开/关 CV scrollHeight 一致、80 行仍在 DOM；实测活宿主整页重算 224.5→132ms |
 
-合计 **112 组 / 1730 条断言**，跑于 2026-12-18T09:44:04.545Z。
+合计 **113 组 / 1740 条断言**，跑于 2026-12-18T12:35:30.256Z。
 <!-- TESTTABLE:END -->
 
 ## 十、任务达成有几层（第 230 轮，先生问的）
