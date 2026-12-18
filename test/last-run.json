@@ -1,7 +1,7 @@
 {
-  "at": "2026-12-18T07:31:12.510Z",
-  "groups": 111,
-  "pass": 1714,
+  "at": "2026-12-18T09:44:04.545Z",
+  "groups": 112,
+  "pass": 1730,
   "perGroup": [
     {
       "name": "toc-halfbroken",
@@ -485,7 +485,7 @@
     },
     {
       "name": "idle-pause-r199",
-      "pass": 6,
+      "pass": 7,
       "ok": true
     },
     {
@@ -556,6 +556,11 @@
     {
       "name": "compact-width-r215",
       "pass": 8,
+      "ok": true
+    },
+    {
+      "name": "perf-r216",
+      "pass": 15,
       "ok": true
     }
   ]

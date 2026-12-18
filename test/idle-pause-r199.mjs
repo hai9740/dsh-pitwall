@@ -39,8 +39,12 @@ const { ctx, page } = await openBoard({
 
 const snap = () => page.evaluate(() => {
   const all = document.getAnimations()
+  const nodes = [...document.querySelectorAll('.dsh-pitwall-node')]
   return {
-    idle: document.documentElement.classList.contains('dsh-pitwall-idle'),
+    // R216：idle 类挂在本插件节点上（不再挂 <html>，避免静置/唤醒各触发一次整页重算样式）
+    idle: nodes.length > 0 && nodes.every((n) => n.classList.contains('dsh-pitwall-idle')),
+    htmlIdle: document.documentElement.classList.contains('dsh-pitwall-idle'),
+    nodes: nodes.length,
     total: all.length,
     paused: all.filter((a) => a.playState === 'paused').length,
     running: all.filter((a) => a.playState === 'running').length,
@@ -52,6 +56,7 @@ check('刚打开还没到静置时间：不挂 idle 类', early.idle === false, 
 await page.waitForTimeout(700)
 const slept = await snap()
 check('静置 600ms（测试值）后挂 dsh-pitwall-idle 类', slept.idle === true, JSON.stringify(slept))
+check('R216：idle 类只在 .dsh-pitwall-node 上，<html> 不再带（不触发整页重算）', slept.htmlIdle === false && slept.nodes > 0, JSON.stringify({ nodes: slept.nodes, htmlIdle: slept.htmlIdle }))
 check('静置后本插件动画全部 paused 且确实有动画', slept.total > 0 && slept.paused === slept.total && slept.running === 0, JSON.stringify(slept))
 
 await page.mouse.move(5, 5)

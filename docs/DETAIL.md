@@ -318,6 +318,8 @@
 
 **窄版宽度口径（第 215 轮，先生）**：先生「正常版拖动调整宽度，切换到窄版会继承这个宽度，窄版这么宽不合理，窄版应该按照窄版的优先级去调整尺寸」→ 点宽度按钮切窄版本来会清 dragW；真正继承的是「拖窄跨过 344」→ mode 判 compact 但旧 cardWOf if (dragW>0) return room 返回拖出来的 300。改：cardWOf 里 mode==='compact' → min(COMPACT_W=264, room)（窄版一律按窄版口径），满宽才吃 dragW。新增 	est/compact-width-r215.mjs 9 条。详见 docs/R215-COMPACT-WIDTH.md。
 
+**整页样式重算降本（第 216 轮，先生）**：接「💬 为什么dsh还是卡」的结论再采样（R215 后 60s：Task 41.3s、Script 5.2s、RecalcStyle 8.3s/1660 次；本插件 Board 60s 仅 85ms inclusive）。Trace 显示 4 次整页 UpdateLayoutTree（7539~7540 元素）占 3.72s/4.2s，前因是 React `commitDeletionEffectsOnFiber` 触发 `:has()` 失效（DSH 聊天，改不了触发源）；本插件 1048 条规则/2816 节点参与每次重算，html 上 `dsh-pitwall-idle` 类切换实测 517ms（禁本表 207ms）。修：① 删掉 client.js 里误注入的「皮肤预览页」CSS（106 条，含裸 html,body/h2/* 全局污染；1048→943 条），box-sizing 只作用本插件节点/菜单；② idle 类改挂 `.dsh-pitwall-node`，静置/唤醒不再整页重算。新增 test/perf-r216.mjs 15 条；idle-pause-r199 改查节点类。详见 docs/R216-PERF.md。
+
 **省电**：token 轮询与会话栏兜底测量（3s）在页面隐藏时**彻底停掉定时器**（不是空转 return），切回来立刻补一次再恢复，所以切回 DSH 看到的是新数据、不用等一个周期。收起态不轮询 token。
 
 **轮询间隔只降不升**（真机量过：宿主冷扫描 240 个会话 500~650ms，缓存命中约 200ms）：

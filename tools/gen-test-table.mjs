@@ -124,7 +124,8 @@ const PURPOSE = {
   'height-resize-r210': '面板上下高度可调（第 210 轮，先生）：底部 5px 高度把手（role=separator/键盘可聚焦）、拖底边改高且顶边钉住、写盘 dragh、↑/↓ ±16 / End 最高 / Home·双击回自动、最小 220',
   'unread-r211': '未读（已达成）的已读口径（第 211 轮，先生）：只有点看板里该行、或当前会话页面上滚动/按键/聚焦等操作才算已读；切到会话但宿主自动 acknowledge 仍保持未读；看板浮窗内操作不算；当前会话 running 真→假 由插件补记未读',
   'perf-r213': 'R213 流式性能：place 的 useLayoutEffect 有了依赖数组且不再在 place 里读 offsetWidth；useSessions / useSessionStatus 带相等函数——快照换了内容没变不重渲染（0 次 DOM 变更 / 0 次 offsetWidth 读）',
-  'compact-width-r215': 'R215 窄版宽度口径（先生）：满宽拖宽 420 再拖窄跨 344 → 窄版宽度按 min(COMPACT_W=264, room)，不继承 dragW；满宽自定义 420 仍有效、窄版窗口 460→250、按钮切回满宽 344'
+  'compact-width-r215': 'R215 窄版宽度口径（先生）：满宽拖宽 420 再拖窄跨 344 → 窄版宽度按 min(COMPACT_W=264, room)，不继承 dragW；满宽自定义 420 仍有效、窄版窗口 460→250、按钮切回满宽 344',
+  'perf-r216': 'R216 整页重算降本：摘掉误注入运行时的皮肤预览页 CSS（106 条，含 html,body / h2 / * 全局污染；1048→943 条规则）＋ box-sizing 只作用本插件节点/菜单；idle 类从 <html> 改挂 .dsh-pitwall-node（静置/唤醒不再触发整页重算）',
 }
 const lines = []
 lines.push('## 测试清单（自动生成）')
