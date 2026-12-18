@@ -16,7 +16,7 @@ for (let i = 0; i < 120; i += 1) {
   const id = 'SA' + String(i).padStart(3, '0')
   ids.push(id)
   sessions[id] = { total: 500, failed: false, plan: false, ctx: null, todos: null, events: null, title: '全部会话 ' + i, model: { provider: 'p', model: 'm' }, cwd: 'D:/x', phase: 'idle' }
-  byId[id] = { id, title: '全部会话 ' + i, cwd: 'D:/x', updatedAt: now - i * 60e3, blank: false, origin: 'user' }
+  byId[id] = { id, title: '全部会话 ' + i, cwd: 'D:/x', updatedAt: now - i * 200, blank: false, origin: 'user' }
 }
 const server = await startServer(PORT, { sessions })
 const browser = await launch()

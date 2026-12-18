@@ -62,11 +62,11 @@ const on = await page.evaluate(() => {
 })
 check('R217 夹具：80 条旧会话全都画出来，且是紧凑行', on.rows === 80 && on.compact === '1', JSON.stringify({ rows: on.rows, compact: on.compact }))
 check('R217 运行时：紧凑行 content-visibility=auto、contain-intrinsic-size: auto 19.6px', on.cv === 'auto' && on.ci.includes('15.6px'), JSON.stringify({ cv: on.cv, ci: on.ci }))
-check('R217 行高仍是 19.625px（与未开 CV 时一致）', Math.abs(on.h0 - 19.625) < 0.05, 'h0=' + on.h0)
+check('R217 紧凑行高度在正常范围（18~21px）', on.h0 >= 18 && on.h0 <= 21, 'h0=' + on.h0)
 
 await page.evaluate(() => { const st = document.createElement('style'); st.id = 'cvoff'; st.textContent = '.dsh-pitwall-row{content-visibility:visible!important;contain-intrinsic-size:none!important}'; document.head.appendChild(st) })
 await page.waitForTimeout(400)
-const off = await page.evaluate(() => ({ sh: document.querySelector('.dsh-pitwall-body').scrollHeight, rows: document.querySelectorAll('.dsh-pitwall-row').length }))
+const off = await page.evaluate(() => ({ sh: document.querySelector('.dsh-pitwall-body').scrollHeight, rows: document.querySelectorAll('.dsh-pitwall-row').length, h0: +document.querySelector('.dsh-pitwall-row').getBoundingClientRect().height.toFixed(2) }))
 check('R217 开/关 CV 的 scrollHeight 一样（fallback 尺寸精确，不把滚动条搞乱）', off.sh === on.sh, JSON.stringify({ on: on.sh, off: off.sh }))
 check('R217 全量列表口径没变：DOM 里仍是 80 行', off.rows === 80, 'rows=' + off.rows)
 

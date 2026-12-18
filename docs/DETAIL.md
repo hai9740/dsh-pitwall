@@ -324,6 +324,8 @@
 
 **达成动画在默认 lite 档也激发（第 218 轮，先生反馈）**：先生说「达成动画好像不会激发了」→ 查证不是 R217 的 content-visibility（达成行本来就 cv=visible）：对照实验 full 档 16 动画/14 running、lite 档 1 动画/0 running。真因 `doneFresh = ... && fx === 'full'`，而 R203 起默认档位 lite → 达成特效从不渲染。改 `fx === 'full'`→`fx !== 'off'`（off 档仍不激发）。lite 档 CSS 的 animation:none 只作用行自身伪元素，ultra/burst 是独立子节点仍跑；无限循环 bio-burst-loop 仍 display:none（性能口径不变）。90 秒窗口原口径不变。新增 test/achieve-lite-r218.mjs 6 条。详见 docs/R218-ACHIEVE-LITE.md。
 
+**看板行补相对时间（第 219 轮，先生）**：先生「没有默认会话列表的那种时间，请加上」→ DSH 默认会话列表每行最右有相对时间（刚刚/N分钟/N小时/N天）；看板 row.time 早算好了，但只在 aria-label 和预览弹层里，行上看不到。改：Row 在 -tok 后加 `.dsh-pitwall-time` span（文案 row.time，title 给精确时间「最后更新 …」），CSS 9.5px 灰色 tabular-nums；紧凑行也有、不撑高（19.6/44）、aria-label 不重复。新增 test/time-label-r219.mjs 12 条。详见 docs/R219-TIME-LABEL.md。
+
 **省电**：token 轮询与会话栏兜底测量（3s）在页面隐藏时**彻底停掉定时器**（不是空转 return），切回来立刻补一次再恢复，所以切回 DSH 看到的是新数据、不用等一个周期。收起态不轮询 token。
 
 **轮询间隔只降不升**（真机量过：宿主冷扫描 240 个会话 500~650ms，缓存命中约 200ms）：

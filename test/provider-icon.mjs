@@ -79,7 +79,7 @@ async function shoot(port, rows, opts) {
       const one = (c) => { const a = all(c); return a.length === 0 ? null : a[0] }
       const dot = one('-dot')
       const txt = one('-txt')
-      const ttl = one('-ttl')
+      const ttl = el.querySelector('.dsh-pitwall-ttl')
       const imgs = all('-pico')
       const monos = all('-pmono')
       const img = imgs.length === 0 ? null : imgs[0]

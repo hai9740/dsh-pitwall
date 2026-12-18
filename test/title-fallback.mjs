@@ -75,7 +75,7 @@ async function shoot(port, cfg) {
   const r = await page.evaluate(() => {
     const rows = Array.from(document.querySelectorAll('.dsh-pitwall-row'))
     const ttl = rows.map((el) => {
-      const s = el.querySelector('[class*="-ttl"]')
+      const s = el.querySelector('.dsh-pitwall-ttl')
       return s === null ? null : s.textContent
     })
     const rowIds = rows.map((el) => el.getAttribute('data-id'))

@@ -43,7 +43,7 @@ async function mount(port, cases) {
   cases.forEach((c, i) => {
     ids.push(c.id)
     sessions[c.id] = mk({ total: 1000, failed: c.phase === 'fail', model: { provider: 'magpie', model: 'workbuddy/deepseek-v4.1-flash' } })
-    byId[c.id] = { id: c.id, title: c.title, cwd: 'D:/x', updatedAt: now - (i + 1) * 60_000, blank: false, origin: 'user' }
+    byId[c.id] = { id: c.id, title: c.title, cwd: 'D:/x', updatedAt: now - (i + 1) * 400, blank: false, origin: 'user' }
   })
   const server = await startServer(port, { sessions })
   const browser = await launch()

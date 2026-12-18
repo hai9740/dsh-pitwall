@@ -53,7 +53,7 @@ async function mount(port, cases) {
     sessions[c.id] = mk({ total: 1000, failed: c.phase === 'fail', model: c.model === null ? null : { provider: c.provider, model: c.model } })
     // 每条给不同的 updatedAt（S0 最新、S9 最旧）：否则「今天」那一档的先后由毫秒差决定，
     // 界面按时间排序时顺序会飘，索引断言跟着飘（第一次跑就撞上了）。
-    byId[c.id] = { id: c.id, title: c.title, cwd: 'D:/x', updatedAt: now - (i + 1) * 60_000, blank: false, origin: 'user' }
+    byId[c.id] = { id: c.id, title: c.title, cwd: 'D:/x', updatedAt: now - (i + 1) * 1000, blank: false, origin: 'user' }
   })
   const server = await startServer(port, { sessions })
   const browser = await launch()
