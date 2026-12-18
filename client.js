@@ -47,7 +47,7 @@ function compactRowLimit(rows) { let active = 0
     const UNREAD_KEY = 'dsh-pitwall:unread'
     const PREFIX = 'dsh-pitwall'
 const BOOT_AT = Date.now()
-    const BUILD = '2026-12-18.03'
+    const BUILD = '2026-12-18.04'
     const RAIL_W = 44
     const RAIL_MAX_DOTS = 10
     const CARD_MAX_W = 344
@@ -1761,7 +1761,21 @@ const PROVIDER_NAME = { opencode: 'OpenCode', workbuddy: 'WorkBuddy', opendesign
       if (denominator <= 0) return null
       return Math.round((read / denominator) * 1000) / 10
     }
+    // R214：tokenTip 每次 Board 渲染对每行调 2 次（detailText + title），每次 ~1ms（一堆 formatExact →
+    // toLocaleString）。按「影响结果的字段签名」+ t 缓存：内容没变就命中，不再重算。
+    const TOKEN_TIP_CACHE = new WeakMap()
     function tokenTip(entry, t) { if (entry === null || entry === undefined) return ''
+      let cache = TOKEN_TIP_CACHE.get(t)
+      if (cache === undefined) { cache = new Map(); TOKEN_TIP_CACHE.set(t, cache) }
+      const b0 = entry.buckets; const c0 = entry.ctx; const m0 = entry.model; const g0 = entry.goal; const td0 = entry.todos
+      const sig = String(entry.total) + '|' + String(entry.spdRate) + '|' + String(entry.spd) + '|' + (entry.failed === true ? 1 : 0) + '|' + String(entry.endedAtSeq) + '|' + (entry.plan === true ? 1 : 0)
+        + '|' + (b0 ? [b0.uncachedInputTokens, b0.outputTokens, b0.cacheReadTokens, b0.cacheWriteTokens].join(',') : '')
+        + '|' + (c0 ? c0.pressure + ',' + c0.window : '')
+        + '|' + (m0 ? (m0.model || '') + ',' + (m0.provider || '') : '')
+        + '|' + (g0 ? String(g0.objective || '').slice(0, 60) + ',' + (g0.phase || '') : '')
+        + '|' + (td0 ? td0.done + ',' + td0.total : '')
+      const cachedTip = cache.get(sig)
+      if (cachedTip !== undefined) return cachedTip
       const lines = []
       if (entry.total > 0) lines.push('合计 ' + formatExact(entry.total) + ' tokens')
       if (typeof entry.spdRate === 'number' && entry.spdRate > 0) { lines.push(t('speedTip') + ' ' + t('speedApprox') + ' ' + entry.spdRate + ' ' + t('speedUnit')
@@ -1789,7 +1803,10 @@ const PROVIDER_NAME = { opencode: 'OpenCode', workbuddy: 'WorkBuddy', opendesign
       }
       if (entry.todos !== null && entry.todos !== undefined) { lines.push('待办 ' + entry.todos.done + '/' + entry.todos.total)
       }
-      return lines.join('\n')
+      const tipOut = lines.join('\n')
+      if (cache.size > 400) cache.clear()
+      cache.set(sig, tipOut)
+      return tipOut
     }
     function ctxRatio(entry) { if (entry === null || entry === undefined || entry.ctx === null || entry.ctx === undefined) return null
       const window = entry.ctx.window

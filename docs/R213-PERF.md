@@ -52,7 +52,7 @@
 （activity 场景仍是真重渲染（DOM 有变更），所以脚本时间降得少；但 offsetWidth 读与强排没了。）
 复跑：`BENCH_CLIENT=… / BENCH_MODE=equal|activity node _scratch/bench-r213.mjs`
 
-### ② 新增回归护栏 `test/perf-r213.mjs`（13 条，PORT 9156）
+### ② 新增回归护栏 `test/perf-r213.mjs`（14 条，PORT 9156）
 
 源码形状：place layout effect 有依赖数组（含 placeTick）、place 无 offsetWidth、两个 hook 带相等函数；
 运行时：equal 抖动 40 次 → 0 次 offsetWidth 读 + 0 次 DOM 变更；activity 抖动 40 次 → 有重渲染

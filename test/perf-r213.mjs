@@ -176,6 +176,25 @@ check('⑦ 拖宽中途快照加 20 行（sizes.card 变）→ 卡片右缘不�
   mid1.right <= mid1.vw - 9 && mid2.right <= mid2.vw - 9,
   JSON.stringify({ mid1: { w: mid1.width, right: mid1.right, vw: mid1.vw }, mid2: { w: mid2.width, right: mid2.right, vw: mid2.vw }, afterUp: { w: done.width, right: done.right } }))
 
+// ── ⑧ R214：tokenTip 缓存（同一内容第二次命中；改签名里的字段必须重算，不能吃旧值）──────
+const tipProbe = await page.evaluate(() => {
+  const mod2 = window.__spec.factory(function (id) { if (id === 'react') return window.React; throw new Error('req:' + id) })
+  const T = mod2.__test
+  const t = (k) => k
+  const e1 = { total: 1880, buckets: { uncachedInputTokens: 100, outputTokens: 50, cacheReadTokens: 20, cacheWriteTokens: 5 }, ctx: { pressure: 10, window: 100 }, model: { model: 'x/y', provider: 'p' }, failed: false, endedAtSeq: 0, plan: false, goal: null, todos: { done: 1, total: 3 }, spd: 1, spdRate: 42 }
+  const a = T.tokenTip(e1, t)
+  const b = T.tokenTip(Object.assign({}, e1), t)
+  const c = T.tokenTip(Object.assign({}, e1, { todos: { done: 2, total: 3 } }), t)
+  const d = T.tokenTip(Object.assign({}, e1, { buckets: { uncachedInputTokens: 101, outputTokens: 50, cacheReadTokens: 20, cacheWriteTokens: 5 } }), t)
+  const f = T.tokenTip(Object.assign({}, e1, { total: 1881 }), t)
+  const g = T.tokenTip(Object.assign({}, e1, { ctx: { pressure: 11, window: 100 } }), t)
+  const h = T.tokenTip(Object.assign({}, e1, { spdRate: 43 }), t)
+  return { len: a.length, sameContentSame: a === b, todos: a !== c, buckets: a !== d, total: a !== f, ctx: a !== g, spdRate: a !== h }
+})
+check('⑧ tokenTip：同内容（新对象）返回同一结果（命中缓存）；签名里的字段变了必须重算',
+  tipProbe.sameContentSame === true && tipProbe.todos === true && tipProbe.buckets === true && tipProbe.total === true
+    && tipProbe.ctx === true && tipProbe.spdRate === true && tipProbe.len > 20, JSON.stringify(tipProbe))
+
 await ctx.close()
 await browser.close()
 server.close()
