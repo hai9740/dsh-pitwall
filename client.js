@@ -47,7 +47,7 @@ function compactRowLimit(rows) { let active = 0
     const UNREAD_KEY = 'dsh-pitwall:unread'
     const PREFIX = 'dsh-pitwall'
 const BOOT_AT = Date.now()
-    const BUILD = '2026-12-18.04'
+    const BUILD = '2026-12-18.06'
     const RAIL_W = 44
     const RAIL_MAX_DOTS = 10
     const CARD_MAX_W = 344
@@ -1474,8 +1474,10 @@ const tok = r.state !== null && r.state !== undefined && r.state.total > 0 ? Str
       if (room <= CARD_MIN_W) return room
       return Math.min(wanted, room)
     }
+    // R215：窄版按窄版自己的口径出宽度 —— COMPACT_W（264，窗口不够再按 room 夹紧）。
+    // 以前 dragW>0 直接 return room：从满宽拖窄跨过 344 进窄版后，宽度会继承拖出来的那个值
+    // （300 多），窄版不该这么宽。现在 mode==='compact' 一律回 264；满宽才吃 dragW（可以 344→460）。
     function cardWOf(mode, vw, dragW, dockSide, sidebarRight, readMin) { const room = cardWidthOf(vw, dragW, dockSide, sidebarRight, readMin)
-      if (dragW > 0) return room
       return mode === 'compact' ? Math.min(COMPACT_W, room) : room
     }
     function modeOf(expanded, vw, dockSide, sidebarRight, widthPref, dragW, readMin) { if (!expanded) return 'rail'

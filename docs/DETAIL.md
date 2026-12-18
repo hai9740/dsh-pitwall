@@ -316,6 +316,8 @@
 
 **追 50 倍（第 214 轮，先生）**：先生「看看能否再优化50倍性能」→ 先定尺子（R213 后 harness activity 0.781s / live 60s 38.1s、tokenTip 1139.6ms）→ 唯一还能榨的单点是 	okenTip（每次 Board 渲染每行调 2 次：detailText + title；每次 ~0.5–1ms，里面 4–5 次 formatExact→toLocaleString）→ 按「影响结果的字段签名」+ t（WeakMap）缓存（≤400 条清空）。harness activity 0.781→**0.714s**（−8.6%）；live tokenTip 1139.6ms→**不在 top30**（≥50×）；插桩 30s：2480 次调用 1980 次命中（80%）。**整体 50× 做不到**（Amdahl：看板只剩 ~2% 的份额）；同一 live 剖面的大头是 magpie-monitor 的 useAnchorRect measure（getBoundingClientRect ~4.7s）、聊天 scrollMetrics 987ms、RecalcStyle 11.7s。详见 docs/R214-PERF.md。
 
+**窄版宽度口径（第 215 轮，先生）**：先生「正常版拖动调整宽度，切换到窄版会继承这个宽度，窄版这么宽不合理，窄版应该按照窄版的优先级去调整尺寸」→ 点宽度按钮切窄版本来会清 dragW；真正继承的是「拖窄跨过 344」→ mode 判 compact 但旧 cardWOf if (dragW>0) return room 返回拖出来的 300。改：cardWOf 里 mode==='compact' → min(COMPACT_W=264, room)（窄版一律按窄版口径），满宽才吃 dragW。新增 	est/compact-width-r215.mjs 9 条。详见 docs/R215-COMPACT-WIDTH.md。
+
 **省电**：token 轮询与会话栏兜底测量（3s）在页面隐藏时**彻底停掉定时器**（不是空转 return），切回来立刻补一次再恢复，所以切回 DSH 看到的是新数据、不用等一个周期。收起态不轮询 token。
 
 **轮询间隔只降不升**（真机量过：宿主冷扫描 240 个会话 500~650ms，缓存命中约 200ms）：

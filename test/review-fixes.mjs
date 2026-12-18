@@ -200,7 +200,8 @@ try {
   {
     const cases = [
       { dragW: 400, wantW: 400, wantMode: 'full', wantTxt: 51 },
-      { dragW: 300, wantW: 300, wantMode: 'compact', wantTxt: 25 },
+      // R215（先生）：窄版按窄版口径 264（不继承满宽拖出来的宽度）——原 wantW 300 是旧口径
+      { dragW: 300, wantW: 264, wantMode: 'compact', wantTxt: 25 },
       // 240 已不可达：DRAG_MIN_W 从 240 抬到 COMPACT_W=264（240 时标题被压成 5px 的一片残字）
       { dragW: 264, wantW: 264, wantMode: 'compact', wantTxt: 25 },
     ]
