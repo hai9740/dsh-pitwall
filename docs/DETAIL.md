@@ -326,6 +326,8 @@
 
 **看板行补相对时间（第 219 轮，先生）**：先生「没有默认会话列表的那种时间，请加上」→ DSH 默认会话列表每行最右有相对时间（刚刚/N分钟/N小时/N天）；看板 row.time 早算好了，但只在 aria-label 和预览弹层里，行上看不到。改：Row 在 -tok 后加 `.dsh-pitwall-time` span（文案 row.time，title 给精确时间「最后更新 …」），CSS 9.5px 灰色 tabular-nums；紧凑行也有、不撑高（19.6/44）、aria-label 不重复。新增 test/time-label-r219.mjs 12 条。详见 docs/R219-TIME-LABEL.md。
 
+**活跃时不静置休眠（第 220 轮，先生）**：先生说「有时候会所有的动画静止的 bug」→ live 复现：60 秒无输入后 R199 的静置休眠给 .dsh-pitwall-node 挂 dsh-pitwall-idle（2 个节点、本插件 4 个动画 paused；DSH 自身 22 个还在跑），鼠标一动立刻恢复。**不是坏，是设计**——但它连「在跑」的会话 60 秒没人动也睡（那正是「它还在动」的信儿，看着像卡死）。R220：activeNow = chipCounts.run + wait + fail > 0 时到点不睡（sleep 里再等一个 idleMs），idle effect 依赖 activeNow → 活跃一出现立刻醒并重新计时，活跃结束照常 600ms 后休眠。新增 test/idle-active-r220.mjs 11 条。
+
 **省电**：token 轮询与会话栏兜底测量（3s）在页面隐藏时**彻底停掉定时器**（不是空转 return），切回来立刻补一次再恢复，所以切回 DSH 看到的是新数据、不用等一个周期。收起态不轮询 token。
 
 **轮询间隔只降不升**（真机量过：宿主冷扫描 240 个会话 500~650ms，缓存命中约 200ms）：

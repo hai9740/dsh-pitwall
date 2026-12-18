@@ -345,8 +345,9 @@ node tools\test-all.mjs            全量测试（条数以 test/last-run.json �
 | `perf-r217` | 10 | ✅ | R217 满宽列表紧凑行 content-visibility:auto（离屏跳过样式/布局）：fallback 用内容盒 15.6 / 18（带 kidbtn）精确对齐 19.6 / 22 行高；开/关 CV scrollHeight 一致、80 行仍在 DOM；实测活宿主整页重算 224.5→132ms |
 | `achieve-lite-r218` | 6 | ✅ | 达成动画在 lite 档也激发（先生反馈不激发）：doneFresh 判据 fx===full→fx!==off；刚完成会话渲染 ultra/burst 且动画 running>0，90 秒窗口正确，off 档仍不激发、无限循环动画仍关 |
 | `time-label-r219` | 12 | ✅ | R219 看板行补「默认会话列表那种时间」：token 后 .dsh-pitwall-time 相对时间（刚刚/5 分钟前/2 小时前/3 天前），悬停 title 给精确时间；紧凑行也有、不撑高行；aria-label 不重复喊 |
+| `idle-active-r220` | 11 | ✅ | R220 有活跃会话（在跑/等我/失败）时不做静置休眠：activeNow=chipCounts.run+wait+fail>0 时到点再等；活跃一出现立刻醒（依赖 activeNow 重跑 idle effect）；活跃结束照常 600ms 后休眠 |
 
-合计 **115 组 / 1758 条断言**，跑于 2026-12-18T17:02:05.468Z。
+合计 **116 组 / 1769 条断言**，跑于 2026-12-18T18:40:27.615Z。
 <!-- TESTTABLE:END -->
 
 ## 十、任务达成有几层（第 230 轮，先生问的）

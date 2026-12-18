@@ -47,7 +47,7 @@ function compactRowLimit(rows) { let active = 0
     const UNREAD_KEY = 'dsh-pitwall:unread'
     const PREFIX = 'dsh-pitwall'
 const BOOT_AT = Date.now()
-    const BUILD = '2026-12-19.03'
+    const BUILD = '2026-12-19.04'
     const RAIL_W = 44
     const RAIL_MAX_DOTS = 10
     const CARD_MAX_W = 344
@@ -3242,6 +3242,8 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
       }, [stateMap])
       const counts = countsOf(allRows)
       const chipCounts = allRows.tally !== undefined ? allRows.tally : counts
+      // R220：有活跃会话（在跑/等我/失败）时不做静置休眠——那些动画就是「它还在动」的信儿
+      const activeNow = (chipCounts.run || 0) + (chipCounts.wait || 0) + (chipCounts.fail || 0) > 0
       React.useLayoutEffect(() => { if (filter === 'all') orderIds.current = allRows.map((row) => row.id)
       })
       React.useEffect(() => { const busy = (chipCounts.run || 0) + (chipCounts.wait || 0) + (chipCounts.fail || 0)
@@ -4322,9 +4324,14 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
         }
         const idleMs = (typeof window.__PITWALL_IDLE_MS === 'number' && window.__PITWALL_IDLE_MS > 0) ? window.__PITWALL_IDLE_MS : 60000
         let timer = 0
+        const sleep = () => { if (activeNow) { timer = window.setTimeout(sleep, idleMs)
+            return
+          }
+          setIdle(true)
+        }
         const arm = () => { setIdle(false)
           window.clearTimeout(timer)
-          timer = window.setTimeout(() => setIdle(true), idleMs)
+          timer = window.setTimeout(sleep, idleMs)
         }
         const onVis = () => { if (document.hidden) setIdle(true)
           else arm()
@@ -4338,7 +4345,7 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
           document.removeEventListener('visibilitychange', onVis)
           setIdle(false)
         }
-      }, [])
+      }, [activeNow])
       React.useEffect(() => { if (archivedIds.size === 0 && archiveOpen) setArchiveOpen(false)
       }, [archivedIds.size, archiveOpen])
       React.useEffect(() => { if (trashAllArmed !== true) return undefined
