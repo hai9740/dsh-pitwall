@@ -69,8 +69,10 @@ const rowTitles = () => page.evaluate(() => Array.from(document.querySelectorAll
 const t0 = await rowTitles()
 await page.evaluate(() => {
   const st = window.__stubState
-  const by = st.sessions.byId
-  by['DONE20'].updatedAt = Date.now() + 60000
+  // R213：真宿主改字段是换新对象（{...summary, updatedAt}）；桩也照真来 —— 原地改字段后
+  // 还传同一个对象，equal 会判「没变」（旧行为靠对象引用相同本来也检测不到，只是没测到）。
+  const by = Object.assign({}, st.sessions.byId)
+  by['DONE20'] = Object.assign({}, by['DONE20'], { updatedAt: Date.now() + 60000 })
   window.__set(st.sessions.ids, by, st.status)
 })
 await page.waitForTimeout(300)

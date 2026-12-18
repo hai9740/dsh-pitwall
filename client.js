@@ -47,7 +47,7 @@ function compactRowLimit(rows) { let active = 0
     const UNREAD_KEY = 'dsh-pitwall:unread'
     const PREFIX = 'dsh-pitwall'
 const BOOT_AT = Date.now()
-    const BUILD = '2026-12-17.09'
+    const BUILD = '2026-12-18.03'
     const RAIL_W = 44
     const RAIL_MAX_DOTS = 10
     const CARD_MAX_W = 344
@@ -1246,6 +1246,53 @@ html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitw
         else copy[id] = next
       }
       return copy === null ? statusMap : copy
+    }
+    // R213：Board 只关心会话的这些字段（buildRows / phaseOf / titleOf / findCurrentId 用到的全集：
+    // title cwd updatedAt blank origin running parentId + ids 顺序）。快照对象换了但内容没变时
+    // 相等函数返回 true → useSessions 的 selector 结果没变 → 整块 Board 不重渲染（流式输出时
+    // 宿主每帧都发新快照，但绝大多数字段根本没变）。
+    function sameBoardList(a, b) { if (a === b) return true
+      if (a === null || a === undefined || b === null || b === undefined) return false
+      const ai = Array.isArray(a.ids) ? a.ids : []
+      const bi = Array.isArray(b.ids) ? b.ids : []
+      if (ai.length !== bi.length) return false
+      for (let i = 0; i < ai.length; i += 1) if (ai[i] !== bi[i]) return false
+      const ab = a.byId !== null && a.byId !== undefined ? a.byId : {}
+      const bb = b.byId !== null && b.byId !== undefined ? b.byId : {}
+      for (let i = 0; i < ai.length; i += 1) { const id = ai[i]
+        const x = ab[id]; const y = bb[id]
+        if (x === y) continue
+        if (x === undefined || x === null || y === undefined || y === null) return false
+        if (x.id !== y.id || x.title !== y.title || x.cwd !== y.cwd || x.updatedAt !== y.updatedAt
+          || x.blank !== y.blank || x.origin !== y.origin || x.running !== y.running || x.parentId !== y.parentId) return false
+      }
+      return true
+    }
+    // R213：statusMap 只比 Board 真用到的四个事实（running / pendingInteraction / completionUnread /
+    // completionFailed）。pendingInteraction 是对象，按 JSON 比对（很小）。
+    function sameBoardStatus(a, b) { if (a === b) return true
+      if (a === null || a === undefined || b === null || b === undefined) return false
+      const isMap = typeof a.get === 'function' && typeof a.size === 'number'
+      if (isMap !== (typeof b.get === 'function' && typeof b.size === 'number')) return false
+      if (isMap ? a.size !== b.size : Object.keys(a).length !== Object.keys(b).length) return false
+      let same = true
+      const cmp = (sa, id) => { if (!same) return
+        const sb = isMap ? b.get(id) : b[id]
+        if (sa === sb) return
+        if (sa === null || sa === undefined || sb === null || sb === undefined) { same = false; return }
+        if ((sa.running === true) !== (sb.running === true)) { same = false; return }
+        if ((sa.completionUnread === true) !== (sb.completionUnread === true)) { same = false; return }
+        if ((sa.completionFailed === true) !== (sb.completionFailed === true)) { same = false; return }
+        const pa = sa.pendingInteraction; const pb = sb.pendingInteraction
+        if (pa !== pb) { if ((pa === null || pa === undefined) !== (pb === null || pb === undefined)) { same = false; return }
+          try { if (JSON.stringify(pa) !== JSON.stringify(pb)) same = false
+          } catch (_) { same = false
+          }
+        }
+      }
+      if (isMap) a.forEach((v, k) => cmp(v, k))
+      else for (const k of Object.keys(a)) cmp(a[k], k)
+      return same
     }
     function highlightTitle(title, search, prefix) { const text = typeof title === 'string' ? title : ''
       let key = typeof search === 'string' ? search.trim().toLowerCase() : ''
@@ -2706,8 +2753,9 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
           return next
         })
       }
-      const list = useSessions((snapshot) => snapshot)
-      const rawStatusMap = useSessionStatus((snapshot) => snapshot)
+      // R213：带相等函数订阅 —— 快照换了内容没换（流式每帧几乎都这样）时不让整块 Board 重渲染
+      const list = useSessions((snapshot) => snapshot, sameBoardList)
+      const rawStatusMap = useSessionStatus((snapshot) => snapshot, sameBoardStatus)
       let panelCurrent
       if (typeof usePanelInfo === 'function') { panelCurrent = usePanelInfo((info) => (info === undefined || info === null ? undefined : info.activePanel))
       }
@@ -2836,6 +2884,12 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
       const [resizing, setResizing] = React.useState(false)
       const resizingRef = React.useRef(false)
       React.useEffect(() => { resizingRef.current = resizing }, [resizing])
+      // R213 对抗审查抓的两个回归：① 拖宽中 place() 需要「正在拖到的实际宽」（旧代码读 offsetWidth）；
+      // 现在由 startResize 的 onMove 记进 resizeWRef，不读布局。② 拖完整块松手要强制定位一次——
+      // endDrag 算出的 dock 数值可能和拖前一样（居中带内水平拖），依赖数组不会变，旧代码靠「每帧都跑
+      // effect」白捡回位；现在用 placeTick 显式顶一次。
+      const resizeWRef = React.useRef(0)
+      const [placeTick, setPlaceTick] = React.useState(0)
       const [sizes, setSizes] = React.useState({ rail: 0, card: 0 })
       const [menu, setMenu] = React.useState(null)
       const menuRef = React.useRef(null)
@@ -3147,9 +3201,11 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
         const startY = Math.round(rect.top)
         const b = resizeBounds()
         let lastW = Math.round(startW)
+        resizeWRef.current = lastW
         const host = typeof el.closest === 'function' ? el.closest('.dsh-pitwall-node') : null
         const onMove = (e) => { const next = Math.round(startW + (e.clientX - startX) * side)
           lastW = Math.max(b.min, Math.min(b.max, next))
+          resizeWRef.current = lastW
           if (host !== null && host !== undefined) host.style.setProperty('--pw-resize-w', lastW + 'px')
           el.style.width = lastW + 'px'
           if (dock.side === 'right') { const nx = Math.max(EDGE, vw - lastW - EDGE)
@@ -3160,6 +3216,7 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
         const cleanup = () => { window.removeEventListener('pointermove', onMove)
           window.removeEventListener('pointerup', finish)
           window.removeEventListener('pointercancel', finish)
+          resizeWRef.current = 0
           if (host !== null && host !== undefined) { setResizing(false)
             resizingRef.current = false
             host.style.removeProperty('--pw-resize-w')
@@ -3288,7 +3345,9 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
         const place = (el, w, h, slot) => { if (el === null) return
           const nw = Math.round(w)
           if (!resizingRef.current && el.style.width !== nw + 'px') el.style.width = nw + 'px'
-          const liveW = (el === cardRef.current && el.offsetWidth > 0) ? el.offsetWidth : w
+          // R213：不再读 el.offsetWidth —— 刚写完 width 就读 = 强制同步重算整页样式（剖面里 29 秒）。
+          // 宽度就是刚设的 nw；只有「拖宽中」实际宽不是 nw（onMove 直接写 style.width），用 resizeWRef 记的值。
+          const liveW = resizingRef.current && resizeWRef.current > 0 ? resizeWRef.current : nw
           const x = dock.side === 'right' ? rightLine(liveW) : leftLine(liveW)
           const safeX = Math.max(EDGE, Math.min(x, Math.max(EDGE, vw - liveW - EDGE)))
           let y
@@ -3304,7 +3363,7 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
         }
         place(railRef.current, RAIL_W, sizes.rail, 'rail')
         place(cardRef.current, cardW, sizes.card, 'card')
-      })
+      }, [expanded, mode, vw, vh, dock.side, dock.center, dock.top, dragW, sidebarEdge, sizes.rail, sizes.card, placeTick])
       React.useEffect(() => { if (typeof ResizeObserver !== 'function') return undefined
         const observer = new ResizeObserver(() => { const rail = railRef.current
           const card = cardRef.current
@@ -4080,6 +4139,7 @@ if (item.row.phase === 'wait' && avatarCount < 3) { avatarIds.add(item.row.id)
           : { side, center: false, top: Math.round(clamp(drag.lastY, 8, Math.max(8, vh - drag.h - 8))) }
         setDock(next)
         writeDock(next)
+        setPlaceTick((n) => n + 1)
       }
       const cancelDrag = () => { const drag = dragRef.current
         if (drag === null) return

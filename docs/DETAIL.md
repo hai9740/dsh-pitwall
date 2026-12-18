@@ -312,6 +312,8 @@
 
 **源码瘦身（第 212 轮，先生）**：只砍源码、行为不变 —— ① acorn `onComment` 删历史注释（client+index 约 2,400 条）；② `const CSS` 模板删 CSS 注释（保留 `SKIN:BEGIN/END` 锚点）并把规则并成一行（3887→1038 行）；③ JS 续行合并（acorn TemplateLiteral 区间保护；行尾是 `{ ( [ , = => ? : && || + - * / % | & ^ ! ~ < >` 才并）；④ `smoke.mjs` 副标题顺序锚点从注释改锚代码、`statemap-fields.mjs` 改花括号配平取字段、`audit.mjs` 5 条 `from` 跟新排版。client 13,180 → **5,021** 行（−61.9%），index 1,905 → **1,026** 行（−46.1%），合计 **−59.9% 行 / −41.8% 字节**。详见 `docs/R212-COMPACT.md`。
 
+**流式卡顿修因（第 213 轮，先生）**：读「💬 为什么dsh还是卡」会话的 CPU 剖面结论（150 秒 TaskDuration 104.9s/155s、RecalcStyle 53.8s、offsetWidth 29s；停用 dsh-pitwall 后 68%→29.5%），修 `dsh-pitwall` 两处：① `place()` 的 useLayoutEffect 补依赖数组 `[expanded, mode, vw, vh, dock.side, dock.center, dock.top, dragW, sidebarEdge, sizes.rail, sizes.card]`，并且不再在 place 里读 `el.offsetWidth`（`liveW = nw`）——之前每次渲染都跑 + 写完 width 立刻读 = 强制同步整页样式重算；② `useSessions` / `useSessionStatus` 带相等函数 `sameBoardList` / `sameBoardStatus`（只比 Board 真读的字段）——快照对象换了内容没变就不重渲染。夹具 `boot-flip.js` 的两个 hook 支持第二参 equal；`list-manage-r197` 一处原地改 updatedAt 改成换新对象。对抗审查又抓回两个回归并修：`placeTick`（拖完松手 dock 数值没变时强制重跑 place）+ `resizeWRef`（拖宽中途用实际宽，不越窗）。新增 `test/perf-r213.mjs` 13 条。详见 `docs/R213-PERF.md`。
+
 **省电**：token 轮询与会话栏兜底测量（3s）在页面隐藏时**彻底停掉定时器**（不是空转 return），切回来立刻补一次再恢复，所以切回 DSH 看到的是新数据、不用等一个周期。收起态不轮询 token。
 
 **轮询间隔只降不升**（真机量过：宿主冷扫描 240 个会话 500~650ms，缓存命中约 200ms）：

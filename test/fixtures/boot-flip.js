@@ -12,12 +12,28 @@ var subs = new Set()
 function subscribe(fn) { subs.add(fn); return function () { subs.delete(fn) } }
 function emit() { Array.from(subs).forEach(function (f) { try { f() } catch (e) { window.__errs.push(String(e)) } }) }
 
-window.__useSessions = function (sel) {
-  return React.useSyncExternalStore(subscribe, function () { return sel(st.sessions) })
+// R213：真钩子（SnapshotSelectorHook）支持第二参 equal；桩也得认，否则「快照换了但内容没变
+// 不该重渲染」这条优化在夹具里测不出来（优化被桩吞掉 → 测试全绿但等于没测）。
+// 用和 useSyncExternalStoreWithSelector 一样的语义：输入没换直接返回上次结果；输入换了但
+// equal(上次选中, 这次选中) → 仍返回上次那个引用（React 不重渲染）。
+function selectorHook(getSource) {
+  return function (sel, eq) {
+    var cache = React.useRef(null)
+    if (cache.current === null) cache.current = { has: false, input: undefined, out: undefined }
+    var getSnapshot = function () {
+      var c = cache.current
+      var input = getSource()
+      if (c.has && c.input === input) return c.out
+      var next = sel(input)
+      if (c.has && typeof eq === 'function' && eq(c.out, next)) { c.input = input; return c.out }
+      c.has = true; c.input = input; c.out = next
+      return next
+    }
+    return React.useSyncExternalStore(subscribe, getSnapshot)
+  }
 }
-window.__useSessionStatus = function (sel) {
-  return React.useSyncExternalStore(subscribe, function () { return sel(st.status) })
-}
+window.__useSessions = selectorHook(function () { return st.sessions })
+window.__useSessionStatus = selectorHook(function () { return st.status })
 window.__usePanelInfo = function (select) {
   var info = { activePanel: window.__current || 's1' }
   return typeof select === 'function' ? select(info) : info
