@@ -322,6 +322,8 @@
 
 **离屏紧凑行跳过重算（第 217 轮，先生）**：R216 后复测（61715，build .07）安静 45s 只剩 Task 4.7s，但流式更新时整页重算 224.5ms；活宿主 254 行里紧凑行 19.6×207、带 kidbtn 22×33、非紧凑 44×14，本插件元素占文档一半。改：只给 `[data-compact="1"]` 紧凑行开 `content-visibility:auto`，fallback=内容盒 15.6 / 18（带 data-kids=1），非紧凑行不动；活宿主重测行高分布不变、scrollHeight 6474（原 6478）、整页重算 224.5→132ms（−41%）。新增 test/perf-r217.mjs 10 条。详见 docs/R217-PERF.md。
 
+**达成动画在默认 lite 档也激发（第 218 轮，先生反馈）**：先生说「达成动画好像不会激发了」→ 查证不是 R217 的 content-visibility（达成行本来就 cv=visible）：对照实验 full 档 16 动画/14 running、lite 档 1 动画/0 running。真因 `doneFresh = ... && fx === 'full'`，而 R203 起默认档位 lite → 达成特效从不渲染。改 `fx === 'full'`→`fx !== 'off'`（off 档仍不激发）。lite 档 CSS 的 animation:none 只作用行自身伪元素，ultra/burst 是独立子节点仍跑；无限循环 bio-burst-loop 仍 display:none（性能口径不变）。90 秒窗口原口径不变。新增 test/achieve-lite-r218.mjs 6 条。详见 docs/R218-ACHIEVE-LITE.md。
+
 **省电**：token 轮询与会话栏兜底测量（3s）在页面隐藏时**彻底停掉定时器**（不是空转 return），切回来立刻补一次再恢复，所以切回 DSH 看到的是新数据、不用等一个周期。收起态不轮询 token。
 
 **轮询间隔只降不升**（真机量过：宿主冷扫描 240 个会话 500~650ms，缓存命中约 200ms）：

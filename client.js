@@ -47,7 +47,7 @@ function compactRowLimit(rows) { let active = 0
     const UNREAD_KEY = 'dsh-pitwall:unread'
     const PREFIX = 'dsh-pitwall'
 const BOOT_AT = Date.now()
-    const BUILD = '2026-12-18.11'
+    const BUILD = '2026-12-18.12'
     const RAIL_W = 44
     const RAIL_MAX_DOTS = 10
     const CARD_MAX_W = 344
@@ -2294,7 +2294,7 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
         : ''
       const waitedLong = (_effWaitPhase === 'wait' || _effWaitPhase === 'fail') && _waitMsForAge >= 30 * 60000
       const eff = row.groupPhase !== undefined && row.groupPhase !== null ? row.groupPhase : row.phase
-      const doneFresh = eff === 'done' && row.waitMs <= 90000 && fx === 'full'
+      const doneFresh = eff === 'done' && row.waitMs <= 90000 && fx !== 'off'
       const settleTokens = (() => { if (state === null || state.last === undefined || state.last === null) return 0
         const b = state.last.buckets
         if (b === null || b === undefined) return 0

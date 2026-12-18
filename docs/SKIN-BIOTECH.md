@@ -343,8 +343,9 @@ node tools\test-all.mjs            全量测试（条数以 test/last-run.json �
 | `compact-width-r215` | 8 | ✅ | R215 窄版宽度口径（先生）：满宽拖宽 420 再拖窄跨 344 → 窄版宽度按 min(COMPACT_W=264, room)，不继承 dragW；满宽自定义 420 仍有效、窄版窗口 460→250、按钮切回满宽 344 |
 | `perf-r216` | 15 | ✅ | R216 整页重算降本：摘掉误注入运行时的皮肤预览页 CSS（106 条，含 html,body / h2 / * 全局污染；1048→943 条规则）＋ box-sizing 只作用本插件节点/菜单；idle 类从 <html> 改挂 .dsh-pitwall-node（静置/唤醒不再触发整页重算） |
 | `perf-r217` | 10 | ✅ | R217 满宽列表紧凑行 content-visibility:auto（离屏跳过样式/布局）：fallback 用内容盒 15.6 / 18（带 kidbtn）精确对齐 19.6 / 22 行高；开/关 CV scrollHeight 一致、80 行仍在 DOM；实测活宿主整页重算 224.5→132ms |
+| `achieve-lite-r218` | 6 | ✅ | 达成动画在 lite 档也激发（先生反馈不激发）：doneFresh 判据 fx===full→fx!==off；刚完成会话渲染 ultra/burst 且动画 running>0，90 秒窗口正确，off 档仍不激发、无限循环动画仍关 |
 
-合计 **113 组 / 1740 条断言**，跑于 2026-12-18T12:35:30.256Z。
+合计 **114 组 / 1746 条断言**，跑于 2026-12-18T13:12:58.813Z。
 <!-- TESTTABLE:END -->
 
 ## 十、任务达成有几层（第 230 轮，先生问的）

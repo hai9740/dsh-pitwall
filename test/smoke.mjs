@@ -492,7 +492,7 @@ for (const kf of ['achieve', 'sweep', 'pixel-star', 'pixel-spark', 'burst']) {
   if (!fxSrc.includes(`@keyframes \${PREFIX}-${kf}`)) throw new Error('缺少完成态动画: ' + kf)
 }
 // ③ 只有「刚完成」（90 秒内）才放，否则每次重渲染都在炸
-if (!/const doneFresh = [^\n]*row\.waitMs <= 90000[^\n]*fx === 'full'/.test(fxSrc)) {
+if (!/const doneFresh = [^\n]*row\.waitMs <= 90000[^\n]*fx !== 'off'/.test(fxSrc)) {
   // 只认 doneFresh 那一行：结算行也用了同一个 90 秒窗口，泛匹配会被它蒙过（audit 抓到过）
   throw new Error('doneFresh 应限制在 90 秒内，否则会一直放特效')
 }
@@ -714,7 +714,8 @@ storage.set('dsh-pitwall:fx', 'lite')
 const liteTree = render(Component(settleProps))
 const liteText = flatten(liteTree).join(' ')
 if (!liteText.includes('bio-settle-lite')) throw new Error('轻量档应渲染静态结算行: ' + liteText)
-if (liteText.includes('bio-ultra')) throw new Error('轻量档不该有完成演出（装饰性动效只在完整档）')
+// R218: lite 档也放一次性达成演出（先生反馈不激发）；无限循环动画仍 display:none
+if (!liteText.includes('bio-ultra')) throw new Error('R218: lite 档也应有达成演出')
 
 storage.set('dsh-pitwall:fx', 'off')
 const offTree = render(Component(settleProps))
@@ -733,7 +734,7 @@ if (!offText.includes('bio-settle-lite')) {
 storage.set('dsh-pitwall:fx', 'full')
 storage.set('dsh-pitwall:fx-manual', '0')
 storage.set('dsh-pitwall:demo', '1')
-console.log('✓ 结算行分档：完整档随演出、轻量档静态显示、关闭档不画')
+console.log('✓ 结算行分档：完整档随演出、轻量档也放一次性达成演出、关闭档不画')
 
 
 
