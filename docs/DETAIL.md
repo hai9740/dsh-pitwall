@@ -328,6 +328,8 @@
 
 **活跃时不静置休眠（第 220 轮，先生）**：先生说「有时候会所有的动画静止的 bug」→ live 复现：60 秒无输入后 R199 的静置休眠给 .dsh-pitwall-node 挂 dsh-pitwall-idle（2 个节点、本插件 4 个动画 paused；DSH 自身 22 个还在跑），鼠标一动立刻恢复。**不是坏，是设计**——但它连「在跑」的会话 60 秒没人动也睡（那正是「它还在动」的信儿，看着像卡死）。R220：activeNow = chipCounts.run + wait + fail > 0 时到点不睡（sleep 里再等一个 idleMs），idle effect 依赖 activeNow → 活跃一出现立刻醒并重新计时，活跃结束照常 600ms 后休眠。新增 test/idle-active-r220.mjs 11 条。
 
+**一键已完成（第 222 轮，先生）**：先生说「累积了很多条一直播已达成循环动画，不想一条条点 → 一键已完成把整个已达成分组清空」。设计：只在「✦ 已达成」组头**后面**加 1 个原生 button `dsh-pitwall-gack`（「一键已完成」，带 aria-label/title）——不是每行按钮（只 1 个 DOM），不加监听/定时器/订阅。点击 → `ackDoneGroup(ids)` 批量：doneAck[id]=updatedAt + 从 unread 本地表删 → 整个 done 组回 idle、bio-burst-loop 3→0；停掉折叠冒泡（不改 groupFold）；复用既有 4 秒 undo（「已清空已达成 N 条 · 撤销」）。新增 test/done-clear-r222.mjs 18 条。
+
 **省电**：token 轮询与会话栏兜底测量（3s）在页面隐藏时**彻底停掉定时器**（不是空转 return），切回来立刻补一次再恢复，所以切回 DSH 看到的是新数据、不用等一个周期。收起态不轮询 token。
 
 **轮询间隔只降不升**（真机量过：宿主冷扫描 240 个会话 500~650ms，缓存命中约 200ms）：
