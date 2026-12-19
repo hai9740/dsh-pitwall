@@ -13,10 +13,10 @@ DeepSeek Harness 插件：在会话栏右侧外的浮窗里盯住所有工作区
 ## 安装
 
 ```
-dsh plugin --profile desktop add dsh-pitwall
+dsh plugin --profile desktop add github:hai9740/dsh-pitwall
 ```
 
-也可以在 DSH 的「插件」页 →「发现」里搜「会话看板」安装。
+（npm 包发布后也可 `dsh plugin --profile desktop add dsh-pitwall`）也可以在 DSH 的「插件」页 →「发现」里搜「会话看板」安装。
 
 装上后在插件页启用。**client.js 改动关闭窗口重开可让界面先看到，但正式生效（含宿主路由与回退包一致性）必须整体重启 DSH；index.js（host 路由）改动必须整体重启 DSH**，停用→启用只重载客户端，不换宿主模块。
 
