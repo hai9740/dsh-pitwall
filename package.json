@@ -1,9 +1,8 @@
 {
   "name": "dsh-pitwall",
-  "version": "0.2.0",
-  "private": true,
+  "version": "1.0.0",
   "type": "module",
-  "description": "会话看板：在会话栏外侧挂一块浮窗（可贴左/贴右），盯住本工作区的会话——谁在跑、谁在等你、谁挂了、上下文快满了没。",
+  "description": "Session board for DeepSeek Harness: a floating board beside the session sidebar (dock left or right) showing who is running, who needs you, who failed, their token usage and context pressure — click a row to switch.",
   "displayName": "会话看板",
   "main": "index.js",
   "exports": {
@@ -21,10 +20,12 @@
     "docs",
     "test",
     "icon.svg",
-    "README.md"
+    "README.md",
+    "screenshots.json",
+    "LICENSE"
   ],
   "engines": {
-    "dsh": ">=0.2.2-rc.1 <0.4.0-0"
+    "dsh": "^0.3.0-rc.4"
   },
   "dsh": {
     "bundle": {
@@ -41,9 +42,25 @@
     }
   },
   "keywords": [
+    "dsh",
     "dsh-plugin",
-    "sessions",
-    "overlay"
+    "deepseek-harness",
+    "session",
+    "board",
+    "overlay",
+    "monitor"
   ],
-  "license": "MIT"
+  "license": "MIT",
+  "author": "hai9740",
+  "homepage": "https://github.com/hai9740/dsh-pitwall#readme",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/hai9740/dsh-pitwall.git"
+  },
+  "bugs": {
+    "url": "https://github.com/hai9740/dsh-pitwall/issues"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
 }
