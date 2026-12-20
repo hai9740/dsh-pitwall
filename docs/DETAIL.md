@@ -330,6 +330,8 @@
 
 **一键已完成（第 222 轮，先生）**：先生说「累积了很多条一直播已达成循环动画，不想一条条点 → 一键已完成把整个已达成分组清空」。设计：只在「✦ 已达成」组头**后面**加 1 个原生 button `dsh-pitwall-gack`（「一键已完成」，带 aria-label/title）——不是每行按钮（只 1 个 DOM），不加监听/定时器/订阅。点击 → `ackDoneGroup(ids)` 批量：doneAck[id]=updatedAt + 从 unread 本地表删 → 整个 done 组回 idle、bio-burst-loop 3→0；停掉折叠冒泡（不改 groupFold）；复用既有 4 秒 undo（「已清空已达成 N 条 · 撤销」）。新增 test/done-clear-r222.mjs 18 条。
 
+**一键已完成按钮归位（第 223 轮，先生）**：先生说按钮位置不对 → R222 的按钮是「组头下方单独一行」（多 17px，像另一条按钮）。改：同一颗 button 用 CSS 负 margin 提回「✦ 已达成」组头那一行、靠右（`display:block;width:max-content;margin:-19px 8px 1px auto`）——不动 DOM 结构、不包 wrapper、不多节点。实测：组头 19px 带内、右缘对齐、不压「已达成」文字（gack.left 328 vs glabel.right 148）、组头没变高、下一行不变。新增 test/gack-pos-r223.mjs 8 条。
+
 **省电**：token 轮询与会话栏兜底测量（3s）在页面隐藏时**彻底停掉定时器**（不是空转 return），切回来立刻补一次再恢复，所以切回 DSH 看到的是新数据、不用等一个周期。收起态不轮询 token。
 
 **轮询间隔只降不升**（真机量过：宿主冷扫描 240 个会话 500~650ms，缓存命中约 200ms）：

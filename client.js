@@ -47,7 +47,7 @@ function compactRowLimit(rows) { let active = 0
     const UNREAD_KEY = 'dsh-pitwall:unread'
     const PREFIX = 'dsh-pitwall'
 const BOOT_AT = Date.now()
-    const BUILD = '2026-12-20.01'
+    const BUILD = '2026-12-20.02'
     const RAIL_W = 44
     const RAIL_MAX_DOTS = 10
     const CARD_MAX_W = 344
@@ -459,7 +459,7 @@ const BOOT_AT = Date.now()
 .${PREFIX}-group[data-collapsed="1"] .${PREFIX}-gchev{transform:rotate(-90deg)}
 .${PREFIX}-gchev .${PREFIX}-ico{width:12px;height:12px}
 .${PREFIX}-grun{flex:none;font-size:9px;font-weight:600;color:var(--dsw-alias-state-success-primary,#12a150);letter-spacing:0}
-.${PREFIX}-gack{all:unset;box-sizing:border-box;flex:none;cursor:pointer;font-size:9px;line-height:1;padding:3px 6px;border-radius:999px;color:var(--dsw-alias-brand-primary,#1476ff);background:var(--pw-tint-soft,rgba(20,118,255,.07));border:1px solid var(--pw-tint);white-space:nowrap;letter-spacing:0}
+.${PREFIX}-gack{all:unset;box-sizing:border-box;display:block;width:max-content;margin:-19px 8px 1px auto;cursor:pointer;font-size:9px;line-height:1;padding:3px 6px;border-radius:999px;color:var(--dsw-alias-brand-primary,#1476ff);background:var(--pw-tint-soft,rgba(20,118,255,.07));border:1px solid var(--pw-tint);white-space:nowrap;letter-spacing:0}
 .${PREFIX}-gack:hover{background:var(--pw-tint)}
 .${PREFIX}-gack:focus-visible{outline:2px solid var(--dsw-alias-brand-primary,#1476ff);outline-offset:var(--pw-focus-offset-tight)}
 .${PREFIX}-gmore{all:unset;box-sizing:border-box;display:block;width:calc(100% - 16px);margin:0 8px 4px;padding:4px 8px;border-radius:5px;cursor:pointer;font-size:10px;line-height:16px;color:var(--dsw-alias-brand-primary,#1476ff);text-align:center}
