@@ -6,7 +6,7 @@
 //     label #F9FAFB / #CFD3D6 / #ADB2B8 / border-l2 rgba(255,255,255,.12) / link #7AAAFF
 //   · dsh-go 雾蓝玻璃：70% 中性面 + 25% 文字细线 + ≤5% 强调；卡片 14px 圆角；
 //     半透明层渐变 + 发丝描边 + 顶边 1px link 蓝水线 + 很轻外影（无彩色发光）
-//   · 去掉旧「深海」的亮面：蓝黑渐变、声呐环、鲸鱼水印、品牌蓝渐变选中行、12px 圆角
+//   · 去掉旧「深海」的亮面：蓝黑渐变、声呐环、品牌蓝渐变选中行、12px 圆角（鲸鱼标按先生 R225 保留）
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -22,7 +22,7 @@ const dsLines = SRC.split('\n').filter((l) => l.includes('data-skin="deepseek"')
 // ── 源码：旧亮面全清、新令牌入场 ─────────────────────────────
 check('R224 旧深海亮面色已清（#03060F）', SRC.includes('--bio-void:#03060F') === false)
 check('R224 旧深海蓝 #4D6BFE 不再当主强调', dsLines.includes('#4D6BFE') === false, (dsLines.match(/#4D6BFE/g) || []).length + ' 处')
-check('R224 旧声呐环/鲸鱼水印已清', dsLines.includes('repeating-radial-gradient') === false && dsLines.includes('data:image/svg+xml;base64') === false)
+check('R224 旧声呐环已清、鲸鱼标保留', dsLines.includes('repeating-radial-gradient') === false && dsLines.includes('data:image/svg+xml;base64') === true)
 check('R224 DSH 官方令牌入场（bg-layer-1/bg-base/link）', dsLines.includes('--dsw-alias-bg-layer-1,#232324') && dsLines.includes('--dsw-alias-bg-base,#151517') && dsLines.includes('--dsw-alias-link,#7AAAFF'))
 check('R224 dsh-go 卡片 14px 圆角', dsLines.includes('--bio-r-lg:14px'))
 check('R224 顶边水线 + 轻外影（无彩色发光）', dsLines.includes('linear-gradient(90deg,transparent,var(--dsw-alias-link,#7AAAFF) 50%,transparent) top/100% 1px no-repeat') && dsLines.includes('0 12px 32px rgba(0,0,0,.34)'))
@@ -55,7 +55,7 @@ check('R224 深色卡面 = DSH 层渐变（bg-layer-1→card-fill→bg-base）',
 check('R224 深色文字=label-primary #F9FAFB', d.ink.replace(/\s/g, '') === 'rgb(249,250,251)', d.ink)
 check('R224 深色强调=--dsw-alias-link #7AAAFF', d.mint.toUpperCase() === '#7AAAFF', d.mint)
 check('R224 深色圆角 14px', d.radius === '14px', d.radius)
-check('R224 深色顶边水线是 link 蓝、不是旧水印', d.before.includes('122, 170, 255') && !d.before.includes('data:image') && Number(d.beforeOpacity) <= 0.6, d.before.slice(0, 90) + ' / ' + d.beforeOpacity)
+check('R224 深色顶边水线是 link 蓝（鲸鱼标并在）', d.before.includes('122, 170, 255') && d.before.includes('data:image') && Number(d.beforeOpacity) <= 0.6, d.before.slice(0, 90) + ' / ' + d.beforeOpacity)
 check('R224 深色外影很轻（不是旧 26px70px 大阴影）', !d.shadow.includes('26px 70px') && d.shadow.includes('12px 32px'), d.shadow.slice(0, 120))
 check('R224 深色选中行 = link 蓝淡染 + 2px 左轨（无渐变发光）', d.curBg.includes('122, 170, 255') && d.curShadow.includes('2px 0px 0px') && d.curShadow.includes('122, 170, 255') && !d.curShadow.includes('22px'), d.curBg + ' | ' + d.curShadow.slice(0, 80))
 

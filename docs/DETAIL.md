@@ -332,7 +332,9 @@
 
 **一键已完成按钮归位（第 223 轮，先生）**：先生说按钮位置不对 → R222 的按钮是「组头下方单独一行」（多 17px，像另一条按钮）。改：同一颗 button 用 CSS 负 margin 提回「✦ 已达成」组头那一行、靠右（`display:block;width:max-content;margin:-19px 8px 1px auto`）——不动 DOM 结构、不包 wrapper、不多节点。实测：组头 19px 带内、右缘对齐、不压「已达成」文字（gack.left 328 vs glabel.right 148）、组头没变高、下一行不变。新增 test/gack-pos-r223.mjs 8 条。
 
-**深海皮肤 → DSH 官方 / dsh-go 雾蓝玻璃（第 224 轮，先生）**：先生嫌现在的亮面质感不符合 DeepSeek 设计 → 读 www.deepseek.com CSS（bg #f9f8f8、brand #4d6bfe、radius 24/16/12/10/8、DM Sans、shadow-card、blur 12）+ dsh-go Mist Glass（70/25/5、晨雾 #EBF1FE→#F6F7FC、深海石板 #1D222C→#1B1C23、圆角 6/10/14/20/28 卡14、发丝边+顶边高光+轻外影）+ 当前暗色 DSH 令牌（bg-base #151517、bg-layer-1 #232324、card-fill #212123、label #F9FAFB/#CFD3D6/#ADB2B8、border-l2 .12、--dsw-alias-link #7AAAFF、deepseek-450 #5686FE）。改 client.js 深海：token 全换 DSH 官方暗色；卡面 radial 7% link 微光+layer 渐变；顶边 1px link 蓝水线；删旧蓝黑渐变/鲸鱼水印/声呐环/品牌蓝渐变选中行/12px→14px 圆角；浅色晨雾。新增 test/dsh-official-r224.mjs 17 条；skin-cycle 旧断言更新；skin-contrast/theme-adapt/skin-texture 全过。
+**深海皮肤 → DSH 官方 / dsh-go 雾蓝玻璃（第 224 轮，先生）**：先生嫌现在的亮面质感不符合 DeepSeek 设计 → 读 www.deepseek.com CSS（bg #f9f8f8、brand #4d6bfe、radius 24/16/12/10/8、DM Sans、shadow-card、blur 12）+ dsh-go Mist Glass（70/25/5、晨雾 #EBF1FE→#F6F7FC、深海石板 #1D222C→#1B1C23、圆角 6/10/14/20/28 卡14、发丝边+顶边高光+轻外影）+ 当前暗色 DSH 令牌（bg-base #151517、bg-layer-1 #232324、card-fill #212123、label #F9FAFB/#CFD3D6/#ADB2B8、border-l2 .12、--dsw-alias-link #7AAAFF、deepseek-450 #5686FE）。改 client.js 深海：token 全换 DSH 官方暗色；卡面 radial 7% link 微光+layer 渐变；顶边 1px link 蓝水线；删旧蓝黑渐变/声呐环/品牌蓝渐变选中行/12px→14px 圆角；浅色晨雾（鲸鱼水印 R224 曾删、R225 按先生「鲸鱼标可以保留」恢复 #7AAAFF/.18）。新增 test/dsh-official-r224.mjs 17 条；skin-cycle 旧断言更新；skin-contrast/theme-adapt/skin-texture 全过。
+
+**鲸鱼标保留（第 225 轮，先生）**：先生「鲸鱼标可以保留」→ 把 R224 随亮面一起删的深海 `::before` 鲸鱼水印 data SVG 原样放回（同 120×120、right -10 bottom -6）：fill 从 #8FA3FF→#7AAAFF、fill-opacity .10→.18（外层 opacity .55，等效仍约 .10），和 1px link 蓝顶边水线并存；浅色 968 同带 whale。新增 test/whale-back-r225.mjs 5 条。
 
 **省电**：token 轮询与会话栏兜底测量（3s）在页面隐藏时**彻底停掉定时器**（不是空转 return），切回来立刻补一次再恢复，所以切回 DSH 看到的是新数据、不用等一个周期。收起态不轮询 token。
 

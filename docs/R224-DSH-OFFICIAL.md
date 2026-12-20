@@ -28,7 +28,7 @@ border-l1 `rgba(255,255,255,.06)` / border-l2 `rgba(255,255,255,.12)`；`--dsw-a
 
 - 底色 token 全部换成 DSH 暗色真值：`--bio-void:#151517`、`--bio-surface:rgba(35,35,36,.86)`、`--bio-ink:#F9FAFB`、`--bio-ink-2:#CFD3D6`、`--bio-ink-3:#ADB2B8`、`--bio-mint:#7AAAFF`、`--bio-mint-soft:rgba(122,170,255,.14)`、`--bio-r-lg:14px`…
 - 卡面：`radial-gradient(顶部 7% link 蓝微光) + linear-gradient(180deg, var(--dsw-alias-bg-layer-1,#232324) → var(--dsw-alias-card-fill,#212123) → var(--dsw-alias-bg-base,#151517))`，border 发丝，`inset 0 1px 0 rgba(255,255,255,.06)` 顶光 + 轻外影 `0 12px 32px rgba(0,0,0,.34)`。
-- 旧亮面全删：旧蓝黑渐变(#0f172c→#03060e)、鲸鱼水印 data SVG、声呐环（`repeating-radial-gradient`）、`bio-brand::after` 圆环、`data-cur` 品牌蓝渐变+发光（改成 link 蓝淡染 + 2px 左轨）、旧 `--bio-mint:#4D6BFE`/`#2F4FD8`。
+- 旧亮面全删：旧蓝黑渐变(#0f172c→#03060e)、声呐环（`repeating-radial-gradient`）、`bio-brand::after` 圆环、`data-cur` 品牌蓝渐变+发光（改成 link 蓝淡染 + 2px 左轨）、旧 `--bio-mint:#4D6BFE`/`#2F4FD8`。鲸鱼水印 data SVG 在 R224 曾删，**R225 按先生「鲸鱼标可以保留」已恢复**（见 docs/R225-WHALE-BACK.md）。
 - `::before` 改成**顶边 1px link 蓝水线**（`linear-gradient(90deg,transparent,var(--dsw-alias-link,#7AAAFF) 50%,transparent) top/100% 1px`，opacity .55）。
 - 浅色：晨雾蓝纸面 `#EBF1FE→#F6F7FC`，文字 #1E232E / 强调 #3B5EAE（比深色深）；浅色外影轻量 12/24。
 - SKIN_LIST：dot #7AAAFF / dot2 #5686FE / bg layer 渐变。
