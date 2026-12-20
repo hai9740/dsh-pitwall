@@ -348,8 +348,9 @@ node tools\test-all.mjs            全量测试（条数以 test/last-run.json �
 | `idle-active-r220` | 11 | ✅ | R220 有活跃会话（在跑/等我/失败）时不做静置休眠：activeNow=chipCounts.run+wait+fail>0 时到点再等；活跃一出现立刻醒（依赖 activeNow 重跑 idle effect）；活跃结束照常 600ms 后休眠 |
 | `done-clear-r222` | 18 | ✅ | R222 一键已完成：已达成组头后 1 个原生 button（aria-label/title）→ 一次 ack 整个 done 组（doneAck+unread 清），3 条 done→idle、bio-burst-loop 3→0；4 秒可撤销；不触折叠；只 1 个 DOM 不多挂每行 |
 | `gack-pos-r223` | 7 | ✅ | R223 一键已完成按钮归位：与「✦ 已达成」组头同一行、靠右（负 margin −19px+margin-left auto）；不压文字、不加高、不添 DOM；移位后点击仍可清空 |
+| `dsh-official-r224` | 17 | ✅ | R224 深海改版：DSH 官方暗色令牌（bg-layer-1 #232324 / link #7AAAFF / label #F9FAFB）+ dsh-go Mist Glass（14px、顶边水线、轻外影）——旧亮面 #4D6BFE/声呐环/鲸鱼水印清零；浅色晨雾 |
 
-合计 **118 组 / 1794 条断言**，跑于 2026-12-20T03:30:04.451Z。
+合计 **119 组 / 1811 条断言**，跑于 2026-12-20T08:42:52.530Z。
 <!-- TESTTABLE:END -->
 
 ## 十、任务达成有几层（第 230 轮，先生问的）

@@ -123,8 +123,7 @@ check('夜巡：车灯暖金强调色', facts.night && facts.night.accent === '#
 check('靛蓝：藏青底 + 天青蓝', facts.indigo && facts.indigo.bg.indexOf('25, 34, 55') >= 0 && facts.indigo.accent === '#8FB4F0', facts.indigo ? facts.indigo.bg.slice(0, 40) + ' / ' + facts.indigo.accent : 'no')
 check('四套新皮肤都有各自的静态光', ['safety', 'patina', 'night', 'indigo'].every((s) => facts[s] && facts[s].before !== 'none'), Object.keys(facts).map((s) => s + ':' + (facts[s].before !== 'none')).join(' '))
 
-// 第174轮：深海 = DeepSeek 品牌蓝。原版灰底被判「不像 DeepSeek」，这里钉住三件事：
-// 底是深海蓝黑、强调色是 #4D6BFE、卡面多一层声呐环（不是和别的皮肤共用一条绿渐变）。
+// 第224轮：深海改成 DSH 官方暗色令牌 + dsh-go Mist Glass（bg #151517 / layer #232324 / link #7AAAFF / 14px 圆角 / link 蓝顶线）。不再是旧 #4D6BFE 亮面。
 await openSkinMenu()
 await pick('深海')
 const ds = await page.evaluate(() => {
@@ -142,16 +141,17 @@ const ds = await page.evaluate(() => {
     radius: parseFloat(cs.borderTopLeftRadius || '0'),
     curShadow: curcs ? curcs.boxShadow : 'none',
     curBg: curcs ? curcs.backgroundImage : 'none',
+    curBgColor: curcs ? curcs.backgroundColor : '',
   }
 })
 check('深海：data-skin=deepseek', ds.skin === 'deepseek', String(ds.skin))
-check('深海：深海蓝黑渐变（不是原版灰底）', ds.bg.indexOf('15, 23, 44') >= 0 && ds.bg.indexOf('3, 6, 14') >= 0, ds.bg.slice(0, 80))
-check('深海：品牌蓝 #4D6BFE', ds.accent.toUpperCase() === '#4D6BFE', ds.accent)
-check('深海：卡面有静态声呐环', ds.before.indexOf('repeating-radial-gradient') >= 0, ds.before.slice(0, 70))
-check('深海：卡面压着一头极淡的品牌鲸鱼', ds.before.indexOf('data:image/svg+xml;base64,') >= 0 && ds.before.indexOf('url(') >= 0, ds.before.slice(0, 70))
-check('深海：选中行有 2px 品牌蓝左轨', ds.curShadow.indexOf('inset') >= 0 && ds.curShadow.indexOf('2px 0px 0px') >= 0 && ds.curShadow.indexOf('77, 107, 254') >= 0, ds.curShadow.slice(0, 100))
-check('深海：选中行底色是品牌蓝渐变', ds.curBg.indexOf('77, 107, 254') >= 0, ds.curBg.slice(0, 90))
-check('深海：12px 圆角', ds.radius === 12, String(ds.radius))
+check('深海：DSH 官方暗色层渐变（bg-layer-1 → card-fill → bg-base）', ds.bg.indexOf('35, 35, 36') >= 0 && ds.bg.indexOf('21, 21, 23') >= 0, ds.bg.slice(0, 100))
+check('深海：强调色走 DSH link 蓝 #7AAAFF', ds.accent.toUpperCase() === '#7AAAFF', ds.accent)
+check('深海：顶边是 link 蓝 1px 水线（无旧声呐环）', ds.before.indexOf('linear-gradient') >= 0 && ds.before.indexOf('122, 170, 255') >= 0 && ds.before.indexOf('repeating-radial-gradient') < 0, ds.before.slice(0, 90))
+check('深海：没有旧鲸鱼水印（不是亮面贴图）', ds.before.indexOf('data:image') < 0 && ds.before.indexOf('url(') < 0, ds.before.slice(0, 70))
+check('深海：选中行有 2px link 蓝左轨', ds.curShadow.indexOf('inset') >= 0 && ds.curShadow.indexOf('2px 0px 0px') >= 0 && ds.curShadow.indexOf('122, 170, 255') >= 0, ds.curShadow.slice(0, 100))
+check('深海：选中行底色是 link 蓝淡染（不再渐变发亮）', ds.curBg === 'none' && ds.curBgColor.indexOf('122, 170, 255') >= 0, ds.curBg + ' / ' + ds.curBgColor)
+check('深海：14px 圆角', ds.radius === 14, String(ds.radius))
 
 await ctx.close()
 
