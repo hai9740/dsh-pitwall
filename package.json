@@ -1,6 +1,6 @@
 {
   "name": "dsh-pitwall",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "type": "module",
   "description": "Session board for DeepSeek Harness: a floating board beside the session sidebar (dock left or right) showing who is running, who needs you, who failed, their token usage and context pressure — click a row to switch.",
   "displayName": "会话看板",
