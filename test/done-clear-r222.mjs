@@ -2,8 +2,8 @@
 //
 // 先生：累积了很多条一直播放的已达成循环动画时，不想一条条点 → 一键已完成把整个已达成分组清空。
 // 设计：只在「已达成」组头后放一个按钮（1 个 DOM 节点，不挂每行、不加监听/定时器/订阅）；
-// 点击走与「点这一行」完全相同的 ack 语义（doneAck[id]=updatedAt + 从 unread 本地表删），
-// 一次性 setState 批处理 → 整个 done 组变回 idle；4 秒内可撤销（复用既有 armUndo 的 4s 计时器）。
+// 点击走 DSH 原版未读标记 API：ctx.uiSession.sessionStatus.mark(id,false) 批量 → 整个 done 组变回 idle；
+// 4 秒内可撤销（mark(id,true) 走同一 API，复用既有 armUndo 的 4s 计时器）。
 // 不碰 group 的折叠（stopPropagation），键盘可 Tab 到（原生 button + aria-label）。
 import fs from 'node:fs'
 import path from 'node:path'
@@ -23,7 +23,7 @@ const SRC = fs.readFileSync(path.join(here, '..', 'client.js'), 'utf8')
 check('R222 有 .dsh-pitwall-gack 的样式', SRC.includes('.${PREFIX}-gack{'))
 check('R222 只在已达成组后插入 gack（group === done）', SRC.includes("it.kind === 'group' && it.phase === 'done' && it.count > 0") && SRC.includes("kind: 'gack'"))
 check('R222 gack 是原生 button + aria-label + title', SRC.includes("className: PREFIX + '-gack'") && SRC.includes("'aria-label': t('ackAllDoneAria')"))
-check('R222 有 ackDoneGroup（批量 ack，不走每行单独 ackSession）', SRC.includes('const ackDoneGroup = React.useCallback('))
+check('R222 有 markSessions（批量走 sessionStatus.mark）', SRC.includes('const markSessions = React.useCallback(') && SRC.includes('sessionStatus'))
 check('R222 有「一键已完成」字典（zh/en）', SRC.includes("ackAllDone: '一键已完成'") && SRC.includes("ackAllDone: 'Clear achieved'"))
 
 // ── ② 运行时 ─────────────────────────────────────────────────
@@ -61,8 +61,7 @@ const snap = () => page.evaluate(() => {
     gackCount: document.querySelectorAll('.dsh-pitwall-gack').length,
     doneRows: document.querySelectorAll('.dsh-pitwall-row[data-phase="done"]').length,
     loopFx: document.querySelectorAll('.bio-burst-loop').length,
-    unread: localStorage.getItem('dsh-pitwall:unread'),
-    ack: localStorage.getItem('dsh-pitwall:done-ack'),
+    marked: (window.__marked || []).slice(),
     fold: localStorage.getItem('dsh-pitwall:groupfold'),
     undo: document.querySelector('.dsh-pitwall-undo') ? document.querySelector('.dsh-pitwall-undo').textContent.trim() : null,
     nested: document.querySelectorAll('button button, [role="button"] [role="button"]').length,
@@ -84,7 +83,7 @@ const s1 = await snap()
 check('R222 点一下：已达成组整个没了（无 done group）', s1.groups.every((g) => g.phase !== 'done'), JSON.stringify(s1.groups))
 check('R222 点一下：3 条 done 都不再是 done（回到 idle）', s1.doneRows === 0, 'doneRows=' + s1.doneRows)
 check('R222 点一下：循环动画全部停（bio-burst-loop 0）', s1.loopFx === 0, 'loopFx=' + s1.loopFx)
-check('R222 点一下：done-ack 记下 3 条、unread 清掉', (s1.ack || '').includes('d1') && (s1.ack || '').includes('d2') && (s1.ack || '').includes('d3') && (s1.unread || '') === '', JSON.stringify({ ack: (s1.ack || '').slice(0, 80), unread: s1.unread }))
+check('R222 点一下：3 条都走 DSH 原版 sessionStatus.mark(id,false)', s1.marked.length === 3 && s1.marked.every((x) => x[1] === false) && ['d1','d2','d3'].every((id) => s1.marked.some((x) => x[0] === id)), JSON.stringify(s1.marked.slice(0, 6)))
 check('R222 点一下没触发折叠（groupfold 不动）', s1.fold === s0.fold, JSON.stringify({ a: s0.fold, b: s1.fold }))
 check('R222 4 秒内可撤销：出现「已清空已达成」撤销条', s1.undo !== null && s1.undo.indexOf('已清空已达成') >= 0, String(s1.undo))
 

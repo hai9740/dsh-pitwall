@@ -1300,7 +1300,7 @@ const T = plugin.__test
   const later = mk({ a: now - 1000, b: now - 4000, c: now - 9000 })
   const noPrev = T.buildRows(later, statusS, true, 'curS', tS, new Map(), 'all', 'off', '').map((r) => r.id).join(',')
   if (noPrev === order1) throw new Error('前提没成立：不传上一屏次序时应当按新近度换位')
-  const sticky = T.buildRows(later, statusS, true, 'curS', tS, new Map(), 'all', 'off', '', undefined, undefined, rows1.map((r) => r.id))
+  const sticky = T.buildRows(later, statusS, true, 'curS', tS, new Map(), 'all', 'off', '', undefined, rows1.map((r) => r.id))
   const orderSticky = sticky.map((r) => r.id).join(',')
   if (orderSticky !== order1) throw new Error('粘着失效：并发会话一刷新就换位（' + order1 + ' → ' + orderSticky + '）')
   // 新出现的在跑会话仍然要露头（放本档最前），否则刚开的会话沉到底下找不到
@@ -1308,7 +1308,7 @@ const T = plugin.__test
   withNew.ids = ['a', 'b', 'c', 'curS', 'd']
   withNew.byId.d = Object.assign({}, base, { sessionId: 'd', title: 'D', updatedAt: now + 1000, running: true })
   const statusD2 = new Map([['a', { running: true }], ['b', { running: true }], ['d', { running: true }], ['curS', { running: true }]])
-  const withNewRows = T.buildRows(withNew, statusD2, true, 'curS', tS, new Map(), 'all', 'off', '', undefined, undefined, rows1.map((r) => r.id))
+  const withNewRows = T.buildRows(withNew, statusD2, true, 'curS', tS, new Map(), 'all', 'off', '', undefined, rows1.map((r) => r.id))
   if (withNewRows[0].id !== 'd') throw new Error('新出现的在跑会话没有排到本档最前，实际首位是 ' + withNewRows[0].id)
   console.log('✓ 档位内粘着次序：并发会话抢「最新」不换位，新会话仍排本档最前')
 }
@@ -1518,17 +1518,17 @@ console.log('✓ 状态徽章已移除，等待时长并入副标题，且状态
   for (const needle of ['sid.indexOf(query)', 'branch.indexOf(query)', 'wt.indexOf(query)']) {
     if (!code.includes(needle)) throw new Error('搜索没覆盖 ' + needle.replace('indexOf(query)', '') + '（调研：Gemini ID反查 / Copilot 分支过滤）')
   }
-  // 13b) 完成态确认：确认记录带时间戳，会话重跑后自动失效
-  if (!/const DONE_ACK_KEY = 'dsh-pitwall:done-ack'/.test(code)) {
-    throw new Error('缺完成态确认存储键')
+  // 13b) R227：未读（已达成）改用 DSH 原版 SessionStatus.completionUnread，不再自建本地账本
+  if (!/completionUnread === true/.test(code)) {
+    throw new Error('未读判定没接 DSH 原版 completionUnread')
   }
-  if (!/upd <= at\) phase = 'idle'/.test(code)) {
-    throw new Error('完成态确认没做「新活动自动失效」——会话重跑后不会再提醒')
+  if (code.includes('dsh-pitwall:unread') || code.includes('dsh-pitwall:done-ack') || code.includes('withLocalUnread')) {
+    throw new Error('R227 之后还留着 R211 的本地未读账本')
   }
-  if (!/readDoneAck/.test(code) || !/writeDoneAck/.test(code)) {
-    throw new Error('完成态确认记录没有读写函数')
+  if (!code.includes('markSessions') || !code.includes('sessionStatus')) {
+    throw new Error('一键已完成没有走 ctx.uiSession.sessionStatus.mark')
   }
-  console.log('✓ 搜索覆盖标题/目录/ID/分支/worktree；完成态点开才清（新活动自动失效）')
+  console.log('✓ 搜索覆盖标题/目录/ID/分支/worktree；未读=DSH 原版 completionUnread（无本地账本）')
 }
 
 // 14) 先生选的两个动画图标：R5 渐变环（取数中）+ Y2 DNA（在跑）

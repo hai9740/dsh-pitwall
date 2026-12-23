@@ -308,7 +308,7 @@
 
 **面板上下高度可调（第 210 轮，先生）**：底部 5px `.dsh-pitwall-hresizer`（不挡底栏按钮）+ 中段 36×3 横条；拖底边上下改高度、顶边钉住（居中态先落成固定 top）、`dsh-pitwall:dragh` 落盘、`DRAG_MIN_H=220`、上限 `vh − top − 8`、键盘 ↑/↓ ±16（Shift ±4）/ End / Home 与双击回自动。`cardRef` 是外层 node，高度写内层 `.card`（`cardElOf()`）。新增 `test/height-resize-r210.mjs` 14 条。
 
-**未读（已达成）的已读口径（第 211 轮，先生）**：DSH 自己的 `acknowledge.ts` 在「主视图可见 + 窗口聚焦 + 内容到了」时自动 acknowledge，`status.ts` 又把 viewing 的会话 unread 直接算 false —— 等于摆到眼前就算读过。改成插件自己记账：`dsh-pitwall:unread`（localStorage 数组）+ 既有 `dsh-pitwall:done-ack`。发现未读：宿主 `completionUnread===true` 或 `running` 真→假 跳变（当前正在看的会话跑完，宿主永远报 false）。算已读只有两种：① 点看板里这一行（`openRow→ackSession`）；② 当前主视图就是这条会话、且在会话页面上操作（wheel/pointerdown/mousedown/keydown/input/touchstart/scroll 捕获 + window focus；target 在看板浮窗 `[class*="dsh-pitwall"]` 里的不算）。`withLocalUnread` 把未读叠回 statusMap → phaseOf/buildRows/未读描边/鲸鱼循环/达成演出都自然按新口径。新增 `test/unread-r211.mjs` 12 条。
+**未读（已达成）用 DSH 原版口径（第 227 轮，先生）**：先生「让本插件使用dsh原版的未读标记的逻辑」→ R211 的本地账本（dsh-pitwall:unread / dsh-pitwall:done-ack）与全局事件监听全部退役。插件直接用 useSessionStatus 的 SessionStatus.completionUnread（DSH ui-session-status 的宿主 reading 记录：completedTurn>readTurn 或 manualUnread；可见且聚焦的主视图打开会话一帧后自动 acknowledge，切换会话会清手动未读）；滚轮/按键/focus 不再自行判已读，running 真→假也不再补记。一键已完成改走 ctx.uiSession.sessionStatus.mark(id,false)（撤销 mark(id,true)）。新增 test/unread-native-r227.mjs 12 条。
 
 **源码瘦身（第 212 轮，先生）**：只砍源码、行为不变 —— ① acorn `onComment` 删历史注释（client+index 约 2,400 条）；② `const CSS` 模板删 CSS 注释（保留 `SKIN:BEGIN/END` 锚点）并把规则并成一行（3887→1038 行）；③ JS 续行合并（acorn TemplateLiteral 区间保护；行尾是 `{ ( [ , = => ? : && || + - * / % | & ^ ! ~ < >` 才并）；④ `smoke.mjs` 副标题顺序锚点从注释改锚代码、`statemap-fields.mjs` 改花括号配平取字段、`audit.mjs` 5 条 `from` 跟新排版。client 13,180 → **5,021** 行（−61.9%），index 1,905 → **1,026** 行（−46.1%），合计 **−59.9% 行 / −41.8% 字节**。详见 `docs/R212-COMPACT.md`。
 
@@ -328,7 +328,7 @@
 
 **活跃时不静置休眠（第 220 轮，先生）**：先生说「有时候会所有的动画静止的 bug」→ live 复现：60 秒无输入后 R199 的静置休眠给 .dsh-pitwall-node 挂 dsh-pitwall-idle（2 个节点、本插件 4 个动画 paused；DSH 自身 22 个还在跑），鼠标一动立刻恢复。**不是坏，是设计**——但它连「在跑」的会话 60 秒没人动也睡（那正是「它还在动」的信儿，看着像卡死）。R220：activeNow = chipCounts.run + wait + fail > 0 时到点不睡（sleep 里再等一个 idleMs），idle effect 依赖 activeNow → 活跃一出现立刻醒并重新计时，活跃结束照常 600ms 后休眠。新增 test/idle-active-r220.mjs 11 条。
 
-**一键已完成（第 222 轮，先生）**：先生说「累积了很多条一直播已达成循环动画，不想一条条点 → 一键已完成把整个已达成分组清空」。设计：只在「✦ 已达成」组头**后面**加 1 个原生 button `dsh-pitwall-gack`（「一键已完成」，带 aria-label/title）——不是每行按钮（只 1 个 DOM），不加监听/定时器/订阅。点击 → `ackDoneGroup(ids)` 批量：doneAck[id]=updatedAt + 从 unread 本地表删 → 整个 done 组回 idle、bio-burst-loop 3→0；停掉折叠冒泡（不改 groupFold）；复用既有 4 秒 undo（「已清空已达成 N 条 · 撤销」）。新增 test/done-clear-r222.mjs 18 条。
+**一键已完成（第 222 轮，先生）**：先生说「累积了很多条一直播已达成循环动画，不想一条条点 → 一键已完成把整个已达成分组清空」。设计：只在「✦ 已达成」组头**后面**加 1 个原生 button `dsh-pitwall-gack`（「一键已完成」，带 aria-label/title）——不是每行按钮（只 1 个 DOM），不加监听/定时器/订阅。点击 → `markSessions(ids,false)`（第 227 轮起改走 DSH 原版 `ctx.uiSession.sessionStatus.mark(id,false)`，旧 ackDoneGroup 已退役）→ 宿主 reading 变 read → 整个 done 组回 idle、bio-burst-loop 3→0；停掉折叠冒泡（不改 groupFold）；4 秒 undo 走 `mark(id,true)`（「已清空已达成 N 条 · 撤销」）。新增 test/done-clear-r222.mjs 18 条。
 
 **一键已完成按钮归位（第 223 轮，先生）**：先生说按钮位置不对 → R222 的按钮是「组头下方单独一行」（多 17px，像另一条按钮）。改：同一颗 button 用 CSS 负 margin 提回「✦ 已达成」组头那一行、靠右（`display:block;width:max-content;margin:-19px 8px 1px auto`）——不动 DOM 结构、不包 wrapper、不多节点。实测：组头 19px 带内、右缘对齐、不压「已达成」文字（gack.left 328 vs glabel.right 148）、组头没变高、下一行不变。新增 test/gack-pos-r223.mjs 8 条。
 
@@ -370,7 +370,7 @@
   - **底栏「已归档 N」**点开是一张清单：每条显示标题（标题读不到时显示 id 尾号），可**单条取消归档**，也可「全部取消归档」。清单数据由宿主 `/archive` 的 `items` 随 `ids` 一起返回，不再只能一键全放。
   - **删除是移入回收站**，不是抹掉：文件搬到 `~/.dsh/_pitwall_trash/<会话id>/session/`，同时写一份 `meta.json`（原组目录、目录名、投影路径、标题、时间）。点两下才真搬（第一下按钮文案变成「再点一次移入回收站」），底栏出现「回收站 N」，点开是清单，可逐条还原或全部还原（全部还原需再点一次确认）。**还原时不猜位置**：`meta.json` 缺了或读不出来就报 `meta-incomplete` / `meta-missing`，不会硬塞到某个组目录里造成数据错位。
   - 两个入口都不吃本地隐藏标记：`hiddenIds` 是偏好、`archivedIds` / `trashedNow` 是事实，混在一起会造出点不动的假入口。
-- **完成态「点开才清」（第 211 轮补充口径）**：某个会话跑完后会一直标「已达成」（未读，行上呼吸描边/鲸鱼循环/达成演出跟着它走）；**只有两种情形算已读**：① 在看板里手动点这一行（`openRow→ackSession`）；② 当前主视图就是这条会话、且已经在会话页面上做了操作（滚轮/滚动/点击/按键/输入/窗口 focus——事件 target 在看板浮窗里的不算）。DSH 自带的 completionUnread 会在「主视图可见+窗口聚焦+内容到了」时自动 acknowledge（等于摆到眼前就算读过），所以插件改用自己的账本 `dsh-pitwall:unread` + `dsh-pitwall:done-ack`（`{会话ID: 确认时的 updatedAt}`）：宿主 completionUnread=true 或当前会话 `running` 真→假 时记未读；点行/页面操作时写 doneAck 并清 unread；重跑后 updatedAt 变大旧的确认自然失效。详见 `docs/R211-UNREAD.md`。
+- **未读（已达成）**：第 227 轮起直接用 DSH 原版 SessionStatus.completionUnread（见上「未读（已达成）用 DSH 原版口径」段）；R211 的本地账本已退役，详见 docs/R227-UNREAD-NATIVE.md。
 - **键盘**：`Tab` 进列表后 `↑↓` 选、`Enter` 打开、`Shift+F10` 或菜单键等同右键
 
 > **为什么菜单要留一道 `closest()` 判断**：关闭监听挂在 document 的 `pointerdown` 上，而它**会冒泡**。若不判断目标是不是菜单自己，按下菜单项的瞬间菜单就被关了、元素在 `pointerup` 之前消失，「点菜单项没反应」就是这么来的——表头那几项曾经因此整整一版都没生效过。现在 `test/audit.mjs` 有一条回退验证锁住它。

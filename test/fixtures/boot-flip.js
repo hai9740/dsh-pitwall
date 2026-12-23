@@ -8,6 +8,17 @@
 window.__errs = []
 window.__bootTrace = []
 var st = { sessions: { ids: [], byId: {} }, status: new Map() }
+// R227：DSH 原版未读标记 API 的桩：ctx.uiSession.sessionStatus.mark(id, unread) 会改状态表并广播。
+var sessionStatusStub = { mark: function (id, unread) {
+  ;(window.__marked = window.__marked || []).push([id, unread === true])
+  var next = new Map(st.status || [])
+  var cur = next.get(id) || {}
+  next.set(id, Object.assign({}, cur, { completionUnread: unread === true }))
+  st.status = next
+  emit()
+  return Promise.resolve()
+} }
+var uiSessionStub = { sessionStatus: sessionStatusStub }
 var subs = new Set()
 function subscribe(fn) { subs.add(fn); return function () { subs.delete(fn) } }
 function emit() { Array.from(subs).forEach(function (f) { try { f() } catch (e) { window.__errs.push(String(e)) } }) }
@@ -70,6 +81,7 @@ window.__mount = function () {
     //   'throw'     → 回调抛错，验证 catch 分支
     //   'nousing'   → 服务上没有 using，验证「环境不支持」这条分支
     get: function (name) {
+      if (name === 'uiSession') return uiSessionStub
       if (name === 'uiWorkspace') {
         return {
           openSession: function (id) { (window.__opened = window.__opened || []).push(id); return true },

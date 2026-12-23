@@ -43,11 +43,9 @@ function compactRowLimit(rows) { let active = 0
     const FILTER_KEY = 'dsh-pitwall:filter'
     const SHOWMORE_KEY = 'dsh-pitwall:showmore'
     const HIDDEN_KEY = 'dsh-pitwall:hidden'
-    const DONE_ACK_KEY = 'dsh-pitwall:done-ack'
-    const UNREAD_KEY = 'dsh-pitwall:unread'
     const PREFIX = 'dsh-pitwall'
 const BOOT_AT = Date.now()
-    const BUILD = '2026-12-20.05'
+    const BUILD = '2026-12-23.03'
     const RAIL_W = 44
     const RAIL_MAX_DOTS = 10
     const CARD_MAX_W = 344
@@ -1109,45 +1107,6 @@ html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitw
         else window.localStorage.setItem(HIDDEN_KEY, list.join(','))
       } catch (_) {}
     }
-    function readDoneAck() { try { const raw = window.localStorage.getItem(DONE_ACK_KEY)
-        if (typeof raw !== 'string' || raw === '') return {}
-        const obj = JSON.parse(raw)
-        return obj !== null && typeof obj === 'object' && !Array.isArray(obj) ? obj : {}
-      } catch (_) { return {}
-      }
-    }
-    function writeDoneAck(obj) { try { const keys = Object.keys(obj)
-        if (keys.length === 0) window.localStorage.removeItem(DONE_ACK_KEY)
-        else window.localStorage.setItem(DONE_ACK_KEY, JSON.stringify(obj))
-      } catch (_) {}
-    }
-    function readUnreadIds() { try { const raw = window.localStorage.getItem(UNREAD_KEY)
-        if (typeof raw !== 'string' || raw === '') return []
-        const arr = JSON.parse(raw)
-        return Array.isArray(arr) ? arr.filter((x) => typeof x === 'string' && x !== '') : []
-      } catch (_) { return []
-      }
-    }
-    function writeUnreadIds(ids) { try { if (ids.length === 0) window.localStorage.removeItem(UNREAD_KEY)
-        else window.localStorage.setItem(UNREAD_KEY, JSON.stringify(ids))
-      } catch (_) {}
-    }
-    function withLocalUnread(statusMap, ids) { if (statusMap === undefined || statusMap === null) return statusMap
-      if (!Array.isArray(ids) || ids.length === 0) return statusMap
-      const isMap = typeof statusMap.get === 'function'
-      const getSt = (id) => (isMap ? statusMap.get(id) : statusMap[id])
-      let copy = null
-      for (let i = 0; i < ids.length; i += 1) { const id = ids[i]
-        const st = getSt(id)
-        if (st !== undefined && st !== null && st.completionUnread === true) continue
-        if (copy === null) copy = isMap ? new Map(statusMap) : Object.assign({}, statusMap)
-        const base = st !== undefined && st !== null && typeof st === 'object' ? st : {}
-        const next = Object.assign({}, base, { completionUnread: true })
-        if (isMap) copy.set(id, next)
-        else copy[id] = next
-      }
-      return copy === null ? statusMap : copy
-    }
     // R213：Board 只关心会话的这些字段（buildRows / phaseOf / titleOf / findCurrentId 用到的全集：
     // title cwd updatedAt blank origin running parentId + ids 顺序）。快照对象换了但内容没变时
     // 相等函数返回 true → useSessions 的 selector 结果没变 → 整块 Board 不重渲染（流式输出时
@@ -1885,7 +1844,7 @@ const PROVIDER_NAME = { opencode: 'OpenCode', workbuddy: 'WorkBuddy', opendesign
       }
       return best
     }
-    function buildRows(list, statusMap, showAll, currentId, t, stateMap, filter, demoFail, search, hidden, doneAck, prevOrder, periodTagIds) { const dayStart = (() => { const d = new Date()
+    function buildRows(list, statusMap, showAll, currentId, t, stateMap, filter, demoFail, search, hidden, prevOrder, periodTagIds) { const dayStart = (() => { const d = new Date()
         d.setHours(0, 0, 0, 0)
         return d.getTime()
       })()
@@ -1995,10 +1954,6 @@ const PROVIDER_NAME = { opencode: 'OpenCode', workbuddy: 'WorkBuddy', opendesign
           && basePhase !== demoPhase
         if (demo) demoAssigned = true
         let phase = demo ? demoPhase : basePhase
-        if (phase === 'done' && doneAck !== null && doneAck !== undefined) { const at = doneAck[id]
-          const upd = summary.updatedAt
-          if (typeof at === 'number' && typeof upd === 'number' && upd <= at) phase = 'idle'
-        }
         let passFilter
         if (filter === undefined || filter === null || filter === 'all') passFilter = true
         else if (filter === 'today') passFilter = basePhase === 'done' && (typeof summary.updatedAt === 'number' ? summary.updatedAt : 0) >= dayStart
@@ -2734,89 +2689,19 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
       const archiveBtnRef = React.useRef(null)
       const trashBtnRef = React.useRef(null)
       const [trashedNow, setTrashedNow] = React.useState(() => new Set())
-      const [doneAck, setDoneAck] = React.useState(readDoneAck)
-      const [unreadLocal, setUnreadLocal] = React.useState(readUnreadIds)
-      const prevRunningRef = React.useRef(new Map())
-      const listByIdRef = React.useRef(null)
-      listByIdRef.current = list !== null && list !== undefined ? list.byId : null
-      React.useEffect(() => { if (rawStatusMap === null || rawStatusMap === undefined) return
-        const each = typeof rawStatusMap.forEach === 'function'
-          ? (fn) => rawStatusMap.forEach((st, id) => fn(st, id))
-          : (fn) => { for (const id of Object.keys(rawStatusMap)) fn(rawStatusMap[id], id) }
-        const add = []
-        each((st, id) => { if (st === null || st === undefined) return
-          const wasRunning = prevRunningRef.current.get(id) === true
-          const running = st.running === true
-          if (running) prevRunningRef.current.set(id, true)
-          else prevRunningRef.current.delete(id)
-          if ((wasRunning && !running) || st.completionUnread === true) add.push(id)
-        })
-        if (add.length === 0) return
-        setUnreadLocal((prev) => { const set = new Set(prev)
-          let changed = false
-          for (const id of add) if (set.has(id) !== true) { set.add(id); changed = true }
-          if (!changed) return prev
-          const next = [...set]
-          writeUnreadIds(next)
-          return next
-        })
-      }, [rawStatusMap])
-      const statusMap = withLocalUnread(rawStatusMap, unreadLocal)
-      const ackSession = React.useCallback((id) => { if (typeof id !== 'string' || id === '') return
-        const summaries = listByIdRef.current
-        const sum = summaries !== null && summaries !== undefined ? summaries[id] : undefined
-        const upd = sum !== undefined && sum !== null ? sum.updatedAt : undefined
-        if (typeof upd === 'number') { setDoneAck((prev) => { if (prev !== null && prev !== undefined && prev[id] === upd) return prev
-            const next = Object.assign({}, prev)
-            next[id] = upd
-            writeDoneAck(next)
-            return next
-          })
-        }
-        setUnreadLocal((prev) => { if (prev.indexOf(id) < 0) return prev
-          const next = prev.filter((x) => x !== id)
-          writeUnreadIds(next)
-          return next
-        })
-      }, [])
-      const ackDoneGroup = React.useCallback((ids) => { if (!Array.isArray(ids) || ids.length === 0) return
-        const summaries = listByIdRef.current
-        setDoneAck((prev) => { const next = Object.assign({}, prev)
-          for (let i = 0; i < ids.length; i += 1) { const id = ids[i]
-            const sum = summaries !== null && summaries !== undefined ? summaries[id] : undefined
-            const upd = sum !== undefined && sum !== null ? sum.updatedAt : undefined
-            if (typeof upd === 'number') next[id] = upd
-          }
-          writeDoneAck(next)
-          return next
-        })
-        setUnreadLocal((prev) => { if (prev.length === 0) return prev
-          const gone = new Set(ids)
-          const next = prev.filter((x) => !gone.has(x))
-          if (next.length === prev.length) return prev
-          writeUnreadIds(next)
-          return next
-        })
-      }, [])
-      const currentIdRef = React.useRef(currentId)
-      currentIdRef.current = currentId
-      const ackRef = React.useRef(null)
-      ackRef.current = ackSession
-      React.useEffect(() => { const onAct = (e) => { const id = currentIdRef.current
-          if (typeof id !== 'string' || id === '') return
-          const tgt = e !== undefined && e !== null ? e.target : undefined
-          if (tgt !== undefined && tgt !== null && typeof tgt.closest === 'function'
-            && tgt.closest('[class*="dsh-pitwall"]') !== null) return
-          if (typeof ackRef.current === 'function') ackRef.current(id)
-        }
-        const opts = { capture: true, passive: true }
-        const evs = ['wheel', 'pointerdown', 'keydown', 'input', 'touchstart', 'mousedown', 'scroll']
-        for (const ev of evs) document.addEventListener(ev, onAct, opts)
-        window.addEventListener('focus', onAct)
-        return () => { for (const ev of evs) document.removeEventListener(ev, onAct, opts)
-          window.removeEventListener('focus', onAct)
-        }
-      }, [])
+      // R227：未读（已达成）直接用 DSH 原版 SessionStatus.completionUnread（useSessionStatus 快照）。
+      // R211 的插件本地账本（unread 本地表 / done-ack / 事件监听）整体退役。
+      const statusMap = rawStatusMap
+      const sessionStatusService = (() => { try { const svc = props.services
+          const ui = svc !== null && svc !== undefined ? (svc.uiSession !== undefined && svc.uiSession !== null ? svc.uiSession : (typeof svc.get === 'function' ? svc.get('uiSession') : null)) : null
+          return ui !== null && ui !== undefined && ui.sessionStatus !== undefined && ui.sessionStatus !== null ? ui.sessionStatus : null
+        } catch (_) { return null }
+      })()
+      const markSessions = React.useCallback((ids, unread) => { if (!Array.isArray(ids) || ids.length === 0) return Promise.resolve(false)
+        const svc = sessionStatusService
+        if (svc === null || svc === undefined || typeof svc.mark !== 'function') return Promise.resolve(false)
+        try { return Promise.all(ids.map((id) => svc.mark(id, unread))).then(() => true, () => false) } catch (_) { return Promise.resolve(false) }
+      }, [sessionStatusService])
       const [widthPref, setWidthPref] = React.useState(readWidthPref)
       const [dragW, setDragW] = React.useState(readDragW)
       const [dragH, setDragH] = React.useState(readDragH)
@@ -3244,7 +3129,7 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
       for (const pk of Object.keys(periodTags)) { const pv = periodTags[pk]
         if (pv !== undefined && pv !== null && pv.key !== 'none') periodTagIds.add(pk)
       }
-      const allRows = buildRows(list, statusMap, showAll, currentId, t, stateMap, filter, demoFail, search, skipIds, doneAck, orderIds.current, periodTagIds)
+      const allRows = buildRows(list, statusMap, showAll, currentId, t, stateMap, filter, demoFail, search, skipIds, orderIds.current, periodTagIds)
       for (let pi = 0; pi < allRows.length; pi += 1) { const tg = periodTags[allRows[pi].id]
         if (tg !== undefined && tg !== null && tg.key !== 'none') allRows[pi].periodTag = tg
       }
@@ -3975,9 +3860,7 @@ if (item.row.phase === 'wait' && avatarCount < 3) { avatarIds.add(item.row.id)
       }, [])
       const openRow = React.useCallback((id) => { const ok = openSession(id)
         if (ok === false) showFlash(t('cannotSwitch'))
-        else { ackSession(id)
-        }
-      }, [openSession, showFlash, t, ackSession])
+      }, [openSession, showFlash, t])
       const RESIST = 0.25
       const MAGNET = 6
       const flush = () => { rafRef.current = 0
@@ -4164,9 +4047,9 @@ if (item.row.phase === 'wait' && avatarCount < 3) { avatarIds.add(item.row.id)
       }
       const exportCsv = (scope) => { closeMenu()
         const rowsForExport = scope === 'week' || scope === 'month'
-          ? buildRows(list, statusMap, true, currentId, t, stateMap, scope, '', '', skipIds, doneAck, orderIds.current)
+          ? buildRows(list, statusMap, true, currentId, t, stateMap, scope, '', '', skipIds, orderIds.current)
           : scope === 'all'
-          ? buildRows(list, statusMap, showAll, currentId, t, stateMap, 'all', '', '', skipIds, doneAck, orderIds.current)
+          ? buildRows(list, statusMap, showAll, currentId, t, stateMap, 'all', '', '', skipIds, orderIds.current)
           : rows
         const labels = { state: t('csvState'), title: t('csvTitle'), wait: t('csvWait'), tokens: t('csvTokens'), cwd: t('csvCwd'), id: t('csvId'), waitState: t('csvStateWait'), failState: t('csvStateFail'), runState: t('csvStateRun'), doneState: t('csvStateDone'), idleState: t('csvStateIdle'), }
         const csv = rowsToCsv(rowsForExport, labels)
@@ -4775,10 +4658,7 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
                               if ((rr.groupPhase !== undefined && rr.groupPhase !== null ? rr.groupPhase : rr.phase) === 'done') ids.push(rr.id)
                             }
                             if (ids.length === 0) return
-                            const prevAck = doneAck
-                            const prevUnread = unreadLocal
-                            ackDoneGroup(ids)
-                            armUndo({ kind: 'ack', count: ids.length, restore: () => { setDoneAck(prevAck); writeDoneAck(prevAck); setUnreadLocal(prevUnread); writeUnreadIds(prevUnread) } })
+                            markSessions(ids, false).then((ok) => { if (ok === true) armUndo({ kind: 'ack', count: ids.length, restore: () => { markSessions(ids, true) } }) })
                           } }, t('ackAllDone'))
                       : h(Row, { key: item.row.id, bootIndex: index, row: Object.assign({}, item.row, { hlKey: search }), narrow: mode !== 'rail', compactW: mode === 'compact', t, beam: skin !== 'none' && fx !== 'off' && beamIds.has(item.row.id), unread: skin !== 'none' && fx !== 'off' && unreadIds.has(item.row.id), loopFx: loopIds.has(item.row.id), avatar: skin !== 'none' && avatarIds.has(item.row.id), flip: skin !== 'none' && fx === 'full', fx: fx, loading: !tokenReady, onOpen: openRow, onFocus: (id) => setFocusId(id), onMenu: onRowMenu, kidsOpen: openKids[item.row.id] === true, onToggleKids: mode === 'rail' ? null : toggleKids, tabIndex: focusIndex < 0
                       ? (item.row.id === ((grouped.find((x) => x.kind === 'row') || {}).row || {}).id ? 0 : -1)
@@ -5023,7 +4903,7 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
         return fallback[key] !== undefined ? fallback[key] : key
       }
     }
-    return { inject: ['slots', 'locale', 'sessions'], __test: { shouldCompactRow,  computeSidebarRight, cardWidthOf, PHASE_ORDER, makeLocalizer, DICT, waitLabel, shouldRetryPrimary, ROUTE_RETRY_MS, buildRows, modeOf, COMPACT_W, COMPACT_ROWS, compactRowLimit, groupRows, activityOf, STALL_MS, verdictOf, ctxRatio, readHidden, writeHidden, copyText, csvEscape, HIDDEN_KEY, Row, writeRouteUrl, postJson, getJson, sameIdSet, sameStateMap, ACTIVE_ARCHIVED, ARCHIVE_AVAILABLE, runSpeedLevel, speedRateOf, readStatePayload, SPEED_BOUNDS, SPEED_MULT, tokenTip, makeLocalizer, READING_RESERVE, migrateScopeDefaultV2, SCOPE_KEY, SCOPE_DEFAULT_V2_KEY },
+    return { inject: ['slots', 'locale', 'sessions', 'uiSession', 'uiSession.sessionStatus'], __test: { shouldCompactRow,  computeSidebarRight, cardWidthOf, PHASE_ORDER, makeLocalizer, DICT, waitLabel, shouldRetryPrimary, ROUTE_RETRY_MS, buildRows, modeOf, COMPACT_W, COMPACT_ROWS, compactRowLimit, groupRows, activityOf, STALL_MS, verdictOf, ctxRatio, readHidden, writeHidden, copyText, csvEscape, HIDDEN_KEY, Row, writeRouteUrl, postJson, getJson, sameIdSet, sameStateMap, ACTIVE_ARCHIVED, ARCHIVE_AVAILABLE, runSpeedLevel, speedRateOf, readStatePayload, SPEED_BOUNDS, SPEED_MULT, tokenTip, makeLocalizer, READING_RESERVE, migrateScopeDefaultV2, SCOPE_KEY, SCOPE_DEFAULT_V2_KEY },
       apply(ctx) { let fallback = zh
         try { if (typeof navigator !== 'undefined' && typeof navigator.language === 'string'
             && !/^zh/i.test(navigator.language)) fallback = en
