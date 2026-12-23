@@ -336,6 +336,8 @@
 
 **鲸鱼标保留（第 225 轮，先生）**：先生「鲸鱼标可以保留」→ 把 R224 随亮面一起删的深海 `::before` 鲸鱼水印 data SVG 原样放回（同 120×120、right -10 bottom -6）：fill 从 #8FA3FF→#7AAAFF、fill-opacity .10→.18（外层 opacity .55，等效仍约 .10），和 1px link 蓝顶边水线并存；浅色 968 同带 whale。新增 test/whale-back-r225.mjs 5 条。
 
+**原版未读判定 + 插件状态动画（第 228 轮，先生）**：先生「用原版的逻辑，但是动画要用插件的。…失败怎么能用达成的动画呢？」→ DSH 原版 SessionStatus 的 completionUnread 对失败完成也 true（另给 completionFailed=true），phaseOf 之前只看 completionUnread 会把失败塞进「已达成」组播鲸鱼循环。改为：`status.completionFailed === true` 先判 `fail`（子会话 kidFailedOf 同改）；wait 仍由 pendingInteraction 判；run 仍 running；只有真正 completionUnread 才 done。各相仍用插件自己的 data-phase 动画：失败 sbar pixel-blink/ttl glitch，等待 sbar::after pixel-fill，达成才鲸鱼循环。新增 test/unread-fail-r228.mjs 9 条。
+
 **省电**：token 轮询与会话栏兜底测量（3s）在页面隐藏时**彻底停掉定时器**（不是空转 return），切回来立刻补一次再恢复，所以切回 DSH 看到的是新数据、不用等一个周期。收起态不轮询 token。
 
 **轮询间隔只降不升**（真机量过：宿主冷扫描 240 个会话 500~650ms，缓存命中约 200ms）：

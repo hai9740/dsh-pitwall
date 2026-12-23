@@ -45,7 +45,7 @@ function compactRowLimit(rows) { let active = 0
     const HIDDEN_KEY = 'dsh-pitwall:hidden'
     const PREFIX = 'dsh-pitwall'
 const BOOT_AT = Date.now()
-    const BUILD = '2026-12-23.03'
+    const BUILD = '2026-12-23.04'
     const RAIL_W = 44
     const RAIL_MAX_DOTS = 10
     const CARD_MAX_W = 344
@@ -1436,7 +1436,7 @@ const tok = r.state !== null && r.state !== undefined && r.state.total > 0 ? Str
       const fromStatus = status === undefined ? undefined : status.running
       const running = fromStatus === true || (fromStatus === undefined && summary.running === true)
       if (running) return 'run'
-      if (state !== undefined && state !== null && state.failed === true) return 'fail'
+      if ((state !== undefined && state !== null && state.failed === true) || (status !== undefined && status.completionFailed === true)) return 'fail'
       if (status !== undefined && status.completionUnread === true) return 'done'
       return 'idle'
     }
@@ -1884,7 +1884,9 @@ const PROVIDER_NAME = { opencode: 'OpenCode', workbuddy: 'WorkBuddy', opendesign
         childrenOf.get(pid).push(cs)
       }
       const kidFailedOf = (kidId) => { const st = stateMap !== null && stateMap !== undefined ? stateMap.get(kidId) : undefined
-        return st !== undefined && st !== null && st.failed === true
+        if (st !== undefined && st !== null && st.failed === true) return true
+        const kst = statusOf(statusMap, kidId)
+        return kst !== undefined && kst !== null && kst.completionFailed === true
       }
       const effectivePhaseOf = (pid, ownPhase) => { const kids = childrenOf.get(pid)
         let kw = false
