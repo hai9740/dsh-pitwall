@@ -6,7 +6,7 @@
 //     ② 窄版 dragh 为空时高度与带 800 一致；增删行、归档弹层开关、flash 出现/消失都跟随伸缩且顶边稳定不抖；
 //     ③ 窄版内容超出可用视口高度时卡片封顶（不超视口、底边不出屏），.body overflow-y:auto 可滚到底；
 //     ④ 窄版↔满宽切换后满宽仍吃 dragH，且 R210 键盘调高手柄（±16）与 Home 回自动行为正常。
-import { startServer, launch, openBoard } from './harness.mjs'
+import { startServer, launch, openBoard, contextMenu } from './harness.mjs'
 
 const PORT = 9190
 let failed = 0
@@ -160,12 +160,14 @@ check('窄版删回原行数后高度收回初始值（差 ≤4px），顶边回
 
 // ── ④ 归档弹层开关、flash 出现/消失 → 高度跟随伸缩 ─────────────────────────────
 await mockArchiveRoute(a.page)
+await contextMenu(a.page.locator('.dsh-pitwall-head').first(), { timeout: 4000 })
 await a.page.click('.dsh-pitwall-archived')
 await a.page.waitForTimeout(800)
 const gPop = await a.page.evaluate(geom)
 check('窄版打开归档弹层后卡片随之撑高（+20px 以上），弹层底边与底栏间距正常（≤16px）',
   gPop.popRows === 12 && gPop.h > gBack.h + 20 && gPop.popToFootGap !== null && gPop.popToFootGap <= 16 && gPop.bottom <= gPop.vh,
   `popRows=${gPop.popRows} popH=${gPop.popH} h=${gPop.h} popToFoot=${gPop.popToFootGap}`)
+await contextMenu(a.page.locator('.dsh-pitwall-head').first(), { timeout: 4000 })
 await a.page.click('.dsh-pitwall-archived')
 await a.page.waitForTimeout(700)
 const gPopOff = await a.page.evaluate(geom)
@@ -221,6 +223,7 @@ const c = await openCompact({
   ls: Object.assign({}, baseLs, { dragh: '800' }),
   data: dMany,
 })
+await contextMenu(c.page.locator('.dsh-pitwall-head').first(), { timeout: 4000 })
 await c.page.click('.dsh-pitwall-archived')
 await c.page.waitForTimeout(900)
 const gOver = await c.page.evaluate(geom)

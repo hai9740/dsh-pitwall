@@ -5,7 +5,7 @@
 // 手动打的标是用户的决定，任何布局档都不许隐藏。R230 后紧凑行样本取 1 小时内的 idle（B 层）。
 //
 // 这组只守一件事：旧会话行被压扁后，周期标签仍然画出来、落在卡片里、不把行撑高。
-import { startServer, launch, openBoard } from './harness.mjs'
+import { startServer, launch, openBoard, contextMenu } from './harness.mjs'
 
 const PORT = 8987
 let failed = 0
@@ -112,7 +112,17 @@ check('紧凑行没有横向溢出', old !== undefined && old.overflow <= 1, old
 check('今天的正常行不受影响', today !== undefined && today.compact === null && today.row.h >= 40, today ? `compact=${today.compact} h=${Math.round(today.row.h)}` : 'NOROW')
 
 check('紧凑/窄条下「周期」按钮置灰并说明原因', look.pv !== null && look.pv.disabled === true && /全宽/.test(look.pv.title), look.pv ? 'disabled=' + look.pv.disabled + ' title=' + look.pv.title : 'NOBTN')
-check('底栏有常驻换肤入口 ◐', look.skinBtn !== null && look.skinBtn.text === '◐' && look.skinBtn.title.length > 0, look.skinBtn ? look.skinBtn.text + ' / ' + look.skinBtn.title : 'NOBTN')
+// R238：窄版换肤入口从底栏收进表头右键菜单，断言标准不降级（◐ 且 title 非空，并点击验换肤生效）
+await contextMenu(page.locator('.dsh-pitwall-head').first(), { timeout: 4000 })
+const menuSkin = await page.evaluate(() => {
+  const b = document.querySelector('.dsh-pitwall-menu .dsh-pitwall-skin')
+  return b ? { text: b.textContent || '', title: b.title || '' } : null
+})
+check('窄版表头右键菜单有换肤入口 ◐', menuSkin !== null && menuSkin.text === '◐' && menuSkin.title.length > 0, menuSkin ? menuSkin.text + ' / ' + menuSkin.title : 'NOBTN')
+await page.locator('.dsh-pitwall-menu .dsh-pitwall-skin').click()
+await page.waitForTimeout(250)
+const skinAfter = await page.evaluate(() => ({ stored: localStorage.getItem('dsh-pitwall:skin'), node: (document.querySelector('.dsh-pitwall-node') || {}).getAttribute('data-skin') }))
+check('窄版点 ◐ 换肤生效', skinAfter.stored === 'deepseek' && skinAfter.node === 'deepseek', JSON.stringify(skinAfter))
 await ctx.close()
 await browser.close()
 server.close()
