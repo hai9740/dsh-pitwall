@@ -415,18 +415,18 @@ check('**每行代价 ≤ 12px**（12px 图标 + 两侧 gap，靠负边距收回
   B.rows.length === C.rows.length && B.rows.length > 0 && (cw - bw) >= 0 && (cw - bw) / B.rows.length <= 12,
   '每行 ' + ((cw - bw) / Math.max(1, B.rows.length)).toFixed(1) + 'px')
 
-// ⑥ 窄版：264px 宽 + 隔天的行会被压成 20px 单行（shouldCompactRow）。
+// ⑥ 窄版：264px 宽 + B 层「1 小时内的空闲动态」压成紧凑单行（R230：compactRow 标记复用 data-compact="1"）。
 //    这个档位原来没有任何断言 —— 而它是唯一常驻、最容易「框在、图没了」的地方：
 //    12px 图标在 20px 行高里占 60%，视觉上会把标题挤成一条缝。
-//    ⚠ 必须用「隔天 + 空闲」的行才会真的进 compact 档：今天的行、等我/出问题/在跑
-//    的行、有子会话在跑的行都被 shouldCompactRow 豁免，永远不缩。
+//    ⚠ R230 后窄版只展示 A 类重点与 B 类 1 小时内动态；30 分钟前的普通 idle 进 B 层紧凑单行，
+//    而 >1 小时的 idle 不再进窄版列表。紧凑样式与 shouldCompactRow 的 10px 图标规则完全相同。
 const COMPACT = LONG.slice(0, 3)
 const CI = COMPACT.map((t, i) => ({ id: 'k' + i, title: t, model: { provider: 'magpie', model: 'opencode-go/deepseek-v4.1-flash' } }))
 const CN = COMPACT.map((t, i) => ({ id: 'k' + i, title: t, model: null }))
-const D = await shoot(9103, CI, { width: 'compact', ageMs: 40 * 3600 * 1000 })
-const E = await shoot(9104, CN, { width: 'compact', ageMs: 40 * 3600 * 1000 })
+const D = await shoot(9103, CI, { width: 'compact', ageMs: 30 * 60 * 1000 })
+const E = await shoot(9104, CN, { width: 'compact', ageMs: 30 * 60 * 1000 })
 console.log('')
-console.log('=== ⑥ 窄版（264px，隔天的行被压成单行）===')
+console.log('=== ⑥ 窄版 B 层（264px，1 小时内动态压成紧凑单行）===')
 const dw = sum(D)
 const ew = sum(E)
 console.log('  有图标 ' + dw + ' / 无图标 ' + ew + ' / 差 ' + (ew - dw) + 'px（' + D.rows.length + ' 行）')

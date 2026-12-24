@@ -164,14 +164,76 @@ const main = async () => {
     check('skin=none 下滑条规则同样在', mc.sbWidth === true && mc.sbThumb === true)
     check('skin=none 下拇指变量同样有值（不是写死的白）', mc.thumbVar !== '', mc.thumbVar.slice(0, 48))
 
-    // ── 场景 D：窄档（compact）仍按高度/条数砍、不靠滚动 ──
-    const d = await openBoard({
-      browser, port: PORT, settle: 1000,
-      beforeMount: (p) => setup(p, { ids, titles, skin: 'biotech', width: 'compact' }),
+    // ── 场景 D：R230 窄档（compact）聚焦——全 idle 走安静态 0 行；重点/近期会话足够时仍能真溢出滚动 ──
+    // D①：40 个超过 1 小时的全 idle 会话进窄版（1 小时内 idle 属 B 层不在此列）→ 紧凑安静态 0 行、面板不白屏
+    const setupOldIdle = (p) => p.evaluate((a) => {
+      localStorage.clear()
+      for (const [k, v] of Object.entries({ expanded: '1', hinted: '1', width: 'compact', skin: 'biotech', filter: 'all', showall: '1' })) localStorage.setItem('dsh-pitwall:' + k, v)
+      localStorage.setItem('dsh-pitwall:dock', JSON.stringify({ side: 'left', center: false, top: 8 }))
+      const now = Date.now()
+      const byId = {}
+      for (let i = 0; i < a.ids.length; i += 1) {
+        byId[a.ids[i]] = { id: a.ids[i], title: a.titles[i], cwd: 'D:/x', updatedAt: now - (i + 90) * 60000, blank: false, origin: 'user' }
+      }
+      window.__current = ''
+      window.__set(a.ids, byId, new Map())
+    }, { ids, titles })
+    const d1 = await openBoard({ browser, port: PORT, settle: 1000, beforeMount: setupOldIdle })
+    const mdQuiet = await d1.page.evaluate(() => {
+      const card = document.querySelector('.dsh-pitwall-card')
+      const quiet = card ? card.querySelector('.dsh-pitwall-quiet') : null
+      const foot = card ? card.querySelector('.dsh-pitwall-foot') : null
+      return {
+        mode: card ? card.getAttribute('data-mode') : null,
+        rowCount: card ? card.querySelectorAll('.dsh-pitwall-row').length : -1,
+        hasQuiet: quiet !== null && quiet !== undefined,
+        quietText: quiet ? quiet.textContent : '',
+        cardH: card ? Math.round(card.getBoundingClientRect().height) : 0,
+        footH: foot ? Math.round(foot.getBoundingClientRect().height) : 0,
+      }
     })
-    const md = await probe(d.page)
-    check('窄档 data-mode=compact', md.mode === 'compact', String(md.mode))
-    check('窄档仍按可用高度收（远少于满宽的 40 条，不靠滚动）', md.rowCount > 0 && md.rowCount < 14, md.rowCount + ' 行 vs 满宽 40')
+    check('窄档全 idle：data-mode=compact 且面板不白屏（卡片/底栏正常渲染）',
+      mdQuiet.mode === 'compact' && mdQuiet.cardH > 0 && mdQuiet.footH > 0, JSON.stringify(mdQuiet))
+    check('窄档 40 个全 idle 不凑行：0 行且显示 .dsh-pitwall-quiet 安静态提示',
+      mdQuiet.rowCount === 0 && mdQuiet.hasQuiet === true && mdQuiet.quietText.trim() !== '', JSON.stringify(mdQuiet))
+    await d1.ctx.close()
+
+    // D②：40 个在跑（A 层完整行）进窄版 → 列表真溢出、overflow-y:auto、滚到底末行可见、表头底栏不缩
+    const setupRun = (p) => p.evaluate((a) => {
+      localStorage.clear()
+      for (const [k, v] of Object.entries({ expanded: '1', hinted: '1', width: 'compact', skin: 'biotech', filter: 'all', showall: '1' })) localStorage.setItem('dsh-pitwall:' + k, v)
+      localStorage.setItem('dsh-pitwall:dock', JSON.stringify({ side: 'left', center: false, top: 8 }))
+      const now = Date.now()
+      const byId = {}
+      const status = []
+      for (let i = 0; i < a.ids.length; i += 1) {
+        byId[a.ids[i]] = { id: a.ids[i], title: a.titles[i], cwd: 'D:/x', updatedAt: now - i * 60000, blank: false, origin: 'user' }
+        status.push([a.ids[i], { running: true }])
+      }
+      window.__current = ''
+      window.__set(a.ids, byId, new Map(status))
+    }, { ids, titles })
+    const d2 = await openBoard({ browser, port: PORT, settle: 1200, beforeMount: setupRun })
+    const mdRun = await probe(d2.page)
+    check('窄档有 40 个重点行：mode=compact 且行全渲染（不靠「另有 N」截断）', mdRun.ok === true && mdRun.mode === 'compact' && mdRun.rowCount === 40, mdRun.rowCount + ' 行')
+    check('窄档重点行足够多时 body 真的溢出（scrollHeight > clientHeight）', mdRun.scrollH > mdRun.clientH + 20, mdRun.scrollH + ' vs ' + mdRun.clientH)
+    check('窄档 body 的 overflow-y 是 auto 且 flex 1 1 auto / min-height:0', mdRun.overflowY === 'auto' && /1 1 auto/.test(mdRun.flex) && mdRun.minH === '0px', mdRun.overflowY + ' / ' + mdRun.flex + ' / ' + mdRun.minH)
+    check('窄档溢出时表头没被挤缩（>0 且 <60）', mdRun.headH > 0 && mdRun.headH < 60, mdRun.headH + 'px')
+    check('窄档溢出时底栏没被挤掉、仍在卡片内', mdRun.footH > 0 && mdRun.footInside === true, mdRun.footH + 'px inside=' + mdRun.footInside)
+    const ds = await d2.page.evaluate(async () => {
+      const b = document.querySelector('.dsh-pitwall-body')
+      b.scrollTop = 0
+      const before = b.scrollTop
+      b.scrollTop = b.scrollHeight
+      await new Promise((r) => setTimeout(r, 120))
+      const rows = document.querySelectorAll('.dsh-pitwall-row')
+      const last = rows[rows.length - 1]
+      const box2 = b.getBoundingClientRect()
+      const lr = last.getBoundingClientRect()
+      return { before, st: b.scrollTop, max: b.scrollHeight - b.clientHeight, visible: lr.top >= box2.top - 1 && lr.bottom <= box2.bottom + 1 }
+    })
+    check('窄档列表真的能滚且滚到底最后一行进视口（scrollTop 从 0 到 max）',
+      ds.st > 0 && Math.abs(ds.st - ds.max) <= 2 && ds.visible === true, JSON.stringify(ds))
 
     // ── 静态：rowLimit 那行不许再出现「满宽按高度砍」 ──
     const fsMod = await import('node:fs')
