@@ -75,9 +75,9 @@ check('11-11 扫描线是 6px 一条', cyber.bg.indexOf('6px') >= 0, cyber.bg.sl
 check('11-1 浅色危险菜单有深红规则', cyber.danger !== '', `color=${cyber.danger}`)
 await b.ctx.close()
 
-// C 空态：三点信号 + 主文案
+// C 空态：满宽三点信号 + 主文案（视口 800 让 width=full 真正落在 full 档）
 const c = await openBoard({
-  browser, port: PORT, settle: 1200, context: { viewport: { width: 520, height: 620 }, deviceScaleFactor: 2 },
+  browser, port: PORT, settle: 1200, context: { viewport: { width: 800, height: 700 }, deviceScaleFactor: 2 },
   beforeMount: async (p) => p.evaluate(() => {
     localStorage.clear()
     for (const [k, v] of Object.entries({ expanded: '1', hinted: '1', width: 'full', skin: 'deepseek', filter: 'all' })) localStorage.setItem('dsh-pitwall:' + k, v)
@@ -87,15 +87,43 @@ const c = await openBoard({
 })
 await c.page.waitForTimeout(600)
 const empty = await c.page.evaluate(() => {
+  const card = document.querySelector('.dsh-pitwall-card')
   const art = document.querySelector('.dsh-pitwall-emptyart')
   const title = document.querySelector('.dsh-pitwall-emptytitle')
-  return { art: !!art, dots: art ? art.querySelectorAll('i').length : 0, text: title ? title.textContent.trim() : '' }
+  return { mode: card ? card.getAttribute('data-mode') : '', art: !!art, dots: art ? art.querySelectorAll('i').length : 0, text: title ? title.textContent.trim() : '' }
 })
+check('11-5 满宽空态确实在 full 档渲染', empty.mode === 'full', `mode=${empty.mode}`)
 check('11-5 空态三点信号存在', empty.art && empty.dots === 3, `dots=${empty.dots}`)
 check('11-5 空态主文案存在', empty.text.length > 0, empty.text)
 await c.ctx.close()
 
+// D 窄版空态（R230）：精简 .quiet 轻提示，不出现 .empty 大插画
+const cn = await openBoard({
+  browser, port: PORT, settle: 1200, context: { viewport: { width: 520, height: 620 }, deviceScaleFactor: 2 },
+  beforeMount: async (p) => p.evaluate(() => {
+    localStorage.clear()
+    for (const [k, v] of Object.entries({ expanded: '1', hinted: '1', width: 'compact', skin: 'deepseek', filter: 'all' })) localStorage.setItem('dsh-pitwall:' + k, v)
+    localStorage.setItem('dsh-pitwall:dock', JSON.stringify({ side: 'left', center: false, top: 8 }))
+    window.__set([], {}, new Map())
+  }),
+})
+await cn.page.waitForTimeout(600)
+const quiet = await cn.page.evaluate(() => {
+  const card = document.querySelector('.dsh-pitwall-card')
+  const q = card ? card.querySelector('.dsh-pitwall-quiet') : null
+  return {
+    mode: card ? card.getAttribute('data-mode') : '',
+    hasQ: !!q, text: q ? q.textContent.trim() : '',
+    hasEmpty: !!(card && card.querySelector('.dsh-pitwall-empty')),
+    hasArt: !!(card && card.querySelector('.dsh-pitwall-emptyart')),
+    h: card ? card.getBoundingClientRect().height : 0,
+  }
+})
+check('11-5b 窄版空态进入 compact 且渲染 .quiet 轻提示文案', quiet.mode === 'compact' && quiet.hasQ && quiet.text.length > 0, `mode=${quiet.mode} text=${quiet.text}`)
+check('11-5b 窄版空态无 .empty 大插画且高度精简（≤175px）', !quiet.hasEmpty && !quiet.hasArt && quiet.h > 0 && quiet.h <= 175, `hasEmpty=${quiet.hasEmpty} h=${Math.round(quiet.h)}`)
+await cn.ctx.close()
+
 await browser.close()
 server.close()
-console.log(bad === 0 ? '\n第184轮视觉专项 9 条断言全过 ✅' : `\n有 ${bad} 项没过`)
+console.log(bad === 0 ? '\n第184轮视觉专项 12 条断言全过 ✅' : `\n有 ${bad} 项没过`)
 process.exit(bad === 0 ? 0 : 1)

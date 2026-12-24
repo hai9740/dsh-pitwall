@@ -75,7 +75,13 @@
 
 按纪律在主目录全量 `test-all` 运行期间**没有**跑任何老的有固定端口浏览器测试，也没有改老断言。
 
-## 老测试适配与合并前串行验证结果（追加提交）
+## 全量回归后追加收口（period-compact / visual-r184 / CSS 规则预算）
+
+- `test/period-compact.mjs`：原紧凑行夹具 `OLD`/`AUTO` 是 26–30 小时前 idle（R230 已剔出窄版），改为 **20 / 25 分钟前 idle**（落入 B 层紧凑行，`data-compact="1"`）；`NEW` 改为 `running: true`（A 层完整行，`compact=null`、`h=51`）。原 10 条 `check` 全部未改，实测 B 层紧凑行 `.ptag` 正常可见（`display:flex`、`h=13`，手动「每月」`data-src=manual`、自动「每周」文字对、不撑高行高 `h=18`、不横向溢出 `overflow=0`）。10/10 exit 0。
+- `test/visual-r184.mjs`：原 `11-5` 用 `vw=520 + width:full` 被 `modeOf` 判进 `compact`（usable < 344）。把原 `11-5` 放到视口 800（确为 `mode === 'full'`）下照常断言 `.emptyart` 三点与主文案不放宽，另新增窄版 compact 空态 2 条断言（`.quiet` 在、无 `.empty`/`.emptyart` 大插画且卡高 ≤175）。共 **12/12** exit 0。
+- `client.js` CSS 规则数预算（未动 `test/perf-r216.mjs` 阈值与 `.quiet` 规则本身）：把两组声明完全相同的相邻规则合并为选择器列表（`.kidbtn:hover` + `.kidbtn[data-open="1"]` 2→1；`.dot[data-run="1"]::after` / `> i` / `> i::before` 的 `animation-duration` 3→1），净减 3 条 CSS 规则，选择器与声明一字未变、任何元素计算样式不变。运行时 `sheet.cssRules.length` 由 951 降到 **948**（<950、≤949 达标），`perf-r216` **15/15** exit 0。`.quiet` 计算样式浏览器实测保持 `padding: 9px 12px`、`font-size: 11px`、`line-height: 15px`、`text-align: center`、`flex: 0 0 auto`、元素高 33px、卡片高 145px 不变。
+
+## 早前全量/老测试适配与合并前串行验证结果
 
 - **`test/scroll-body.mjs` 场景 D（约 167–229 行）已适配**：拆成 D①（40 个超过 1 小时的全 idle 进窄版 → `.dsh-pitwall-quiet` 在、0 行、卡片与底栏正常不白屏；注意原夹具 0–39 分钟前 idle 在先生补充后属 B 层，因此安静态块显式用 90 分钟前起的旧 idle）与 D②（40 个在跑 A 类重点行进窄版 → 40 行全渲染、`scrollHeight > clientHeight`、`overflow-y: auto`、`flex 1 1 auto / min-height:0`、表头 <60px、底栏在卡片内且不被挤缩、设 `scrollTop` 真滚到底且末行完整进视口）。原 `setup` 与其它场景及 `rowLimit` 静态守卫未动。
 - **`test/provider-icon.mjs` ⑥（418–430 行）已适配**：夹具 `ageMs` 从 40 小时前改为 30 分钟前 idle（落入 R230 窄版 B 层紧凑单行，`data-compact="1"`），原 4 条图标 10px / 真解码 / 每行代价 ≤10px 断言一字未改，全部通过。

@@ -1,8 +1,8 @@
 // 周期标签在「紧凑行」上必须可见（第 169 轮）
 //
-// 背景：面板把「非今天的空闲/完成行」压成 22px 紧凑行，第 168 轮的 CSS
-// 直接给紧凑行加了 `.ptag{display:none}` —— 先生给一个旧的「车辆维修」会话
-// 打上每月，屏幕上什么都没有。手动打的标是用户的决定，任何布局档都不许隐藏。
+// 背景：窄版紧凑行（旧版隔天行；R230 后为「B 层 1 小时内动态」紧凑行）曾被 CSS
+// 直接加 `.ptag{display:none}` —— 先生给一个会话打上每月，屏幕上什么都没有。
+// 手动打的标是用户的决定，任何布局档都不许隐藏。R230 后紧凑行样本取 1 小时内的 idle（B 层）。
 //
 // 这组只守一件事：旧会话行被压扁后，周期标签仍然画出来、落在卡片里、不把行撑高。
 import { startServer, launch, openBoard } from './harness.mjs'
@@ -31,8 +31,8 @@ const sessions = {
   },
 }
 const byId = {
-  OLD: { id: 'OLD', title: '车辆维修台账', cwd: 'D:/x', updatedAt: now - 26 * 3600e3, blank: false, origin: 'user' },
-  AUTO: { id: 'AUTO', title: '每周五周报', cwd: 'D:/x', updatedAt: now - 30 * 3600e3, blank: false, origin: 'user' },
+  OLD: { id: 'OLD', title: '车辆维修台账', cwd: 'D:/x', updatedAt: now - 20 * 60e3, blank: false, origin: 'user' },
+  AUTO: { id: 'AUTO', title: '每周五周报', cwd: 'D:/x', updatedAt: now - 25 * 60e3, blank: false, origin: 'user' },
   NEW: { id: 'NEW', title: '今天的会话', cwd: 'D:/x', updatedAt: now - 5 * 60e3, blank: false, origin: 'user' },
 }
 
@@ -53,7 +53,8 @@ const { ctx, page } = await openBoard({
         OLD: { key: 'month', label: '', source: 'manual', at: Date.now(), evidence: '' },
       }))
     })
-    await p.evaluate((arg) => window.__set(arg.ids, arg.byId, new Map()), { ids: ['OLD', 'AUTO', 'NEW'], byId })
+    // NEW 给在跑状态：成为窄版 A 类重点完整行（compact !== '1'）；OLD/AUTO 为 B 类紧凑行
+    await p.evaluate((arg) => window.__set(arg.ids, arg.byId, new Map([['NEW', { running: true }]])), { ids: ['OLD', 'AUTO', 'NEW'], byId })
   },
 })
 

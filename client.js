@@ -171,8 +171,7 @@ const BOOT_AT = Date.now()
 .${PREFIX}-kidbtn .${PREFIX}-kidmore-ico{display:inline-flex;align-items:center;justify-content:center; width:var(--pw-caret-box);height:var(--pw-caret-box);flex:0 0 var(--pw-caret-box); transition:transform var(--pw-dur-2) var(--pw-ease-out);}
 .${PREFIX}-kidbtn .${PREFIX}-kidmore-ico .${PREFIX}-ico{width:var(--pw-caret-box);height:var(--pw-caret-box);display:block;}
 .${PREFIX}-kidbtn .${PREFIX}-kidmore-ico.is-open{transform:rotate(180deg)}
-.${PREFIX}-kidbtn:hover{background:rgba(127,217,180,.16);color:var(--bio-mint,#7FD9B4);border-color:var(--bio-mint,#7FD9B4)}
-.${PREFIX}-kidbtn[data-open="1"]{background:rgba(127,217,180,.16);color:var(--bio-mint,#7FD9B4);border-color:var(--bio-mint,#7FD9B4)}
+.${PREFIX}-kidbtn:hover, .${PREFIX}-kidbtn[data-open="1"]{background:rgba(127,217,180,.16);color:var(--bio-mint,#7FD9B4);border-color:var(--bio-mint,#7FD9B4)}
 .${PREFIX}-kidbtn:focus-visible{outline:2px solid var(--bio-mint,#7FD9B4);outline-offset:var(--pw-focus-offset-tight)}
 .${PREFIX}-kid{display:flex;align-items:center;gap:6px; min-height:26px;padding:2px 8px 2px 26px;cursor:pointer; opacity:.92;}
 .${PREFIX}-kid:hover{background:rgba(127,217,180,.08)}
@@ -352,9 +351,7 @@ const BOOT_AT = Date.now()
 .${PREFIX}-row[data-phase="run"][data-spd="3"]{--pw-run-mult:.8}
 .${PREFIX}-row[data-phase="run"][data-spd="4"]{--pw-run-mult:.58}
 .${PREFIX}-dot[data-run="1"]::before{animation-duration:calc(.78s * var(--pw-run-mult,1))}
-.${PREFIX}-dot[data-run="1"]::after{animation-duration:calc(1.15s * var(--pw-run-mult,1))}
-.${PREFIX}-dot[data-run="1"] > i{animation-duration:calc(1.15s * var(--pw-run-mult,1))}
-.${PREFIX}-dot[data-run="1"] > i::before{animation-duration:calc(1.15s * var(--pw-run-mult,1))}
+.${PREFIX}-dot[data-run="1"]::after, .${PREFIX}-dot[data-run="1"] > i, .${PREFIX}-dot[data-run="1"] > i::before{animation-duration:calc(1.15s * var(--pw-run-mult,1))}
 .${PREFIX}-dot[data-run="1"] > i::after{animation-duration:calc(.55s * var(--pw-run-mult,1))}
 .${PREFIX}-row[data-phase="run"][data-cur="1"]::before{animation-duration:calc(2.4s * var(--pw-run-mult,1))}
 .${PREFIX}-row[data-stall="1"] .${PREFIX}-dot[data-run="1"]::before, .${PREFIX}-row[data-stall="1"] .${PREFIX}-dot[data-run="1"]::after, .${PREFIX}-row[data-stall="1"] .${PREFIX}-dot[data-run="1"] > i, .${PREFIX}-row[data-stall="1"] .${PREFIX}-dot[data-run="1"] > i::before, .${PREFIX}-row[data-stall="1"] .${PREFIX}-dot[data-run="1"] > i::after{animation:none!important;opacity:0!important}
