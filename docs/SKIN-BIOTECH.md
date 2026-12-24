@@ -342,6 +342,7 @@ node tools\test-all.mjs            全量测试（条数以 test/last-run.json �
 | `unread-fail-r228` | 9 | ✅ | R228 DSH 原版 completionFailed→fail（不是达成）；等待/在跑仍按 pendingInteraction/running；失败用插件失败动画(sbar pixel-blink/glitch)、等待用 pixel-fill、达成才用鲸鱼循环 |
 | `perf-r213` | 14 | ✅ | R213 流式性能：place 的 useLayoutEffect 有了依赖数组且不再在 place 里读 offsetWidth；useSessions / useSessionStatus 带相等函数——快照换了内容没变不重渲染（0 次 DOM 变更 / 0 次 offsetWidth 读） |
 | `compact-width-r215` | 8 | ✅ | R215 窄版宽度口径（先生）：满宽拖宽 420 再拖窄跨 344 → 窄版宽度按 min(COMPACT_W=264, room)，不继承 dragW；满宽自定义 420 仍有效、窄版窗口 460→250、按钮切回满宽 344 |
+| `compact-autoheight-r229` | 16 | ✅ | R229 窄版自动高度贴合内容（先生）：不继承满宽 dragH 撑出大片空白（localStorage 记录保留）、底栏紧贴末行、增删行/归档弹层/flash 跟随伸缩且顶边稳定、超高封顶且 .body 可滚到底不出屏、切回满宽 R210 拖高/键盘/Home 正常 |
 | `perf-r216` | 15 | ✅ | R216 整页重算降本：摘掉误注入运行时的皮肤预览页 CSS（106 条，含 html,body / h2 / * 全局污染；1048→943 条规则）＋ box-sizing 只作用本插件节点/菜单；idle 类从 <html> 改挂 .dsh-pitwall-node（静置/唤醒不再触发整页重算） |
 | `perf-r217` | 10 | ✅ | R217 满宽列表紧凑行 content-visibility:auto（离屏跳过样式/布局）：fallback 用内容盒 15.6 / 18（带 kidbtn）精确对齐 19.6 / 22 行高；开/关 CV scrollHeight 一致、80 行仍在 DOM；实测活宿主整页重算 224.5→132ms |
 | `achieve-lite-r218` | 6 | ✅ | 达成动画在 lite 档也激发（先生反馈不激发）：doneFresh 判据 fx===full→fx!==off；刚完成会话渲染 ultra/burst 且动画 running>0，90 秒窗口正确，off 档仍不激发、无限循环动画仍关 |
@@ -352,7 +353,7 @@ node tools\test-all.mjs            全量测试（条数以 test/last-run.json �
 | `dsh-official-r224` | 17 | ✅ | R224 深海改版：DSH 官方暗色令牌（bg-layer-1 #232324 / link #7AAAFF / label #F9FAFB）+ dsh-go Mist Glass（14px、顶边水线、轻外影）——旧亮面 #4D6BFE/声呐环/鲸鱼水印清零；浅色晨雾 |
 | `whale-back-r225` | 5 | ✅ | R225 鲸鱼标保留：深海 ::before 的鲸鱼 data SVG 回（fill #7AAAFF/.18），与 link 蓝顶边水线并存；浅色同有 whale；5条 |
 
-合计 **121 组 / 1824 条断言**，跑于 2026-12-23T04:37:32.398Z。
+合计 **122 组 / 1840 条断言**，跑于 2026-12-24T06:32:00.968Z。
 <!-- TESTTABLE:END -->
 
 ## 十、任务达成有几层（第 230 轮，先生问的）
