@@ -181,9 +181,9 @@ try {
   await page.locator('.dsh-pitwall-standby').click()
   await page.waitForTimeout(420)
   s = await page.evaluate(snap)
-  check('4a 点击胶囊：恢复完整窄版卡片、.quiet 文案出现、高度约 145px、胶囊消失',
+  check('4a 点击胶囊：恢复完整窄版卡片、.quiet 文案出现、底栏瘦身后空态约 117px（≤175px 紧凑）、胶囊消失',
     s.cap === null && s.card !== null && s.mode === 'compact'
-      && s.quietText === '当前没有进行中或待处理的对话' && s.card.h >= 120 && s.card.h <= 175,
+      && s.quietText === '当前没有进行中或待处理的对话' && s.card.h >= 105 && s.card.h <= 175,
     JSON.stringify({ cap: s.cap, card: s.card, quiet: s.quietText }))
 
   await page.evaluate(() => { if (document.activeElement && document.activeElement.blur) document.activeElement.blur() })
