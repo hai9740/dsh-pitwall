@@ -4365,14 +4365,9 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
         || archivedIds.size > 0 || trashIds.length > 0
         || allRows.length === 0
       const booting = !tokenReady && !keepAlive && expanded && mode !== 'rail' && allRows.length === 0
-      if (booting) { const bootInner = h('div', { className: PREFIX + '-boot', role: 'status', 'aria-live': 'polite', 'aria-label': t('bootLoading') }, h('div', { className: PREFIX + '-boot-stage', 'aria-hidden': 'true' }, h('i', { className: PREFIX + '-boot-halo', key: 'h1' }), h('i', { className: PREFIX + '-boot-halo', key: 'h2' }), h('i', { className: PREFIX + '-boot-halo', key: 'h3' }), h('i', { className: PREFIX + '-boot-ring3', key: 'r3' }), h('i', { className: PREFIX + '-boot-ring2', key: 'r2' }), h('i', { className: PREFIX + '-boot-sat', key: 's1' }), h('i', { className: PREFIX + '-boot-ring1', key: 'r1' }), h('i', { className: PREFIX + '-boot-flare', key: 'f' }), h('i', { className: PREFIX + '-boot-core', key: 'c' }), h('i', { className: PREFIX + '-boot-scan', key: 'sc' }), ), h('div', { className: PREFIX + '-boot-txt' }, t('bootLoading'), h('span', { className: PREFIX + '-boot-dots', 'aria-hidden': 'true' }, h('i'), h('i'), h('i'))), h('div', { className: PREFIX + '-boot-bar', 'aria-hidden': 'true' }), )
-        return h('div', Object.assign({ className: PREFIX + '-node', 'data-skin': skin === 'none' ? undefined : skin, 'data-hour': hourKind() || undefined, ref: cardRef, 'data-active': expanded ? '1' : '0', 'data-build': BUILD, 'data-fx': fx, 'aria-hidden': expanded ? undefined : 'true', inert: expanded ? undefined : '', }, nodeHandlers), h('div', { className: PREFIX + '-shell' }, h('div', { className: PREFIX + '-card', 'data-mode': 'full', 'data-dock': dock.side, role: 'complementary', 'aria-label': t('title'), style: { width: cardWOf('full', vw, 0, dock.side, sidebarEdge, READING_RESERVE) + 'px' }, }, bootInner)), )
-      }
-      if (allRows.length === 0 && !keepAlive) return null
       let others = 0
       for (let i = 0; i < allRows.length; i += 1) { if (!allRows[i].isCurrent) others += 1
       }
-      if (others === 0 && !keepAlive && chipCounts.wait + chipCounts.fail === 0) return null
       const cardW = cardWOf(mode, vw, dragW, dock.side, sidebarEdge, READING_RESERVE)
       const focusIndex = navRows.findIndex((row) => row.id === focusId)
       const railCounts = chipCounts
@@ -4867,6 +4862,12 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
           }
         }
       }, [keysOpen])
+      // R232：所有 hooks 之后再做条件 return，避免 hooks 数不一致白屏
+      if (booting) { const bootInner = h('div', { className: PREFIX + '-boot', role: 'status', 'aria-live': 'polite', 'aria-label': t('bootLoading') }, h('div', { className: PREFIX + '-boot-stage', 'aria-hidden': 'true' }, h('i', { className: PREFIX + '-boot-halo', key: 'h1' }), h('i', { className: PREFIX + '-boot-halo', key: 'h2' }), h('i', { className: PREFIX + '-boot-halo', key: 'h3' }), h('i', { className: PREFIX + '-boot-ring3', key: 'r3' }), h('i', { className: PREFIX + '-boot-ring2', key: 'r2' }), h('i', { className: PREFIX + '-boot-sat', key: 's1' }), h('i', { className: PREFIX + '-boot-ring1', key: 'r1' }), h('i', { className: PREFIX + '-boot-flare', key: 'f' }), h('i', { className: PREFIX + '-boot-core', key: 'c' }), h('i', { className: PREFIX + '-boot-scan', key: 'sc' }), ), h('div', { className: PREFIX + '-boot-txt' }, t('bootLoading'), h('span', { className: PREFIX + '-boot-dots', 'aria-hidden': 'true' }, h('i'), h('i'), h('i'))), h('div', { className: PREFIX + '-boot-bar', 'aria-hidden': 'true' }), )
+        return h('div', Object.assign({ className: PREFIX + '-node', 'data-skin': skin === 'none' ? undefined : skin, 'data-hour': hourKind() || undefined, ref: cardRef, 'data-active': expanded ? '1' : '0', 'data-build': BUILD, 'data-fx': fx, 'aria-hidden': expanded ? undefined : 'true', inert: expanded ? undefined : '', }, nodeHandlers), h('div', { className: PREFIX + '-shell' }, h('div', { className: PREFIX + '-card', 'data-mode': 'full', 'data-dock': dock.side, role: 'complementary', 'aria-label': t('title'), style: { width: cardWOf('full', vw, 0, dock.side, sidebarEdge, READING_RESERVE) + 'px' }, }, bootInner)), )
+      }
+      if (allRows.length === 0 && !keepAlive) return null
+      if (others === 0 && !keepAlive && chipCounts.wait + chipCounts.fail === 0) return null
       const keysNode = keysOpen !== true ? null : h('div', { className: PREFIX + '-keys', role: 'dialog', ref: keysRef, tabIndex: -1, 'aria-modal': 'true', 'aria-label': t('keyHelpTitle'), onKeyDown: (event) => { if (event.key === 'Escape') { event.preventDefault()
             event.stopPropagation()
             setKeysOpen(false)
