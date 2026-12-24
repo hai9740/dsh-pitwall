@@ -1452,6 +1452,37 @@ const tok = r.state !== null && r.state !== undefined && r.state.total > 0 ? Str
       const y = (corner === 'tl' || corner === 'tr') ? EDGE : Math.max(EDGE, vh - EDGE - height)
       return { x: Math.max(EDGE, Math.min(x, rightLine)), y }
     }
+    // R236：右栏边界只读缓存 + 几何计算。读数取不到 / 无效时一律回退 R231 的 vw - w - EDGE。
+    function readRightbarOverride() { try { if (typeof window !== 'undefined' && window.__pitwallRightbarLeft !== undefined) {
+        const v = window.__pitwallRightbarLeft
+        return typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.round(v) : null
+      }
+      } catch (_) {}
+      return undefined
+    }
+    function measureRightbarLeft() { const over = readRightbarOverride()
+      if (over !== undefined) return over
+      try { if (typeof document === 'undefined') return null
+        const col = document.querySelector('[data-rightbar-col]')
+        if (col === null) return null
+        if (col.closest('[data-rightbar-collapsed]') !== null) return null
+        const r = col.getBoundingClientRect()
+        const vw = typeof window !== 'undefined' ? Number(window.innerWidth) || 0 : 0
+        if (!(r.width > 8) || !(r.left > 0) || (vw > 0 && r.left >= vw - 8)) return null
+        return Math.round(r.left)
+      } catch (_) { return null }
+    }
+    function rightPanelLeftOf(panelLeft, cachedLeft, vw, sidebarEdge) { const over = readRightbarOverride()
+      let left = over !== undefined ? over : (typeof panelLeft === 'number' && Number.isFinite(panelLeft) && panelLeft > 0 ? panelLeft : cachedLeft)
+      if (!(left > 0) || left >= vw - 8) return null
+      if (sidebarEdge > 0 && left < sidebarEdge + EDGE + 120) return null
+      return Math.round(left)
+    }
+    function cornerRightLine(vw, w, rightPanelLeft, sidebarEdge) { const fallback = Math.max(EDGE, vw - w - EDGE)
+      if (!(rightPanelLeft > 0)) return fallback
+      const minX = sidebarEdge > 0 ? sidebarEdge + EDGE : EDGE
+      return Math.max(minX, Math.max(EDGE, rightPanelLeft - w - EDGE))
+    }
     function readDock() { try { const raw = window.localStorage.getItem(DOCK_KEY)
         if (raw === null) return { side: 'right', center: true, top: 0, corner: '' }
         const parsed = JSON.parse(raw)
@@ -2787,13 +2818,27 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
       const workspaceSnapshot = typeof useWorkspaces === 'function'
         ? useWorkspaces((snapshot) => snapshot, sameWorkspaces) : null
       let panelCurrent
-      if (typeof usePanelInfo === 'function') { panelCurrent = usePanelInfo((info) => (info === undefined || info === null ? undefined : info.activePanel))
+      let panelRightbarLeft = null
+      if (typeof usePanelInfo === 'function') { panelCurrent = usePanelInfo((info) => (info === undefined || info === null ? undefined : (info.activePanel !== undefined ? info.activePanel : info.activePanelId)))
+        // R236：0.4 的 usePanelInfo 真实只给 { activePanelId }，没有右栏几何；
+        // 这里前向兼容宿主/测试快照里可能携带的 rightbarLeft / layoutInfo，没有时回退 DOM 缓存。
+        panelRightbarLeft = usePanelInfo((info) => {
+          if (info === undefined || info === null) return null
+          if (typeof info.rightbarLeft === 'number' && Number.isFinite(info.rightbarLeft) && info.rightbarLeft > 0) return Math.round(info.rightbarLeft)
+          const li = info.layoutInfo
+          if (li !== undefined && li !== null && li.rightbarShown === true && typeof li.rightbar === 'number' && li.rightbar > 0) {
+            const vpw = typeof li.viewportWidth === 'number' && li.viewportWidth > 0 ? li.viewportWidth : (typeof window !== 'undefined' ? Number(window.innerWidth) || 0 : 0)
+            return vpw > 0 ? Math.round(vpw - li.rightbar) : null
+          }
+          return null
+        })
       }
       const currentId = findCurrentId(props.services, list !== undefined && list !== null && Array.isArray(list.ids) ? list.ids : [], panelCurrent, list !== undefined && list !== null ? list.byId : undefined, )
       const curSummary = currentId !== undefined && currentId !== null && list !== null && list !== undefined && list.byId ? list.byId[currentId] : undefined
       const workspaceScope = workspaceScopeOf(workspaceSnapshot, currentId,
         curSummary !== undefined && curSummary !== null ? curSummary.cwd : undefined, props.workspaceEnvironments)
 
+      const [rightbarLeft, setRightbarLeft] = React.useState(() => measureRightbarLeft())
       const __pitwallHarness = typeof window !== 'undefined' && !window.__PITWALL_NO_COLLAPSE
         && (typeof window.__set === 'function' || !navigator.userAgent)
       const [expanded, setExpandedRaw] = React.useState(() => (__pitwallHarness ? readFlag(EXPAND_KEY, false) : true))
@@ -3332,7 +3377,10 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
       const rowLimit = mode === 'compact' ? Math.min(compactRowLimit(allRows), rowsByHeight) : MAX_ROWS
       React.useLayoutEffect(() => { if (dragRef.current !== null) return
         const cardW = cardWOf(mode, vw, dragW, dock.side, sidebarEdge, READING_RESERVE)
-        const rightLine = (w) => Math.max(EDGE, vw - w - EDGE)
+        const rightPanelLeft = (dock.corner === 'tr' || dock.corner === 'br')
+          ? rightPanelLeftOf(panelRightbarLeft, rightbarLeft, vw, sidebarEdge)
+          : null
+        const rightLine = (w) => cornerRightLine(vw, w, rightPanelLeft, sidebarEdge)
         const leftLine = (w) => Math.max(EDGE, Math.min(sidebarEdge > 0 ? sidebarEdge + EDGE : EDGE, Math.max(EDGE, vw - w - EDGE)))
         const sig = (expanded ? '1' : '0') + '|' + dock.side + '|' + (dock.center ? '1' : '0') + '|' + vw + '|' + vh + '|' + mode
         if (structure.current !== sig) { structure.current = sig
@@ -3346,7 +3394,9 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
           // 宽度就是刚设的 nw；只有「拖宽中」实际宽不是 nw（onMove 直接写 style.width），用 resizeWRef 记的值。
           const liveW = resizingRef.current && resizeWRef.current > 0 ? resizeWRef.current : nw
           const x = dock.side === 'right' ? rightLine(liveW) : leftLine(liveW)
-          const safeX = Math.max(EDGE, Math.min(x, Math.max(EDGE, vw - liveW - EDGE)))
+          const maxX = rightPanelLeft !== null ? Math.max(EDGE, rightPanelLeft - liveW - EDGE) : Math.max(EDGE, vw - liveW - EDGE)
+          const minX = rightPanelLeft !== null && sidebarEdge > 0 ? sidebarEdge + EDGE : EDGE
+          const safeX = Math.max(minX, Math.min(x, maxX))
           let y
           if (isCornerKey(dock.corner)) { centerH.current[slot] = 0
             y = cornerPosOf(dock.corner, vw, vh, liveW, h || 0, sidebarEdge).y
@@ -3365,7 +3415,33 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
         }
         place(railRef.current, RAIL_W, sizes.rail, 'rail')
         place(cardRef.current, cardW, sizes.card, 'card')
-      }, [expanded, mode, vw, vh, dock.side, dock.center, dock.top, dock.corner, dragW, sidebarEdge, sizes.rail, sizes.card, placeTick])
+      }, [expanded, mode, vw, vh, dock.side, dock.center, dock.top, dock.corner, dragW, sidebarEdge, sizes.rail, sizes.card, placeTick, rightbarLeft, panelRightbarLeft])
+      // R236：右栏边界用 ResizeObserver / MutationObserver 维护缓存，place() 只读缓存不摸 DOM 几何
+      React.useEffect(() => { const sync = () => { const next = measureRightbarLeft()
+          setRightbarLeft((prev) => (prev === next ? prev : next))
+        }
+        sync()
+        try { window.__pitwallSyncRightbar = sync } catch (_) {}
+        let ro = null
+        let mo = null
+        try { if (typeof ResizeObserver === 'function') { ro = new ResizeObserver(sync)
+            const col = document.querySelector('[data-rightbar-col]')
+            if (col !== null) { ro.observe(col)
+              if (col.parentElement !== null) ro.observe(col.parentElement)
+            }
+          }
+          if (typeof MutationObserver === 'function') { mo = new MutationObserver(sync)
+            mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-rightbar-collapsed', 'data-rightbar-fullscreen', 'data-animating'] })
+            mo.observe(document.body, { childList: true })
+          }
+        } catch (_) {}
+        window.addEventListener('resize', sync)
+        return () => { window.removeEventListener('resize', sync)
+          if (ro !== null) { try { ro.disconnect() } catch (_) {} }
+          if (mo !== null) { try { mo.disconnect() } catch (_) {} }
+          try { if (window.__pitwallSyncRightbar === sync) delete window.__pitwallSyncRightbar } catch (_) {}
+        }
+      }, [])
       React.useEffect(() => { if (typeof ResizeObserver !== 'function') return undefined
         const observer = new ResizeObserver(() => { const rail = railRef.current
           const card = cardRef.current
@@ -3561,25 +3637,43 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
             return
           }
           if (event.key !== 'Escape') return
+          // R236：已有处理程序接手（例如打开的菜单）、输入法组字、正在编辑的输入框都不归看板
+          if (event.defaultPrevented === true) return
+          if (event.isComposing === true || event.keyCode === 229) return
+          const escActive = document.activeElement
+          const escTyping = escActive !== null && escActive !== undefined
+            && (escActive.tagName === 'INPUT' || escActive.tagName === 'TEXTAREA' || escActive.isContentEditable === true)
+          if (escTyping) return
+          // 看板处理完 Esc 一律 stopPropagation + preventDefault，不让宿主把这次按键当作「停止当前轮次」
           if (dragRef.current !== null) { cancelDrag()
+            event.preventDefault()
+            event.stopPropagation()
             return
           }
           if (keysOpen) { setKeysOpen(false)
+            event.preventDefault()
+            event.stopPropagation()
             return
           }
-          if (menu !== null) { closeMenu()
+          if (menu !== null) { closeMenu(true)
+            event.preventDefault()
+            event.stopPropagation()
             return
           }
           if (archiveOpen) { setArchiveOpen(false)
             window.setTimeout(() => { const el = archiveBtnRef.current
               if (el !== null && el !== undefined && typeof el.focus === 'function') { try { el.focus() } catch (_) {} }
             }, 30)
+            event.preventDefault()
+            event.stopPropagation()
             return
           }
           if (trashOpen) { setTrashOpen(false)
             window.setTimeout(() => { const el = trashBtnRef.current
               if (el !== null && el !== undefined && typeof el.focus === 'function') { try { el.focus() } catch (_) {} }
             }, 30)
+            event.preventDefault()
+            event.stopPropagation()
             return
           }
           if (__pitwallHarness && expanded) { setExpanded(false)
@@ -3587,6 +3681,8 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
             window.setTimeout(() => { const el = document.querySelector('.' + PREFIX + '-railstat-main')
               if (el !== null && el !== undefined && typeof el.focus === 'function') { try { el.focus() } catch (_) {} }
             }, 30)
+            event.preventDefault()
+            event.stopPropagation()
           }
         }
         document.addEventListener('keydown', onKey)
@@ -5110,7 +5206,7 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
         return fallback[key] !== undefined ? fallback[key] : key
       }
     }
-    return { inject: ['slots', 'locale', 'sessions', 'uiSession', 'uiSession:sessionStatus'], __test: { shouldCompactRow, computeSidebarRight, cardWidthOf, PHASE_ORDER, makeLocalizer, DICT, waitLabel, shouldRetryPrimary, ROUTE_RETRY_MS, buildRows, modeOf, COMPACT_W, COMPACT_ROWS, compactRowLimit, groupRows, activityOf, STALL_MS, verdictOf, ctxRatio, readHidden, writeHidden, copyText, csvEscape, HIDDEN_KEY, Row, writeRouteUrl, postJson, getJson, sameIdSet, sameStateMap, normWorkspacePath, pathInsideWorkspace, sameWorkspaces, workspaceScopeOf, inWorkspaceScope, ACTIVE_ARCHIVED, ARCHIVE_AVAILABLE, runSpeedLevel, speedRateOf, readStatePayload, SPEED_BOUNDS, SPEED_MULT, tokenTip, makeLocalizer, READING_RESERVE, migrateScopeDefaultV2, SCOPE_KEY, SCOPE_DEFAULT_V2_KEY, compactTierRows, readReadingReady, isCornerKey, normCorner, cornerSideOf, cornerPosOf, readDock, writeDock },
+    return { inject: ['slots', 'locale', 'sessions', 'uiSession', 'uiSession:sessionStatus'], __test: { shouldCompactRow, computeSidebarRight, cardWidthOf, PHASE_ORDER, makeLocalizer, DICT, waitLabel, shouldRetryPrimary, ROUTE_RETRY_MS, buildRows, modeOf, COMPACT_W, COMPACT_ROWS, compactRowLimit, groupRows, activityOf, STALL_MS, verdictOf, ctxRatio, readHidden, writeHidden, copyText, csvEscape, HIDDEN_KEY, Row, writeRouteUrl, postJson, getJson, sameIdSet, sameStateMap, ACTIVE_ARCHIVED, ARCHIVE_AVAILABLE, runSpeedLevel, speedRateOf, readStatePayload, SPEED_BOUNDS, SPEED_MULT, tokenTip, makeLocalizer, READING_RESERVE, migrateScopeDefaultV2, SCOPE_KEY, SCOPE_DEFAULT_V2_KEY, compactTierRows, readReadingReady, isCornerKey, normCorner, cornerSideOf, cornerPosOf, readDock, writeDock, normWorkspacePath, pathInsideWorkspace, sameWorkspaces, workspaceScopeOf, inWorkspaceScope, cornerRightLine, rightPanelLeftOf },
       apply(ctx) { let fallback = zh
         try { if (typeof navigator !== 'undefined' && typeof navigator.language === 'string'
             && !/^zh/i.test(navigator.language)) fallback = en

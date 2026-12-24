@@ -143,6 +143,7 @@ const PURPOSE = {
   'hooks-order-r232': 'R232 条件 return 移至全部 hooks 之后：满宽/窄版只剩当前会话与多行反复切换不触发 Rendered fewer hooks than expected 白屏；wait/fail 显隐口径不变；含 Board hooks 顺序静态守卫',
   'corner-dock-r231': 'R231 四角停靠（先生：调整插件窗口位置，左下和右下，左上和右上）：表头右键菜单四角预设（选中态/键盘可达/不出视口），左贴会话栏右线不挡列表、下边角底边锚定 vh−EDGE 随内容伸缩向上长，拖离退出、单击保留、双击复位、刷新恢复、旧 localStorage 无 corner 兼容',
   'workspace-env-r235': 'R235 本工作区筛选对齐 0.4 多目录工作区环境：注入 shell.overlay 标准 props 的 useWorkspaces，按工作区 sessionIds 账目/默认环境 resources 目录集合判定同工作区会话；大小写斜杠归一、子目录与前缀边界；无 prop 或空/异常快照回退旧 cwd 口径；窄版与满宽均生效（独占端口 9288）',
+  'esc-corner-r236': 'R236 Esc 优先级与四角避让 0.4 右栏：菜单/快捷键浮层 Esc 只关自身不收起看板、不冒泡宿主、焦点归还；输入法组字与输入框编辑不抢 Esc；无浮层 Esc 照常收起并拦下事件；右上/右下避让右栏且无读数回退 R231、左角不动、展开收起跟随不抖动',
 }
 const lines = []
 lines.push('## 测试清单（自动生成）')
