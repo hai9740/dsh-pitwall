@@ -258,6 +258,7 @@ node tools\test-all.mjs            全量测试（条数以 test/last-run.json �
 | `scan-budget` | 3 | ✅ | 投影缓存扫描预算逐轮推进（第181轮，对抗性评审）：120 个投影文件、单轮预算 80，第一轮读 80、第二轮继续读到 120，不是「第 81 个以后永不读」 |
 | `scan-id-variants` | 7 | ✅ | 日志扫描认两种 id 前缀（第183轮，工程评审）：`session-*` 与历史目录 `会话-*` 都能扫到、结果 key 用会话表 id、历史目录不读、非法 key 忽略 |
 | `skin-texture-r189` | 24 | ✅ | 第189轮视觉 24 条：四套皮肤纹理可见且互不相同（安全警示带、铜绿细砂、夜巡星点、靛蓝网格） |
+| `compat-dsh-04` | 13 | ✅ | DSH 0.4 兼容声明与注入键离线核验：engines.dsh 同时兼容 0.3.0-rc.4 与 0.4.0-alpha.1、inject 用冒号键 uiSession:sessionStatus 且保留 uiSession 根键、属性访问仍为点号 |
 | `sparkline` | 10 | ✅ | 时间窗 20 格、空窗可见、固定标度、hover 提示（第 76 轮） |
 | `sparkline-window` | 16 | ✅ | 按 ctx.window 分档的**行为**断言：112k=9px / 423k=12px（第 93 轮） |
 | `gray-dot` | 13 | ✅ | 孩子挂了（status 无条目）时父行圆点必须玫红、落在失败组、能被筛出来（第 94 轮） |
@@ -355,8 +356,9 @@ node tools\test-all.mjs            全量测试（条数以 test/last-run.json �
 | `whale-back-r225` | 5 | ✅ | R225 鲸鱼标保留：深海 ::before 的鲸鱼 data SVG 回（fill #7AAAFF/.18），与 link 蓝顶边水线并存；浅色同有 whale；5条 |
 | `hooks-order-r232` | 30 | ✅ | R232 条件 return 移至全部 hooks 之后：满宽/窄版只剩当前会话与多行反复切换不触发 Rendered fewer hooks than expected 白屏；wait/fail 显隐口径不变；含 Board hooks 顺序静态守卫 |
 | `corner-dock-r231` | 30 | ✅ | R231 四角停靠（先生：调整插件窗口位置，左下和右下，左上和右上）：表头右键菜单四角预设（选中态/键盘可达/不出视口），左贴会话栏右线不挡列表、下边角底边锚定 vh−EDGE 随内容伸缩向上长，拖离退出、单击保留、双击复位、刷新恢复、旧 localStorage 无 corner 兼容 |
+| `reading-ready-r233` | 16 | ✅ | R233 readingReady 基线防闪烁（先生只选此项）：无 readingReady 老桩默认就绪；窄版未就绪无缓存显示 readingSyncing 轻提示不出安静空态、有缓存保行保高防重连塌空并按存活 id 过滤；gack 未就绪禁用且 markSessions 实时读 readReadingReady 拦截 mark；满宽不受影响 |
 
-合计 **125 组 / 1933 条断言**，跑于 2026-12-24T07:46:01.215Z。
+合计 **127 组 / 1962 条断言**，跑于 2026-12-24T10:09:07.730Z。
 <!-- TESTTABLE:END -->
 
 ## 十、任务达成有几层（第 230 轮，先生问的）
