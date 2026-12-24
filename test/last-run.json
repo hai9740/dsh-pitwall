@@ -1,7 +1,7 @@
 {
-  "at": "2026-12-24T06:32:00.968Z",
-  "groups": 122,
-  "pass": 1840,
+  "at": "2026-12-24T07:46:01.215Z",
+  "groups": 125,
+  "pass": 1933,
   "perGroup": [
     {
       "name": "toc-halfbroken",
@@ -340,7 +340,7 @@
     },
     {
       "name": "scroll-body",
-      "pass": 22,
+      "pass": 28,
       "ok": true
     },
     {
@@ -450,7 +450,7 @@
     },
     {
       "name": "visual-r184",
-      "pass": 9,
+      "pass": 12,
       "ok": true
     },
     {
@@ -569,6 +569,11 @@
       "ok": true
     },
     {
+      "name": "compact-focus-r230",
+      "pass": 24,
+      "ok": true
+    },
+    {
       "name": "perf-r216",
       "pass": 15,
       "ok": true
@@ -611,6 +616,16 @@
     {
       "name": "whale-back-r225",
       "pass": 5,
+      "ok": true
+    },
+    {
+      "name": "hooks-order-r232",
+      "pass": 30,
+      "ok": true
+    },
+    {
+      "name": "corner-dock-r231",
+      "pass": 30,
       "ok": true
     }
   ]

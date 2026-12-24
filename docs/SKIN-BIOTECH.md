@@ -297,7 +297,7 @@ node tools\test-all.mjs            全量测试（条数以 test/last-run.json �
 | `archive-trash` | 43 | ✅ | 右键删除和归档（客户端）：归档/取消归档只发一次 POST 不乐观更新、被拒时行还在且说清为什么、移入回收站两步确认、底栏两个入口可点、404 与拒绝各有各的提示（第 151 轮） |
 | `run-loader` | 23 | ✅ | 在跑加载动画：六层都在动（主环/轨道弧/中心核/冲击波/仪表环/当前行横扫）、没被皮肤各写一套几何、像素实测够夸张（半径与墨迹）、stall 六层全停、lite 只留环+核、off 零动画（第 152 轮） |
 | `run-speed` | 65 | ✅ | 在跑动画的速度跟着任务吞吐走：tok/s 怎么算（EMA 涨落不对称、不算负速度）、五档边界两侧逐条对、喂两帧 /state 看档位掉下来、档位→CSS 变量→六层真实 animation-duration、赛博皮肤也生效、换档不改布局、重开面板首屏不被 localStorage 旧快照污染、几小时的间隔不算一窗（第 152 轮后半 / 第 155·156 轮） |
-| `scroll-body` | 22 | ✅ | 列表可滚动（第 161 轮）：满宽渲染 MAX_ROWS=14 行而不是一屏 6 行、body 真溢出、overflow-y:auto、flex:1 1 auto + min-height:0、滑条 ::-webkit-scrollbar 规则与主题变量、隐藏原生滑条时改查规则、设 scrollTop 与真滚轮都能滚、滚到底最后一行进视口、点「展开」追加后仍能滚到新底部、head/foot 不被挤缩、窄档仍按高度收 |
+| `scroll-body` | 28 | ✅ | 列表可滚动（第 161 轮）：满宽渲染 MAX_ROWS=14 行而不是一屏 6 行、body 真溢出、overflow-y:auto、flex:1 1 auto + min-height:0、滑条 ::-webkit-scrollbar 规则与主题变量、隐藏原生滑条时改查规则、设 scrollTop 与真滚轮都能滚、滚到底最后一行进视口、点「展开」追加后仍能滚到新底部、head/foot 不被挤缩、窄档仍按高度收 |
 | `pin-visible` | 18 | ✅ | 置顶显示（第 162 轮）：历史置顶的老会话必须被画进 ★置顶 组（不能因为排在第 14 行之外就消失）、置顶行不重复、展开只追加非置顶行、「另有 N」与非置顶行同口径、失效置顶不画空组、窄档不被置顶撑高、满 8 条再置顶要说出来（不许悄悄顶掉最早一条） |
 | `scroll-reset` | 12 | ✅ | 滚动位置复位（第 163 轮）：滚到半截再搜索/换筛选/切范围必须回到顶部（否则新结果少于一屏时停在尾巴上，看着像搜不到）、清空搜索也回顶部、轮询重渲染与点「展开」加载更多绝不许把人弹回顶部（只做前半句会写成每次重渲染都归零、更糟） |
 | `scroll-anchor` | 14 | ✅ | 滚动视野钉住（第 164 轮）：同一内容里轮询来了新会话（插在当前这行上面）时，正在读的那一行必须留在原地、scrollTop 按差值补回；本来就在顶部则不补（让新东西自己进视口）；换内容仍必须回顶部（第 163 轮的纪律不许退化）；连续来多条、锚点那行被挤出列表时不许崩 |
@@ -319,7 +319,7 @@ node tools\test-all.mjs            全量测试（条数以 test/last-run.json �
 | `menu-a11y` | 16 | ✅ | 菜单与行交互联合回归（第 180 轮，无障碍/交互评审）：菜单项执行后焦点回行、列表滚动/窗口变化关菜单、点菜单外不穿透到下一行、子按钮 Enter 不打开父会话且真展开子会话、窄条主数字 Enter 可展开、收起后焦点回窄条、六个周期项 role=menuitemradio 且 aria-checked 都有值 |
 | `ui-r182` | 8 | ✅ | 第 182/185 轮 UI 评审：表头是 role=toolbar、内部标题是 role=button 的菜单触发器，Shift+F10 打开、Esc/执行菜单项后焦点回表头；? 浮层 aria-modal=true、打开即聚焦关闭按钮、Tab 六次不跑出、Esc 关闭回原行；停止两段确认由 actions 守，周期组折叠不计入「另有」由 period-fold 守 |
 | `only-session-alert` | 4 | ✅ | 唯一会话告警（第 180 轮，产品评审）：只剩 1 个会话且它在等我/挂了时，看板不能整块消失；窄条必须保留并说清「1 个要你管」 |
-| `visual-r184` | 9 | ✅ | 第184轮视觉 7 条：组头单行、标题不按状态染色、空态三点信号、赛博扫描线底层 6px、浅色危险菜单深红、窄条右键皮肤入口 |
+| `visual-r184` | 12 | ✅ | 第184轮视觉 7 条：组头单行、标题不按状态染色、空态三点信号、赛博扫描线底层 6px、浅色危险菜单深红、窄条右键皮肤入口 |
 | `interaction-r188` | 6 | ✅ | 第188轮交互 6 条：允许/拒绝命中区不重叠、置顶滚进视口、搜索期周期组头不可点 |
 | `r193-a11y-visual` | 11 | ✅ | 第193轮交互/视觉 11 条：浅色危险/完成底色、紧凑 padding、标题和菜单命中区、搜索焦点、列表语义 |
 | `r194-polish` | 15 | ✅ | 第194轮打磨 15 条：列表语义、标题 pointer/右键回焦、第一次↓移动、八皮肤菜单实色、周期 chip/归档按钮 24px、重命名分组、紧凑 34px、浅色选中筛选对比度、清空搜索回焦 |
@@ -343,6 +343,7 @@ node tools\test-all.mjs            全量测试（条数以 test/last-run.json �
 | `perf-r213` | 14 | ✅ | R213 流式性能：place 的 useLayoutEffect 有了依赖数组且不再在 place 里读 offsetWidth；useSessions / useSessionStatus 带相等函数——快照换了内容没变不重渲染（0 次 DOM 变更 / 0 次 offsetWidth 读） |
 | `compact-width-r215` | 8 | ✅ | R215 窄版宽度口径（先生）：满宽拖宽 420 再拖窄跨 344 → 窄版宽度按 min(COMPACT_W=264, room)，不继承 dragW；满宽自定义 420 仍有效、窄版窗口 460→250、按钮切回满宽 344 |
 | `compact-autoheight-r229` | 16 | ✅ | R229 窄版自动高度贴合内容（先生）：不继承满宽 dragH 撑出大片空白（localStorage 记录保留）、底栏紧贴末行、增删行/归档弹层/flash 跟随伸缩且顶边稳定、超高封顶且 .body 可滚到底不出屏、切回满宽 R210 拖高/键盘/Home 正常 |
+| `compact-focus-r230` | 24 | ✅ | R230 窄版聚焦两层（先生）：A 类 run/wait/fail/done(原版未读) 完整行带副标题在前，B 类 1 小时内动态(含59分边界/不含61分)紧凑单行在后且满宽不误伤；隐藏 filter 不干扰、A空B有出B列表、两层皆空精简安静态≤175px、超视口封顶内滚、切回满宽不受影响 |
 | `perf-r216` | 15 | ✅ | R216 整页重算降本：摘掉误注入运行时的皮肤预览页 CSS（106 条，含 html,body / h2 / * 全局污染；1048→943 条规则）＋ box-sizing 只作用本插件节点/菜单；idle 类从 <html> 改挂 .dsh-pitwall-node（静置/唤醒不再触发整页重算） |
 | `perf-r217` | 10 | ✅ | R217 满宽列表紧凑行 content-visibility:auto（离屏跳过样式/布局）：fallback 用内容盒 15.6 / 18（带 kidbtn）精确对齐 19.6 / 22 行高；开/关 CV scrollHeight 一致、80 行仍在 DOM；实测活宿主整页重算 224.5→132ms |
 | `achieve-lite-r218` | 6 | ✅ | 达成动画在 lite 档也激发（先生反馈不激发）：doneFresh 判据 fx===full→fx!==off；刚完成会话渲染 ultra/burst 且动画 running>0，90 秒窗口正确，off 档仍不激发、无限循环动画仍关 |
@@ -352,8 +353,10 @@ node tools\test-all.mjs            全量测试（条数以 test/last-run.json �
 | `gack-pos-r223` | 7 | ✅ | R223 一键已完成按钮归位：与「✦ 已达成」组头同一行、靠右（负 margin −19px+margin-left auto）；不压文字、不加高、不添 DOM；移位后点击仍可清空 |
 | `dsh-official-r224` | 17 | ✅ | R224 深海改版：DSH 官方暗色令牌（bg-layer-1 #232324 / link #7AAAFF / label #F9FAFB）+ dsh-go Mist Glass（14px、顶边水线、轻外影）——旧亮面 #4D6BFE/声呐环/鲸鱼水印清零；浅色晨雾 |
 | `whale-back-r225` | 5 | ✅ | R225 鲸鱼标保留：深海 ::before 的鲸鱼 data SVG 回（fill #7AAAFF/.18），与 link 蓝顶边水线并存；浅色同有 whale；5条 |
+| `hooks-order-r232` | 30 | ✅ | R232 条件 return 移至全部 hooks 之后：满宽/窄版只剩当前会话与多行反复切换不触发 Rendered fewer hooks than expected 白屏；wait/fail 显隐口径不变；含 Board hooks 顺序静态守卫 |
+| `corner-dock-r231` | 30 | ✅ | R231 四角停靠（先生：调整插件窗口位置，左下和右下，左上和右上）：表头右键菜单四角预设（选中态/键盘可达/不出视口），左贴会话栏右线不挡列表、下边角底边锚定 vh−EDGE 随内容伸缩向上长，拖离退出、单击保留、双击复位、刷新恢复、旧 localStorage 无 corner 兼容 |
 
-合计 **122 组 / 1840 条断言**，跑于 2026-12-24T06:32:00.968Z。
+合计 **125 组 / 1933 条断言**，跑于 2026-12-24T07:46:01.215Z。
 <!-- TESTTABLE:END -->
 
 ## 十、任务达成有几层（第 230 轮，先生问的）
