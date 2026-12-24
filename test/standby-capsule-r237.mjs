@@ -181,10 +181,10 @@ try {
   await page.locator('.dsh-pitwall-standby').click()
   await page.waitForTimeout(420)
   s = await page.evaluate(snap)
-  // R240：窄版整条表头移除省下 44px，空态高度由 117px 降到 67px；仍守住「紧凑小卡片 + 安静文案」
-  check('4a 点击胶囊：恢复完整窄版卡片、.quiet 文案出现、底栏瘦身后空态约 67px（≤175px 紧凑）、胶囊消失',
+  // R240/R241：窄版整条表头移除省 44px，R241 底栏再薄 8px，空态由 117px 降到 59px；仍守住「紧凑小卡片 + 安静文案」
+  check('4a 点击胶囊：恢复完整窄版卡片、.quiet 文案出现、底栏瘦身后空态约 59px（50–175px 紧凑）、胶囊消失',
     s.cap === null && s.card !== null && s.mode === 'compact'
-      && s.quietText === '当前没有进行中或待处理的对话' && s.card.h >= 60 && s.card.h <= 175,
+      && s.quietText === '当前没有进行中或待处理的对话' && s.card.h >= 50 && s.card.h <= 175,
     JSON.stringify({ cap: s.cap, card: s.card, quiet: s.quietText }))
 
   await page.evaluate(() => { if (document.activeElement && document.activeElement.blur) document.activeElement.blur() })

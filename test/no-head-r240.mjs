@@ -166,6 +166,18 @@ try {
       footText: foot ? foot.textContent.replace(/\s+/g, ' ').trim() : '',
       footBadges: foot ? Array.from(foot.querySelectorAll('.dsh-pitwall-badge')).map((b) => b.textContent.trim()) : [],
       footJump: foot ? (() => { const b = foot.querySelector('.dsh-pitwall-jump'); return b ? { text: b.textContent.trim(), title: b.title } : null })() : null,
+      statusParts: foot ? Array.from(foot.querySelectorAll('[data-r241-k]')).map((el) => {
+        const dot = el.querySelector('i')
+        return { k: el.getAttribute('data-r241-k'), text: el.textContent.trim(), title: el.title,
+          dotBg: dot ? getComputedStyle(dot).backgroundColor : null }
+      }) : [],
+      toggleStyle: (() => {
+        const b = segBtns.find((x) => x.getClientRects().length > 0)
+        if (!b) return null
+        const cs = getComputedStyle(b)
+        return { w: +b.getBoundingClientRect().width.toFixed(1), borderStyle: cs.borderStyle,
+          borderWidth: cs.borderWidth, backgroundImage: cs.backgroundImage, backgroundColor: cs.backgroundColor }
+      })(),
       segVisible: segBtns.filter((b) => b.getClientRects().length > 0).map((b) => ({ text: b.textContent.trim(), w: +b.getBoundingClientRect().width.toFixed(1), h: +b.getBoundingClientRect().height.toFixed(1), on: b.getAttribute('data-on'), pressed: b.getAttribute('aria-pressed'), title: b.title, toggle: b.getAttribute('data-scope-toggle') })),
       segAll: segBtns.map((b) => ({ text: b.textContent.trim(), display: getComputedStyle(b).display, tabIndex: b.tabIndex, ariaHidden: b.getAttribute('aria-hidden'), toggle: b.getAttribute('data-scope-toggle') })),
       ids: rows.map((r) => r.getAttribute('data-rowid')),
@@ -242,23 +254,28 @@ try {
     s.hasHead === false && s.headSelectors.length === 0 && !s.cardHasTitle,
     JSON.stringify({ hasHead: s.hasHead, selectors: s.headSelectors, cardHasTitle: s.cardHasTitle }))
   const savedPx = R239_BASE_H > 0 ? +(R239_BASE_H - s.cardH).toFixed(1) : null
-  check('5 窄版卡片高度比 R239 实测少约 43px（约 40px 空间全让给会话条目）',
-    R239_BASE_H === 0 ? true : (savedPx >= 36 && savedPx <= 50),
-    `R239=${R239_BASE_H}px → R240=${s.cardH}px，省下 ${savedPx}px`)
+  check('5 窄版卡片高度比 R239 实测显著省高（R240 省 44px，R241 再省 8px，共约 52px）',
+    R239_BASE_H === 0 ? true : (savedPx >= 36 && savedPx <= 56),
+    `R239=${R239_BASE_H}px → R241=${s.cardH}px，省下 ${savedPx}px`)
 
   // ── 3. 单行底栏 + 微型范围切换钮与持久化 ────────────────────────────────────────
   check('6 窄版底栏存在、单行不换行、≤34px、264px 内不溢出',
     s.hasFoot === true && s.footH > 0 && s.footH <= 34 && s.footWrap === 'nowrap' && s.footOverflow <= 1 && s.cardW === 264,
     JSON.stringify({ footH: s.footH, wrap: s.footWrap, overflow: s.footOverflow, cardW: s.cardW }))
-  check('7 底栏含状态计数（在跑/待处理/失败）+ 定位当前 + 1 枚可见 30–36px 微型切换钮',
-    s.footBadges.some((b) => b.includes('在跑')) && s.footBadges.some((b) => b.includes('待处理'))
-      && s.footBadges.some((b) => b.includes('失败'))
-      && s.footJump !== null && s.footJump.text === '定位当前'
-      && s.segVisible.length === 1 && s.segVisible[0].w >= 30 && s.segVisible[0].w <= 36
+  // R241：底栏压薄到 ≤24px 细状态带，紧凑状态短标（title 全称）、无「定位当前」、微标无框无底 ≤22px
+  check('7 底栏 ≤24px 单行 + 紧凑状态短标（title 全称）+ 无「定位当前」+ 1 枚可见无框无底 ≤22px 微标',
+    s.footH > 0 && s.footH <= 24 && s.footWrap === 'nowrap'
+      && ['run', 'wait', 'fail'].every((k) => s.statusParts.some((p) => p.k === k && /\d/.test(p.text)
+        && p.title && p.title.includes(k === 'run' ? '在跑' : k === 'wait' ? '待处理' : '失败')))
+      && s.footJump === null && !s.footText.includes('定位当前')
+      && s.segVisible.length === 1 && s.segVisible[0].w >= 16 && s.segVisible[0].w <= 22
       && s.segVisible[0].text === '全' && s.segVisible[0].on === '1' && s.segVisible[0].pressed === 'true'
       && s.segVisible[0].title.includes('当前：全部 · 点击切本工作区')
+      && s.toggleStyle && (s.toggleStyle.borderStyle === 'none' || s.toggleStyle.borderWidth === '0px')
+      && s.toggleStyle.backgroundImage === 'none'
+      && (s.toggleStyle.backgroundColor === 'rgba(0, 0, 0, 0)' || s.toggleStyle.backgroundColor === 'transparent')
       && s.segAll.length === 3 && s.segAll.filter((b) => b.display === 'none' && b.ariaHidden === 'true' && b.tabIndex === -1).length === 2,
-    JSON.stringify({ badges: s.footBadges, jump: s.footJump, visible: s.segVisible, all: s.segAll }))
+    JSON.stringify({ footH: s.footH, status: s.statusParts, jump: s.footJump, visible: s.segVisible, style: s.toggleStyle, all: s.segAll }))
   await page.screenshot({ path: path.join(SHOT_DIR, '01-no-head-ab.png') })
   await page.click('.dsh-pitwall-seg button[data-scope-toggle="1"]')
   await page.waitForTimeout(400)
