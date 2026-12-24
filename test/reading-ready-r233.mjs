@@ -211,8 +211,13 @@ await f.ctx.close()
 const lIds = ['i1', 'i2']
 const lById = { i1: byId.i1, i2: byId.i2 }
 const legacyNarrow = await openBoardWith({ ls: narrowLs, inject: { legacy: true }, ids: lIds, byId: lById, status: {} })
+// R237：老桩无 readingReady → 默认就绪，窄版全 idle 先收成待机胶囊；点开胶囊才显示原安静空态文案
+if (await legacyNarrow.page.locator('.dsh-pitwall-standby').count() > 0) {
+  await legacyNarrow.page.locator('.dsh-pitwall-standby').click()
+  await legacyNarrow.page.waitForTimeout(350)
+}
 const ln = await legacyNarrow.page.evaluate(snapNarrow)
-check('老桩无 readingReady → 窄版全 idle 照常显示原安静空态文案（不被误判为同步中）',
+check('老桩无 readingReady → 窄版全 idle 不被误判为同步中（待机胶囊点开后仍是原安静空态文案）',
   ln.mode === 'compact' && ln.quietText === '当前没有进行中或待处理的对话' && ln.syncingAttr === null, JSON.stringify({ q: ln.quietText }))
 await legacyNarrow.ctx.close()
 
