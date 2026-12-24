@@ -271,8 +271,9 @@ try {
         check(r.hasHead === false, 'dragW=' + c.dragW + ' → 窄版无 .dsh-pitwall-head')
         check(r.footH > 0 && r.footH <= 34, 'dragW=' + c.dragW + ' → 窄版底栏单行高度 ≤34px（实测 ' + r.footH + 'px）')
         check(r.footOverflow <= 1 && r.footInViewport, 'dragW=' + c.dragW + ' → 窄版底栏不溢出视口（实测 ' + r.footOverflow + 'px）')
-        check(r.toggleW >= 30 && r.toggleW <= 36 && r.toggleOverlap === 0,
-          'dragW=' + c.dragW + ' → 微型切换钮与状态计数不重叠（实测 ' + r.toggleW + 'px，重叠 ' + r.toggleOverlap + '）')
+        // R241：切换钮去按钮感，改 20×14px 轻量「全/本」微标（区间 16–24px）
+        check(r.toggleW >= 16 && r.toggleW <= 24 && r.toggleOverlap === 0,
+          'dragW=' + c.dragW + ' → 范围微标与状态计数不重叠（实测 ' + r.toggleW + 'px，重叠 ' + r.toggleOverlap + '）')
       } else {
         check(r.overflow <= 0, 'dragW=' + c.dragW + ' → 表头不溢出（实测 ' + r.overflow + 'px）')
         // 溢出为 0 抓不到「标题被压成 0 宽」：.htxt 是 overflow:hidden 的 flex 子项，压到 0 也不产生溢出。

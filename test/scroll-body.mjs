@@ -82,6 +82,7 @@ const probe = (p) => p.evaluate(() => {
     thumbVar: getComputedStyle(node).getPropertyValue('--pw-scroll-thumb').trim(),
     sbWidth, sbThumb,
     headH: r(head),
+    headNull: head === null,
     footH: r(foot),
     cardH: Math.round(card.getBoundingClientRect().height),
     footInside: foot ? (foot.getBoundingClientRect().bottom <= card.getBoundingClientRect().bottom + 1) : false,
@@ -223,7 +224,9 @@ const main = async () => {
     check('窄档有 40 个重点行：mode=compact 且行全渲染（不靠「另有 N」截断）', mdRun.ok === true && mdRun.mode === 'compact' && mdRun.rowCount === 40, mdRun.rowCount + ' 行')
     check('窄档重点行足够多时 body 真的溢出（scrollHeight > clientHeight）', mdRun.scrollH > mdRun.clientH + 20, mdRun.scrollH + ' vs ' + mdRun.clientH)
     check('窄档 body 的 overflow-y 是 auto 且 flex 1 1 auto / min-height:0', mdRun.overflowY === 'auto' && /1 1 auto/.test(mdRun.flex) && mdRun.minH === '0px', mdRun.overflowY + ' / ' + mdRun.flex + ' / ' + mdRun.minH)
-    check('窄档溢出时表头没被挤缩（>0 且 <60）', mdRun.headH > 0 && mdRun.headH < 60, mdRun.headH + 'px')
+    // R240/R241：窄版已彻底移除 .head，无表头即「上方不挤占内容区」的新规格
+    check('窄档溢出时无 .dsh-pitwall-head（R240 去表头新规格，上方不挤占内容区）',
+      mdRun.headNull === true && mdRun.headH === -1, mdRun.headH + 'px (headNull=' + mdRun.headNull + ')')
     check('窄档溢出时底栏没被挤掉、仍在卡片内', mdRun.footH > 0 && mdRun.footInside === true, mdRun.footH + 'px inside=' + mdRun.footInside)
     const ds = await d2.page.evaluate(async () => {
       const b = document.querySelector('.dsh-pitwall-body')

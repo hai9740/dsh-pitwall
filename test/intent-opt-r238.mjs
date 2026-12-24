@@ -93,6 +93,12 @@ const snap = () => {
     footH: foot ? +foot.getBoundingClientRect().height.toFixed(1) : null,
     footBadges: foot ? Array.from(foot.querySelectorAll('.dsh-pitwall-badge')).map((b) => b.textContent.trim()) : [],
     footJump: (() => { const b = foot && foot.querySelector('.dsh-pitwall-jump'); return b ? { text: b.textContent.trim(), title: b.title } : null })(),
+    statusParts: foot ? Array.from(foot.querySelectorAll('[data-r241-k]')).map((el) => {
+      const dot = el.querySelector('i')
+      return { k: el.getAttribute('data-r241-k'), text: el.textContent.trim(), title: el.title,
+        dotBg: dot ? getComputedStyle(dot).backgroundColor : null }
+    }) : [],
+    statusAria: foot && foot.querySelector('[data-r241-status="1"]') ? foot.querySelector('[data-r241-status="1"]').getAttribute('aria-label') : null,
     footSkin: !!(foot && foot.querySelector('.dsh-pitwall-skin')),
     footArchived: !!(foot && foot.querySelector('.dsh-pitwall-archived')),
     footTrash: !!(foot && foot.querySelector('.dsh-pitwall-trash')),
@@ -229,16 +235,35 @@ try {
     pure.zh === '最近 1 小时' && pure.en === 'Last hour', JSON.stringify({ zh: pure.zh, en: pure.en }))
 
   // ── 3. 窄版底栏瘦身 + 管理入口收进表头右键菜单 ─────────────────────────────────
-  check('10 窄版底栏只含状态计数 + 定位当前（单行），不含已归档/回收站/换肤/隐藏恢复/今日完成',
+  // R241：窄版底栏压薄为细状态带，状态计数改「语义色点 + 数字 + 单字短标」，title/aria 仍给全称
+  check('10 窄版底栏只含紧凑状态短标（色点+数字+单字，title/aria 全称），不含已归档/回收站/换肤/隐藏恢复/今日完成',
     s.footText !== null && s.footH <= 34
       && ['已归档', '回收站', '换肤', '隐藏恢复', '今日完成', '本周完成', '本月完成'].every((k) => !s.footText.includes(k))
-      && s.footBadges.some((b) => b.includes('待处理')) && s.footBadges.some((b) => b.includes('在跑'))
-      && s.footBadges.some((b) => b.includes('失败'))
+      && ['run', 'wait', 'fail'].every((k) => s.statusParts.some((p) => p.k === k && /\d/.test(p.text)
+        && p.dotBg && p.dotBg !== 'rgba(0, 0, 0, 0)'))
+      && ['在跑', '待处理', '失败'].every((k) => s.statusParts.some((p) => p.title && p.title.includes(k))
+        && (s.statusAria || '').includes(k))
       && !s.footSkin && !s.footArchived && !s.footTrash,
-    JSON.stringify({ footText: s.footText, footH: s.footH, badges: s.footBadges }))
-  check('11 窄版底栏保留「定位当前」与点击提示',
-    s.footJump !== null && s.footJump.text === '定位当前' && (s.footJump.title || '').includes('滚到当前会话'),
-    JSON.stringify(s.footJump))
+    JSON.stringify({ footText: s.footText, footH: s.footH, status: s.statusParts, aria: s.statusAria }))
+  // R241：窄版删「定位当前」，但「入口不丢」的原意图在满宽验
+  check('11 窄版无「定位当前」，满宽仍有且点击可用',
+    s.footJump === null && !s.footText.includes('定位当前'),
+    JSON.stringify({ compactFootJump: s.footJump }))
+  await contextMenu(page.locator('.dsh-pitwall-foot').first(), { timeout: 4000 })
+  await page.click('.dsh-pitwall-menu [data-r239-width="1"]')
+  await page.waitForTimeout(450)
+  const fullJump = await page.evaluate(() => {
+    const b = document.querySelector('.dsh-pitwall-foot .dsh-pitwall-jump')
+    return b ? { text: b.textContent.trim(), title: b.title } : null
+  })
+  await page.click('.dsh-pitwall-jump')
+  await page.waitForTimeout(150)
+  const jumpOk = await page.evaluate(() => document.querySelector('.dsh-pitwall-row[data-jump="1"]') !== null)
+  check('11b 满宽「定位当前」保留点击提示且点下高亮当前行',
+    fullJump !== null && fullJump.text === '定位当前' && (fullJump.title || '').includes('滚到当前会话') && jumpOk,
+    JSON.stringify({ fullJump, jumpOk }))
+  await page.click('.dsh-pitwall-w')
+  await page.waitForTimeout(450)
 
   await contextMenu(page.locator('.dsh-pitwall-foot').first(), { timeout: 4000 })
   const menu = await page.evaluate(() => {

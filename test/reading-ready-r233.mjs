@@ -103,7 +103,8 @@ const s0 = await a.page.evaluate(snapNarrow)
 check('初始 readingReady=false 且无缓存：显示 readingSyncing 同步提示而非安静空态文案',
   s0.mode === 'compact' && s0.quietText === '正在同步阅读状态…' && s0.syncingAttr === '1' && !s0.quietText.includes('当前没有进行中'),
   JSON.stringify({ quietText: s0.quietText, syncingAttr: s0.syncingAttr }))
-check('同步提示态复用紧凑骨架高度很小（卡片高 ≤175px）', s0.h > 80 && s0.h <= 175, `h=${s0.h}`)
+// R240 去表头 + R241 细底栏后紧凑骨架更贴合内容，下限 80→50、上限 175 不变
+check('同步提示态复用紧凑骨架高度很小（卡片高 50–175px）', s0.h >= 50 && s0.h <= 175, `h=${s0.h}`)
 
 await a.page.evaluate((arg) => window.__set(arg.ids, arg.byId, new Map([['u1', { completionUnread: true }], ['u2', { completionUnread: true }]])), { ids: aIds, byId: aById })
 await a.page.waitForTimeout(250)

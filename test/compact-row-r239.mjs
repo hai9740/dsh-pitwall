@@ -289,8 +289,9 @@ try {
   // ── 5. 窄版表头精简 + 微型切换钮 + 右键菜单可达 ────────────────────────────────
   check('18 窄版彻底移除整条 .dsh-pitwall-head，标题「看板」不在表头位置',
     s.hasHead === false && !s.headText.includes('看板'), JSON.stringify({ hasHead: s.hasHead, text: s.headText }))
-  check('19 窄版底栏范围切换视觉上仅 1 枚 30–36px 微型钮，隐藏兼容钮 aria-hidden/tabIndex=-1',
-    s.segVisible.length === 1 && s.segVisible[0].w >= 30 && s.segVisible[0].w <= 36
+  // R241：切换钮去按钮感，改 20×14px 轻量「全/本」微标（区间 16–24px）
+  check('19 窄版底栏范围切换视觉上仅 1 枚 16–24px 轻量微标，隐藏兼容钮 aria-hidden/tabIndex=-1',
+    s.segVisible.length === 1 && s.segVisible[0].w >= 16 && s.segVisible[0].w <= 24
       && s.segVisible[0].text === '全' && s.segVisible[0].on === '1' && s.segVisible[0].pressed === 'true'
       && s.segVisible[0].title.includes('当前：全部 · 点击切本工作区')
       && s.segAll.length === 3 && s.segAll.filter((b) => b.display === 'none' && b.ariaHidden === 'true' && b.tabIndex === -1).length === 2,

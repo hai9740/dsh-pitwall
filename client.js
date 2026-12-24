@@ -527,7 +527,7 @@ const BOOT_AT = Date.now()
 .${PREFIX}-keys-row{display:flex;align-items:center;gap:10px;padding:3px 0;font-size:11px;color:var(--dsw-alias-label-secondary,#8a8f98)}
 .${PREFIX}-keys-k{min-width:62px;padding:1px 6px;border-radius:4px;text-align:center;font-family:ui-monospace,Consolas,monospace;font-size:10px;background:rgba(127,217,180,.14);color:var(--dsw-alias-state-success-primary,#12a150)}
 .${PREFIX}-foot > *{white-space:nowrap;flex:none}
-.${PREFIX}-card[data-mode="compact"] .${PREFIX}-foot{padding:5px 8px 6px;gap:5px;font-size:9px}
+.${PREFIX}-card[data-mode="compact"] .${PREFIX}-foot{padding:2px 6px;gap:4px;font-size:9px;line-height:1;flex-wrap:nowrap}
 .${PREFIX}-flash{padding:5px 12px;font-size:10px;line-height:14px;color:var(--dsw-alias-state-warn-primary,#b06a00);border-top:1px solid var(--dsw-alias-border-l2,rgba(0,0,0,.08));animation:${PREFIX}-in var(--pw-dur-2) var(--pw-ease-out)}
 .${PREFIX}-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .${PREFIX}-snap{position:fixed;top:0;bottom:0;width:4px;border-radius:2px;background:var(--dsw-alias-brand-primary,#1476ff);opacity:0;pointer-events:none;z-index:59;transition:opacity var(--pw-dur-2) var(--pw-ease-std)}
@@ -3583,6 +3583,30 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
       const counts = countsOf(allRows)
       const chipCounts = allRows.tally !== undefined ? allRows.tally : counts
       const runBadgeNode = h('span', { className: PREFIX + '-badge', style: { flexDirection: 'row', gap: 4 } }, h('i', { style: { background: DOT.run, marginBottom: 0 } }), h('b', { style: { fontWeight: 500 } }, String(chipCounts.run) + ' ' + t('running')))
+      // R241：窄版状态带用「语义色小圆点 + 数字 + 单字短标」，取代全称计数（读屏仍给全称）
+      const compactStatusNode = (() => {
+        const parts = []
+        const aria = []
+        const push = (key, num, short, full) => {
+          if (!(num > 0)) return
+          if (parts.length > 0) parts.push(h('span', { key: 'sep-' + key, 'aria-hidden': 'true', style: { color: 'var(--dsw-alias-label-tertiary,#9aa0a8)', opacity: .7 } }, '·'))
+          parts.push(h('span', { key: 'st-' + key, 'data-r241-k': key, title: String(num) + ' ' + full, style: { display: 'inline-flex', alignItems: 'center', gap: '2px', flex: 'none' } },
+            h('i', { style: { display: 'inline-block', width: '5px', height: '5px', borderRadius: '50%', flex: 'none', margin: '0', background: DOT[key] } }),
+            h('b', { style: { fontSize: '9px', fontWeight: 600, lineHeight: '1', color: 'var(--dsw-alias-label-primary,#222)', fontVariantNumeric: 'tabular-nums' } }, String(num)),
+            h('span', { style: { fontSize: '9px', lineHeight: '1', color: 'var(--dsw-alias-label-secondary,#8a8f98)' } }, short)))
+          aria.push(String(num) + ' ' + full)
+        }
+        push('run', chipCounts.run || 0, '跑', t('running'))
+        push('wait', chipCounts.wait || 0, '等', t('waiting'))
+        push('fail', chipCounts.fail || 0, '败', t('fail'))
+        if (parts.length === 0) {
+          parts.push(h('span', { key: 'st-idle', 'data-r241-k': 'idle', style: { display: 'inline-flex', alignItems: 'center', gap: '2px', flex: 'none' } },
+            h('i', { style: { display: 'inline-block', width: '5px', height: '5px', borderRadius: '50%', flex: 'none', margin: '0', background: DOT.idle } }),
+            h('span', { style: { fontSize: '9px', lineHeight: '1', color: 'var(--dsw-alias-label-secondary,#8a8f98)' } }, '闲')))
+          aria.push(t('idle'))
+        }
+        return h('span', { 'data-r241-status': '1', 'aria-label': aria.join(' '), style: { display: 'inline-flex', alignItems: 'center', gap: '4px', flex: 'none', flexWrap: 'nowrap', whiteSpace: 'nowrap', lineHeight: '1' } }, parts)
+      })()
       // R220：有活跃会话（在跑/等我/失败）时不做静置休眠——那些动画就是「它还在动」的信儿
       const activeNow = (chipCounts.run || 0) + (chipCounts.wait || 0) + (chipCounts.fail || 0) > 0
       React.useLayoutEffect(() => { if (filter === 'all') orderIds.current = allRows.map((row) => row.id)
@@ -5078,11 +5102,12 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
                   : null, tokenSum > 0
                   ? h('div', { className: PREFIX + '-pv-more ' + PREFIX + '-pv-tok', title: formatExact(tokenSum) + ' tokens' }, formatTokens(tokenSum) + ' ' + t('tokens'))
                   : null, ), ), ), ), )
-      // R240：窄版范围切换并入底栏，沿用「1 枚可见 + 2 枚隐藏兼容钮」结构（老测试 [0]/[1] 与文案点击自然通过）
-      const compactScopeNode = h('div', { className: PREFIX + '-seg', role: 'group', 'aria-label': t('scopeGroup'), style: { flex: '0 0 auto', marginLeft: '0', marginRight: '0', padding: '0', gap: '0', border: '0', background: 'transparent' }, },
+      // R241：窄版范围切换改「全/本」轻量微标，与状态带融为一体；保留「1 枚可见 + 2 枚隐藏兼容钮」结构
+      const compactScopeColor = showAll ? 'var(--dsw-alias-brand-primary,#1476ff)' : 'var(--dsw-alias-label-secondary,#8a8f98)'
+      const compactScopeNode = h('div', { className: PREFIX + '-seg', role: 'group', 'aria-label': t('scopeGroup'), style: { flex: '0 0 auto', marginLeft: '0', marginRight: '0', padding: '0', gap: '0', border: '0', background: 'transparent', alignItems: 'center' }, },
         h('button', { type: 'button', style: { display: 'none' }, 'data-on': showAll ? undefined : '1', 'aria-pressed': showAll ? 'false' : 'true', 'aria-hidden': 'true', tabIndex: -1, onClick: () => scopeTo('workspace') }, t('scopeWorkspace')),
         h('button', { type: 'button', style: { display: 'none' }, 'data-on': showAll ? '1' : undefined, 'aria-pressed': showAll ? 'true' : 'false', 'aria-hidden': 'true', tabIndex: -1, onClick: () => scopeTo('all') }, t('scopeAll')),
-        h('button', { type: 'button', 'data-scope-toggle': '1', 'data-on': showAll ? '1' : undefined, 'aria-pressed': showAll ? 'true' : 'false', style: { boxSizing: 'border-box', minWidth: '30px', width: '34px', height: '20px', padding: '0 2px', fontSize: '10px', lineHeight: '18px', textAlign: 'center' }, title: showAll ? '当前：' + t('scopeAll') + ' · 点击切' + t('scopeWorkspace') : '当前：' + t('scopeWorkspace') + ' · 点击切' + t('scopeAll'), 'aria-label': showAll ? '当前：' + t('scopeAll') + ' · 点击切' + t('scopeWorkspace') : '当前：' + t('scopeWorkspace') + ' · 点击切' + t('scopeAll'), onClick: () => scopeTo(showAll ? 'workspace' : 'all') }, showAll ? '全' : '本'))
+        h('button', { type: 'button', 'data-scope-toggle': '1', 'data-on': showAll ? '1' : undefined, 'aria-pressed': showAll ? 'true' : 'false', style: { boxSizing: 'border-box', minWidth: '16px', width: '20px', maxWidth: '22px', minHeight: '0', height: '14px', padding: '0', border: '0', borderStyle: 'none', borderWidth: '0', borderRadius: '0', background: 'transparent', backgroundColor: 'transparent', backgroundImage: 'none', boxShadow: 'none', fontSize: '9px', lineHeight: '14px', textAlign: 'center', color: compactScopeColor, opacity: '.78', fontWeight: 600, cursor: 'pointer', transition: 'opacity var(--pw-dur-1) linear,color var(--pw-dur-1) linear' }, title: showAll ? '当前：' + t('scopeAll') + ' · 点击切' + t('scopeWorkspace') : '当前：' + t('scopeWorkspace') + ' · 点击切' + t('scopeAll'), 'aria-label': showAll ? '当前：' + t('scopeAll') + ' · 点击切' + t('scopeWorkspace') : '当前：' + t('scopeWorkspace') + ' · 点击切' + t('scopeAll'), onMouseEnter: (e) => { e.currentTarget.style.opacity = '1'; e.currentTarget.style.color = 'var(--dsw-alias-brand-primary,#1476ff)' }, onMouseLeave: (e) => { e.currentTarget.style.opacity = '.78'; e.currentTarget.style.color = compactScopeColor }, onClick: () => scopeTo(showAll ? 'workspace' : 'all') }, showAll ? '全' : '本'))
       const standbyButton = h('button', { type: 'button', className: PREFIX + '-standby', 'data-standby': '1', title: t('compactQuiet'), 'aria-label': t('standbyAria'), onContextMenu: onHeadMenu, onClick: (event) => { if (suppressClick.current) { suppressClick.current = false
           return
         }
@@ -5281,7 +5306,7 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
                   : trashItems.map((item, index) => { const label = item.title !== '' ? item.title : t('newSession') + ' · ' + item.id.slice(-8)
                     return h('div', { key: 'tp-' + item.id, className: PREFIX + '-archivepop-row' }, h('span', { className: PREFIX + '-archivepop-title', title: item.title !== '' ? item.title : item.id }, label), h('button', { type: 'button', className: PREFIX + '-archivepop-btn', autoFocus: index === 0, 'aria-label': t('trashRestoreOne') + ' ' + label, onClick: () => restoreTrashIds([item.id]), }, t('trashRestoreOne')), )
                   }), )
-                : null, h('div', Object.assign({ className: PREFIX + '-foot' }, compactFoot ? { role: 'toolbar', 'aria-label': t('title'), title: t('drag'), tabIndex: 0, onPointerDown: startDrag, onDoubleClick: resetDock, onContextMenu: onCompactFootMenu, onKeyDown: onHeadKeyDown, style: { flexWrap: 'nowrap', paddingTop: '5px', cursor: 'grab', touchAction: 'none', userSelect: 'none' } } : {}), compactFoot ? compactScopeNode : null, compactFoot ? null : h(React.Fragment, null, undo === null || undo === undefined
+                : null, h('div', Object.assign({ className: PREFIX + '-foot' }, compactFoot ? { role: 'toolbar', 'aria-label': t('title'), title: t('drag'), tabIndex: 0, onPointerDown: startDrag, onDoubleClick: resetDock, onContextMenu: onCompactFootMenu, onKeyDown: onHeadKeyDown, style: { flexWrap: 'nowrap', padding: '2px 6px', gap: '4px', fontSize: '9px', lineHeight: '1', height: '24px', boxSizing: 'border-box', overflow: 'hidden', cursor: 'grab', touchAction: 'none', userSelect: 'none' } } : {}), compactFoot ? compactScopeNode : null, compactFoot ? null : h(React.Fragment, null, undo === null || undo === undefined
                 ? null
                 : h('button', { type: 'button', className: PREFIX + '-more ' + PREFIX + '-undo', title: t('undoTip'), onClick: () => { undo.restore()
                     setUndo(null)
@@ -5293,17 +5318,19 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
                   }, }, '↑')
                 : null, atGroup !== ''
                 ? h('span', { className: PREFIX + '-badge ' + PREFIX + '-atgroup', title: t('atGroupTip') }, '↓ ' + atGroup)
-                : null), compactFoot && chipCounts.run > 0 && atGroup !== ''
-                ? runBadgeNode
-                : null, chipCounts.run > 0 && atGroup === ''
-                ? h('span', { className: PREFIX + '-badge', style: { flexDirection: 'row', gap: 4 } }, h('i', { style: { background: DOT.run, marginBottom: 0 } }), h('b', { style: { fontWeight: 500 } }, String(chipCounts.run) + ' ' + t('running')))
-                : null, chipCounts.wait > 0
-                ? h('span', { className: PREFIX + '-badge', style: { flexDirection: 'row', gap: 4 } }, h('i', { style: { background: DOT.wait, marginBottom: 0 } }), h('b', { style: { fontWeight: 500 } }, String(chipCounts.wait) + ' ' + t('waiting')))
-                : null, chipCounts.fail > 0
-                ? h('span', { className: PREFIX + '-badge', style: { flexDirection: 'row', gap: 4 } }, h('i', { style: { background: DOT.fail, marginBottom: 0 } }), h('b', { style: { fontWeight: 700, color: 'var(--bio-ink, inherit)' } }, String(chipCounts.fail) + ' ' + t('fail')))
-                : null, (chipCounts.run || 0) + (chipCounts.wait || 0) + (chipCounts.fail || 0) === 0
-                ? h('span', { className: PREFIX + '-badge', style: { flexDirection: 'row', gap: 4 } }, h('b', { style: { fontWeight: 500 } }, t('idle')))
-                : null, failStreak >= 3
+                : null), compactFoot
+                ? compactStatusNode
+                : h(React.Fragment, null, chipCounts.run > 0 && atGroup !== ''
+                  ? runBadgeNode
+                  : null, chipCounts.run > 0 && atGroup === ''
+                  ? h('span', { className: PREFIX + '-badge', style: { flexDirection: 'row', gap: 4 } }, h('i', { style: { background: DOT.run, marginBottom: 0 } }), h('b', { style: { fontWeight: 500 } }, String(chipCounts.run) + ' ' + t('running')))
+                  : null, chipCounts.wait > 0
+                  ? h('span', { className: PREFIX + '-badge', style: { flexDirection: 'row', gap: 4 } }, h('i', { style: { background: DOT.wait, marginBottom: 0 } }), h('b', { style: { fontWeight: 500 } }, String(chipCounts.wait) + ' ' + t('waiting')))
+                  : null, chipCounts.fail > 0
+                  ? h('span', { className: PREFIX + '-badge', style: { flexDirection: 'row', gap: 4 } }, h('i', { style: { background: DOT.fail, marginBottom: 0 } }), h('b', { style: { fontWeight: 700, color: 'var(--bio-ink, inherit)' } }, String(chipCounts.fail) + ' ' + t('fail')))
+                  : null, (chipCounts.run || 0) + (chipCounts.wait || 0) + (chipCounts.fail || 0) === 0
+                  ? h('span', { className: PREFIX + '-badge', style: { flexDirection: 'row', gap: 4 } }, h('b', { style: { fontWeight: 500 } }, t('idle')))
+                  : null), failStreak >= 3
               ? h('button', { type: 'button', className: PREFIX + '-stale', title: t('offlineHint'), onClick: () => { try { if (typeof loadRef.current === 'function') loadRef.current() } catch (_) {} }, }, t('offline'))
               : null, buildMismatch !== ''
                 ? h('button', { type: 'button', className: PREFIX + '-stale', title: t('staleHint') + '（宿主 ' + buildMismatch + ' / 本页 ' + BUILD + '）', onClick: () => { try { window.location.reload()
@@ -5334,9 +5361,11 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
                   if (filter === period) { setFilter(next)
                     writeFilter(next)
                   }
-                }, }, h(IconCaret))), currentId !== undefined && currentId !== null
+                }, }, h(IconCaret))), compactFoot
+                ? null
+                : (currentId !== undefined && currentId !== null
                 ? h('button', { type: 'button', className: PREFIX + '-more ' + PREFIX + '-jump', title: t('jumpCurrentTip'), onClick: jumpToCurrent, }, t('jumpCurrent'))
-                : null, tokenSum > 0
+                : null), tokenSum > 0
                 ? (compactFoot ? null : h('span', { className: PREFIX + '-tok', style: { marginLeft: 'auto' }, title: formatExact(tokenSum) + ' tokens', }, formatTokens(tokenSum) + ' ' + t('tokens')))
                 : null, ), flash === '' ? null : h('div', { className: PREFIX + '-flash', role: 'status' }, flash), ), ), )
       const curPeriod = menu !== null && menu.kind === 'row' && periodTags[menu.rowId] !== undefined
