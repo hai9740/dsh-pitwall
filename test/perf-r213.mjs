@@ -27,7 +27,7 @@ const SRC = fs.readFileSync(path.join(here, '..', 'client.js'), 'utf8')
 
 // ── ① 源码形状 ───────────────────────────────────────────────
 check('place 的 useLayoutEffect 有依赖数组（不再每次渲染都跑）',
-  /place\(cardRef\.current, cardW, sizes\.card, 'card'\)\s*\n\s*\}, \[expanded, mode, vw, vh, dock\.side, dock\.center, dock\.top, dragW, sidebarEdge, sizes\.rail, sizes\.card, placeTick\]\)/.test(SRC))
+  /place\(cardRef\.current, cardW, sizes\.card, 'card'\)\s*\n\s*\}, \[expanded, mode, vw, vh, dock\.side, dock\.center, dock\.top, (?:dock\.corner, )?dragW, sidebarEdge, sizes\.rail, sizes\.card, placeTick\]\)/.test(SRC))
 const placeStart = SRC.indexOf('const place = (el, w, h, slot)')
 const placeEnd = SRC.indexOf("place(railRef.current, RAIL_W, sizes.rail, 'rail')", placeStart)
 const placeSrc = placeStart >= 0 && placeEnd > placeStart ? SRC.slice(placeStart, placeEnd) : ''
