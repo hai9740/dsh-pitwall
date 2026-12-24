@@ -3181,8 +3181,11 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
           let y
           if (dock.center) { const real = h || 0
             const anchor = centerH.current[slot]
-            if (anchor <= 0 || Math.abs(anchor - real) > 140) centerH.current[slot] = real
+            // R229：窄版一旦定心就不再因内容增减重新定心（顶边钉住）；只有底边要出屏时才由下面夹紧上移
+            if (anchor <= 0 || (mode !== 'compact' && Math.abs(anchor - real) > 140)) centerH.current[slot] = real
             y = Math.max(2, Math.round((vh - centerH.current[slot]) / 2))
+            // R229：定心高度防抖动，但内容撑高逼近视口底时不能把底边推出屏外
+            y = Math.min(y, Math.max(2, vh - real - EDGE))
           } else { centerH.current[slot] = 0
             y = clamp(dock.top, 8, Math.max(8, vh - (h || 0) - 8))
           }
@@ -3876,7 +3879,9 @@ if (item.row.phase === 'wait' && avatarCount < 3) { avatarIds.add(item.row.id)
       const applyHeight = () => { if (resizingRef.current) return
         const el = cardElOf()
         if (el === null || el === undefined) return
-        const want = dragH > 0 ? Math.round(Math.min(dragH, Math.max(DRAG_MIN_H, vh - 20))) + 'px' : ''
+        // R229：手动拖高只对满宽生效（高度把手也只在满宽渲染）；窄版始终按内容自动高。
+        // 满宽留下的 dragH（如 800）不在窄版清除，切回满宽继续沿用，窄版下也不再撑出大片空白。
+        const want = mode === 'full' && dragH > 0 ? Math.round(Math.min(dragH, Math.max(DRAG_MIN_H, vh - 20))) + 'px' : ''
         if (el.style.height !== want) el.style.height = want
       }
       const scheduleWrite = (el, x, y) => { pendingRef.current = { el, x, y }
