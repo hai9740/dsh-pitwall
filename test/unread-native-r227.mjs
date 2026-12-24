@@ -21,7 +21,7 @@ check('R227 无 dsh-pitwall:unread / dsh-pitwall:done-ack 本地账本', !SRC.in
 check('R227 无 withLocalUnread / ackSession / ackDoneGroup / readDoneAck', !SRC.includes('withLocalUnread') && !SRC.includes('ackSession') && !SRC.includes('ackDoneGroup') && !SRC.includes('readDoneAck'))
 check('R227 statusMap 直接用 rawStatusMap', SRC.includes('const statusMap = rawStatusMap'))
 check('R227 有一键已完成用的 sessionStatus.mark 批量封装', SRC.includes('const markSessions = React.useCallback(') && SRC.includes('svc.mark(id, unread)'))
-check('R227 inject 带上 uiSession 与 uiSession.sessionStatus', SRC.includes("'uiSession', 'uiSession.sessionStatus'"))
+check('R227 inject 带上 uiSession 与 uiSession:sessionStatus', SRC.includes("'uiSession', 'uiSession:sessionStatus'"))
 check('R227 buildRows 不再带 doneAck 参数', !SRC.includes('hidden, doneAck, prevOrder'))
 
 const now = Date.now()
