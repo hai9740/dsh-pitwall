@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 export const name = 'dsh-pitwall'
 export const inject = ['webServer']
-const HOST_BUILD = '2026-12-24.10'
+const HOST_BUILD = '2026-12-24.11'
 const SELF_HASH = (() => { try { const selfPath = fileURLToPath(import.meta.url)
     return createHash('sha256').update(readFileSync(selfPath)).digest('hex').toUpperCase()
   } catch (_) { return null
