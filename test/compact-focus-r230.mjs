@@ -246,7 +246,7 @@ check('满宽点「失败」chip 后切回窄版：窄版 filter chip 仍隐藏�
   JSON.stringify({ fullRows: fullFailState.rows.length, stored: fullFailState.filterStored, compactIds: fBackCompact.ids }))
 
 // 切回满宽：B 类 30 分钟前 idle 在满宽也是普通非紧凑行，且历史 idle 与分组恢复
-await contextMenu(uf.page.locator('.dsh-pitwall-head').first(), { timeout: 4000 })
+await contextMenu(uf.page.locator('.dsh-pitwall-foot').first(), { timeout: 4000 })
 await uf.page.click('.dsh-pitwall-menu [data-r239-width="1"]')
 await uf.page.waitForTimeout(600)
 await uf.page.evaluate(() => { const btn = Array.from(document.querySelectorAll('.dsh-pitwall-filters button')).find((b) => b.textContent.trim() === '全部'); if (btn) btn.click() })
@@ -296,7 +296,7 @@ check('窄版安静态整张卡片自动收缩得很小（高 ≤175px、inline 
   q0.h <= 175 && q0.inlineH === '' && q0.bottom <= q0.vh, `h=${q0.h} bottom=${q0.bottom} vh=${q0.vh}`)
 
 // 切回满宽验证满宽空态大插画与「开个新会话」文案完全不变
-await contextMenu(bOnly.page.locator('.dsh-pitwall-head').first(), { timeout: 4000 })
+await contextMenu(bOnly.page.locator('.dsh-pitwall-foot').first(), { timeout: 4000 })
 await bOnly.page.click('.dsh-pitwall-menu [data-r239-width="1"]')
 await bOnly.page.waitForTimeout(700)
 const qFull = await bOnly.page.evaluate(snap)

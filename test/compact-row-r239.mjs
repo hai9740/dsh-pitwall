@@ -119,7 +119,8 @@ try {
     const card = document.querySelector('.dsh-pitwall-card')
     const cap = document.querySelector('.dsh-pitwall-standby')
     const head = card ? card.querySelector('.dsh-pitwall-head') : null
-    const seg = head ? head.querySelector('.dsh-pitwall-seg') : null
+    const foot = card ? card.querySelector('.dsh-pitwall-foot') : null
+    const seg = (head || foot) ? (head || foot).querySelector('.dsh-pitwall-seg') : null
     const segBtns = seg ? Array.from(seg.querySelectorAll('button')) : []
     const sheet = [...document.styleSheets].find((s) => s.ownerNode && s.ownerNode.getAttribute('data-plugin') === 'dsh-pitwall')
     let rules = -1
@@ -162,6 +163,7 @@ try {
       rows: rows.map((r) => rowOf(r.getAttribute('data-rowid'))),
       headForbidden: head ? HEADER_FORBIDDEN.filter((sel) => !!head.querySelector(sel)) : [],
       headText: head ? head.textContent.trim() : '',
+      hasHead: !!head,
       segVisible: segBtns.filter((b) => b.getClientRects().length > 0).map((b) => ({ text: b.textContent.trim(), w: +b.getBoundingClientRect().width.toFixed(1), on: b.getAttribute('data-on'), pressed: b.getAttribute('aria-pressed'), title: b.title, ariaHidden: b.getAttribute('aria-hidden') })),
       segAll: segBtns.map((b) => ({ text: b.textContent.trim(), display: getComputedStyle(b).display, tabIndex: b.tabIndex, ariaHidden: b.getAttribute('aria-hidden'), toggle: b.getAttribute('data-scope-toggle') })),
       rules,
@@ -285,9 +287,9 @@ try {
   await page.waitForTimeout(150)
 
   // ── 5. 窄版表头精简 + 微型切换钮 + 右键菜单可达 ────────────────────────────────
-  check('18 窄版表头移除 .pv/.rf/.dock/.w/.x/.grip，标题为简短「看板」',
-    s.headForbidden.length === 0 && s.headText.includes('看板'), JSON.stringify({ forbidden: s.headForbidden, text: s.headText }))
-  check('19 窄版范围切换视觉上仅 1 枚 30–36px 微型钮，隐藏兼容钮 aria-hidden/tabIndex=-1',
+  check('18 窄版彻底移除整条 .dsh-pitwall-head，标题「看板」不在表头位置',
+    s.hasHead === false && !s.headText.includes('看板'), JSON.stringify({ hasHead: s.hasHead, text: s.headText }))
+  check('19 窄版底栏范围切换视觉上仅 1 枚 30–36px 微型钮，隐藏兼容钮 aria-hidden/tabIndex=-1',
     s.segVisible.length === 1 && s.segVisible[0].w >= 30 && s.segVisible[0].w <= 36
       && s.segVisible[0].text === '全' && s.segVisible[0].on === '1' && s.segVisible[0].pressed === 'true'
       && s.segVisible[0].title.includes('当前：全部 · 点击切本工作区')
@@ -302,10 +304,10 @@ try {
       && afterToggle.segVisible[0].on === null && afterToggle.segVisible[0].pressed === 'false'
       && afterToggle.showAllStored === '0',
     JSON.stringify({ visible: afterToggle.segVisible, stored: afterToggle.showAllStored }))
-  await contextMenu(page.locator('.dsh-pitwall-head').first(), { timeout: 4000 })
+  await contextMenu(page.locator('.dsh-pitwall-foot').first(), { timeout: 4000 })
   const headMenu = await page.evaluate(() => Array.from(document.querySelectorAll('.dsh-pitwall-menu [role="menuitem"]'))
     .map((b) => ({ text: b.textContent.trim(), refresh: b.getAttribute('data-r239-refresh'), width: b.getAttribute('data-r239-width'), pv: b.getAttribute('data-r239-pv'), collapse: b.getAttribute('data-r239-collapse'), disabled: b.disabled === true, title: b.title })))
-  check('21 窄版表头右键菜单可达「刷新 / 展开成全宽 / 周期视图(置灰说明) / 收起」与贴左贴右',
+  check('21 窄版底栏右键菜单可达「刷新 / 展开成全宽 / 周期视图(置灰说明) / 收起」与贴左贴右',
     headMenu.some((b) => b.refresh === '1') && headMenu.some((b) => b.width === '1')
       && headMenu.some((b) => b.pv === '1' && b.disabled && b.title.includes('全宽'))
       && headMenu.some((b) => b.collapse === '1')
@@ -333,7 +335,7 @@ try {
     JSON.stringify({ rules: s.rules, pageErrors, hooksErrors, infinite: s.infinite }))
 
   // ── 7. 满宽 Row 与表头一字不动 ─────────────────────────────────────────────────
-  await contextMenu(page.locator('.dsh-pitwall-head').first(), { timeout: 4000 })
+  await contextMenu(page.locator('.dsh-pitwall-foot').first(), { timeout: 4000 })
   await page.click('.dsh-pitwall-menu [data-r239-width="1"]')
   await page.waitForTimeout(600)
   const full = await page.evaluate(snap)

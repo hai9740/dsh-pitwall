@@ -181,9 +181,10 @@ try {
   await page.locator('.dsh-pitwall-standby').click()
   await page.waitForTimeout(420)
   s = await page.evaluate(snap)
-  check('4a 点击胶囊：恢复完整窄版卡片、.quiet 文案出现、底栏瘦身后空态约 117px（≤175px 紧凑）、胶囊消失',
+  // R240：窄版整条表头移除省下 44px，空态高度由 117px 降到 67px；仍守住「紧凑小卡片 + 安静文案」
+  check('4a 点击胶囊：恢复完整窄版卡片、.quiet 文案出现、底栏瘦身后空态约 67px（≤175px 紧凑）、胶囊消失',
     s.cap === null && s.card !== null && s.mode === 'compact'
-      && s.quietText === '当前没有进行中或待处理的对话' && s.card.h >= 105 && s.card.h <= 175,
+      && s.quietText === '当前没有进行中或待处理的对话' && s.card.h >= 60 && s.card.h <= 175,
     JSON.stringify({ cap: s.cap, card: s.card, quiet: s.quietText }))
 
   await page.evaluate(() => { if (document.activeElement && document.activeElement.blur) document.activeElement.blur() })
@@ -245,7 +246,7 @@ try {
   // ── 6. 满宽模式不进待机 ─────────────────────────────────────────────────────────
   await page.locator('.dsh-pitwall-standby').click()
   await page.waitForTimeout(250)
-  await contextMenu(page.locator('.dsh-pitwall-head').first(), { timeout: 4000 })
+  await contextMenu(page.locator('.dsh-pitwall-foot').first(), { timeout: 4000 })
   await page.click('.dsh-pitwall-menu [data-r239-width="1"]')
   await page.waitForTimeout(450)
   s = await page.evaluate(snap)

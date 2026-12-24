@@ -90,7 +90,12 @@ const menuInfo = (page) => page.evaluate(() => {
 })
 
 async function openMenu(page) {
-  await contextMenu(page.locator('.dsh-pitwall-h').first(), { timeout: 4000 })
+  // R240：窄版已无表头，菜单入口移到底栏；满宽仍走 .dsh-pitwall-h
+  const mode = await page.evaluate(() => {
+    const card = document.querySelector('.dsh-pitwall-card')
+    return card ? card.getAttribute('data-mode') : null
+  })
+  await contextMenu(page.locator(mode === 'compact' ? '.dsh-pitwall-foot' : '.dsh-pitwall-h').first(), { timeout: 4000 })
   await page.waitForTimeout(350)
 }
 async function pickCorner(page, key) {

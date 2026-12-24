@@ -415,34 +415,45 @@ check('**每行代价 ≤ 12px**（12px 图标 + 两侧 gap，靠负边距收回
   B.rows.length === C.rows.length && B.rows.length > 0 && (cw - bw) >= 0 && (cw - bw) / B.rows.length <= 12,
   '每行 ' + ((cw - bw) / Math.max(1, B.rows.length)).toFixed(1) + 'px')
 
-// ⑥ 窄版：264px 宽 + B 层「1 小时内的空闲动态」压成紧凑单行（R230：compactRow 标记复用 data-compact="1"）。
-//    这个档位原来没有任何断言 —— 而它是唯一常驻、最容易「框在、图没了」的地方：
-//    12px 图标在 20px 行高里占 60%，视觉上会把标题挤成一条缝。
-//    ⚠ R230 后窄版只展示 A 类重点与 B 类 1 小时内动态；30 分钟前的普通 idle 进 B 层紧凑单行，
-//    而 >1 小时的 idle 不再进窄版列表。紧凑样式与 shouldCompactRow 的 10px 图标规则完全相同。
+// ⑥a 满宽紧凑行（R240 适配）：R239 的 CompactRow 按先生规格不渲染 ProviderIcon，
+//    所以「紧凑行图标缩到 10px、每行宽度代价 ≤10px」的几何验证迁到满宽 data-compact="1"
+//    场景（3 天前 idle，isToday=false → shouldCompactRow=true，Row 内图标同样缩到 10px）。
 const COMPACT = LONG.slice(0, 3)
 const CI = COMPACT.map((t, i) => ({ id: 'k' + i, title: t, model: { provider: 'magpie', model: 'opencode-go/deepseek-v4.1-flash' } }))
 const CN = COMPACT.map((t, i) => ({ id: 'k' + i, title: t, model: null }))
-const D = await shoot(9103, CI, { width: 'compact', ageMs: 30 * 60 * 1000 })
-const E = await shoot(9104, CN, { width: 'compact', ageMs: 30 * 60 * 1000 })
+const D3 = await shoot(9103, CI, { width: 'full', ageMs: 3 * 24 * 3600 * 1000 })
+const E3 = await shoot(9104, CN, { width: 'full', ageMs: 3 * 24 * 3600 * 1000 })
 console.log('')
-console.log('=== ⑥ 窄版 B 层（264px，1 小时内动态压成紧凑单行）===')
-const dw = sum(D)
-const ew = sum(E)
-console.log('  有图标 ' + dw + ' / 无图标 ' + ew + ' / 差 ' + (ew - dw) + 'px（' + D.rows.length + ' 行）')
-console.log('  compact 标记：' + D.rows.map((x) => x.compact).join(',') + '（1 = 真的进了缩略档）')
+console.log('=== ⑥a 满宽紧凑行（data-compact=1，10px 图标几何）===')
+const dw3 = sum(D3)
+const ew3 = sum(E3)
+console.log('  有图标 ' + dw3 + ' / 无图标 ' + ew3 + ' / 差 ' + (ew3 - dw3) + 'px（' + D3.rows.length + ' 行）')
+console.log('  compact 标记：' + D3.rows.map((x) => x.compact).join(',') + '（1 = 真的进了缩略档）')
 check('**夹具真的进了缩略档**（否则下面两条是在量一个不存在的场景）',
-  D.rows.length > 0 && D.rows.every((x) => x.compact === '1'),
-  D.rows.map((x) => x.compact).join(','))
-check('**窄版下图标缩到 10px**（不是死守 12px 把 20px 行撑满）',
-  D.rows.length > 0 && D.rows.every((x) => x.box !== null && x.box.w === 10 && x.box.h === 10),
-  D.rows.map((x) => (x.box === null ? 'null' : x.box.w + 'x' + x.box.h)).join(' '))
-check('**窄版下图标仍然真的解码出来了**（缩到 10px 也是真图，不是破框）',
-  D.rows.length > 0 && D.rows.every((x) => x.complete === true && x.naturalW > 0),
-  D.rows.map((x) => x.naturalW).join(' '))
-check('**窄版下每行代价 ≤ 10px**',
-  D.rows.length === E.rows.length && D.rows.length > 0 && (ew - dw) >= 0 && (ew - dw) / D.rows.length <= 10,
-  '每行 ' + ((ew - dw) / Math.max(1, D.rows.length)).toFixed(1) + 'px')
+  D3.rows.length > 0 && D3.rows.every((x) => x.compact === '1'),
+  D3.rows.map((x) => x.compact).join(','))
+check('**紧凑行下图标缩到 10px**（不是死守 12px 把 20px 行撑满）',
+  D3.rows.length > 0 && D3.rows.every((x) => x.box !== null && x.box.w === 10 && x.box.h === 10),
+  D3.rows.map((x) => (x.box === null ? 'null' : x.box.w + 'x' + x.box.h)).join(' '))
+check('**紧凑行下图标仍然真的解码出来了**（缩到 10px 也是真图，不是破框）',
+  D3.rows.length > 0 && D3.rows.every((x) => x.complete === true && x.naturalW > 0),
+  D3.rows.map((x) => x.naturalW).join(' '))
+check('**紧凑行下每行代价 ≤ 10px**',
+  D3.rows.length === E3.rows.length && D3.rows.length > 0 && (ew3 - dw3) >= 0 && (ew3 - dw3) / D3.rows.length <= 10,
+  '每行 ' + ((ew3 - dw3) / Math.max(1, D3.rows.length)).toFixed(1) + 'px')
+
+// ⑥b 窄版（R240）：CompactRow 按先生规格视觉上完全不渲染 ProviderIcon，
+//    但来源信息不丢——aria-label 仍含来源名。
+const D = await shoot(9108, CI, { width: 'compact', ageMs: 30 * 60 * 1000 })
+const E = await shoot(9109, CN, { width: 'compact', ageMs: 30 * 60 * 1000 })
+console.log('')
+console.log('=== ⑥b 窄版 CompactRow（不画图标，aria-label 保留来源）===')
+check('**窄版 CompactRow 不渲染 .dsh-pitwall-pico / .dsh-pitwall-pmono**',
+  D.rows.length > 0 && D.rows.every((x) => x.hasImg === false && x.hasMono === false && x.iconCount === 0),
+  D.rows.map((x) => x.iconCount).join(','))
+check('**窄版来源信息不丢：aria-label 含来源名**',
+  D.rows.length > 0 && D.rows.every((x) => typeof x.aria === 'string' && /opencode/i.test(x.aria)),
+  D.rows.map((x) => x.aria).join(' | '))
 
 // ⑦ 图标到底看不看得见 —— 量屏幕上真实的像素。
 //    为什么要量：尺寸/位置/decode 三条全绿，图标的视觉重量仍可能反向出错 ——

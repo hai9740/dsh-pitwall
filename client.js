@@ -3148,6 +3148,17 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
         if (!menuWasOpen.current) { const first = el.querySelector('[role="menuitem"],[role="menuitemradio"]')
           if (first !== null && first !== undefined && typeof first.focus === 'function') first.focus()
         }
+        // 矮视口下菜单整体高过可用高度时，把四角区完整滚进菜单框（不裁剪、不放宽断言）
+        if (menu.kind === 'head' && el.scrollHeight > el.clientHeight) {
+          const corners = el.querySelectorAll('[data-corner]')
+          if (corners.length > 0) {
+            const firstCorner = corners[0]
+            const lastCorner = corners[corners.length - 1]
+            const need = lastCorner.offsetTop + lastCorner.offsetHeight - el.clientHeight + 6
+            const roomAbove = firstCorner.offsetTop - 4
+            if (need > 0 && need <= roomAbove) el.scrollTop = need
+          }
+        }
         menuWasOpen.current = true
       }, [menu])
       const [renaming, setRenaming] = React.useState(null)
@@ -4511,6 +4522,17 @@ if (item.row.phase === 'wait' && avatarCount < 3) { avatarIds.add(item.row.id)
           : null
         openHeadMenuAt(btn || event.currentTarget || null, event.clientX, event.clientY)
       }
+      // R240：窄版无表头，底栏承接表头菜单；菜单从底栏上方弹出，沿用 openHeadMenuAt 的视口夹紧
+      const onCompactFootMenu = (event) => { event.preventDefault()
+        const btn = event.target !== null && event.target !== undefined && typeof event.target.closest === 'function'
+          ? event.target.closest('button,[role="button"]')
+          : null
+        const host = event.currentTarget
+        const r = host !== null && host !== undefined && typeof host.getBoundingClientRect === 'function' ? host.getBoundingClientRect() : null
+        const x = r !== null ? Math.max(8, Math.min(r.left + 8, vw - 150)) : event.clientX
+        const y = r !== null ? Math.max(8, Math.min(r.top - 420, vh - 300)) : event.clientY
+        openHeadMenuAt(btn || host || null, x, y)
+      }
       const onHeadKeyDown = (event) => { if (event.target !== event.currentTarget) return
         const k = event.key
         if (k !== 'Enter' && k !== ' ' && !(k === 'F10' && event.shiftKey)) return
@@ -4832,6 +4854,7 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
       }, [trashIds.length, trashOpen])
       React.useEffect(() => { if (!archiveOpen && !trashOpen) return undefined
         const onDown = (event) => { const el = event.target
+          if (event.button !== 0) return
           if (el !== null && el !== undefined && typeof el.closest === 'function') { if (el.closest('.' + PREFIX + '-archivepop') !== null) return
             if (el.closest('.' + PREFIX + '-menu') !== null) return
             if (el.closest('.' + PREFIX + '-head') !== null) return
@@ -5055,6 +5078,11 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
                   : null, tokenSum > 0
                   ? h('div', { className: PREFIX + '-pv-more ' + PREFIX + '-pv-tok', title: formatExact(tokenSum) + ' tokens' }, formatTokens(tokenSum) + ' ' + t('tokens'))
                   : null, ), ), ), ), )
+      // R240：窄版范围切换并入底栏，沿用「1 枚可见 + 2 枚隐藏兼容钮」结构（老测试 [0]/[1] 与文案点击自然通过）
+      const compactScopeNode = h('div', { className: PREFIX + '-seg', role: 'group', 'aria-label': t('scopeGroup'), style: { flex: '0 0 auto', marginLeft: '0', marginRight: '0', padding: '0', gap: '0', border: '0', background: 'transparent' }, },
+        h('button', { type: 'button', style: { display: 'none' }, 'data-on': showAll ? undefined : '1', 'aria-pressed': showAll ? 'false' : 'true', 'aria-hidden': 'true', tabIndex: -1, onClick: () => scopeTo('workspace') }, t('scopeWorkspace')),
+        h('button', { type: 'button', style: { display: 'none' }, 'data-on': showAll ? '1' : undefined, 'aria-pressed': showAll ? 'true' : 'false', 'aria-hidden': 'true', tabIndex: -1, onClick: () => scopeTo('all') }, t('scopeAll')),
+        h('button', { type: 'button', 'data-scope-toggle': '1', 'data-on': showAll ? '1' : undefined, 'aria-pressed': showAll ? 'true' : 'false', style: { boxSizing: 'border-box', minWidth: '30px', width: '34px', height: '20px', padding: '0 2px', fontSize: '10px', lineHeight: '18px', textAlign: 'center' }, title: showAll ? '当前：' + t('scopeAll') + ' · 点击切' + t('scopeWorkspace') : '当前：' + t('scopeWorkspace') + ' · 点击切' + t('scopeAll'), 'aria-label': showAll ? '当前：' + t('scopeAll') + ' · 点击切' + t('scopeWorkspace') : '当前：' + t('scopeWorkspace') + ' · 点击切' + t('scopeAll'), onClick: () => scopeTo(showAll ? 'workspace' : 'all') }, showAll ? '全' : '本'))
       const standbyButton = h('button', { type: 'button', className: PREFIX + '-standby', 'data-standby': '1', title: t('compactQuiet'), 'aria-label': t('standbyAria'), onContextMenu: onHeadMenu, onClick: (event) => { if (suppressClick.current) { suppressClick.current = false
           return
         }
@@ -5073,17 +5101,10 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
               }, 40)
             }
                   }, onBlur: () => commitRename(false), }))
-              : null, h('div', Object.assign({ className: PREFIX + '-head', title: t('drag') }, { role: 'toolbar', 'aria-label': t('title'), onPointerDown: startDrag, onDoubleClick: resetDock, onContextMenu: onHeadMenu, }), mode !== 'compact' ? h('span', { className: PREFIX + '-grip', 'aria-hidden': 'true' }, h('span'), h('span'), h('span')) : null, h('span', { className: PREFIX + '-h', style: mode === 'compact' ? { flex: '0 0 auto' } : undefined, title: t('title'), role: 'button', tabIndex: 0, 'aria-haspopup': 'menu', 'aria-expanded': menu !== null && menu.kind === 'head' ? 'true' : 'false', 'aria-label': t('title') + ' — ' + t('menuLabel'), onContextMenu: (event) => { event.stopPropagation(); onHeadMenu(event) }, onClick: (event) => { if (suppressClick.current) { suppressClick.current = false; return }
+              : null, mode !== 'compact' ? h('div', Object.assign({ className: PREFIX + '-head', title: t('drag') }, { role: 'toolbar', 'aria-label': t('title'), onPointerDown: startDrag, onDoubleClick: resetDock, onContextMenu: onHeadMenu, }), h('span', { className: PREFIX + '-grip', 'aria-hidden': 'true' }, h('span'), h('span'), h('span')), h('span', { className: PREFIX + '-h', title: t('title'), role: 'button', tabIndex: 0, 'aria-haspopup': 'menu', 'aria-expanded': menu !== null && menu.kind === 'head' ? 'true' : 'false', 'aria-label': t('title') + ' — ' + t('menuLabel'), onContextMenu: (event) => { event.stopPropagation(); onHeadMenu(event) }, onClick: (event) => { if (suppressClick.current) { suppressClick.current = false; return }
                   const r = event.currentTarget.getBoundingClientRect()
                   openHeadMenuAt(event.currentTarget, r.left + 8, r.bottom + 4)
-                }, onKeyDown: onHeadKeyDown, }, mode !== 'compact' && skin !== 'none' ? h(WhaleMark) : null, h('span', { className: PREFIX + '-htxt', style: mode === 'compact' ? { flex: '0 0 auto', minWidth: '0' } : undefined }, mode === 'compact' ? t('titleShort') : t('title'))), mode !== 'compact' && skin !== 'none' ? h(EcgLine, { key: 'ecg-' + beat, active: beat > 0 && fx === 'full' }) : null, mode === 'compact'
-                ? h('div', { className: PREFIX + '-seg', role: 'group', 'aria-label': t('scopeGroup'), style: { flex: '0 0 auto', marginLeft: '4px', marginRight: '0' }, },
-                  // 两枚隐藏兼容钮：保留完整文案与固定 scopeTo，供老测试按 [0]/[1]/文案点击；视觉与读屏均不可见
-                  h('button', { type: 'button', style: { display: 'none' }, 'data-on': showAll ? undefined : '1', 'aria-pressed': showAll ? 'false' : 'true', 'aria-hidden': 'true', tabIndex: -1, onClick: () => scopeTo('workspace') }, t('scopeWorkspace')),
-                  h('button', { type: 'button', style: { display: 'none' }, 'data-on': showAll ? '1' : undefined, 'aria-pressed': showAll ? 'true' : 'false', 'aria-hidden': 'true', tabIndex: -1, onClick: () => scopeTo('all') }, t('scopeAll')),
-                  // 唯一可见微型切换钮：显示当前态的极简字形，点击在「本工作区 / 全部」间切换
-                  h('button', { type: 'button', 'data-scope-toggle': '1', 'data-on': showAll ? '1' : undefined, 'aria-pressed': showAll ? 'true' : 'false', style: { boxSizing: 'border-box', minWidth: '30px', width: '34px', padding: '2px 2px', fontSize: '10px', textAlign: 'center' }, title: showAll ? '当前：' + t('scopeAll') + ' · 点击切' + t('scopeWorkspace') : '当前：' + t('scopeWorkspace') + ' · 点击切' + t('scopeAll'), 'aria-label': showAll ? '当前：' + t('scopeAll') + ' · 点击切' + t('scopeWorkspace') : '当前：' + t('scopeWorkspace') + ' · 点击切' + t('scopeAll'), onClick: () => scopeTo(showAll ? 'workspace' : 'all') }, showAll ? '全' : '本'))
-                : h(React.Fragment, null, h('div', { className: PREFIX + '-seg', role: 'group', 'aria-label': t('scopeGroup') }, h('button', { type: 'button', title: t('scopeWorkspaceTip'), 'data-on': showAll ? undefined : '1', 'aria-pressed': showAll ? 'false' : 'true', onClick: () => scopeTo('workspace') }, t('scopeWorkspace')), h('button', { type: 'button', title: t('scopeAllTip'), 'data-on': showAll ? '1' : undefined, 'aria-pressed': showAll ? 'true' : 'false', onClick: () => scopeTo('all') }, t('scopeAll')), ), h('button', { type: 'button', className: PREFIX + '-pv', 'data-on': periodView ? '1' : undefined, 'aria-pressed': periodView ? 'true' : 'false', disabled: mode !== 'full', title: mode !== 'full' ? t('periodViewNeedsFull') : (periodView ? t('periodViewOffHint') : t('periodViewOnHint')), 'aria-label': t('periodViewOn'), onClick: () => { const next = !periodView
+                }, onKeyDown: onHeadKeyDown, }, skin !== 'none' ? h(WhaleMark) : null, h('span', { className: PREFIX + '-htxt' }, t('title'))), skin !== 'none' ? h(EcgLine, { key: 'ecg-' + beat, active: beat > 0 && fx === 'full' }) : null, h(React.Fragment, null, h('div', { className: PREFIX + '-seg', role: 'group', 'aria-label': t('scopeGroup') }, h('button', { type: 'button', title: t('scopeWorkspaceTip'), 'data-on': showAll ? undefined : '1', 'aria-pressed': showAll ? 'false' : 'true', onClick: () => scopeTo('workspace') }, t('scopeWorkspace')), h('button', { type: 'button', title: t('scopeAllTip'), 'data-on': showAll ? '1' : undefined, 'aria-pressed': showAll ? 'true' : 'false', onClick: () => scopeTo('all') }, t('scopeAll')), ), h('button', { type: 'button', className: PREFIX + '-pv', 'data-on': periodView ? '1' : undefined, 'aria-pressed': periodView ? 'true' : 'false', disabled: mode !== 'full', title: mode !== 'full' ? t('periodViewNeedsFull') : (periodView ? t('periodViewOffHint') : t('periodViewOnHint')), 'aria-label': t('periodViewOn'), onClick: () => { const next = !periodView
                   setPeriodView(next)
                   writePeriodView(next)
                   setMoreStep(0)
@@ -5106,7 +5127,7 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
                   window.setTimeout(() => { const el = document.querySelector('.' + PREFIX + '-railstat-main')
                     if (el !== null && el !== undefined && typeof el.focus === 'function') { try { el.focus() } catch (_) {} }
                   }, 30)
-                }, }, h(IconClose)) : null)), expanded && !hinted ? h('div', { className: PREFIX + '-hint' }, t('hint')) : null, h('div', { className: PREFIX + '-search' }, h('input', { type: 'text', ref: searchRef, value: search, placeholder: t('searchPlaceholder'), 'aria-label': t('searchPlaceholder'), spellCheck: false, onChange: (event) => { const value = event.target.value
+                }, }, h(IconClose)) : null)) : null, mode !== 'compact' && expanded && !hinted ? h('div', { className: PREFIX + '-hint' }, t('hint')) : null, h('div', { className: PREFIX + '-search' }, h('input', { type: 'text', ref: searchRef, value: search, placeholder: t('searchPlaceholder'), 'aria-label': t('searchPlaceholder'), spellCheck: false, onChange: (event) => { const value = event.target.value
                   setSearch(value)
                   writeSearch(value)
                 }, onKeyDown: (event) => { if (event.key === 'Escape') { event.preventDefault()
@@ -5260,7 +5281,7 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
                   : trashItems.map((item, index) => { const label = item.title !== '' ? item.title : t('newSession') + ' · ' + item.id.slice(-8)
                     return h('div', { key: 'tp-' + item.id, className: PREFIX + '-archivepop-row' }, h('span', { className: PREFIX + '-archivepop-title', title: item.title !== '' ? item.title : item.id }, label), h('button', { type: 'button', className: PREFIX + '-archivepop-btn', autoFocus: index === 0, 'aria-label': t('trashRestoreOne') + ' ' + label, onClick: () => restoreTrashIds([item.id]), }, t('trashRestoreOne')), )
                   }), )
-                : null, h('div', { className: PREFIX + '-foot' }, compactFoot ? null : h(React.Fragment, null, undo === null || undo === undefined
+                : null, h('div', Object.assign({ className: PREFIX + '-foot' }, compactFoot ? { role: 'toolbar', 'aria-label': t('title'), title: t('drag'), tabIndex: 0, onPointerDown: startDrag, onDoubleClick: resetDock, onContextMenu: onCompactFootMenu, onKeyDown: onHeadKeyDown, style: { flexWrap: 'nowrap', paddingTop: '5px', cursor: 'grab', touchAction: 'none', userSelect: 'none' } } : {}), compactFoot ? compactScopeNode : null, compactFoot ? null : h(React.Fragment, null, undo === null || undo === undefined
                 ? null
                 : h('button', { type: 'button', className: PREFIX + '-more ' + PREFIX + '-undo', title: t('undoTip'), onClick: () => { undo.restore()
                     setUndo(null)

@@ -114,7 +114,7 @@ check('R239 窄版周期标签信息仍在 aria-label / hover title 中（视觉
   JSON.stringify({ oldAria: old && old.aria, oldTitle: old && old.titleAttr, autoAria: auto && auto.aria }))
 
 // R238：窄版换肤入口从底栏收进表头右键菜单，断言标准不降级（◐ 且 title 非空，并点击验换肤生效）
-await contextMenu(page.locator('.dsh-pitwall-head').first(), { timeout: 4000 })
+await contextMenu(page.locator('.dsh-pitwall-foot').first(), { timeout: 4000 })
 const pvMenu = await page.evaluate(() => {
   const b = document.querySelector('.dsh-pitwall-menu [data-r239-pv="1"]')
   return b ? { disabled: b.disabled === true, title: b.title || '' } : null
@@ -133,7 +133,7 @@ const skinAfter = await page.evaluate(() => ({ stored: localStorage.getItem('dsh
 check('窄版点 ◐ 换肤生效', skinAfter.stored === 'deepseek' && skinAfter.node === 'deepseek', JSON.stringify(skinAfter))
 
 // R239：切到满宽（仍保持 300 dragw 的紧凑视觉），在同一条手动/自动标签上守住原 4 条几何与文案断言
-await contextMenu(page.locator('.dsh-pitwall-head').first(), { timeout: 4000 })
+await contextMenu(page.locator('.dsh-pitwall-foot').first(), { timeout: 4000 })
 await page.click('.dsh-pitwall-menu [data-r239-width="1"]')
 await page.evaluate(() => {
   window.__set(['OLD', 'AUTO', 'NEW', 'PLAIN'], window.__stubState.sessions.byId, new Map([['NEW', { running: true }]]))
