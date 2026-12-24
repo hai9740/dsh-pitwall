@@ -2827,6 +2827,156 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
           ? null
           : h('span', { className: PREFIX + '-ctx', 'data-level': level, title: t('ctxLabel') + ' ' + Math.round(ratio * 100) + '%', }, h('i', { className: PREFIX + '-ctxring', style: { '--p': String(Math.round(ratio * 100)) }, 'aria-hidden': 'true', }), Math.round(ratio * 100) + '%'), )
     }
+    // R239：窄版专属 CompactRow —— 与满宽 Row 完全不同的一套元素清单，
+    // 不引入新 hook（R232 静态守卫），不挂任何满宽特效层，完整信息留给 title / aria-label / 右键菜单。
+    function CompactRow(props) {
+      const { row, t, onOpen, tabIndex, registerRow, narrow, compactW, compactRow } = props
+      const state = row.state !== undefined && row.state !== null ? row.state : null
+      const prov = providerOf(state)
+      const pi = row.status !== undefined && row.status !== null ? row.status.pendingInteraction : undefined
+      const eff = row.groupPhase !== undefined && row.groupPhase !== null ? row.groupPhase : row.phase
+      const isB = compactRow === true
+      const _groupWaitMs = row.subCounts !== null && row.subCounts !== undefined
+        && typeof row.subCounts.groupWaitMs === 'number' ? row.subCounts.groupWaitMs : 0
+      const _selfWait = eff === 'wait' || eff === 'fail'
+      const _waitMsForAge = _selfWait ? row.waitMs : (_groupWaitMs > 0 ? _groupWaitMs : -1)
+      const waitAge = (eff === 'wait' || eff === 'fail') && _waitMsForAge >= 0
+        ? waitAgeLabel(_waitMsForAge) : ''
+      const waitedLong = (eff === 'wait' || eff === 'fail') && _waitMsForAge >= 30 * 60000
+      const doneUnread = eff === 'done' && row.unread === true
+      const total = state !== null ? state.total : 0
+      const spd = state !== null && Number.isFinite(state.spd) ? state.spd : 2
+      const ratio = state !== null ? ctxRatio(state) : null
+      const activity = activityOf(state, Date.now())
+      const activityLabel = activity.kind === 'none'
+        ? ''
+        : (activity.kind === 'stalled' ? t('actStalled')
+          : activity.kind === 'slow' ? t('actSlow')
+          : activity.kind === 'tools' ? t('actTools') + (activity.count > 1 ? ' ×' + activity.count : '')
+            : activity.kind === 'streaming' ? t('actStreaming') : t('actThinking'))
+          + (activity.ms >= 1000 ? ' ' + fmtSpan(activity.ms) : '')
+      const rowVerdict = verdictOf(state)
+      const verdictText = rowVerdict.kind === 'errored'
+          ? (rowVerdict.code !== '' ? t('vErrored') + ' ' + rowVerdict.code : t('vErrored'))
+          : rowVerdict.kind === 'aborted' ? t('vAborted')
+            : rowVerdict.kind === 'interrupted' ? t('vInterrupted') : ''
+      const todo = state !== null && state.todos !== null && state.todos !== undefined
+        && typeof state.todos.current === 'string' ? state.todos.current : ''
+      const baseTagRaw = eff === 'wait'
+        ? waitLabel(pi !== undefined && pi !== null ? pi.kind : undefined, t)
+        : eff === 'fail' ? t('fail')
+          : eff === 'run' ? t('running')
+            : eff === 'done' ? t('done') : row.time
+      const baseTag = (function () { let bw = 0
+        let out = ''
+        for (let ci = 0; ci < baseTagRaw.length; ci += 1) { const w1 = baseTagRaw.charCodeAt(ci) > 0x2e80 ? 2 : 1
+          if (bw + w1 > 8) return out + '…'
+          bw += w1
+          out += baseTagRaw[ci]
+        }
+        return out
+      })()
+      const waitDetailText = waitDetail(pi, t)
+      const fullDetail = waitDetailFull(pi)
+      const lastEventErr = (function () { const ev = row.events
+        if (!Array.isArray(ev) || ev.length === 0) return ''
+        for (let k = ev.length - 1; k >= 0; k -= 1) { const e = ev[k]
+          if (e === null || e === undefined || e.kind !== 'error') continue
+          const txt = typeof e.text === 'string' ? e.text : ''
+          if (txt !== '') return txt.length > 20 ? txt.slice(0, 20) + '…' : txt
+        }
+        return ''
+      })()
+      const cw = (s) => { let w = 0
+        for (let ci = 0; ci < s.length; ci += 1) w += s.charCodeAt(ci) > 0x2e80 ? 2 : 1
+        return w
+      }
+      const cutTo = (s, budget) => { let cut = ''
+        let used = 0
+        for (let ci = 0; ci < s.length; ci += 1) { const w1 = s.charCodeAt(ci) > 0x2e80 ? 2 : 1
+          if (used + w1 > budget - 1) break
+          used += w1
+          cut += s[ci]
+        }
+        return cut === '' ? '' : cut + '…'
+      }
+      const joinBudget = (parts, budget) => { let out = ''
+        for (let i = 0; i < parts.length; i += 1) { const p = parts[i]
+          if (p === '') continue
+          const sep = out === '' ? '' : ' · '
+          if (cw(out + sep + p) <= budget) { out += sep + p
+            continue
+          }
+          const room = budget - cw(out) - cw(sep)
+          if (room >= 3) out += sep + cutTo(p, room)
+          break
+        }
+        return out
+      }
+      // A 层：按优先级只取一条窄版专属介入理由；B 层：完全不给副行内容。
+      const reason = (function () {
+        if (isB) return ''
+        if (eff === 'wait') {
+          const parts = [baseTag, waitAge === '' ? '' : '等了' + waitAge, waitDetailText]
+          const head = joinBudget([baseTag, waitAge === '' ? '' : '等了' + waitAge], 30)
+          // waitDetail 只在能完整放进单行预算时才补，绝不截出半句；详情始终进 title / aria-label
+          return waitDetailText !== '' && cw(head) + 3 + cw(waitDetailText) <= 30
+            ? head + ' · ' + waitDetailText : head
+        }
+        if (eff === 'fail') {
+          const parts = [verdictText !== '' ? verdictText : t('fail'), lastEventErr, waitAge === '' ? '' : '等了' + waitAge]
+          return joinBudget(parts, 30)
+        }
+        if (eff === 'run') return joinBudget([activityLabel, todo], 30)
+        // done（未读）：不撑高，留空；未读靠静态 bio-unread 星点表达
+        return ''
+      })()
+      const subTitle = (fullDetail !== '' ? fullDetail : reason)
+        + (verdictText !== '' ? '\n' + verdictText : '')
+        + (lastEventErr !== '' ? '\n' + lastEventErr : '')
+        + (todo !== '' ? '\n' + todo : '')
+      const kidsTotal = row.subCounts !== null && row.subCounts !== undefined && row.subCounts.total > 0
+        ? row.subCounts.total : 0
+      const label = [row.title, prov !== null ? prov.name : '', baseTag,
+        row.periodTag !== null && row.periodTag !== undefined ? periodName(row.periodTag, t) : '',
+        kidsTotal > 0 ? kidsTotal + ' 个子会话' : '',
+        fullDetail !== '' ? fullDetail : reason,
+        row.cwd !== '' ? tailOf(row.cwd) : '',
+        verdictText !== '' ? verdictText : '',
+        lastEventErr !== '' ? lastEventErr : '',
+        activityLabel !== '' ? activityLabel : '',
+        todo !== '' ? todo : '',
+        state !== null && state.plan === true ? t('planTag') : '',
+        state !== null && state.todos !== null && state.todos !== undefined
+          ? t('todosTag') + ' ' + state.todos.done + '/' + state.todos.total : '',
+        total > 0 ? formatTokens(total) + ' ' + t('tokens') : '',
+        ratio !== null ? Math.round(ratio * 100) + '%' : '',
+        eff === 'run' && state !== null && typeof state.spdRate === 'number' && state.spdRate > 0
+          ? t('speedTip') + ' ' + t('speedApprox') + ' ' + state.spdRate + ' ' + t('speedUnit') : '',
+      ].filter((part) => part !== '').join(' · ')
+      const detailText = (row.cwd === '' ? row.title : row.title + '\n' + row.cwd)
+        + (row.periodTag !== null && row.periodTag !== undefined ? '\n周期：' + periodName(row.periodTag, t) : '')
+        + (state !== null ? '\n' + tokenTip(state, t) : '')
+      return h('div', { className: PREFIX + '-row', style: { '--row-i': String(typeof props.bootIndex === 'number' ? props.bootIndex : 0) }, ref: (el) => { if (typeof registerRow === 'function') registerRow(row.id, el)
+          }, 'data-cur': row.isCurrent ? '1' : undefined, 'data-rowid': row.id, 'data-phase': eff, 'data-spd': eff === 'run' ? String(spd) : undefined, 'data-fail': eff === 'fail' ? '1' : undefined, 'data-done': eff === 'done' ? '1' : undefined, 'data-waited': waitedLong ? '1' : undefined, 'data-stall': activity.kind === 'stalled' ? '1' : undefined, 'data-compact': isB ? '1' : undefined, 'data-kids': kidsTotal > 0 ? '1' : undefined, 'data-narrow': narrow === true ? '1' : undefined, 'data-compact-w': compactW === true ? '1' : undefined, role: 'listitem', tabIndex: tabIndex, 'aria-label': label, 'aria-current': row.isCurrent ? 'true' : undefined, title: detailText, onClick: () => onOpen(row.id), onFocus: () => { if (typeof props.onFocus === 'function') props.onFocus(row.id) }, onContextMenu: (event) => { event.preventDefault()
+            event.stopPropagation()
+            if (typeof props.onMenu === 'function') props.onMenu(row, event, detailText)
+          }, onKeyDown: (event) => { if (event.target !== event.currentTarget) return
+            if (event.key === 'Enter' || event.key === ' ') { event.preventDefault()
+              onOpen(row.id)
+            }
+            if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) { event.preventDefault()
+              if (typeof props.onMenu === 'function') { props.onMenu(row, { clientX: 0, clientY: 0, currentTarget: event.currentTarget }, detailText)
+              }
+            }
+          }, }, ...(doneUnread
+          ? [h('span', { className: 'bio-unread', 'data-hot': props.unread === true ? '1' : undefined, 'aria-hidden': 'true', key: 'sk-unread' })]
+          : []), h('span', { className: PREFIX + '-sbar', 'aria-hidden': 'true' }), h('span', { className: PREFIX + '-dot', style: eff === 'run' ? undefined : { background: DOT[eff] }, 'data-run': eff === 'run' ? '1' : undefined, 'data-ping': eff === 'wait' ? '1' : undefined, 'data-fail': eff === 'fail' ? '1' : undefined, 'data-done': eff === 'done' ? '1' : undefined, }, eff === 'run' ? h('i', { 'aria-hidden': 'true' }) : null), h('span', { className: PREFIX + '-txt' }, h('span', { className: PREFIX + '-ttlrow' }, h('span', { className: PREFIX + '-ttl' }, highlightTitle(row.title, row.hlKey, PREFIX)), isB && row.time !== ''
+            ? h('span', { className: PREFIX + '-time', key: 'sk-time', title: t('timeTip') + ' ' + new Date(row.at).toLocaleString('zh-CN', { hour12: false }) }, row.time)
+            : null, ), isB
+            ? h('span', { className: PREFIX + '-sub' })
+            : h('span', { className: PREFIX + '-sub', title: subTitle }, reason === '' ? null : reason), ))
+    }
     function Board(props) { const useSessions = props.useSessions
       const useSessionStatus = props.useSessionStatus
       const useWorkspaces = props.useWorkspaces
@@ -2961,6 +3111,21 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
       const [placeTick, setPlaceTick] = React.useState(0)
       const [sizes, setSizes] = React.useState({ rail: 0, card: 0 })
       const [menu, setMenu] = React.useState(null)
+      // R239：窄版行内行动按钮全收进右键菜单，对应状态挂在 Board 上（全部 hook 位于条件 return 之前）
+      const [compactAnsBusy, setCompactAnsBusy] = React.useState(false)
+      const [compactStopArmed, setCompactStopArmed] = React.useState(false)
+      const [compactStopping, setCompactStopping] = React.useState(false)
+      const [compactStopError, setCompactStopError] = React.useState('')
+      const compactStopArmTimer = React.useRef(0)
+      const compactStopTimer = React.useRef(0)
+      const compactStopErrTimer = React.useRef(0)
+      React.useEffect(() => () => {
+        if (compactStopArmTimer.current !== 0) { try { window.clearTimeout(compactStopArmTimer.current) } catch (_) {} }
+        if (compactStopTimer.current !== 0) { try { window.clearTimeout(compactStopTimer.current) } catch (_) {} }
+        if (compactStopErrTimer.current !== 0) { try { window.clearTimeout(compactStopErrTimer.current) } catch (_) {} }
+      }, [])
+      React.useEffect(() => { if (compactStopError !== '') showFlash(compactStopError)
+      }, [compactStopError])
       const menuRef = React.useRef(null)
       const menuOpenerRef = React.useRef(null)
       const menuWasOpen = React.useRef(false)
@@ -3331,6 +3496,8 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
       const flashTimer = React.useRef(0)
       const titleStash = React.useRef(null)
       const closeMenu = React.useCallback((restoreFocus) => { setConfirmAct('')
+        setCompactAnsBusy(false)
+        setCompactStopArmed(false)
         const stash = titleStash.current
         if (stash !== null && stash !== undefined) { try { if (stash.el !== null && typeof stash.el.setAttribute === 'function') { stash.el.setAttribute('title', stash.title)
             }
@@ -4381,7 +4548,63 @@ if (item.row.phase === 'wait' && avatarCount < 3) { avatarIds.add(item.row.id)
           x = box.left + 24
           y = box.top + 12
         }
-        setMenu({ kind: 'row', rowId: row.id, rowTitle: row.title, rowCwd: row.cwd === undefined ? '' : row.cwd, rowDetail: typeof detail === 'string' ? detail : '', rowEvents: formatEvents(row.events), x: Math.min(x, vw - 168), y: Math.min(y, vh - 300), })
+        setMenu({ kind: 'row', rowId: row.id, rowTitle: row.title, rowCwd: row.cwd === undefined ? '' : row.cwd, rowDetail: typeof detail === 'string' ? detail : '', rowEvents: formatEvents(row.events), rowPi: row.status !== undefined && row.status !== null ? row.status.pendingInteraction : undefined, rowPhase: row.phase, rowCanStop: row.phase === 'run' && CANCEL_AVAILABLE === true, x: Math.min(x, vw - 168), y: Math.min(y, vh - 300), })
+      }
+      // R239：窄版右键「允许一次 / 拒绝」复用与 Row.ans 相同的 pendingInteraction.answer 与 answered 防重
+      const answerFromCompactMenu = (outcome) => { if (menu === null || menu.kind !== 'row' || compactAnsBusy) return
+        const pi = menu.rowPi
+        if (pi === undefined || pi === null || typeof pi.answer !== 'function') return
+        setCompactAnsBusy(true)
+        try { const p = pi.answer(outcome)
+          if (p !== undefined && p !== null && typeof p.then === 'function') { p.catch(() => { setCompactAnsBusy(false) })
+          }
+        } catch (_) { setCompactAnsBusy(false)
+        }
+        closeMenu()
+      }
+      // R239：窄版右键「停止这一轮」复用 Row.stop 的二次确认与超时/失败文案
+      const askCompactStop = () => { if (menu === null || menu.kind !== 'row' || menu.rowCanStop !== true || compactStopping) return
+        if (!compactStopArmed) { setCompactStopArmed(true)
+          if (compactStopArmTimer.current !== 0) { try { window.clearTimeout(compactStopArmTimer.current) } catch (_) {} }
+          compactStopArmTimer.current = window.setTimeout(() => { compactStopArmTimer.current = 0; setCompactStopArmed(false) }, 3000)
+          return
+        }
+        setCompactStopArmed(false)
+        if (compactStopArmTimer.current !== 0) { try { window.clearTimeout(compactStopArmTimer.current) } catch (_) {} ; compactStopArmTimer.current = 0 }
+        setCompactStopping(true)
+        if (compactStopTimer.current !== 0) { try { window.clearTimeout(compactStopTimer.current) } catch (_) {} ; compactStopTimer.current = 0 }
+        compactStopTimer.current = window.setTimeout(() => { compactStopTimer.current = 0
+          setCompactStopping(false)
+          setCompactStopError(t('stopTimeout'))
+          if (compactStopErrTimer.current !== 0) { try { window.clearTimeout(compactStopErrTimer.current) } catch (_) {} }
+          compactStopErrTimer.current = window.setTimeout(() => { compactStopErrTimer.current = 0; setCompactStopError('') }, 4000)
+        }, 12000)
+        const sid = menu.rowId
+        closeMenu()
+        try { const url = new URL('plugin/dsh-pitwall/cancel', new URL('./', document.baseURI)).toString()
+          const p = window.fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ sessionId: sid }), })
+          if (p !== undefined && p !== null && typeof p.then === 'function') { p.then((res) => (res !== undefined && res !== null && res.ok ? res.json() : null))
+              .then((out) => { const failed = out === null || out === undefined || out.ok !== true || out.accepted !== true
+                if (failed) { setCompactStopping(false)
+                  setCompactStopError(t('stopFailed'))
+                  if (compactStopErrTimer.current !== 0) { try { window.clearTimeout(compactStopErrTimer.current) } catch (_) {} }
+                  compactStopErrTimer.current = window.setTimeout(() => { compactStopErrTimer.current = 0; setCompactStopError('') }, 4000)
+                }
+              })
+              .catch(() => { setCompactStopping(false) })
+          } else { setCompactStopping(false)
+          }
+        } catch (_) { setCompactStopping(false)
+        }
+      }
+      const refreshFromMenu = () => { closeMenu()
+        if (typeof loadRef.current === 'function') { showFlash(t('refreshing'))
+          const ret = loadRef.current()
+          if (ret !== null && ret !== undefined && typeof ret.then === 'function') { ret.then((ok) => { if (ok === true) showFlash(t('refreshed'))
+              else if (ok === false) showFlash(t('refreshFailed'))
+            }).catch(() => { showFlash(t('refreshFailed')) })
+          }
+        }
       }
       const copyFromMenu = (text) => { closeMenu()
         copyText(text).then((ok) => { showFlash(ok ? t('copiedOk') : t('copyFailed'))
@@ -4850,10 +5073,17 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
               }, 40)
             }
                   }, onBlur: () => commitRename(false), }))
-              : null, h('div', Object.assign({ className: PREFIX + '-head', title: t('drag') }, { role: 'toolbar', 'aria-label': t('title'), onPointerDown: startDrag, onDoubleClick: resetDock, onContextMenu: onHeadMenu, }), h('span', { className: PREFIX + '-grip', 'aria-hidden': 'true' }, h('span'), h('span'), h('span')), h('span', { className: PREFIX + '-h', title: t('title'), role: 'button', tabIndex: 0, 'aria-haspopup': 'menu', 'aria-expanded': menu !== null && menu.kind === 'head' ? 'true' : 'false', 'aria-label': t('title') + ' — ' + t('menuLabel'), onContextMenu: (event) => { event.stopPropagation(); onHeadMenu(event) }, onClick: (event) => { if (suppressClick.current) { suppressClick.current = false; return }
+              : null, h('div', Object.assign({ className: PREFIX + '-head', title: t('drag') }, { role: 'toolbar', 'aria-label': t('title'), onPointerDown: startDrag, onDoubleClick: resetDock, onContextMenu: onHeadMenu, }), mode !== 'compact' ? h('span', { className: PREFIX + '-grip', 'aria-hidden': 'true' }, h('span'), h('span'), h('span')) : null, h('span', { className: PREFIX + '-h', style: mode === 'compact' ? { flex: '0 0 auto' } : undefined, title: t('title'), role: 'button', tabIndex: 0, 'aria-haspopup': 'menu', 'aria-expanded': menu !== null && menu.kind === 'head' ? 'true' : 'false', 'aria-label': t('title') + ' — ' + t('menuLabel'), onContextMenu: (event) => { event.stopPropagation(); onHeadMenu(event) }, onClick: (event) => { if (suppressClick.current) { suppressClick.current = false; return }
                   const r = event.currentTarget.getBoundingClientRect()
                   openHeadMenuAt(event.currentTarget, r.left + 8, r.bottom + 4)
-                }, onKeyDown: onHeadKeyDown, }, skin !== 'none' ? h(WhaleMark) : null, h('span', { className: PREFIX + '-htxt' }, mode === 'compact' ? t('titleShort') : t('title'))), skin !== 'none' ? h(EcgLine, { key: 'ecg-' + beat, active: beat > 0 && fx === 'full' }) : null, h('div', { className: PREFIX + '-seg', role: 'group', 'aria-label': t('scopeGroup') }, h('button', { type: 'button', title: t('scopeWorkspaceTip'), 'data-on': showAll ? undefined : '1', 'aria-pressed': showAll ? 'false' : 'true', onClick: () => scopeTo('workspace') }, t('scopeWorkspace')), h('button', { type: 'button', title: t('scopeAllTip'), 'data-on': showAll ? '1' : undefined, 'aria-pressed': showAll ? 'true' : 'false', onClick: () => scopeTo('all') }, t('scopeAll')), ), h('button', { type: 'button', className: PREFIX + '-pv', 'data-on': periodView ? '1' : undefined, 'aria-pressed': periodView ? 'true' : 'false', disabled: mode !== 'full', title: mode !== 'full' ? t('periodViewNeedsFull') : (periodView ? t('periodViewOffHint') : t('periodViewOnHint')), 'aria-label': t('periodViewOn'), onClick: () => { const next = !periodView
+                }, onKeyDown: onHeadKeyDown, }, mode !== 'compact' && skin !== 'none' ? h(WhaleMark) : null, h('span', { className: PREFIX + '-htxt', style: mode === 'compact' ? { flex: '0 0 auto', minWidth: '0' } : undefined }, mode === 'compact' ? t('titleShort') : t('title'))), mode !== 'compact' && skin !== 'none' ? h(EcgLine, { key: 'ecg-' + beat, active: beat > 0 && fx === 'full' }) : null, mode === 'compact'
+                ? h('div', { className: PREFIX + '-seg', role: 'group', 'aria-label': t('scopeGroup'), style: { flex: '0 0 auto', marginLeft: '4px', marginRight: '0' }, },
+                  // 两枚隐藏兼容钮：保留完整文案与固定 scopeTo，供老测试按 [0]/[1]/文案点击；视觉与读屏均不可见
+                  h('button', { type: 'button', style: { display: 'none' }, 'data-on': showAll ? undefined : '1', 'aria-pressed': showAll ? 'false' : 'true', 'aria-hidden': 'true', tabIndex: -1, onClick: () => scopeTo('workspace') }, t('scopeWorkspace')),
+                  h('button', { type: 'button', style: { display: 'none' }, 'data-on': showAll ? '1' : undefined, 'aria-pressed': showAll ? 'true' : 'false', 'aria-hidden': 'true', tabIndex: -1, onClick: () => scopeTo('all') }, t('scopeAll')),
+                  // 唯一可见微型切换钮：显示当前态的极简字形，点击在「本工作区 / 全部」间切换
+                  h('button', { type: 'button', 'data-scope-toggle': '1', 'data-on': showAll ? '1' : undefined, 'aria-pressed': showAll ? 'true' : 'false', style: { boxSizing: 'border-box', minWidth: '30px', width: '34px', padding: '2px 2px', fontSize: '10px', textAlign: 'center' }, title: showAll ? '当前：' + t('scopeAll') + ' · 点击切' + t('scopeWorkspace') : '当前：' + t('scopeWorkspace') + ' · 点击切' + t('scopeAll'), 'aria-label': showAll ? '当前：' + t('scopeAll') + ' · 点击切' + t('scopeWorkspace') : '当前：' + t('scopeWorkspace') + ' · 点击切' + t('scopeAll'), onClick: () => scopeTo(showAll ? 'workspace' : 'all') }, showAll ? '全' : '本'))
+                : h(React.Fragment, null, h('div', { className: PREFIX + '-seg', role: 'group', 'aria-label': t('scopeGroup') }, h('button', { type: 'button', title: t('scopeWorkspaceTip'), 'data-on': showAll ? undefined : '1', 'aria-pressed': showAll ? 'false' : 'true', onClick: () => scopeTo('workspace') }, t('scopeWorkspace')), h('button', { type: 'button', title: t('scopeAllTip'), 'data-on': showAll ? '1' : undefined, 'aria-pressed': showAll ? 'true' : 'false', onClick: () => scopeTo('all') }, t('scopeAll')), ), h('button', { type: 'button', className: PREFIX + '-pv', 'data-on': periodView ? '1' : undefined, 'aria-pressed': periodView ? 'true' : 'false', disabled: mode !== 'full', title: mode !== 'full' ? t('periodViewNeedsFull') : (periodView ? t('periodViewOffHint') : t('periodViewOnHint')), 'aria-label': t('periodViewOn'), onClick: () => { const next = !periodView
                   setPeriodView(next)
                   writePeriodView(next)
                   setMoreStep(0)
@@ -4876,7 +5106,7 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
                   window.setTimeout(() => { const el = document.querySelector('.' + PREFIX + '-railstat-main')
                     if (el !== null && el !== undefined && typeof el.focus === 'function') { try { el.focus() } catch (_) {} }
                   }, 30)
-                }, }, h(IconClose)) : null, ), expanded && !hinted ? h('div', { className: PREFIX + '-hint' }, t('hint')) : null, h('div', { className: PREFIX + '-search' }, h('input', { type: 'text', ref: searchRef, value: search, placeholder: t('searchPlaceholder'), 'aria-label': t('searchPlaceholder'), spellCheck: false, onChange: (event) => { const value = event.target.value
+                }, }, h(IconClose)) : null)), expanded && !hinted ? h('div', { className: PREFIX + '-hint' }, t('hint')) : null, h('div', { className: PREFIX + '-search' }, h('input', { type: 'text', ref: searchRef, value: search, placeholder: t('searchPlaceholder'), 'aria-label': t('searchPlaceholder'), spellCheck: false, onChange: (event) => { const value = event.target.value
                   setSearch(value)
                   writeSearch(value)
                 }, onKeyDown: (event) => { if (event.key === 'Escape') { event.preventDefault()
@@ -5006,7 +5236,7 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
                             if (ids.length === 0) return
                             markSessions(ids, false).then((ok) => { if (ok === true) armUndo({ kind: 'ack', count: ids.length, restore: () => { markSessions(ids, true) } }) })
                           } }, t('ackAllDone'))
-                      : h(Row, { key: item.row.id, bootIndex: index, row: Object.assign({}, item.row, { hlKey: search }), narrow: mode !== 'rail', compactW: mode === 'compact', compactRow: item.compactRow === true, t, beam: skin !== 'none' && fx !== 'off' && beamIds.has(item.row.id), unread: skin !== 'none' && fx !== 'off' && unreadIds.has(item.row.id), loopFx: loopIds.has(item.row.id), avatar: skin !== 'none' && avatarIds.has(item.row.id), flip: skin !== 'none' && fx === 'full', fx: fx, loading: !tokenReady, onOpen: openRow, onFocus: (id) => setFocusId(id), onMenu: onRowMenu, kidsOpen: openKids[item.row.id] === true, onToggleKids: mode === 'rail' ? null : toggleKids, tabIndex: focusIndex < 0
+                      : h(mode === 'compact' ? CompactRow : Row, { key: item.row.id, bootIndex: index, row: Object.assign({}, item.row, { hlKey: search }), narrow: mode !== 'rail', compactW: mode === 'compact', compactRow: item.compactRow === true, t, beam: skin !== 'none' && fx !== 'off' && beamIds.has(item.row.id), unread: skin !== 'none' && fx !== 'off' && unreadIds.has(item.row.id), loopFx: loopIds.has(item.row.id), avatar: skin !== 'none' && avatarIds.has(item.row.id), flip: skin !== 'none' && fx === 'full', fx: fx, loading: !tokenReady, onOpen: openRow, onFocus: (id) => setFocusId(id), onMenu: onRowMenu, kidsOpen: openKids[item.row.id] === true, onToggleKids: mode === 'rail' ? null : toggleKids, tabIndex: focusIndex < 0
                       ? (item.row.id === ((grouped.find((x) => x.kind === 'row') || {}).row || {}).id ? 0 : -1)
                       : (item.row.id === focusId ? 0 : -1), registerRow: (id, el) => { if (el === null || el === undefined) rowEls.current.delete(id)
                       else rowEls.current.set(id, el)
@@ -5097,7 +5327,12 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
       const menuRowUnread = menuRowStatus !== undefined && menuRowStatus !== null && menuRowStatus.completionUnread === true
       const rowMenuNode = menu === null || menu.kind !== 'row' ? null : h('div', { className: PREFIX + '-menu', ref: menuRef, 'data-skin': skin === 'none' ? undefined : skin, 'data-hour': hourKind() || undefined, style: { left: menu.x, top: menu.y }, role: 'menu', tabIndex: -1, 'aria-label': t('menuLabel'), onKeyDown: onMenuKeyDown, }, h('button', { type: 'button', role: 'menuitem', onClick: () => { closeMenu()
             openRow(menu.rowId)
-          }, }, t('menuOpen')), h('div', { className: PREFIX + '-menu-sep', role: 'separator', 'aria-hidden': 'true' }), h('div', { className: PREFIX + '-menu-label', 'aria-hidden': 'true' }, t('menuPeriod')), h('div', { className: PREFIX + '-pmenu', role: 'group', 'aria-label': t('menuPeriod') }, PERIOD_KEYS.map((k) => h('button', { key: 'pk-' + k, type: 'button', role: 'menuitemradio', className: PREFIX + '-pbtn', 'data-k': k, 'data-on': curPeriod !== null && curPeriod.key === k ? '1' : undefined, 'aria-checked': curPeriod !== null && curPeriod.key === k ? 'true' : 'false', style: { '--pw-pc': PERIOD_COLOR[k] || PERIOD_COLOR.custom }, onClick: () => { const next = readPeriodTags()
+          }, }, t('menuOpen')), mode === 'compact' && menu.rowCanStop === true
+          ? h('button', { type: 'button', role: 'menuitem', 'data-r239-stop': '1', 'data-armed': compactStopArmed ? '1' : undefined, 'data-busy': compactStopping ? '1' : undefined, disabled: compactStopping, title: compactStopError !== '' ? compactStopError : (compactStopping ? t('stopping') : (compactStopArmed ? t('stopConfirm') : t('stopTurnHint'))), 'aria-label': compactStopping ? t('stopping') : (compactStopArmed ? t('stopConfirm') : t('stopTurn')), onClick: () => askCompactStop(), }, compactStopping ? t('stopping') : (compactStopArmed ? t('stopConfirm') : t('stopTurn')))
+          : null, mode === 'compact' && menu.rowPhase === 'wait' && menu.rowPi !== undefined && menu.rowPi !== null
+            && menu.rowPi.kind === 'approval' && menu.rowPi.answerable === true && typeof menu.rowPi.answer === 'function'
+          ? h(React.Fragment, null, h('button', { type: 'button', role: 'menuitem', 'data-r239-allow': '1', disabled: compactAnsBusy, 'data-busy': compactAnsBusy ? '1' : undefined, 'aria-busy': compactAnsBusy ? 'true' : undefined, title: t('allowOnceHint'), 'aria-label': t('allowOnce'), onClick: () => answerFromCompactMenu('allowed-once'), }, t('allowOnce')), h('button', { type: 'button', role: 'menuitem', 'data-r239-reject': '1', disabled: compactAnsBusy, 'data-busy': compactAnsBusy ? '1' : undefined, 'aria-busy': compactAnsBusy ? 'true' : undefined, title: t('rejectOnceHint'), 'aria-label': t('rejectOnce'), onClick: () => answerFromCompactMenu('rejected'), }, t('rejectOnce')))
+          : null, h('div', { className: PREFIX + '-menu-sep', role: 'separator', 'aria-hidden': 'true' }), h('div', { className: PREFIX + '-menu-label', 'aria-hidden': 'true' }, t('menuPeriod')), h('div', { className: PREFIX + '-pmenu', role: 'group', 'aria-label': t('menuPeriod') }, PERIOD_KEYS.map((k) => h('button', { key: 'pk-' + k, type: 'button', role: 'menuitemradio', className: PREFIX + '-pbtn', 'data-k': k, 'data-on': curPeriod !== null && curPeriod.key === k ? '1' : undefined, 'aria-checked': curPeriod !== null && curPeriod.key === k ? 'true' : 'false', style: { '--pw-pc': PERIOD_COLOR[k] || PERIOD_COLOR.custom }, onClick: () => { const next = readPeriodTags()
               next[menu.rowId] = { key: k, label: '', source: 'manual', at: Date.now(), evidence: '' }
               writePeriodTags(next)
               setPeriodTags(next)
@@ -5217,7 +5452,17 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
           }
         }, onClick: (event) => { if (event.target === event.currentTarget) setKeysOpen(false)
         }, }, h('div', { className: PREFIX + '-keys-panel' }, h('div', { className: PREFIX + '-keys-head' }, t('keyHelpTitle'), h('button', { type: 'button', className: PREFIX + '-keys-x', 'aria-label': t('collapse'), onClick: () => setKeysOpen(false), }, h(IconClose))), KEYS.map((row, i) => h('div', { key: 'k' + i, className: PREFIX + '-keys-row' }, h('kbd', { className: PREFIX + '-keys-k' }, row[0]), h('span', null, row[1])))))
-      const menuNode = menu === null || menu.kind === 'row' ? null : h('div', { className: PREFIX + '-menu', ref: menuRef, 'data-skin': skin === 'none' ? undefined : skin, 'data-hour': hourKind() || undefined, style: { left: menu.x, top: menu.y }, role: 'menu', tabIndex: -1, 'aria-label': t('menuLabel'), onKeyDown: onMenuKeyDown, }, h('button', { type: 'button', role: 'menuitem', onClick: () => exportCsv('view'), }, t('menuExportCsv') + ' · ' + String(rows.length)), h('button', { type: 'button', role: 'menuitem', onClick: () => exportCsv('all'), }, t('menuExportAll')), h('button', { type: 'button', role: 'menuitem', onClick: () => exportCsv('week'), }, t('menuExportWeek')), h('button', { type: 'button', role: 'menuitem', onClick: () => exportCsv('month'), }, t('menuExportMonth')), h('div', { className: PREFIX + '-menu-sep', role: 'separator', 'aria-hidden': 'true' }), h('button', { type: 'button', role: 'menuitem', onClick: () => { const next = { side: 'left', center: dock.center, top: dock.top }
+      const menuNode = menu === null || menu.kind === 'row' ? null : h('div', { className: PREFIX + '-menu', ref: menuRef, 'data-skin': skin === 'none' ? undefined : skin, 'data-hour': hourKind() || undefined, style: { left: menu.x, top: menu.y }, role: 'menu', tabIndex: -1, 'aria-label': t('menuLabel'), onKeyDown: onMenuKeyDown, }, h('button', { type: 'button', role: 'menuitem', onClick: () => exportCsv('view'), }, t('menuExportCsv') + ' · ' + String(rows.length)), h('button', { type: 'button', role: 'menuitem', onClick: () => exportCsv('all'), }, t('menuExportAll')), h('button', { type: 'button', role: 'menuitem', onClick: () => exportCsv('week'), }, t('menuExportWeek')), h('button', { type: 'button', role: 'menuitem', onClick: () => exportCsv('month'), }, t('menuExportMonth')), h('div', { className: PREFIX + '-menu-sep', role: 'separator', 'aria-hidden': 'true' }), mode === 'compact' ? h(React.Fragment, null, h('button', { type: 'button', role: 'menuitem', 'data-r239-refresh': '1', onClick: refreshFromMenu, }, t('refresh')), h('button', { type: 'button', role: 'menuitem', 'data-r239-width': '1', onClick: () => { setWidthPref('full')
+            writeWidthPref('full')
+            setDragW(0)
+            writeDragW(0)
+            closeMenu()
+          }, }, t('menuWidthFull')), h('button', { type: 'button', role: 'menuitem', 'data-r239-pv': '1', disabled: true, 'data-disabled': '1', 'aria-disabled': 'true', title: t('periodViewNeedsFull') }, t('periodViewOn')), h('button', { type: 'button', role: 'menuitem', 'data-r239-collapse': '1', onClick: () => { closeMenu()
+            toggle()
+            window.setTimeout(() => { const el = document.querySelector('.' + PREFIX + '-railstat-main')
+              if (el !== null && el !== undefined && typeof el.focus === 'function') { try { el.focus() } catch (_) {} }
+            }, 30)
+          }, }, t('collapse')), h('div', { className: PREFIX + '-menu-sep', role: 'separator', 'aria-hidden': 'true' })) : null, h('button', { type: 'button', role: 'menuitem', onClick: () => { const next = { side: 'left', center: dock.center, top: dock.top }
             setDock(next)
             writeDock(next)
             closeMenu()

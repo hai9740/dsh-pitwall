@@ -245,7 +245,8 @@ try {
   // ── 6. 满宽模式不进待机 ─────────────────────────────────────────────────────────
   await page.locator('.dsh-pitwall-standby').click()
   await page.waitForTimeout(250)
-  await page.locator('.dsh-pitwall-w').click()
+  await contextMenu(page.locator('.dsh-pitwall-head').first(), { timeout: 4000 })
+  await page.click('.dsh-pitwall-menu [data-r239-width="1"]')
   await page.waitForTimeout(450)
   s = await page.evaluate(snap)
   check('7 满宽模式不进待机：仍是完整卡片、胶囊不渲染',

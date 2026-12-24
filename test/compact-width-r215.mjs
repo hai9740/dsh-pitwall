@@ -3,7 +3,7 @@
 //
 // 旧 cardWOf: `if (dragW > 0) return room` —— 满宽拖到 420 再拖窄跨过 344 → mode=compact 但宽度=300多。
 // 现在 mode==='compact' 一律按窄版口径 min(COMPACT_W=264, room)；满宽才吃 dragW。
-import { startServer, launch, openBoard } from './harness.mjs'
+import { startServer, launch, openBoard, contextMenu } from './harness.mjs'
 
 const PORT = 9160
 let failed = 0
@@ -80,8 +80,9 @@ await page.waitForTimeout(400)
 const s4 = await snap('vw=760 back')
 check('③ 窗口回 760 → 宽回 264', s4.mode === 'compact' && s4.w === 264, JSON.stringify(s4))
 
-// ④ 点宽度按钮（窄版 → 满宽）：dragW 清零 → 344
-await page.evaluate(() => { document.querySelector('.dsh-pitwall-w').click() })
+// ④ R239 窄版表头宽度按钮已优化掉，改走表头右键菜单「展开成全宽」（窄版 → 满宽）：dragW 清零 → 344
+await contextMenu(page.locator('.dsh-pitwall-head').first(), { timeout: 4000 })
+await page.click('.dsh-pitwall-menu [data-r239-width="1"]')
 await page.waitForTimeout(400)
 const s5 = await snap('click width button')
 check('④ 点宽度按钮回满宽 → 344、dragw 清零', s5.mode === 'full' && s5.w === 344 && s5.dragw === null, JSON.stringify(s5))
