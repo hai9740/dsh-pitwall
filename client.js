@@ -1177,6 +1177,114 @@ html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitw
       else for (const k of Object.keys(a)) cmp(a[k], k)
       return same
     }
+    // R235：DSH 0.4 workspace v3 口径。真实 WorkspaceSnapshot 只有 items（WorkspaceView：
+    // workspaceId / defaultEnvironmentId / path / sessionIds / title / updatedAt），
+    // 环境目录在独立的 EnvironmentView.resources（{kind:'dir', path}[]），不内嵌在快照里。
+    // 会话归属以工作区账目 sessionIds 为准，目录作为补充；认不出结构时返回 null → 回退旧 cwd 口径。
+    function normWorkspacePath(p) { if (typeof p !== 'string') return ''
+      let s = p.trim().replace(/\\/g, '/').toLowerCase()
+      while (s.length > 1 && s.endsWith('/')) s = s.slice(0, -1)
+      return s
+    }
+    function pathInsideWorkspace(cwd, dir) { const c = normWorkspacePath(cwd)
+      const d = normWorkspacePath(dir)
+      if (c === '' || d === '') return false
+      if (c === d) return true
+      return c.indexOf(d + (d.endsWith('/') ? '' : '/')) === 0
+    }
+    function sameWorkspaceIds(a, b) { if (a === b) return true
+      const aa = Array.isArray(a) ? a : []
+      const bb = Array.isArray(b) ? b : []
+      if (aa.length !== bb.length) return false
+      for (let i = 0; i < aa.length; i += 1) if (aa[i] !== bb[i]) return false
+      return true
+    }
+    function sameWorkspaces(a, b) { if (a === b) return true
+      if (a === null || a === undefined || b === null || b === undefined) return false
+      if (a.state !== b.state || a.phase !== b.phase || a.error !== b.error) return false
+      if (!sameWorkspaceIds(a.archivedSessionIds, b.archivedSessionIds)) return false
+      if (!sameWorkspaceIds(a.pinnedSessionIds, b.pinnedSessionIds)) return false
+      const ai = Array.isArray(a.items) ? a.items : []
+      const bi = Array.isArray(b.items) ? b.items : []
+      if (ai.length !== bi.length) return false
+      for (let i = 0; i < ai.length; i += 1) { const x = ai[i]; const y = bi[i]
+        if (x === y) continue
+        if (x === null || x === undefined || y === null || y === undefined) return false
+        if (x.workspaceId !== y.workspaceId || x.defaultEnvironmentId !== y.defaultEnvironmentId
+          || x.path !== y.path || x.updatedAt !== y.updatedAt
+          || !sameWorkspaceIds(x.sessionIds, y.sessionIds)) return false
+      }
+      if (a.environments !== b.environments) { const ae = Array.isArray(a.environments) ? a.environments : []
+        const be = Array.isArray(b.environments) ? b.environments : []
+        if (ae.length !== be.length) return false
+        for (let i = 0; i < ae.length; i += 1) { const x = ae[i]; const y = be[i]
+          if (x === y) continue
+          if (x === null || x === undefined || y === null || y === undefined) return false
+          if (x.environmentId !== y.environmentId || x.updatedAt !== y.updatedAt) return false
+          const xr = Array.isArray(x.resources) ? x.resources : []
+          const yr = Array.isArray(y.resources) ? y.resources : []
+          if (xr.length !== yr.length) return false
+          for (let j = 0; j < xr.length; j += 1) { if (xr[j] === yr[j]) continue
+            if (xr[j] === null || xr[j] === undefined || yr[j] === null || yr[j] === undefined) return false
+            if (xr[j].kind !== yr[j].kind || xr[j].path !== yr[j].path) return false
+          }
+        }
+      }
+      return true
+    }
+    function workspaceScopeOf(snapshot, currentId, cwd, environments) {
+      if (snapshot === null || snapshot === undefined || typeof snapshot !== 'object') return null
+      const items = Array.isArray(snapshot.items) ? snapshot.items : []
+      const rows = items.filter((it) => it !== null && it !== undefined && typeof it === 'object' && typeof it.workspaceId === 'string')
+      if (rows.length === 0) return null
+      let own = null
+      // 优先按工作区记账的 sessionIds 找当前会话所属工作区（0.4 会话归属不取决于 cwd）
+      if (typeof currentId === 'string' && currentId !== '') {
+        for (let i = 0; i < rows.length; i += 1) { const sids = Array.isArray(rows[i].sessionIds) ? rows[i].sessionIds : []
+          if (sids.indexOf(currentId) >= 0) { own = rows[i]; break }
+        }
+      }
+      // 没有 sessionIds 时按目录匹配（取最长/最具体的目录）
+      if (own === null && typeof cwd === 'string' && cwd !== '') {
+        let best = -1
+        for (let i = 0; i < rows.length; i += 1) { const p = typeof rows[i].path === 'string' ? normWorkspacePath(rows[i].path) : ''
+          if (p === '' || !pathInsideWorkspace(cwd, p)) continue
+          if (best < 0 || p.length > normWorkspacePath(rows[best].path).length) best = i
+        }
+        if (best >= 0) own = rows[best]
+      }
+      if (own === null) return null
+      const rawIds = Array.isArray(own.sessionIds) ? own.sessionIds : []
+      const sessionIds = new Set()
+      for (let i = 0; i < rawIds.length; i += 1) if (typeof rawIds[i] === 'string') sessionIds.add(rawIds[i])
+      const dirs = []
+      if (typeof own.path === 'string' && normWorkspacePath(own.path) !== '') dirs.push(own.path)
+      // 真实快照不含 environments；若外部注入了 EnvironmentView 列表（或未来快照带上），
+      // 按 defaultEnvironmentId 把该环境全部 kind==='dir' 的 resources 纳入目录集合。
+      const envId = own.defaultEnvironmentId
+      if (typeof envId === 'string' && envId !== '') {
+        const lists = [snapshot.environments, environments]
+        for (let li = 0; li < lists.length; li += 1) { const envs = Array.isArray(lists[li]) ? lists[li] : []
+          for (let ei = 0; ei < envs.length; ei += 1) { const env = envs[ei]
+            if (env === null || env === undefined || env.environmentId !== envId) continue
+            const res = Array.isArray(env.resources) ? env.resources : []
+            for (let ri = 0; ri < res.length; ri += 1) { const r = res[ri]
+              if (r !== null && r !== undefined && r.kind === 'dir' && typeof r.path === 'string') dirs.push(r.path)
+            }
+          }
+        }
+      }
+      if (dirs.length === 0 && sessionIds.size === 0) return null
+      return { sessionIds, dirs, workspaceId: own.workspaceId }
+    }
+    function inWorkspaceScope(summary, id, scope, currentCwd) {
+      if (scope === null || scope === undefined) return summary !== null && summary !== undefined && summary.cwd === currentCwd
+      if (scope.sessionIds.has(id)) return true
+      const cwd = summary !== null && summary !== undefined ? summary.cwd : undefined
+      if (typeof cwd !== 'string' || cwd === '') return false
+      for (let i = 0; i < scope.dirs.length; i += 1) if (pathInsideWorkspace(cwd, scope.dirs[i])) return true
+      return false
+    }
     function highlightTitle(title, search, prefix) { const text = typeof title === 'string' ? title : ''
       let key = typeof search === 'string' ? search.trim().toLowerCase() : ''
       if (key.indexOf('@pin ') === 0) key = key.slice(5).trim()
@@ -1884,7 +1992,7 @@ const PROVIDER_NAME = { opencode: 'OpenCode', workbuddy: 'WorkBuddy', opendesign
       }
       return best
     }
-    function buildRows(list, statusMap, showAll, currentId, t, stateMap, filter, demoFail, search, hidden, prevOrder, periodTagIds) { const dayStart = (() => { const d = new Date()
+    function buildRows(list, statusMap, showAll, currentId, t, stateMap, filter, demoFail, search, hidden, prevOrder, periodTagIds, workspaceScope) { const dayStart = (() => { const d = new Date()
         d.setHours(0, 0, 0, 0)
         return d.getTime()
       })()
@@ -1955,7 +2063,7 @@ const PROVIDER_NAME = { opencode: 'OpenCode', workbuddy: 'WorkBuddy', opendesign
         const basePhase = phaseOf(summary, status, state)
         const isCurrent = id === currentId
         if (summary.blank === true && basePhase === 'idle' && !isCurrent) continue
-        if (!showAll && cwd !== undefined && cwd !== null && summary.cwd !== cwd) { const ep = effectivePhaseOf(id, basePhase)
+        if (!showAll && cwd !== undefined && cwd !== null && !inWorkspaceScope(summary, id, workspaceScope, cwd)) { const ep = effectivePhaseOf(id, basePhase)
           const hot = ep === 'wait' || ep === 'fail' || ep === 'run'
           const tagged = periodTagIds !== undefined && periodTagIds !== null && typeof periodTagIds.has === 'function' && periodTagIds.has(id)
           if (!hot && !tagged && pinnedNow.has(id) !== true) continue
@@ -2660,6 +2768,7 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
     }
     function Board(props) { const useSessions = props.useSessions
       const useSessionStatus = props.useSessionStatus
+      const useWorkspaces = props.useWorkspaces
       const usePanelInfo = props.usePanelInfo
       const openSession = props.openSession
       const t = props.t
@@ -2673,10 +2782,18 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
       // R213：带相等函数订阅 —— 快照换了内容没换（流式每帧几乎都这样）时不让整块 Board 重渲染
       const list = useSessions((snapshot) => snapshot, sameBoardList)
       const rawStatusMap = useSessionStatus((snapshot) => snapshot, sameBoardStatus)
+      // R235：shell.overlay 标准 props 透传 useWorkspaces；props 在组件生命周期内不变，
+      // 因此固定位置的 typeof 判断不会改变 hook 数量；不传时恒为 null → 回退旧 cwd 口径。
+      const workspaceSnapshot = typeof useWorkspaces === 'function'
+        ? useWorkspaces((snapshot) => snapshot, sameWorkspaces) : null
       let panelCurrent
       if (typeof usePanelInfo === 'function') { panelCurrent = usePanelInfo((info) => (info === undefined || info === null ? undefined : info.activePanel))
       }
       const currentId = findCurrentId(props.services, list !== undefined && list !== null && Array.isArray(list.ids) ? list.ids : [], panelCurrent, list !== undefined && list !== null ? list.byId : undefined, )
+      const curSummary = currentId !== undefined && currentId !== null && list !== null && list !== undefined && list.byId ? list.byId[currentId] : undefined
+      const workspaceScope = workspaceScopeOf(workspaceSnapshot, currentId,
+        curSummary !== undefined && curSummary !== null ? curSummary.cwd : undefined, props.workspaceEnvironments)
+
       const __pitwallHarness = typeof window !== 'undefined' && !window.__PITWALL_NO_COLLAPSE
         && (typeof window.__set === 'function' || !navigator.userAgent)
       const [expanded, setExpandedRaw] = React.useState(() => (__pitwallHarness ? readFlag(EXPAND_KEY, false) : true))
@@ -3184,7 +3301,7 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
       const mode = modeOf(expanded, vw, dock.side, sidebarEdge, widthPref, dragW, READING_RESERVE)
       // R230：窄版隐藏了筛选 chip（.filters display:none），不能让满宽留下的 fail/done/today 等隐藏 filter 暗中截断四类聚焦集合；
       // 窄版 buildRows 固定按 'all' 取（scope showAll 与 search 仍照常生效），满宽照旧传 filter。
-      const allRows = buildRows(list, statusMap, showAll, currentId, t, stateMap, mode === 'compact' ? 'all' : filter, demoFail, search, skipIds, orderIds.current, periodTagIds)
+      const allRows = buildRows(list, statusMap, showAll, currentId, t, stateMap, mode === 'compact' ? 'all' : filter, demoFail, search, skipIds, orderIds.current, periodTagIds, workspaceScope)
       for (let pi = 0; pi < allRows.length; pi += 1) { const tg = periodTags[allRows[pi].id]
         if (tg !== undefined && tg !== null && tg.key !== 'none') allRows[pi].periodTag = tg
       }
@@ -4129,9 +4246,9 @@ if (item.row.phase === 'wait' && avatarCount < 3) { avatarIds.add(item.row.id)
       }
       const exportCsv = (scope) => { closeMenu()
         const rowsForExport = scope === 'week' || scope === 'month'
-          ? buildRows(list, statusMap, true, currentId, t, stateMap, scope, '', '', skipIds, orderIds.current)
+          ? buildRows(list, statusMap, true, currentId, t, stateMap, scope, '', '', skipIds, orderIds.current, workspaceScope)
           : scope === 'all'
-          ? buildRows(list, statusMap, showAll, currentId, t, stateMap, 'all', '', '', skipIds, orderIds.current)
+          ? buildRows(list, statusMap, showAll, currentId, t, stateMap, 'all', '', '', skipIds, orderIds.current, workspaceScope)
           : rows
         const labels = { state: t('csvState'), title: t('csvTitle'), wait: t('csvWait'), tokens: t('csvTokens'), cwd: t('csvCwd'), id: t('csvId'), waitState: t('csvStateWait'), failState: t('csvStateFail'), runState: t('csvStateRun'), doneState: t('csvStateDone'), idleState: t('csvStateIdle'), }
         const csv = rowsToCsv(rowsForExport, labels)
@@ -4978,6 +5095,8 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
         ), demoMenuItem('wait', t('menuDemoWait')), demoMenuItem('fail', t('menuDemoFail')), demoMenuItem('done', t('menuDemoDone')), )
       return h(React.Fragment, null, railNode, cardNode, h('div', { key: 'sl', className: PREFIX + '-snap', ref: hintLeft, style: { left: (sidebarEdge > 0 ? sidebarEdge : EDGE) + 'px' } }), h('div', { key: 'sr', className: PREFIX + '-snap', ref: hintRight, style: { right: '0px' } }), h('div', { className: PREFIX + '-sr', 'aria-live': 'polite' }, String(chipCounts.wait || 0) + t('srWaiting') + (chipCounts.done > 0 ? '，' + chipCounts.done + t('srDone') : '') + (counts.realFail > 0 ? '，' + counts.realFail + t('srFailed') : '')), menuNode, rowMenuNode, keysNode, )
     }
+    // R235：PitwallOverlay 用 Object.assign({}, props, ...) 把 shell.overlay 标准 props
+    // （含 useWorkspaces）整包透给 Panel → Board，老桩不传该 prop 也能照常工作。
     function Panel(props) { const missing = []
       if (typeof props.useSessions !== 'function') missing.push('useSessions')
       if (typeof props.useSessionStatus !== 'function') missing.push('useSessionStatus')
@@ -4991,7 +5110,7 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
         return fallback[key] !== undefined ? fallback[key] : key
       }
     }
-    return { inject: ['slots', 'locale', 'sessions', 'uiSession', 'uiSession:sessionStatus'], __test: { shouldCompactRow, computeSidebarRight, cardWidthOf, PHASE_ORDER, makeLocalizer, DICT, waitLabel, shouldRetryPrimary, ROUTE_RETRY_MS, buildRows, modeOf, COMPACT_W, COMPACT_ROWS, compactRowLimit, groupRows, activityOf, STALL_MS, verdictOf, ctxRatio, readHidden, writeHidden, copyText, csvEscape, HIDDEN_KEY, Row, writeRouteUrl, postJson, getJson, sameIdSet, sameStateMap, ACTIVE_ARCHIVED, ARCHIVE_AVAILABLE, runSpeedLevel, speedRateOf, readStatePayload, SPEED_BOUNDS, SPEED_MULT, tokenTip, makeLocalizer, READING_RESERVE, migrateScopeDefaultV2, SCOPE_KEY, SCOPE_DEFAULT_V2_KEY, compactTierRows, readReadingReady, isCornerKey, normCorner, cornerSideOf, cornerPosOf, readDock, writeDock },
+    return { inject: ['slots', 'locale', 'sessions', 'uiSession', 'uiSession:sessionStatus'], __test: { shouldCompactRow, computeSidebarRight, cardWidthOf, PHASE_ORDER, makeLocalizer, DICT, waitLabel, shouldRetryPrimary, ROUTE_RETRY_MS, buildRows, modeOf, COMPACT_W, COMPACT_ROWS, compactRowLimit, groupRows, activityOf, STALL_MS, verdictOf, ctxRatio, readHidden, writeHidden, copyText, csvEscape, HIDDEN_KEY, Row, writeRouteUrl, postJson, getJson, sameIdSet, sameStateMap, normWorkspacePath, pathInsideWorkspace, sameWorkspaces, workspaceScopeOf, inWorkspaceScope, ACTIVE_ARCHIVED, ARCHIVE_AVAILABLE, runSpeedLevel, speedRateOf, readStatePayload, SPEED_BOUNDS, SPEED_MULT, tokenTip, makeLocalizer, READING_RESERVE, migrateScopeDefaultV2, SCOPE_KEY, SCOPE_DEFAULT_V2_KEY, compactTierRows, readReadingReady, isCornerKey, normCorner, cornerSideOf, cornerPosOf, readDock, writeDock },
       apply(ctx) { let fallback = zh
         try { if (typeof navigator !== 'undefined' && typeof navigator.language === 'string'
             && !/^zh/i.test(navigator.language)) fallback = en
