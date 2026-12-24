@@ -129,6 +129,7 @@ const PURPOSE = {
   'compact-width-r215': 'R215 窄版宽度口径（先生）：满宽拖宽 420 再拖窄跨 344 → 窄版宽度按 min(COMPACT_W=264, room)，不继承 dragW；满宽自定义 420 仍有效、窄版窗口 460→250、按钮切回满宽 344',
   'compact-autoheight-r229': 'R229 窄版自动高度贴合内容（先生）：不继承满宽 dragH 撑出大片空白（localStorage 记录保留）、底栏紧贴末行、增删行/归档弹层/flash 跟随伸缩且顶边稳定、超高封顶且 .body 可滚到底不出屏、切回满宽 R210 拖高/键盘/Home 正常',
   'compact-focus-r230': 'R230 窄版聚焦两层（先生）：A 类 run/wait/fail/done(原版未读) 完整行带副标题在前，B 类 1 小时内动态(含59分边界/不含61分)紧凑单行在后且满宽不误伤；隐藏 filter 不干扰、A空B有出B列表、两层皆空精简安静态≤175px、超视口封顶内滚、切回满宽不受影响',
+  'reading-ready-r233': 'R233 readingReady 基线防闪烁（先生只选此项）：无 readingReady 老桩默认就绪；窄版未就绪无缓存显示 readingSyncing 轻提示不出安静空态、有缓存保行保高防重连塌空并按存活 id 过滤；gack 未就绪禁用且 markSessions 实时读 readReadingReady 拦截 mark；满宽不受影响',
   'perf-r216': 'R216 整页重算降本：摘掉误注入运行时的皮肤预览页 CSS（106 条，含 html,body / h2 / * 全局污染；1048→943 条规则）＋ box-sizing 只作用本插件节点/菜单；idle 类从 <html> 改挂 .dsh-pitwall-node（静置/唤醒不再触发整页重算）',
 'perf-r217': 'R217 满宽列表紧凑行 content-visibility:auto（离屏跳过样式/布局）：fallback 用内容盒 15.6 / 18（带 kidbtn）精确对齐 19.6 / 22 行高；开/关 CV scrollHeight 一致、80 行仍在 DOM；实测活宿主整页重算 224.5→132ms',
 'achieve-lite-r218': '达成动画在 lite 档也激发（先生反馈不激发）：doneFresh 判据 fx===full→fx!==off；刚完成会话渲染 ultra/burst 且动画 running>0，90 秒窗口正确，off 档仍不激发、无限循环动画仍关',
