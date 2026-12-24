@@ -75,12 +75,16 @@
 
 按纪律在主目录全量 `test-all` 运行期间**没有**跑任何老的有固定端口浏览器测试，也没有改老断言。
 
-## 预判受影响的现有测试清单（提请统筹在主目录全量结束、合并本分支后串行复跑核对）
+## 老测试适配与合并前串行验证结果（追加提交）
 
-1. **`test/scroll-body.mjs`（场景 D，167–179 行）——高概率红，需统筹按新口径改老断言**：
-   其夹具塞 40 个全 `idle` 会话进 `width: 'compact'`，断言 `md.rowCount > 0 && md.rowCount < 14`，注释写「窄档仍按可用高度收、不靠滚动」。R230 下这 40 个 idle 全被剔除、走 `.quiet` 安静态（`.body` 不渲染、行数 0）→ `md.rowCount > 0` 会红。建议改为「窄档全 idle 时显示安静态 0 行；有活跃会话时按内容/视口封顶展示并在 `.body` 内滚」。第 179 行静态 `rowLimit` 守卫因该行保留未动而不会红。
-2. **`test/provider-icon.mjs`（场景 ⑥，418–445 行）——高概率红，需统筹决定适配方式**：
-   故意用「40 小时前 + 空闲」行在 `width: 'compact'` 下测 `shouldCompactRow` 缩略行图标 10px，断言 `D.rows.length > 0 && every compact === '1'` 等。R230 窄版不再展示 >1h 的 idle 行 → 窄版该列表 0 行，「夹具真的进了缩略档」等断言会红。注意产品本身现在窄版刻意不渲染缩略 idle 行，建议统筹把 ⑥ 改为验证窄版 B 层紧凑行图标/或纯函数 `shouldCompactRow` + 满宽行为，而非放宽 R230 口径。
+- **`test/scroll-body.mjs` 场景 D（约 167–229 行）已适配**：拆成 D①（40 个超过 1 小时的全 idle 进窄版 → `.dsh-pitwall-quiet` 在、0 行、卡片与底栏正常不白屏；注意原夹具 0–39 分钟前 idle 在先生补充后属 B 层，因此安静态块显式用 90 分钟前起的旧 idle）与 D②（40 个在跑 A 类重点行进窄版 → 40 行全渲染、`scrollHeight > clientHeight`、`overflow-y: auto`、`flex 1 1 auto / min-height:0`、表头 <60px、底栏在卡片内且不被挤缩、设 `scrollTop` 真滚到底且末行完整进视口）。原 `setup` 与其它场景及 `rowLimit` 静态守卫未动。
+- **`test/provider-icon.mjs` ⑥（418–430 行）已适配**：夹具 `ageMs` 从 40 小时前改为 30 分钟前 idle（落入 R230 窄版 B 层紧凑单行，`data-compact="1"`），原 4 条图标 10px / 真解码 / 每行代价 ≤10px 断言一字未改，全部通过。
+- 已按顺序在 worktree 逐个串行实跑并核对 `$LASTEXITCODE`（其余 6 个加适配后复跑）：`scroll-body`（21 条断言全绿）、`provider-icon`（26 条全绿）、`compact-autoheight-r229`（16 条全绿）、`compact-width-r215`（8 条全绿）、`scroll-anchor`（14 条全绿）、`compact-focus-r230`（24 条全绿）、`port-map`（6 条全绿）、`meta`（23 条全绿，无需改其它文档或阈值）。
+
+## 早前预判受影响清单（已由上面适配覆盖的注明「已适配」）
+
+1. **`test/scroll-body.mjs` 场景 D（已适配，见上节）**：已拆为 D①（超 1 小时全 idle 出安静态 0 行）与 D②（40 个在跑重点行真溢出内滚到底），串行复跑全绿。
+2. **`test/provider-icon.mjs` ⑥（已适配，见上节）**：`ageMs` 改为 30 分钟前 idle（B 层紧凑行），原 10px 图标断言口径未放宽，串行复跑全绿。
 3. **`test/compact-autoheight-r229.mjs`（本轮未跑以免撞主目录 9190 端口）——数值变化但阈值预期可过，建议串行复跑确认**：
    夹具 `mkData(2, 6)` 以前窄版出 4 行（2 run + 2 旧 idle），现在只出 2 行 run，初始卡高会从 269.3px 降到约 191–230px（断言是 `< 360` 上限，向下兼容）；增到 5 行后高度仍增加 `>20px`；超高用例 12 个 run 全渲染比原来更容易超视口。阈值本身未与新口径冲突，但需统筹实跑确认。
 4. **低概率观察项 `test/scroll-anchor.mjs` E1（228–235 行）**：E 段直接改 localStorage `width='compact'` 再 dispatch `resize`，Board 的 `widthPref` 是 React state（同窗口写 localStorage 不触发 `storage` 监听）大概率仍留在满宽；即使真进窄版，`push` 的新会话都是刚更新会进 B 层，`rows > 0` 预计仍过。一并由统筹串行确认。
