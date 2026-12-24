@@ -13,6 +13,7 @@ const last = JSON.parse(fs.readFileSync(LAST, 'utf8'))
 
 const PURPOSE = {
   'doc-health': '文档/编号/目录/断言数自查',
+  'compat-dsh-04': 'DSH 0.4 兼容声明与注入键离线核验：engines.dsh 同时兼容 0.3.0-rc.4 与 0.4.0-alpha.1、inject 用冒号键 uiSession:sessionStatus 且保留 uiSession 根键、属性访问仍为点号',
   'check-delivery-poison': '交付一致性检查的**反例**：毒包（包内旧、sidecar 新）/ 包内缺文件 / 树上不符 / zip 截断，五种坏法都必须被抓住（第 140 轮）',
   'log-tail-window': '日志扫描别全解：尾部窗口逐档放大，结论必须与全解一致、真没解整份、找不到时不许编、作用域要标 tail/whole（第 150 轮）',
   meta: '元数据、CSS 规范、皮肤特异性、阈值钉死',
