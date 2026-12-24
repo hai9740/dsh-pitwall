@@ -240,7 +240,7 @@ try {
     s.footJump !== null && s.footJump.text === '定位当前' && (s.footJump.title || '').includes('滚到当前会话'),
     JSON.stringify(s.footJump))
 
-  await contextMenu(page.locator('.dsh-pitwall-head').first(), { timeout: 4000 })
+  await contextMenu(page.locator('.dsh-pitwall-foot').first(), { timeout: 4000 })
   const menu = await page.evaluate(() => {
     const m = document.querySelector('.dsh-pitwall-menu')
     if (!m) return null
@@ -266,7 +266,7 @@ try {
   })
   check('13 点菜单「已归档」真弹出归档面板（原回调与文案不丢）',
     archivePop !== null && archivePop.aria === '已归档会话' && archivePop.rows === 1, JSON.stringify(archivePop))
-  await contextMenu(page.locator('.dsh-pitwall-head').first(), { timeout: 4000 })
+  await contextMenu(page.locator('.dsh-pitwall-foot').first(), { timeout: 4000 })
   await page.locator('.dsh-pitwall-menu .dsh-pitwall-skin').click()
   await page.waitForTimeout(300)
   s = await page.evaluate(snap)
@@ -278,7 +278,7 @@ try {
   s = await page.evaluate(snap)
   check('15 窄版已隐藏会话不走底栏、列表真被隐藏',
     !s.ids.includes('R1') && !s.footText.includes('隐藏'), JSON.stringify({ ids: s.ids, foot: s.footText }))
-  await contextMenu(page.locator('.dsh-pitwall-head').first(), { timeout: 4000 })
+  await contextMenu(page.locator('.dsh-pitwall-foot').first(), { timeout: 4000 })
   const hiddenMenu = await page.evaluate(() => {
     const m = document.querySelector('.dsh-pitwall-menu')
     const b = m && Array.from(m.querySelectorAll('button')).find((x) => x.textContent.includes('已隐藏'))
@@ -303,7 +303,9 @@ try {
 
   // ── 5. 满宽底栏与满宽排序不变 ───────────────────────────────────────────────────
   await setScenario(BASE_LS, ALL, Array.from(STATUS.entries()))
-  await page.locator('.dsh-pitwall-w').click()
+  // R240：窄版已无表头 .w，改走底栏右键菜单「展开成全宽」
+  await contextMenu(page.locator('.dsh-pitwall-foot').first(), { timeout: 4000 })
+  await page.click('.dsh-pitwall-menu [data-r239-width="1"]')
   await page.waitForTimeout(450)
   s = await page.evaluate(snap)
   check('19 满宽底栏保留全部管理入口（含 ◐ 换肤、已归档、回收站）',

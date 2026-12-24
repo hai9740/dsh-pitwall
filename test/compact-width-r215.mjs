@@ -80,8 +80,8 @@ await page.waitForTimeout(400)
 const s4 = await snap('vw=760 back')
 check('③ 窗口回 760 → 宽回 264', s4.mode === 'compact' && s4.w === 264, JSON.stringify(s4))
 
-// ④ R239 窄版表头宽度按钮已优化掉，改走表头右键菜单「展开成全宽」（窄版 → 满宽）：dragW 清零 → 344
-await contextMenu(page.locator('.dsh-pitwall-head').first(), { timeout: 4000 })
+// ④ R240 窄版已无表头，改走底栏右键菜单「展开成全宽」（窄版 → 满宽）：dragW 清零 → 344
+await contextMenu(page.locator('.dsh-pitwall-foot').first(), { timeout: 4000 })
 await page.click('.dsh-pitwall-menu [data-r239-width="1"]')
 await page.waitForTimeout(400)
 const s5 = await snap('click width button')

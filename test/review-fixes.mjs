@@ -239,24 +239,48 @@ try {
         const head = document.querySelector('.dsh-pitwall-head')
         const htxt = document.querySelector('.dsh-pitwall-htxt')
         const seg = document.querySelector('.dsh-pitwall-seg')
+        const foot = document.querySelector('.dsh-pitwall-foot')
+        const toggle = document.querySelector('.dsh-pitwall-seg button[data-scope-toggle="1"]')
+        const cardRect = card ? card.getBoundingClientRect() : null
+        const footRect = foot ? foot.getBoundingClientRect() : null
+        const segRect = seg ? seg.getBoundingClientRect() : null
+        const badgeRects = foot ? Array.from(foot.querySelectorAll('.dsh-pitwall-badge, .dsh-pitwall-more')).map((b) => b.getBoundingClientRect()) : []
         return {
           w: card ? Math.round(card.getBoundingClientRect().width) : 0,
           mode: card ? card.getAttribute('data-mode') : null,
+          hasHead: head !== null,
           overflow: head ? head.scrollWidth - head.clientWidth : 0,
           htxtW: htxt ? Math.round(htxt.getBoundingClientRect().width) : 0,
           // 第 168 轮真机抓到：表头不溢出 ≠ 不重叠。标题的 min-width:56 在窄卡上
           // 会把文字挤出自己的盒子、压在「本工作区/全部」上面。这里量两者的边距。
           gap: htxt && seg ? Math.round(seg.getBoundingClientRect().left - htxt.getBoundingClientRect().right) : 0,
+          // R240：窄版去掉表头后，以底栏几何守住「单行、不溢出、切换钮与计数不重叠」
+          footH: footRect ? Math.round(footRect.height) : -1,
+          footOverflow: foot ? foot.scrollWidth - foot.clientWidth : -1,
+          footInViewport: footRect !== null && cardRect !== null
+            && footRect.left >= cardRect.left - 1 && footRect.right <= cardRect.right + 1,
+          toggleW: toggle ? Math.round(toggle.getBoundingClientRect().width) : -1,
+          toggleOverlap: segRect ? badgeRects.filter((b) => segRect.right > b.left + 1 && segRect.left < b.right - 1
+            && segRect.bottom > b.top + 1 && segRect.top < b.bottom - 1).length : -1,
         }
       })
       check(r.w === c.wantW, 'dragW=' + c.dragW + ' → 卡宽 ' + r.w + '（期望 ' + c.wantW + '）')
       check(r.mode === c.wantMode, 'dragW=' + c.dragW + ' → 表头档 ' + r.mode + '（期望 ' + c.wantMode + '）')
-      check(r.overflow <= 0, 'dragW=' + c.dragW + ' → 表头不溢出（实测 ' + r.overflow + 'px）')
-      // 溢出为 0 抓不到「标题被压成 0 宽」：.htxt 是 overflow:hidden 的 flex 子项，压到 0 也不产生溢出。
-      // 但阈值也不能随便定 —— 原来写 >= 4，审查员把标题压成 5px，四个点全绿还打印「有可见宽度 ✓」。
-      // 按档位表给下限（这套数字是实测量出来的，不是拍的）：容 1px 取整误差。
-      check(r.htxtW >= c.wantTxt - 1, 'dragW=' + c.dragW + ' → 标题宽度达标（实测 ' + r.htxtW + 'px，下限 ' + (c.wantTxt - 1) + '）')
-      check(r.gap >= 0, 'dragW=' + c.dragW + ' → 标题不压到分段按钮（实测间距 ' + r.gap + 'px）')
+      if (c.wantMode === 'compact') {
+        // R240：窄版无表头，验证目标等价迁移到底栏单行、不溢出、切换钮与计数不重叠
+        check(r.hasHead === false, 'dragW=' + c.dragW + ' → 窄版无 .dsh-pitwall-head')
+        check(r.footH > 0 && r.footH <= 34, 'dragW=' + c.dragW + ' → 窄版底栏单行高度 ≤34px（实测 ' + r.footH + 'px）')
+        check(r.footOverflow <= 1 && r.footInViewport, 'dragW=' + c.dragW + ' → 窄版底栏不溢出视口（实测 ' + r.footOverflow + 'px）')
+        check(r.toggleW >= 30 && r.toggleW <= 36 && r.toggleOverlap === 0,
+          'dragW=' + c.dragW + ' → 微型切换钮与状态计数不重叠（实测 ' + r.toggleW + 'px，重叠 ' + r.toggleOverlap + '）')
+      } else {
+        check(r.overflow <= 0, 'dragW=' + c.dragW + ' → 表头不溢出（实测 ' + r.overflow + 'px）')
+        // 溢出为 0 抓不到「标题被压成 0 宽」：.htxt 是 overflow:hidden 的 flex 子项，压到 0 也不产生溢出。
+        // 但阈值也不能随便定 —— 原来写 >= 4，审查员把标题压成 5px，四个点全绿还打印「有可见宽度 ✓」。
+        // 按档位表给下限（这套数字是实测量出来的，不是拍的）：容 1px 取整误差。
+        check(r.htxtW >= c.wantTxt - 1, 'dragW=' + c.dragW + ' → 标题宽度达标（实测 ' + r.htxtW + 'px，下限 ' + (c.wantTxt - 1) + '）')
+        check(r.gap >= 0, 'dragW=' + c.dragW + ' → 标题不压到分段按钮（实测间距 ' + r.gap + 'px）')
+      }
       await ctx.close()
     }
   }

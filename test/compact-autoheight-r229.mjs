@@ -160,14 +160,14 @@ check('窄版删回原行数后高度收回初始值（差 ≤4px），顶边回
 
 // ── ④ 归档弹层开关、flash 出现/消失 → 高度跟随伸缩 ─────────────────────────────
 await mockArchiveRoute(a.page)
-await contextMenu(a.page.locator('.dsh-pitwall-head').first(), { timeout: 4000 })
+await contextMenu(a.page.locator('.dsh-pitwall-foot').first(), { timeout: 4000 })
 await a.page.click('.dsh-pitwall-archived')
 await a.page.waitForTimeout(800)
 const gPop = await a.page.evaluate(geom)
 check('窄版打开归档弹层后卡片随之撑高（+20px 以上），弹层底边与底栏间距正常（≤16px）',
   gPop.popRows === 12 && gPop.h > gBack.h + 20 && gPop.popToFootGap !== null && gPop.popToFootGap <= 16 && gPop.bottom <= gPop.vh,
   `popRows=${gPop.popRows} popH=${gPop.popH} h=${gPop.h} popToFoot=${gPop.popToFootGap}`)
-await contextMenu(a.page.locator('.dsh-pitwall-head').first(), { timeout: 4000 })
+await contextMenu(a.page.locator('.dsh-pitwall-foot').first(), { timeout: 4000 })
 await a.page.click('.dsh-pitwall-archived')
 await a.page.waitForTimeout(700)
 const gPopOff = await a.page.evaluate(geom)
@@ -175,7 +175,7 @@ check('窄版关闭归档弹层后卡片缩回原高（差 ≤4px），顶边回
   Math.abs(gPopOff.h - gBack.h) <= 4 && Math.abs(gPopOff.top - gBack.top) <= 4 && gPopOff.popH === 0,
   `h=${gPopOff.h} top=${gPopOff.top}`)
 
-await contextMenu(a.page.locator('.dsh-pitwall-head').first(), { timeout: 4000 })
+await contextMenu(a.page.locator('.dsh-pitwall-foot').first(), { timeout: 4000 })
 await a.page.click('.dsh-pitwall-menu [data-r239-refresh="1"]')
 await a.page.waitForTimeout(350)
 const gFlash = await a.page.evaluate(geom)
@@ -187,7 +187,7 @@ check('窄版 flash 出现时卡片撑高（含 flash 高度）、消失后收�
   `flashH=${gFlash.flashH} h: ${gBack.h} → ${gFlash.h} → ${gFlashOff.h}，top=${gFlashOff.top}`)
 
 // ── ⑤ 窄版 ↔ 满宽切换：满宽继续吃 dragH=800，R210 键盘调高度/Home 回自动正常 ─────────
-await contextMenu(a.page.locator('.dsh-pitwall-head').first(), { timeout: 4000 })
+await contextMenu(a.page.locator('.dsh-pitwall-foot').first(), { timeout: 4000 })
 await a.page.click('.dsh-pitwall-menu [data-r239-width="1"]')
 await a.page.waitForTimeout(700)
 const gFull = await a.page.evaluate(geom)
@@ -225,7 +225,7 @@ const c = await openCompact({
   ls: Object.assign({}, baseLs, { dragh: '800' }),
   data: dMany,
 })
-await contextMenu(c.page.locator('.dsh-pitwall-head').first(), { timeout: 4000 })
+await contextMenu(c.page.locator('.dsh-pitwall-foot').first(), { timeout: 4000 })
 await c.page.click('.dsh-pitwall-archived')
 await c.page.waitForTimeout(900)
 const gOver = await c.page.evaluate(geom)
