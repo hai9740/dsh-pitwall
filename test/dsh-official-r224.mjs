@@ -43,7 +43,17 @@ const { ctx, page } = await openBoard({
     await p.evaluate((arg) => window.__set(arg.ids, arg.byId, new Map([['s1', { running: true }], ['s2', { completionUnread: true }]])), { ids, byId })
   },
 })
-await page.waitForTimeout(500)
+// 弱机并发下 CSS color transition 可能超过固定 sleep：先短 settle，再轮询到计算样式到位
+const waitThemeColor = (ink, mint) => page.waitForFunction(([wantInk, wantMint]) => {
+  const card = document.querySelector('.dsh-pitwall-card')
+  const t = document.querySelector('.dsh-pitwall-ttl')
+  if (!card || !t) return false
+  const gotInk = getComputedStyle(t).color.replace(/\s/g, '')
+  const gotMint = getComputedStyle(card).getPropertyValue('--bio-mint').replace(/\s/g, '').toUpperCase()
+  return gotInk === wantInk && gotMint === wantMint
+}, [ink, mint], { timeout: 10000 })
+await page.waitForTimeout(200)
+await waitThemeColor('rgb(249,250,251)', '#7AAAFF')
 
 const read = () => page.evaluate(() => {
   const c = document.querySelector('.dsh-pitwall-card'); const cs = getComputedStyle(c); const bs = getComputedStyle(c, '::before')
@@ -60,7 +70,8 @@ check('R224 深色外影很轻（不是旧 26px70px 大阴影）', !d.shadow.inc
 check('R224 深色选中行 = link 蓝淡染 + 2px 左轨（无渐变发光）', d.curBg.includes('122, 170, 255') && d.curShadow.includes('2px 0px 0px') && d.curShadow.includes('122, 170, 255') && !d.curShadow.includes('22px'), d.curBg + ' | ' + d.curShadow.slice(0, 80))
 
 await page.evaluate(() => document.body.removeAttribute('data-ds-dark-theme'))
-await page.waitForTimeout(500)
+await page.waitForTimeout(200)
+await waitThemeColor('rgb(30,35,46)', '#3B5EAE')
 const l = await read()
 check('R224 浅色卡面 = 晨雾蓝纸面 #EBF1FE→#F6F7FC', l.bg.includes('rgb(235, 241, 254)') && l.bg.includes('rgb(246, 247, 252)'), l.bg.slice(0, 100))
 check('R224 浅色文字=#1E232E、强调=#3B5EAE（更深）', l.ink.replace(/\s/g, '') === 'rgb(30,35,46)' && l.mint.toUpperCase() === '#3B5EAE', l.ink + ' / ' + l.mint)
