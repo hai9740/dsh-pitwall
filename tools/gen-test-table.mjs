@@ -136,6 +136,7 @@ const PURPOSE = {
 'gack-pos-r223': 'R223 一键已完成按钮归位：与「✦ 已达成」组头同一行、靠右（负 margin −19px+margin-left auto）；不压文字、不加高、不添 DOM；移位后点击仍可清空',
 'dsh-official-r224': 'R224 深海改版：DSH 官方暗色令牌（bg-layer-1 #232324 / link #7AAAFF / label #F9FAFB）+ dsh-go Mist Glass（14px、顶边水线、轻外影）——旧亮面 #4D6BFE/声呐环/鲸鱼水印清零；浅色晨雾',
 'whale-back-r225': 'R225 鲸鱼标保留：深海 ::before 的鲸鱼 data SVG 回（fill #7AAAFF/.18），与 link 蓝顶边水线并存；浅色同有 whale；5条',
+  'hooks-order-r232': 'R232 条件 return 移至全部 hooks 之后：满宽/窄版只剩当前会话与多行反复切换不触发 Rendered fewer hooks than expected 白屏；wait/fail 显隐口径不变；含 Board hooks 顺序静态守卫',
 }
 const lines = []
 lines.push('## 测试清单（自动生成）')
