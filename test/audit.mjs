@@ -371,12 +371,17 @@ try {
     // 用例可以指定改哪个源文件（默认 client.js，宿主那半边的修复用 src: 'host'）
     const srcFile = c.src === 'host' ? SRC_HOST : SRC
     const base = c.src === 'host' ? originalHost : original
-    if (!base.includes(c.from)) {
+    // core.autocrlf=true 时 checkout 出来的文件是 CRLF，而本文件里多行 from/to 写的是 LF；
+    // 按被测文件实际换行符归一锚点，LF/CRLF 都能匹配。original/base 原样保留，finally 还原字节不变。
+    const eol = base.includes('\r\n') ? '\r\n' : '\n'
+    const from = c.from.replace(/\r?\n/g, eol)
+    const to = c.to.replace(/\r?\n/g, eol)
+    if (!base.includes(from)) {
       results.push({ name: c.name, verdict: 'skip', detail: '原文没找到，用例已过时' })
       continue
     }
     // ① 锚点唯一性：必须恰好 1 次，否则变异会落到错误的调用路径上
-    const occ = base.split(c.from).length - 1
+    const occ = base.split(from).length - 1
     if (occ !== 1) {
       results.push({ name: c.name, verdict: 'crash', detail: '锚点出现 ' + occ + ' 次（必须恰好 1 次，否则改错地方）' })
       continue
@@ -388,7 +393,7 @@ try {
       results.push({ name: c.name, verdict: 'crash', detail: preErr })
       continue
     }
-    fs.writeFileSync(srcFile, base.replace(c.from, c.to), 'utf8')
+    fs.writeFileSync(srcFile, base.replace(from, to), 'utf8')
     let failed = false
     let errText = ''
     let crashed = ''
