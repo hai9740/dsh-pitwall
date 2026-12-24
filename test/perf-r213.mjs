@@ -26,8 +26,13 @@ const here = path.dirname(fileURLToPath(import.meta.url))
 const SRC = fs.readFileSync(path.join(here, '..', 'client.js'), 'utf8')
 
 // ── ① 源码形状 ───────────────────────────────────────────────
-check('place 的 useLayoutEffect 有依赖数组（不再每次渲染都跑）',
-  /place\(cardRef\.current, cardW, sizes\.card, 'card'\)\s*\n\s*\}, \[expanded, mode, vw, vh, dock\.side, dock\.center, dock\.top, (?:dock\.corner, )?dragW, sidebarEdge, sizes\.rail, sizes\.card, placeTick\]\)/.test(SRC))
+// R239：R237 待机胶囊后 place(cardRef.current, ...) 的参数与依赖数组纳入 standby/placeCardW/rightbarLeft 等，
+// 静态守卫不再写死逐个参数与完整顺序，但必须仍是带非空依赖数组、且依赖含 sizes.card 与 placeTick 的 useLayoutEffect。
+const placeEffect = /place\(cardRef\.current,[^\n]*\n\s*\}, \[([^\]]+)\]\)/.exec(SRC)
+const placeDeps = placeEffect !== null ? placeEffect[1].split(',').map((s) => s.trim()).filter(Boolean) : []
+check('place 的 useLayoutEffect 有非空依赖数组且含 sizes.card 与 placeTick（不再每次渲染都跑）',
+  placeEffect !== null && placeDeps.length >= 8 && placeDeps.includes('sizes.card') && placeDeps.includes('placeTick'),
+  'deps=' + placeDeps.join(', '))
 const placeStart = SRC.indexOf('const place = (el, w, h, slot)')
 const placeEnd = SRC.indexOf("place(railRef.current, RAIL_W, sizes.rail, 'rail')", placeStart)
 const placeSrc = placeStart >= 0 && placeEnd > placeStart ? SRC.slice(placeStart, placeEnd) : ''

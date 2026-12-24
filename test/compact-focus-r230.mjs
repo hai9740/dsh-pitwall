@@ -5,7 +5,7 @@
 //     满宽不受 compactRow 标记影响（满宽 narrow 参数也是 true 的坑）；隐藏 filter chip 不干扰窄版；
 //     A/B 皆空才出精简安静态（≤175px、底栏在、无 .empty 大插画），A 空 B 有则出纯紧凑列表不出空态；
 //     R229 自动高度与超视口封顶内滚延续；scope 按钮与子会话 subCounts 正常；切回满宽恢复历史与分组。
-import { startServer, launch, openBoard } from './harness.mjs'
+import { startServer, launch, openBoard, contextMenu } from './harness.mjs'
 
 const PORT = Number(process.env.R230_PORT || 9233)
 let failed = 0
@@ -157,8 +157,8 @@ check('wait 行副标题保留且能看出等待/审批提示（含「批准」�
   wRow.subText.includes('批准') && wRow.aria.length > 0, `sub="${wRow.subText}"`)
 
 const runRow = rowById(m0, 'A_RUN')
-check('有子会话 subCounts 的在跑行保留子会话计数按钮（kidbtn 存在、行仍完整展示）',
-  runRow.hasKidBtn && runRow.compact !== '1', JSON.stringify({ hasKidBtn: runRow.hasKidBtn, compact: runRow.compact }))
+check('R239 有子会话 subCounts 的在跑行不渲染 kidbtn，但子会话数量与详情仍在 aria-label / title 中保留',
+  !runRow.hasKidBtn && runRow.compact !== '1' && runRow.aria.includes('子会话'), JSON.stringify({ hasKidBtn: runRow.hasKidBtn, compact: runRow.compact, aria: runRow.aria }))
 
 check('窄版预置 dragh=800 也贴合新内容高度（inline height 为空、末行到底栏间距 ≤16px）',
   m0.inlineH === '' && m0.gapFootLastRow !== null && m0.gapFootLastRow <= 16 && m0.h < 450 && m0.dragh === '800',
@@ -246,7 +246,8 @@ check('满宽点「失败」chip 后切回窄版：窄版 filter chip 仍隐藏�
   JSON.stringify({ fullRows: fullFailState.rows.length, stored: fullFailState.filterStored, compactIds: fBackCompact.ids }))
 
 // 切回满宽：B 类 30 分钟前 idle 在满宽也是普通非紧凑行，且历史 idle 与分组恢复
-await uf.page.evaluate(() => { document.querySelector('.dsh-pitwall-w').click() })
+await contextMenu(uf.page.locator('.dsh-pitwall-head').first(), { timeout: 4000 })
+await uf.page.click('.dsh-pitwall-menu [data-r239-width="1"]')
 await uf.page.waitForTimeout(600)
 await uf.page.evaluate(() => { const btn = Array.from(document.querySelectorAll('.dsh-pitwall-filters button')).find((b) => b.textContent.trim() === '全部'); if (btn) btn.click() })
 await uf.page.waitForTimeout(600)
@@ -295,7 +296,8 @@ check('窄版安静态整张卡片自动收缩得很小（高 ≤175px、inline 
   q0.h <= 175 && q0.inlineH === '' && q0.bottom <= q0.vh, `h=${q0.h} bottom=${q0.bottom} vh=${q0.vh}`)
 
 // 切回满宽验证满宽空态大插画与「开个新会话」文案完全不变
-await bOnly.page.click('.dsh-pitwall-w')
+await contextMenu(bOnly.page.locator('.dsh-pitwall-head').first(), { timeout: 4000 })
+await bOnly.page.click('.dsh-pitwall-menu [data-r239-width="1"]')
 await bOnly.page.waitForTimeout(700)
 const qFull = await bOnly.page.evaluate(snap)
 check('同样全 idle 切回满宽：满宽仍正常显示 idle 行（不受影响）',

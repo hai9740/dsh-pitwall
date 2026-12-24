@@ -175,7 +175,8 @@ check('窄版关闭归档弹层后卡片缩回原高（差 ≤4px），顶边回
   Math.abs(gPopOff.h - gBack.h) <= 4 && Math.abs(gPopOff.top - gBack.top) <= 4 && gPopOff.popH === 0,
   `h=${gPopOff.h} top=${gPopOff.top}`)
 
-await a.page.click('.dsh-pitwall-rf')
+await contextMenu(a.page.locator('.dsh-pitwall-head').first(), { timeout: 4000 })
+await a.page.click('.dsh-pitwall-menu [data-r239-refresh="1"]')
 await a.page.waitForTimeout(350)
 const gFlash = await a.page.evaluate(geom)
 await a.page.waitForTimeout(1800)
@@ -186,7 +187,8 @@ check('窄版 flash 出现时卡片撑高（含 flash 高度）、消失后收�
   `flashH=${gFlash.flashH} h: ${gBack.h} → ${gFlash.h} → ${gFlashOff.h}，top=${gFlashOff.top}`)
 
 // ── ⑤ 窄版 ↔ 满宽切换：满宽继续吃 dragH=800，R210 键盘调高度/Home 回自动正常 ─────────
-await a.page.click('.dsh-pitwall-w')
+await contextMenu(a.page.locator('.dsh-pitwall-head').first(), { timeout: 4000 })
+await a.page.click('.dsh-pitwall-menu [data-r239-width="1"]')
 await a.page.waitForTimeout(700)
 const gFull = await a.page.evaluate(geom)
 check('窄版切回满宽：恢复满宽 344 且应用保留的 dragH=800、渲染高度把手',
