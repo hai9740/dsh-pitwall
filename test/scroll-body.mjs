@@ -179,6 +179,11 @@ const main = async () => {
       window.__set(a.ids, byId, new Map())
     }, { ids, titles })
     const d1 = await openBoard({ browser, port: PORT, settle: 1000, beforeMount: setupOldIdle })
+    // R237：窄版全 idle 先收成待机胶囊；点开胶囊才显示 R230 .quiet 安静态
+    if (await d1.page.locator('.dsh-pitwall-standby').count() > 0) {
+      await d1.page.locator('.dsh-pitwall-standby').click()
+      await d1.page.waitForTimeout(350)
+    }
     const mdQuiet = await d1.page.evaluate(() => {
       const card = document.querySelector('.dsh-pitwall-card')
       const quiet = card ? card.querySelector('.dsh-pitwall-quiet') : null

@@ -278,6 +278,11 @@ await bOnly.page.evaluate(() => {
   window.__set(st.sessions.ids, byId, new Map())
 })
 await bOnly.page.waitForTimeout(700)
+// R237：两层皆空时窄版先收成待机胶囊；点开胶囊才显示 R230 原精简 .quiet 安静态
+if (await bOnly.page.locator('.dsh-pitwall-standby').count() > 0) {
+  await bOnly.page.locator('.dsh-pitwall-standby').click()
+  await bOnly.page.waitForTimeout(350)
+}
 const q0 = await bOnly.page.evaluate(snap)
 check('A 类与 B 类（1 小时内）两层皆空（哪怕有 idle 旧会话）：显示精简安静态文案',
   q0.quietText === '当前没有进行中或待处理的对话' && q0.ids.length === 0, JSON.stringify({ quiet: q0.quietText }))

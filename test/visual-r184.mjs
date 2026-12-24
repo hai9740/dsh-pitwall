@@ -108,6 +108,11 @@ const cn = await openBoard({
   }),
 })
 await cn.page.waitForTimeout(600)
+// R237：窄版空态先收成待机胶囊；点开胶囊才显示 R230 精简 .quiet 轻提示
+if (await cn.page.locator('.dsh-pitwall-standby').count() > 0) {
+  await cn.page.locator('.dsh-pitwall-standby').click()
+  await cn.page.waitForTimeout(350)
+}
 const quiet = await cn.page.evaluate(() => {
   const card = document.querySelector('.dsh-pitwall-card')
   const q = card ? card.querySelector('.dsh-pitwall-quiet') : null
