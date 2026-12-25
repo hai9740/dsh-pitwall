@@ -65,8 +65,10 @@ async function shoot(port, rows, opts) {
           //（→ stateMap）。两个都缺一个，行要么不画、要么没有图标。
           byId[s.id] = { id: s.id, title: s.title, cwd: 'D:/x', updatedAt: now - arg.ageMs, blank: false, origin: 'user' }
         }
-        window.__set(ids, byId, new Map())
-      }, { rows, width: o.width, ageMs: o.ageMs })
+        const st = new Map()
+        for (const [id, raw] of arg.status || []) st.set(id, Object.assign({}, raw))
+        window.__set(ids, byId, st)
+      }, { rows, width: o.width, ageMs: o.ageMs, status: o.status || [] })
     },
   })
   await page.waitForTimeout(1200)
@@ -442,18 +444,36 @@ check('**紧凑行下每行代价 ≤ 10px**',
   D3.rows.length === E3.rows.length && D3.rows.length > 0 && (ew3 - dw3) >= 0 && (ew3 - dw3) / D3.rows.length <= 10,
   '每行 ' + ((ew3 - dw3) / Math.max(1, D3.rows.length)).toFixed(1) + 'px')
 
-// ⑥b 窄版（R240）：CompactRow 按先生规格视觉上完全不渲染 ProviderIcon，
-//    但来源信息不丢——aria-label 仍含来源名。
+// ⑥b 窄版（R245 修正 R239）：先生要求「窄版供应商图标不需要删除，很紧凑不占位置」，
+//    A/B 层均在 dot 之后、标题之前恢复 ProviderIcon；B 层（data-compact=1）沿用 10px。
 const D = await shoot(9108, CI, { width: 'compact', ageMs: 30 * 60 * 1000 })
 const E = await shoot(9109, CN, { width: 'compact', ageMs: 30 * 60 * 1000 })
 console.log('')
-console.log('=== ⑥b 窄版 CompactRow（不画图标，aria-label 保留来源）===')
-check('**窄版 CompactRow 不渲染 .dsh-pitwall-pico / .dsh-pitwall-pmono**',
-  D.rows.length > 0 && D.rows.every((x) => x.hasImg === false && x.hasMono === false && x.iconCount === 0),
-  D.rows.map((x) => x.iconCount).join(','))
+console.log('=== ⑥b 窄版 CompactRow B 层（显示 10px 图标，aria-label 保留来源）===')
+check('**窄版 B 层显示 10px .dsh-pitwall-pico 且真解码、不重复、不污染标题**',
+  D.rows.length > 0 && D.rows.every((x) => x.hasImg === true && x.hasMono === false && x.iconCount === 1
+    && x.box !== null && x.box.w === 10 && x.box.h === 10 && x.complete === true && x.naturalW > 0
+    && x.inTtl === false && x.inTxt === false && x.compact === '1'),
+  D.rows.map((x) => (x.box === null ? 'null' : x.box.w + 'x' + x.box.h) + '/' + x.naturalW).join(' '))
 check('**窄版来源信息不丢：aria-label 含来源名**',
   D.rows.length > 0 && D.rows.every((x) => typeof x.aria === 'string' && /opencode/i.test(x.aria)),
   D.rows.map((x) => x.aria).join(' | '))
+check('**窄版 B 层图标与无图标对照每行宽度代价 ≤ 10px**',
+  D.rows.length === E.rows.length && D.rows.length > 0
+  && E.rows.every((x, i) => x.ttlW !== null && D.rows[i].ttlW !== null)
+  && E.rows.every((x, i) => x.ttlW - D.rows[i].ttlW >= 0 && x.ttlW - D.rows[i].ttlW <= 10),
+  E.rows.map((x, i) => x.ttlW - D.rows[i].ttlW).join(' '))
+
+// ⑥c 窄版 A 层（R245）：A 层无 data-compact，沿用 12px 图标
+const AR_STATUS = CI.map((r) => [r.id, { pendingInteraction: { kind: 'approval', answerable: true, key: 'r245-a-' + r.id, displayReason: { zh: '允许读取测试目录' } } }])
+const AR = await shoot(9113, CI, { width: 'compact', ageMs: 30 * 60 * 1000, status: AR_STATUS })
+console.log('')
+console.log('=== ⑥c 窄版 CompactRow A 层（显示 12px 图标）===')
+check('**窄版 A 层显示 12px .dsh-pitwall-pico 且真解码、不重复、不污染标题**',
+  AR.rows.length > 0 && AR.rows.every((x) => x.hasImg === true && x.hasMono === false && x.iconCount === 1
+    && x.box !== null && x.box.w === 12 && x.box.h === 12 && x.complete === true && x.naturalW > 0
+    && x.inTtl === false && x.inTxt === false && x.compact === null),
+  AR.rows.map((x) => (x.box === null ? 'null' : x.box.w + 'x' + x.box.h) + '/' + x.naturalW + '/' + x.compact).join(' '))
 
 // ⑦ 图标到底看不看得见 —— 量屏幕上真实的像素。
 //    为什么要量：尺寸/位置/decode 三条全绿，图标的视觉重量仍可能反向出错 ——

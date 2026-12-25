@@ -139,7 +139,7 @@ try {
         ttlText: (el.querySelector('.dsh-pitwall-ttl') || {}).textContent || '',
         forbidden: ['.dsh-pitwall-tok', '.dsh-pitwall-spk', '.dsh-pitwall-ctx', '.dsh-pitwall-avatar',
           '.dsh-pitwall-kidbtn', '.dsh-pitwall-ptag', '.dsh-pitwall-ans', '.dsh-pitwall-stop',
-          '.dsh-pitwall-pico', '.dsh-pitwall-pmono', '.dsh-pitwall-wage', '.bio-ultra',
+          '.dsh-pitwall-wage', '.bio-ultra',
           '.bio-burst', '.bio-rowbeam', '.bio-waite', '.bio-clear', '.bio-settle', '.bio-burst-loop',
         ].filter((sel) => !!el.querySelector(sel)),
         h: +el.getBoundingClientRect().height.toFixed(1),
