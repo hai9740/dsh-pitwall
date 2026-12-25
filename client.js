@@ -34,12 +34,15 @@ function compactRowLimit(rows) { let active = 0
     // 稳定排序且返回新数组：wait 按 waitMs 降序（等得越久越靠前，缺失/相同按 at 升序即旧请求在前）
     // → fail 按 at 降序（最新失败在前）→ run 保持入参次序（即 buildRows 的 prevOrder 用户最近操作序，
     // 避免正在跑的会话因时间戳抖动乱跳、也与满宽列表视觉更连贯）→ done 按 at 降序（最新达成在前）。
-    function sortCompactUrgent(rows) { if (!Array.isArray(rows)) return []
+    function sortCompactUrgent(rows, keepCurrentDoneId) { if (!Array.isArray(rows)) return []
+      const kept = (r) => keepCurrentDoneId !== undefined && keepCurrentDoneId !== null && keepCurrentDoneId !== ''
+        && r !== null && r !== undefined && r.isCurrent === true && r.id === keepCurrentDoneId
       const rank = (r) => { const p = r === null || r === undefined ? '' : r.phase
         if (p === 'wait') return 0
         if (p === 'fail') return 1
         if (p === 'run') return 2
         if (p === 'done') return 3
+        if (kept(r)) return 3.5
         return 4
       }
       const decorated = rows.map((row, i) => ({ row, i })).filter((d) => rank(d.row) < 4)
@@ -52,21 +55,23 @@ function compactRowLimit(rows) { let active = 0
           if (wa !== wb) return wb - wa
           return atOf(a) - atOf(b) || x.i - y.i
         }
-        if (pa === 1 || pa === 3) return atOf(b) - atOf(a) || x.i - y.i
+        if (pa === 1 || pa === 3 || pa === 3.5) return atOf(b) - atOf(a) || x.i - y.i
         return x.i - y.i
       })
       return decorated.map((d) => d.row)
     }
-    function compactTierRows(rows, nowMs) { const a = []; const b = []
+    function compactTierRows(rows, nowMs, keepCurrentDoneId) { const a = []; const b = []
       if (!Array.isArray(rows)) return { a, b }
       const now = typeof nowMs === 'number' ? nowMs : Date.now()
       for (let i = 0; i < rows.length; i += 1) { const r = rows[i]
         if (r === null || r === undefined) continue
-        if (r.phase === 'run' || r.phase === 'wait' || r.phase === 'fail' || r.phase === 'done') { a.push(r); continue }
+        if (r.phase === 'run' || r.phase === 'wait' || r.phase === 'fail' || r.phase === 'done'
+          || (keepCurrentDoneId !== undefined && keepCurrentDoneId !== null && keepCurrentDoneId !== ''
+            && r.isCurrent === true && r.id === keepCurrentDoneId)) { a.push(r); continue }
         const at = typeof r.at === 'number' ? r.at : 0
         if (now - at <= COMPACT_RECENT_MS) b.push(r)
       }
-      return { a: sortCompactUrgent(a), b }
+      return { a: sortCompactUrgent(a, keepCurrentDoneId), b }
     }
     // R233：官方 sessionStatus.readingReady 是 HostObservable<boolean>（getSnapshot/subscribe），不是裸 boolean。
     // 兼容红线：老测试桩 / 旧宿主没有 readingReady（或无 getSnapshot）时一律视为已就绪 true；只有严格 false 才算未就绪。
@@ -3127,6 +3132,9 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
       })()
       const [readingReady, setReadingReady] = React.useState(() => readReadingReady(sessionStatusService))
       const narrowCacheRef = React.useRef(null)
+      // R248：只保留「当前选中且曾在窄版为完成态」的会话，避免点开未读完成行被原版标已读后从窄版消失；
+      // 换到别的会话即释放，不能把所有旧 idle 都塞进 A 层（否则 R237 待机胶囊永远不触发）。
+      const keepCurrentDoneRef = React.useRef({ seenCurrentId: undefined, pendingId: '', activeId: '', rows: null, currentId: undefined })
       React.useEffect(() => { setReadingReady(readReadingReady(sessionStatusService))
         const rr = sessionStatusService !== null && sessionStatusService !== undefined ? sessionStatusService.readingReady : null
         if (rr === null || rr === undefined || typeof rr.subscribe !== 'function') return undefined
@@ -3602,9 +3610,23 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
       for (let pi = 0; pi < allRows.length; pi += 1) { const tg = periodTags[allRows[pi].id]
         if (tg !== undefined && tg !== null && tg.key !== 'none') allRows[pi].periodTag = tg
       }
+      // R248：记录/释放当前完成会话。openRow 在点击瞬间把完成行放进 pendingId，
+      // 等 currentId 真正切过来时激活，覆盖「切当前会话」与「原版标已读」同帧发生的竞态。
+      const keepDone = keepCurrentDoneRef.current
+      keepDone.rows = allRows
+      keepDone.currentId = currentId
+      if (keepDone.seenCurrentId !== currentId) {
+        keepDone.activeId = keepDone.pendingId !== '' && keepDone.pendingId === currentId ? keepDone.pendingId : ''
+        keepDone.pendingId = ''
+        keepDone.seenCurrentId = currentId
+      }
+      const keepCurrentRow = allRows.find((row) => row.isCurrent === true)
+      if (keepCurrentRow !== undefined && keepCurrentRow !== null && keepCurrentRow.phase === 'done') keepDone.activeId = keepCurrentRow.id
+      if (keepDone.activeId !== currentId) keepDone.activeId = ''
+      const keepCurrentDoneId = keepDone.activeId
       // R237：待机判定与胶囊尺寸提前算好，供 place() / applyWidth() 与渲染共用（不读 offsetWidth）
       const narrowLiveReady = readReadingReady(sessionStatusService)
-      const compactTiers = mode === 'compact' ? compactTierRows(allRows, Date.now()) : null
+      const compactTiers = mode === 'compact' ? compactTierRows(allRows, Date.now(), keepCurrentDoneId) : null
       // R238：窄版底栏只保留状态计数 + 定位当前 + 异常提示；低频管理入口收进表头右键菜单
       const compactFoot = mode === 'compact'
       const standby = mode === 'compact' && narrowLiveReady === true && compactTiers !== null
@@ -4442,7 +4464,16 @@ if (item.row.phase === 'wait' && avatarCount < 3) { avatarIds.add(item.row.id)
         if (flashTimer.current !== 0) window.clearTimeout(flashTimer.current)
         flashTimer.current = window.setTimeout(() => setFlash(''), 1600)
       }, [])
-      const openRow = React.useCallback((id) => { const ok = openSession(id)
+      const openRow = React.useCallback((id) => { const keep = keepCurrentDoneRef.current
+        const rows = Array.isArray(keep.rows) ? keep.rows : []
+        let wasDone = false
+        for (let i = 0; i < rows.length; i += 1) { if (rows[i].id === id) { wasDone = rows[i].phase === 'done'; break } }
+        if (wasDone) { keep.pendingId = id
+          if (id === keep.currentId) { keep.activeId = id; keep.pendingId = '' }
+        } else { keep.pendingId = ''
+          if (id === keep.currentId) keep.activeId = ''
+        }
+        const ok = openSession(id)
         if (ok === false) showFlash(t('cannotSwitch'))
       }, [openSession, showFlash, t])
       const RESIST = 0.25

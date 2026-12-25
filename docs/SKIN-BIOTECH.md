@@ -235,7 +235,7 @@ node tools\test-all.mjs            全量测试（条数以 test/last-run.json �
 | `after-restart-selfcheck` | 10 | ✅ | 重启后验收工具本身不假绿：五种宿主状态（全对/版本串不同/index不同/client不同/老宿主不报）都判对（第 136 轮） |
 | `port-discovery` | 13 | ✅ | 端口发现**真的能找到宿主**：不再暴力扫 50000-65535（冷启动 /state 实测 59142ms，每口 120ms 必然全 miss），改成问进程表 + netstat；找不到时不许说成「一切正常」（第 141 轮） |
 | `press-feedback` | 11 | ✅ | 按压/回弹/焦点环三件套（参考 ui-moments）：45ms 按压 + 1.16 过冲回弹 + 3px 焦点环兜底，且位置过渡仍不过冲（第 138 轮） |
-| `doc-health` | 13 | ✅ | 文档/编号/目录/断言数自查 |
+| `doc-health` | 12 | ✅ | 文档/编号/目录/断言数自查 |
 | `meta` | 23 | ✅ | 元数据、CSS 规范、皮肤特异性、阈值钉死 |
 | `dock` | 73 | ✅ | 贴边计算、卡住两级判定（边界两侧） |
 | `smoke` | 58 | ✅ | DOM 渲染、分组、结算行、等待标签、搜索高亮 |
@@ -259,6 +259,7 @@ node tools\test-all.mjs            全量测试（条数以 test/last-run.json �
 | `scan-id-variants` | 7 | ✅ | 日志扫描认两种 id 前缀（第183轮，工程评审）：`session-*` 与历史目录 `会话-*` 都能扫到、结果 key 用会话表 id、历史目录不读、非法 key 忽略 |
 | `skin-texture-r189` | 24 | ✅ | 第189轮视觉 24 条：四套皮肤纹理可见且互不相同（安全警示带、铜绿细砂、夜巡星点、靛蓝网格） |
 | `compat-dsh-04` | 13 | ✅ | DSH 0.4 兼容声明与注入键离线核验：engines.dsh 同时兼容 0.3.0-rc.4 与 0.4.0-alpha.1、inject 用冒号键 uiSession:sessionStatus 且保留 uiSession 根键、属性访问仍为点号 |
+| `official-icons-r246` | 32 | ✅ | R246 改用官方供应商图标（先生：R245 自绘错误，必须用官方的）：raccoon=magpie CHANNEL_LOGOS.raccoon 官方 96x96 PNG（xiaohuanxiong.com）；dtmaas=蚂蚁数科官网 favicon SVG（AntGroup 官方渐变）；glm/hy4=magpie free-tokens zhipu-color/hunyuan-color 官方 SVG；kimi/claude/gpt=magpie 模型图标官方路径（仅 currentColor 固定为可读色）。纯离线字节 SHA-256 校验，原有 9 枚与映射不动，CSS 949<950。 |
 | `sparkline` | 10 | ✅ | 时间窗 20 格、空窗可见、固定标度、hover 提示（第 76 轮） |
 | `sparkline-window` | 16 | ✅ | 按 ctx.window 分档的**行为**断言：112k=9px / 423k=12px（第 93 轮） |
 | `gray-dot` | 13 | ✅ | 孩子挂了（status 无条目）时父行圆点必须玫红、落在失败组、能被筛出来（第 94 轮） |
@@ -294,7 +295,7 @@ node tools\test-all.mjs            全量测试（条数以 test/last-run.json �
 | `visibility-scan` | 9 | ✅ | 副标题可见性（scrollWidth > clientWidth 即被裁） |
 | `panel-opacity` | 3 | ✅ | 面板不透底**量像素**：同一夹具渲染两遍，唯一变量是面板背后有没有铺聊天正文，面板矩形内变化像素必须 <1%（旧版实测 49.03%，负控会红）（第 140 轮） |
 | `chevron-ink` | 5 | ✅ | 「N ▾」那个三角形**量屏幕像素**：同一夹具渲两遍，唯一变量是三角画不画，量它纵向墨迹必须 ≥6px（评审线 5px + 1px 余量；12px 盒子恰好 5px 压在线上必红、10px 实测 4px 必红、当前 13px 实测 7px）+ 数字仍在文本里 + 可访问名带数字 + aria-expanded（第 141 轮） |
-| `provider-icon` | 28 | ✅ | 会话行上的提供商图标：先认 model 前缀再认 provider（303/411 行 provider 是网关 magpie，只看 provider 会全画成同一个 Magpie）；<img> 必须真的解码出来（naturalWidth > 0，缺 xmlns 时 12x12 破图框照样绿）；位置在圆点与标题之间、不许进 -ttl/-sub（会污染 9 个测试读的 textContent）；认不出的不编假 logo；代价每行 11px 已量（第 143 轮） |
+| `provider-icon` | 30 | ✅ | 会话行上的提供商图标：先认 model 前缀再认 provider（303/411 行 provider 是网关 magpie，只看 provider 会全画成同一个 Magpie）；<img> 必须真的解码出来（naturalWidth > 0，缺 xmlns 时 12x12 破图框照样绿）；位置在圆点与标题之间、不许进 -ttl/-sub（会污染 9 个测试读的 textContent）；认不出的不编假 logo；代价每行 11px 已量（第 143 轮） |
 | `archive-trash` | 43 | ✅ | 右键删除和归档（客户端）：归档/取消归档只发一次 POST 不乐观更新、被拒时行还在且说清为什么、移入回收站两步确认、底栏两个入口可点、404 与拒绝各有各的提示（第 151 轮） |
 | `run-loader` | 23 | ✅ | 在跑加载动画：六层都在动（主环/轨道弧/中心核/冲击波/仪表环/当前行横扫）、没被皮肤各写一套几何、像素实测够夸张（半径与墨迹）、stall 六层全停、lite 只留环+核、off 零动画（第 152 轮） |
 | `run-speed` | 65 | ✅ | 在跑动画的速度跟着任务吞吐走：tok/s 怎么算（EMA 涨落不对称、不算负速度）、五档边界两侧逐条对、喂两帧 /state 看档位掉下来、档位→CSS 变量→六层真实 animation-duration、赛博皮肤也生效、换档不改布局、重开面板首屏不被 localStorage 旧快照污染、几小时的间隔不算一窗（第 152 轮后半 / 第 155·156 轮） |
@@ -365,8 +366,12 @@ node tools\test-all.mjs            全量测试（条数以 test/last-run.json �
 | `compact-row-r239` | 25 | ✅ | R239 窄版专属 CompactRow 与表头精简（先生：明确元素该显示/不该显示、行动按钮收进菜单、切换按钮不占地方）：A 层只留 sbar+dot+ttl+一条介入理由 .sub（wait 待批准·等了2h / fail 报错摘要 / run 当前活动·一句话待办 / done 留空+静态 bio-unread），B 层只留 dot+ttl+相对时间；不渲染 tok/spk/ctx/avatar/kidbtn/ptag/ans/stop/ProviderIcon/满宽特效层；允许一次/拒绝/停止这一轮收进行右键菜单；窄版表头移除 pv/rf/dock/w/x/grip、标题旁仅 1 枚 34px 范围切换钮、被移入口全在表头右键菜单；满宽一字不动，CSS 规则 <950，独占端口 9327 |
 | `no-head-r240` | 22 | ✅ | R240 窄版彻底移除整条 .head 表头（先生：按钮删了还留那么大一个脑袋占空间）：窄版不渲染 .head 及其内部全部元素，省下 44px（334.3→290.3）；范围切换以 1 枚 34px「全/本」微型钮并入单行底栏（≤34px、不溢出），菜单/拖动/双击复位/键盘入口全部迁至底栏且菜单向上弹不越界；待机胶囊与 CompactRow A/B 层、满宽表头一字不动，CSS 规则 <950，独占端口 9337 |
 | `foot-slim-r241` | 21 | ✅ | R241 窄版底栏极简紧凑化（先生：定位当前有什么用、下边太宽不够紧凑、切换按钮太板正）：窄版删「定位当前」满宽不动；底栏压薄到 24px（32→24）单行细状态带，状态计数改语义色小圆点+数字+单字短标「1跑·1等·1败」且读屏给全称；范围切换去按钮感改 20×14px「全/本」无边框无实心背景轻量微标（hover 才轻亮），保留 2 枚隐藏兼容钮；底栏右键菜单/双击复位/拖动/CompactRow/R237 待机胶囊不受影响，CSS 规则 <950，独占端口 9347 |
+| `standby-perf-r242` | 20 | ✅ | R242 窄版待机态性能优化（先生：优化窄版待机时的性能，信创弱机）：待机胶囊去 backdrop-filter 与模糊阴影改零模糊静态细描边/柔光环；待机停 30s setTick、/state 轮询对齐宿主扫描（40s，失焦仍 60s），有事/点开立刻 load 并切回 8s；待机跳过 idle-pause DOM 遍历；hook setInterval/fetch/querySelectorAll 实测基线对照，快速唤醒 ≤1.5s，点击/Esc/右键四角/readingReady/满宽不损失，CSS 规则 <950，独占端口 9357 |
+| `workspace-label-r243` | 23 | ✅ | R243/R247 窄版 A 层工作区名覆盖式小标签（先生：放后面有点low，做成小字附在对话上、打标签那样、可覆盖）：数据直取 R235 已订阅 useWorkspaces 快照 items[].title，按 sessionIds 反查 0 额外请求，sameWorkspaces 补 title 比较使改名即刷新；仅 A 层在对话行右上角绝对定位覆盖（8px、opacity .92、主题淡底圆角 4px、无边框、maxWidth 64px、允许压标题尾部、pointer-events none），B 层不显示；不撑行高、0 新增 CSS 规则，独占端口 9367 |
+| `provider-icons-r245` | 21 | ✅ | R245 窄版恢复供应商图标并补全常用品牌（先生：「窄版供应商图标不需要删除，很紧凑不占位置，帮我去magpie找到常用的供应商图标补全插件显示，特别是商汤小浣熊 和 蚂蚁数科」）：CompactRow A/B 层在 dot 后标题前恢复 12px/10px ProviderIcon（沿用现有 CSS、0 新增规则、行高不变、标题不污染）；按 magpie BRAND 与 DSH profile 真实标识补全 raccoon（商汤小浣熊）/dtmaas（蚂蚁数科）/glm/kimi/claude/gpt/hy4 共 7 枚（图标素材已由 R246 全部换成官方原图）；未知走 ?、无 model 不画、CC/MM 与已有 9 枚不变；R240–R243 与满宽不受影响，CSS 规则 949<950，独占端口 9377 |
+| `current-done-r248` | 14 | ✅ | R248 当前选中的已完成会话不消失（先生：「当前选中的已完成会话不应该消失」）：点开 >1h 未读完成行后原版自动标已读 done→idle，旧 A/B 两层都不收导致消失甚至进待机；Board ref 记录点击时/当前为 done 的会话，当前选中期间变 idle 也保留为 A 层完整行（排在 done 后、B 前、不重复），切走即释放；非当前旧完成标已读照旧消失、从未完成过的当前旧 idle 不保留（R237 待机胶囊仍触发）；0 新增 CSS，独占端口 9417 |
 
-合计 **135 组 / 2149 条断言**，跑于 2026-12-24T17:34:08.149Z。
+合计 **140 组 / 2260 条断言**，跑于 2026-12-25T06:30:52.475Z。
 <!-- TESTTABLE:END -->
 
 ## 十、任务达成有几层（第 230 轮，先生问的）
