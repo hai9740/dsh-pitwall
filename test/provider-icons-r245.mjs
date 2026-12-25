@@ -3,7 +3,7 @@
 // 真实标识依据：DSH profile cordis.patch.yml
 //   raccoon/sn-deepseek-v4-1-flash-1214 → 商汤小浣熊
 //   dtmaas/deepseek-v4.1-flash-1214     → 蚂蚁数科 DTMaaS
-// magpie BRAND 常用品牌：deepseek/glm/qwen/kimi/claude/gpt/hy4（不含 logo 资源，新图标全自绘内联 SVG）
+// R246 起 7 枚新图标全部改用 magpie / 官网官方素材（详见 docs/R246-OFFICIAL-ICONS.md）
 // 支持 PITWALL_CLIENT 指向基线 client.js 做反假对照。
 import fs from 'node:fs'
 import path from 'node:path'
@@ -222,8 +222,8 @@ try {
       && dtm.afterDot && dtm.beforeTxt && !dtm.inTtl && !dtm.inTxt && dtm.ttlText === ROWS.DTM.title
       && dtm.aria.includes('蚂蚁数科'),
     JSON.stringify(dtm && { box: dtm.imgBox, naturalW: dtm.naturalW, title: dtm.imgTitle, compact: dtm.compact, ttl: dtm.ttlText }))
-  check('3 商汤小浣熊与蚂蚁数科是两枚不同的真实 SVG（不是同一张图冒充）',
-    !!rac && !!dtm && rac.src !== dtm.src && /^data:image\/svg\+xml;base64,/.test(rac.src) && /^data:image\/svg\+xml;base64,/.test(dtm.src))
+  check('3 商汤小浣熊（magpie 官方 PNG）与蚂蚁数科（官网 SVG）是两枚不同的真实图标',
+    !!rac && !!dtm && rac.src !== dtm.src && /^data:image\/png;base64,/.test(rac.src) && /^data:image\/svg\+xml;base64,/.test(dtm.src))
   check('4 常用品牌 GLM / Kimi 在窄版 A 层均命中已解码图标且中文名正确',
     [['GLM', glm, '智谱 GLM'], ['KIMI', kimi, '月之暗面 Kimi']].every(([, r, name]) => r && r.naturalW > 0
       && r.imgTitle === name && r.imgBox.w === 12 && r.imgBox.h === 12 && r.aria.includes(name)),
