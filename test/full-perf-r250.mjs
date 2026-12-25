@@ -190,10 +190,17 @@ try {
     for (const id of arg.ids) by[id] = Object.assign({}, st.sessions.byId[id])
     by.new1 = { id: 'new1', title: 'R250 新会话', cwd: 'D:/x', updatedAt: Date.now(), blank: false, origin: 'user' }
     window.__set(ids, by, new Map(st.status))
-    await new Promise((r) => setTimeout(r, 350))
-    const card = document.querySelector('.dsh-pitwall-card[data-active="1"]')
+    await new Promise((r) => setTimeout(r, 800))
+    const card = document.querySelector('.dsh-pitwall-node[data-active="1"] .dsh-pitwall-card')
     const rows = card ? Array.from(card.querySelectorAll('.dsh-pitwall-body .dsh-pitwall-row')) : []
-    return { cardCreates: window.__r250.cardCreates, rows: rows.length, ids: rows.map((r) => r.getAttribute('data-rowid')) }
+    const activeNode = document.querySelector('.dsh-pitwall-node[data-active="1"]')
+    return {
+      cardCreates: window.__r250.cardCreates, rows: rows.length, ids: rows.map((r) => r.getAttribute('data-rowid')),
+      expanded: localStorage.getItem('dsh-pitwall:expanded'),
+      activeNode: activeNode ? { card: !!activeNode.querySelector('.dsh-pitwall-card'), rail: !!activeNode.querySelector('.dsh-pitwall-rail') } : null,
+      cards: Array.from(document.querySelectorAll('.dsh-pitwall-card')).map((c) => ({ mode: c.getAttribute('data-mode'), active: c.getAttribute('data-active'), rows: c.querySelectorAll('.dsh-pitwall-row').length })),
+      allRows: document.querySelectorAll('.dsh-pitwall-row').length,
+    }
   }, { ids: IDS })
   check('8 满宽新会话加入立即重渲染并出现在行列表',
     newSession.cardCreates >= 1 && newSession.rows === 9 && newSession.ids.includes('new1'),
@@ -207,7 +214,7 @@ try {
     const t = ids[i]; ids[i] = ids[j]; ids[j] = t
     window.__set(ids, st.sessions.byId, new Map(st.status))
     await new Promise((r) => setTimeout(r, 350))
-    const card = document.querySelector('.dsh-pitwall-card[data-active="1"]')
+    const card = document.querySelector('.dsh-pitwall-node[data-active="1"] .dsh-pitwall-card')
     const rows = card ? Array.from(card.querySelectorAll('.dsh-pitwall-body .dsh-pitwall-row')) : []
     return { cardCreates: window.__r250.cardCreates, ids: rows.map((r) => r.getAttribute('data-rowid')) }
   })
