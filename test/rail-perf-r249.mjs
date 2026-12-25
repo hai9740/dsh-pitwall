@@ -113,11 +113,11 @@ try {
   }
 
   const initial = await page.evaluate(snap)
-  check('1 源码：R249 把窄版量化口径扩到 rail（mode !== full），满宽严格比较仍在',
-    SRC.includes("boardListNarrowMode = mode !== 'full'")
+  check('1 源码：R250 起全模式量化口径（含 rail），严格函数仍保留给对照',
+    /function sameBoardList\(a, b\) \{ return sameBoardListNarrow\(a, b\) \}/.test(SRC)
       && SRC.includes('function sameBoardListNarrow(a, b)') && SRC.includes('function sameBoardListStrict(a, b)')
-      && /function sameBoardList\(a, b\) \{ return boardListNarrowMode \? sameBoardListNarrow\(a, b\) : sameBoardListStrict\(a, b\) \}/.test(SRC),
-    'rail/compact 量化，full 严格')
+      && !SRC.includes('boardListNarrowMode ='),
+    '全模式量化，strict 保留')
   check('2 真实 rail 夹具：expanded=0、当前活跃节点是 rail、无 card 活跃、8 行在隐藏列表里',
     initial.mode === 'rail' && initial.rail && initial.expanded === '0' && initial.rows === 8 && initial.dots.length > 0,
     JSON.stringify({ mode: initial.mode, rail: initial.rail, expanded: initial.expanded, rows: initial.rows, dots: initial.dots.length }))

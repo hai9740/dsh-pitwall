@@ -1169,10 +1169,9 @@ html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitw
     // title cwd updatedAt blank origin running parentId + ids 顺序）。快照对象换了但内容没变时
     // 相等函数返回 true → useSessions 的 selector 结果没变 → 整块 Board 不重渲染（流式输出时
     // 宿主每帧都发新快照，但绝大多数字段根本没变）。
-    // R244：相等函数引用保持模块级稳定（useSessions 第二参恒为 sameBoardList）；
-    // 窄版由 boardListNarrowMode 切换到 2s 桶量化口径，满宽仍走原严格口径一字不改。
-    let boardListNarrowMode = false
-    function sameBoardList(a, b) { return boardListNarrowMode ? sameBoardListNarrow(a, b) : sameBoardListStrict(a, b) }
+    // R244/R249/R250：相等函数引用保持模块级稳定（useSessions 第二参恒为 sameBoardList）；
+    // 全模式（compact / rail / full）都走 2s 桶量化口径；sameBoardListStrict 保留给对照与回归。
+    function sameBoardList(a, b) { return sameBoardListNarrow(a, b) }
     function sameBoardListStrict(a, b) { if (a === b) return true
       if (a === null || a === undefined || b === null || b === undefined) return false
       const ai = Array.isArray(a.ids) ? a.ids : []
@@ -3630,10 +3629,8 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
         if (pv !== undefined && pv !== null && pv.key !== 'none') periodTagIds.add(pk)
       }
       const mode = modeOf(expanded, vw, dock.side, sidebarEdge, widthPref, dragW, READING_RESERVE)
-      // R244/R249：同一 render 内把模式镜像给模块级稳定相等函数；满宽严格口径、窄版
-      // （compact 与 rail 折叠条）2s 桶口径；相等函数引用恒定（不新建闭包），切模式后下一拍即生效。
-      // rail 只用 updatedAt 判“是否今天”，不显示相对时间；2s 桶不会吞掉跨午夜（整点桶边界）。
-      boardListNarrowMode = mode !== 'full'
+      // R250：全模式统一 2s 桶；满宽时间标签也是分钟级，updatedAt 只影响排序/今日筛选，
+      // 跨 2s 桶立即重渲染；午夜是 2000ms 整数倍，跨午夜必跨桶。相等函数引用保持稳定。
       // R230：窄版隐藏了筛选 chip（.filters display:none），不能让满宽留下的 fail/done/today 等隐藏 filter 暗中截断四类聚焦集合；
       // 窄版 buildRows 固定按 'all' 取（scope showAll 与 search 仍照常生效），满宽照旧传 filter。
       const allRows = buildRows(list, statusMap, showAll, currentId, t, stateMap, mode === 'compact' ? 'all' : filter, demoFail, search, skipIds, orderIds.current, periodTagIds, workspaceScope)
