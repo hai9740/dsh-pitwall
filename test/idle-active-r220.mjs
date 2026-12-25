@@ -22,7 +22,7 @@ const SRC = fs.readFileSync(path.join(here, '..', 'client.js'), 'utf8')
 
 // ── ① 源码形状 ───────────────────────────────────────────────
 check('R220 activeNow 由 chipCounts 的 run/wait/fail 算', SRC.includes('const activeNow = (chipCounts.run || 0) + (chipCounts.wait || 0) + (chipCounts.fail || 0) > 0'))
-check('R220 idle effect 依赖 activeNow（活跃度一变就重跑）', SRC.includes('}, [activeNow])'))
+check('R220 idle effect 依赖 activeNow（活跃度一变就重跑；R242 追加 standby 跳过待机空转）', SRC.includes('}, [activeNow, standby])'))
 check('R220 到点先看 activeNow：真就不睡，再等一个周期', SRC.includes('const sleep = () => { if (activeNow) { timer = window.setTimeout(sleep, idleMs)'))
 
 // ── ② 运行时 ─────────────────────────────────────────────────
