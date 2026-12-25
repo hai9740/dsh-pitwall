@@ -93,6 +93,8 @@ const snap = () => {
   })
   const lastRow = rowEls.length ? rowEls[rowEls.length - 1].getBoundingClientRect() : null
   const foot = card.querySelector('.dsh-pitwall-foot')
+  const runbar = card.querySelector('[data-r253-runbar]')
+  const tail = runbar || foot
   const body = card.querySelector('.dsh-pitwall-body')
   const quiet = card.querySelector('.dsh-pitwall-quiet')
   return {
@@ -106,7 +108,7 @@ const snap = () => {
     rows,
     ids: rows.map((r) => r.id),
     groups: card.querySelectorAll('.dsh-pitwall-group').length,
-    gapFootLastRow: foot && lastRow ? +(foot.getBoundingClientRect().top - lastRow.bottom).toFixed(1) : null,
+    gapFootLastRow: tail && lastRow ? +(tail.getBoundingClientRect().top - lastRow.bottom).toFixed(1) : null,
     footH: foot ? +foot.getBoundingClientRect().height.toFixed(1) : 0,
     quietText: quiet ? quiet.textContent : null,
     hasEmpty: !!card.querySelector('.dsh-pitwall-empty'),

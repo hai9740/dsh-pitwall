@@ -159,6 +159,7 @@ const PURPOSE = {
   'full-perf-r250': 'R250 满宽模式也按 2 秒桶去抖（继续优化性能与流畅度）：R244 只给 compact、R249 扩到 rail，满宽仍严格导致 40 次同桶流式快照重渲染 40 次；满宽时间标签同为分钟级、updatedAt 只影响排序/今日筛选且午夜对齐 2s 桶，现全模式统一量化、strict 保留对照。实测满宽重渲染 40→1、节点创建 80→2、DOM 变更 0；标题/跨桶/状态/新会话/顺序真变仍立即刷新，R244/R249 断言同步，0 新 CSS，独占端口 9437',
   'workspace-perf-r251': 'R251 workspace 比较器只比较 Board 真正使用的字段（继续优化性能与流畅度）：Board 只用 items 的 workspaceId/defaultEnvironmentId/path/title/sessionIds 与 environments 的 environmentId/resources，却严格比较 updatedAt/state/phase/error/archived/pinned，宿主刷新这些未使用字段也会整块重渲染。现忽略未使用字段、保留使用字段严格比较：20 次未使用字段刷新 Board 重渲染 10→0，title/sessionIds/resources 真变仍立即刷新；真实 useWorkspaces 注入实测，0 新 CSS，独占端口 9447',
   'workspace-colors-r252': 'R252 窄版每个工作区按多色色盘染色（先生：「用一个种类很多的色系，给窄版每个工作区染色」）：360 色相 × 3 明度档 = 1080 种稳定颜色，按 workspaceId 哈希（缺失回退 path/title，改名不变色）；A/B 行 1px 同色左边框 + 极淡同色底（非皮肤 --pw-tint-soft、皮肤 --bio-row/--bio-row-hover，不改 padding/行高），A 层标签同色淡底+彩色文字，B 层无标签但有左条/底色，无工作区行不染色；8 工作区 8 色、A/B 同色、深浅主题实测，0 新 CSS/0 额外请求，独占端口 9457',
+  'run-metrics-r253': 'R253 窄版在跑指标带（先生：「窄版下方还是有空间，可以放当前在跑的对话的子智能体数，放token速度和首字速度，还有总token数，合理优化各控件布局和元素形式」）：只在 compact 且有在跑行时、列表与 24px 底栏之间显示 20px 指标带；当前会话在跑优先否则第一枚在跑行；子智能体 total、token 速度（两次 /state total 差算）、首字 TTFT（firstTokenAt-startedAt）、总 token；缺数据 —/0 不写假 0；底栏/行高/CSS 949 不动，0 新请求，独占端口 9467',
 }
 const lines = []
 lines.push('## 测试清单（自动生成）')

@@ -161,6 +161,7 @@ try {
       cardHasTitle: card ? card.textContent.includes('看板') : false,
       hasFoot: !!foot,
       footH: fr ? +fr.height.toFixed(1) : null,
+      runbarH: card ? (() => { const b = card.querySelector('[data-r253-runbar]'); return b ? +b.getBoundingClientRect().height.toFixed(1) : 0 })() : 0,
       footWrap: foot ? getComputedStyle(foot).flexWrap : null,
       footOverflow: foot ? foot.scrollWidth - foot.clientWidth : null,
       footText: foot ? foot.textContent.replace(/\s+/g, ' ').trim() : '',
@@ -253,10 +254,11 @@ try {
   check('4 窄版彻底不渲染 .dsh-pitwall-head 及全部表头内部元素，标题「看板」不在表头位置',
     s.hasHead === false && s.headSelectors.length === 0 && !s.cardHasTitle,
     JSON.stringify({ hasHead: s.hasHead, selectors: s.headSelectors, cardHasTitle: s.cardHasTitle }))
-  const savedPx = R239_BASE_H > 0 ? +(R239_BASE_H - s.cardH).toFixed(1) : null
-  check('5 窄版卡片高度比 R239 实测显著省高（R240 省 44px，R241 再省 8px，共约 52px）',
+  // R253 在跑指标带是新增内容（20px），比较省高时加回，避免把新功能高度误算成表头没省掉。
+  const savedPx = R239_BASE_H > 0 ? +(R239_BASE_H - s.cardH + (s.runbarH || 0)).toFixed(1) : null
+  check('5 窄版卡片高度比 R239 实测显著省高（R240 省 44px，R241 再省 8px，共约 52px；R253 指标带另计）',
     R239_BASE_H === 0 ? true : (savedPx >= 36 && savedPx <= 56),
-    `R239=${R239_BASE_H}px → R241=${s.cardH}px，省下 ${savedPx}px`)
+    `R239=${R239_BASE_H}px → R241 card=${s.cardH}px + runbar=${s.runbarH || 0}px，省下 ${savedPx}px`)
 
   // ── 3. 单行底栏 + 微型范围切换钮与持久化 ────────────────────────────────────────
   check('6 窄版底栏存在、单行不换行、≤34px、264px 内不溢出',

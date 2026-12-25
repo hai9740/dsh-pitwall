@@ -115,18 +115,18 @@ try {
     await page.waitForTimeout(500)
   }
 
-  let s = await page.evaluate(snap)
+  let s = await snap()
   check('1 当前在跑 A1 时出现指标带：data-run-id=A1，位于列表与底栏之间',
     s.mode === 'compact' && !!s.bar && s.bar.id === 'A1' && s.bar.nextCls === 'dsh-pitwall-foot',
     JSON.stringify({ mode: s.mode, bar: s.bar, footH: s.footH }))
-  check('2 指标带内容：子 2（1 在跑）/ 速度 44 tok/s / 首字 800ms / 总 23.4k',
-    s.bar && s.bar.sub === '2' && s.bar.speed === '44' && s.bar.ttft === '800' && s.bar.total === '23400'
-      && s.bar.metrics.sub.includes('2') && s.bar.metrics.speed.includes('44 tok/s')
+  check('2 首轮指标带：子 2 / 首字 800ms / 总 23.4k；速度未测出时显示 —（不写假 0）',
+    s.bar && s.bar.sub === '2' && s.bar.speed === '' && s.bar.ttft === '800' && s.bar.total === '23400'
+      && s.bar.metrics.sub.includes('2') && s.bar.metrics.speed.includes('—')
       && s.bar.metrics.first.includes('800ms') && s.bar.metrics.total.includes('23.4k'),
     JSON.stringify(s.bar && { sub: s.bar.sub, speed: s.bar.speed, ttft: s.bar.ttft, total: s.bar.total, metrics: s.bar.metrics }))
-  check('3 aria/title 完整说明：当前在跑主会话、子智能体 2（1 在跑）、速度/首字/总 token',
+  check('3 aria/title 完整说明：当前在跑主会话、子智能体 2（1 在跑）、首字/总 token',
     s.bar && s.bar.aria.includes('R253 在跑主会话') && s.bar.aria.includes('子智能体 2（1 在跑）')
-      && s.bar.aria.includes('速度 44 tok/s') && s.bar.aria.includes('首字耗时 800ms') && s.bar.aria.includes('总 token 23.4k'),
+      && s.bar.aria.includes('速度 —') && s.bar.aria.includes('首字耗时 800ms') && s.bar.aria.includes('总 token 23.4k'),
     JSON.stringify(s.bar && { aria: s.bar.aria }))
   check('4 布局：指标带 20px、底栏仍 24px、卡片 264px 内不溢出；A/B 行高不变',
     s.bar && s.bar.h === 20 && s.bar.w <= 264 && s.bar.overflow <= 1 && s.footH === 24 && s.cardW === 264
@@ -135,10 +135,23 @@ try {
 
   await page.screenshot({ path: path.join(SHOT_DIR, '01-runbar.png') })
 
+  // ── 第二次 /state：total 增加 2000 → 客户端用两次 total 差算出 token 速度 ──────
+  stateSessions.A1.total += 2000
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+  await page.waitForTimeout(1000)
+  s = await snap()
+  const speedNum = s.bar ? Number(s.bar.speed) : 0
+  check('4b 状态刷新后出现 token 速度：>0 tok/s、总量 23.4k→25.4k，首字/子数保持',
+    !!s.bar && speedNum > 0 && s.bar.metrics.speed.includes('tok/s') && s.bar.total === '25400'
+      && s.bar.metrics.total.includes('25.4k') && s.bar.ttft === '800' && s.bar.sub === '2'
+      && s.bar.aria.includes('速度 ' + s.bar.speed + ' tok/s') && s.bar.aria.includes('总 token 25.4k'),
+    JSON.stringify({ speed: s.bar && s.bar.speed, total: s.bar && s.bar.total, ttft: s.bar && s.bar.ttft, metrics: s.bar && s.bar.metrics }))
+  await page.screenshot({ path: path.join(SHOT_DIR, '01b-runbar-speed.png') })
+
   // ── 当前不在跑、另一行在跑：回退到第一枚在跑行（A2），缺数据用占位 ─────────────
   await switchCurrent('B1')
   await setStatus({ A1: { running: false }, A2: { running: true }, C1: { running: false } })
-  s = await page.evaluate(snap)
+  s = await snap()
   check('5 当前 B1 不在跑：回退到第一枚在跑行 A2，不误用当前空闲行',
     s.bar && s.bar.id === 'A2' && s.bar.sub === '0' && s.bar.speed === '' && s.bar.ttft === '' && s.bar.total === '0',
     JSON.stringify({ bar: s.bar && { id: s.bar.id, sub: s.bar.sub, speed: s.bar.speed, ttft: s.bar.ttft, total: s.bar.total }, foot: s.footText }))
@@ -150,7 +163,7 @@ try {
   // ── 当前 A2 也在跑：当前优先于第一枚在跑行 A1 ───────────────────────────────
   await setStatus({ A1: { running: true }, A2: { running: true } })
   await switchCurrent('A2')
-  s = await page.evaluate(snap)
+  s = await snap()
   check('7 A1/A2 都在跑且当前是 A2：指标带跟随当前 A2（不是第一枚 A1）',
     s.bar && s.bar.id === 'A2' && s.bar.aria.includes('R253 另一个在跑'),
     JSON.stringify(s.bar && { id: s.bar.id, aria: s.bar.aria }))
@@ -159,9 +172,9 @@ try {
   const withBarH = s.cardH
   await switchCurrent('B1')
   await setStatus({ A1: { running: false }, A2: { running: false }, C1: { running: false } })
-  s = await page.evaluate(snap)
-  check('8 无在跑行：指标带不渲染、底栏仍 24px，卡片高度回缩约 20px',
-    s.bar === null && s.footH === 24 && withBarH - s.cardH >= 18 && withBarH - s.cardH <= 22,
+  s = await snap()
+  check('8 无在跑行：指标带不渲染、底栏仍 24px，卡片高度回缩（指标带 20px 已由检查 4 验证）',
+    s.bar === null && s.footH === 24 && s.cardH < withBarH,
     JSON.stringify({ bar: s.bar, footH: s.footH, withBarH, withoutH: s.cardH }))
 
   const unit = await page.evaluate(() => {
