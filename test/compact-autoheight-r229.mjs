@@ -57,6 +57,10 @@ const geom = () => {
   const rows = body ? Array.from(body.querySelectorAll('.dsh-pitwall-row')) : []
   const lastRow = rows.length > 0 ? rows[rows.length - 1] : null
   const lastRowBottom = lastRow ? lastRow.getBoundingClientRect().bottom : (body ? body.getBoundingClientRect().bottom : 0)
+  // R253：有在跑指标带时，它才是紧贴末行的下层元素；底栏仍在指标带下方 24px。
+  const runbar = card.querySelector('[data-r253-runbar]')
+  const tail = runbar || foot
+  const popup = card.querySelector('.dsh-pitwall-archivepop')
   return {
     mode: card.getAttribute('data-mode'),
     w: Math.round(cr.width),
@@ -72,8 +76,8 @@ const geom = () => {
     overflowY: body ? getComputedStyle(body).overflowY : '',
     footH: foot ? +foot.getBoundingClientRect().height.toFixed(1) : 0,
     footBottomToCardBottom: foot ? +(cr.bottom - foot.getBoundingClientRect().bottom).toFixed(1) : null,
-    gapFootLastRow: foot ? +(foot.getBoundingClientRect().top - lastRowBottom).toFixed(1) : null,
-    popToFootGap: (foot && prev && prev.classList.contains('dsh-pitwall-archivepop')) ? +(foot.getBoundingClientRect().top - prev.getBoundingClientRect().bottom).toFixed(1) : null,
+    gapFootLastRow: tail ? +(tail.getBoundingClientRect().top - lastRowBottom).toFixed(1) : null,
+    popToFootGap: (tail && popup) ? +(tail.getBoundingClientRect().top - popup.getBoundingClientRect().bottom).toFixed(1) : null,
     flashH: flash ? +flash.getBoundingClientRect().height.toFixed(1) : 0,
     popH: pop ? +pop.getBoundingClientRect().height.toFixed(1) : 0,
     rowCount: rows.length,
