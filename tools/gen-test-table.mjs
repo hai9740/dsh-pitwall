@@ -157,6 +157,7 @@ const PURPOSE = {
   'client-perf-r244': 'R244 纯客户端深度性能优化（先生：「针对 dsh0.4 最新版，深度优化插件性能」，只动客户端不动 index.js/不整体重启；R242 待机专项不回退）：窄版 useSessions 相等函数按 mode 选 2s 桶量化 updatedAt（满宽严格口径一字不改、相等函数引用稳定），流式 40 次同桶快照 Board 重渲染 41→1 次、DOM 变更 163→1 条；侧栏兜底轮询 10s→20s 且待机停、place 依赖 17→15、applyWidth 依赖 7→5 且值未变不写；真变必刷新（标题/跨桶/phase/新会话/顺序）、B 层 1h 边界与时间标签、满宽行为、R242 待机收益、四角/缩放、跨标签页 storage 同步全实测，CSS 规则 949<950，独占端口 9387',
   'rail-perf-r249': 'R249 rail 折叠窄条流式去抖（继续优化性能与流畅度）：rail 只用 updatedAt 判今天、不显示相对时间，却仍走满宽严格比较；40 次同 2s 桶流式快照触发 40 次 rail 重渲染/80 次节点创建。把 R244 的窄版 2s 桶口径从 compact 扩到 rail（mode !== full），实测重渲染 40→1、节点创建 80→2；满宽严格不动，标题/跨桶/状态/新会话/顺序真变仍立即刷新，0 offsetWidth/0 请求/0 新 CSS，独占端口 9427',
   'full-perf-r250': 'R250 满宽模式也按 2 秒桶去抖（继续优化性能与流畅度）：R244 只给 compact、R249 扩到 rail，满宽仍严格导致 40 次同桶流式快照重渲染 40 次；满宽时间标签同为分钟级、updatedAt 只影响排序/今日筛选且午夜对齐 2s 桶，现全模式统一量化、strict 保留对照。实测满宽重渲染 40→1、节点创建 80→2、DOM 变更 0；标题/跨桶/状态/新会话/顺序真变仍立即刷新，R244/R249 断言同步，0 新 CSS，独占端口 9437',
+  'workspace-perf-r251': 'R251 workspace 比较器只比较 Board 真正使用的字段（继续优化性能与流畅度）：Board 只用 items 的 workspaceId/defaultEnvironmentId/path/title/sessionIds 与 environments 的 environmentId/resources，却严格比较 updatedAt/state/phase/error/archived/pinned，宿主刷新这些未使用字段也会整块重渲染。现忽略未使用字段、保留使用字段严格比较：20 次未使用字段刷新 Board 重渲染 10→0，title/sessionIds/resources 真变仍立即刷新；真实 useWorkspaces 注入实测，0 新 CSS，独占端口 9447',
 }
 const lines = []
 lines.push('## 测试清单（自动生成）')

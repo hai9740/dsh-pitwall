@@ -1259,11 +1259,11 @@ html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitw
       for (let i = 0; i < aa.length; i += 1) if (aa[i] !== bb[i]) return false
       return true
     }
+    // R251：Board 只读 items（workspaceId/defaultEnvironmentId/path/title/sessionIds）与 environments
+    // （environmentId/resources kind/path）；宿主缓存字段 updatedAt、生命周期 state/phase/error、
+    // archivedSessionIds/pinnedSessionIds 不参与渲染，忽略它们，避免宿主刷新这些字段时绕过 sessions 去抖。
     function sameWorkspaces(a, b) { if (a === b) return true
       if (a === null || a === undefined || b === null || b === undefined) return false
-      if (a.state !== b.state || a.phase !== b.phase || a.error !== b.error) return false
-      if (!sameWorkspaceIds(a.archivedSessionIds, b.archivedSessionIds)) return false
-      if (!sameWorkspaceIds(a.pinnedSessionIds, b.pinnedSessionIds)) return false
       const ai = Array.isArray(a.items) ? a.items : []
       const bi = Array.isArray(b.items) ? b.items : []
       if (ai.length !== bi.length) return false
@@ -1271,7 +1271,7 @@ html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitw
         if (x === y) continue
         if (x === null || x === undefined || y === null || y === undefined) return false
         if (x.workspaceId !== y.workspaceId || x.defaultEnvironmentId !== y.defaultEnvironmentId
-          || x.path !== y.path || x.updatedAt !== y.updatedAt
+          || x.path !== y.path
           || x.title !== y.title
           || !sameWorkspaceIds(x.sessionIds, y.sessionIds)) return false
       }
@@ -1281,7 +1281,7 @@ html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitw
         for (let i = 0; i < ae.length; i += 1) { const x = ae[i]; const y = be[i]
           if (x === y) continue
           if (x === null || x === undefined || y === null || y === undefined) return false
-          if (x.environmentId !== y.environmentId || x.updatedAt !== y.updatedAt) return false
+          if (x.environmentId !== y.environmentId) return false
           const xr = Array.isArray(x.resources) ? x.resources : []
           const yr = Array.isArray(y.resources) ? y.resources : []
           if (xr.length !== yr.length) return false
