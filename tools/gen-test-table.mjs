@@ -153,6 +153,7 @@ const PURPOSE = {
   'workspace-label-r243': 'R243/R247 窄版 A 层工作区名覆盖式小标签（先生：放后面有点low，做成小字附在对话上、打标签那样、可覆盖）：数据直取 R235 已订阅 useWorkspaces 快照 items[].title，按 sessionIds 反查 0 额外请求，sameWorkspaces 补 title 比较使改名即刷新；仅 A 层在对话行右上角绝对定位覆盖（8px、opacity .92、主题淡底圆角 4px、无边框、maxWidth 64px、允许压标题尾部、pointer-events none），B 层不显示；不撑行高、0 新增 CSS 规则，独占端口 9367',
   'provider-icons-r245': 'R245 窄版恢复供应商图标并补全常用品牌（先生：「窄版供应商图标不需要删除，很紧凑不占位置，帮我去magpie找到常用的供应商图标补全插件显示，特别是商汤小浣熊 和 蚂蚁数科」）：CompactRow A/B 层在 dot 后标题前恢复 12px/10px ProviderIcon（沿用现有 CSS、0 新增规则、行高不变、标题不污染）；按 magpie BRAND 与 DSH profile 真实标识补全 raccoon（商汤小浣熊）/dtmaas（蚂蚁数科）/glm/kimi/claude/gpt/hy4 共 7 枚（图标素材已由 R246 全部换成官方原图）；未知走 ?、无 model 不画、CC/MM 与已有 9 枚不变；R240–R243 与满宽不受影响，CSS 规则 949<950，独占端口 9377',
   'official-icons-r246': 'R246 改用官方供应商图标（先生：R245 自绘错误，必须用官方的）：raccoon=magpie CHANNEL_LOGOS.raccoon 官方 96x96 PNG（xiaohuanxiong.com）；dtmaas=蚂蚁数科官网 favicon SVG（AntGroup 官方渐变）；glm/hy4=magpie free-tokens zhipu-color/hunyuan-color 官方 SVG；kimi/claude/gpt=magpie 模型图标官方路径（仅 currentColor 固定为可读色）。纯离线字节 SHA-256 校验，原有 9 枚与映射不动，CSS 949<950。',
+  'current-done-r248': 'R248 当前选中的已完成会话不消失（先生：「当前选中的已完成会话不应该消失」）：点开 >1h 未读完成行后原版自动标已读 done→idle，旧 A/B 两层都不收导致消失甚至进待机；Board ref 记录点击时/当前为 done 的会话，当前选中期间变 idle 也保留为 A 层完整行（排在 done 后、B 前、不重复），切走即释放；非当前旧完成标已读照旧消失、从未完成过的当前旧 idle 不保留（R237 待机胶囊仍触发）；0 新增 CSS，独占端口 9417',
 }
 const lines = []
 lines.push('## 测试清单（自动生成）')

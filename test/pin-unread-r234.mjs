@@ -152,8 +152,8 @@ check('R234 中英文字典齐备（菜单文案按状态诚实）',
 check('R234 行菜单走 markSessions([menu.rowId], !menuRowUnread) 且未同步原生 disabled',
   SRC.includes('markSessions([menu.rowId], !menuRowUnread)') && SRC.includes('disabled: !readingReady')
   && SRC.includes("title: readingReady ? undefined : t('readingSyncing')"))
-check('R234 不新增 CSS 规则（沿用 .menu > button 样式，未改 compactTierRows/shouldCompactRow 语义）',
-  !SRC.includes('menu-mark-unread') && SRC.includes('function compactTierRows(rows, nowMs)') && SRC.includes('function shouldCompactRow(row, narrow)'))
+check('R234 不新增 CSS 规则（沿用 .menu > button 样式；R248 起 compactTierRows 仅追加可选 keepCurrentDoneId，默认语义不变）',
+  !SRC.includes('menu-mark-unread') && SRC.includes('function compactTierRows(rows, nowMs, keepCurrentDoneId)') && SRC.includes('function shouldCompactRow(row, narrow)'))
 
 // ── 场景 1：满宽行右键菜单 → 已读会话标为未读 → 原版未读视觉同步 ──────────────────
 const f = await openWith({ ls: fullLs, width: 1100, height: 820, inject: {}, ids: ['c1', 'u1'], byId, status: { u1: { completionUnread: true } } })
