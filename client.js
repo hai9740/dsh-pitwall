@@ -3630,9 +3630,10 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
         if (pv !== undefined && pv !== null && pv.key !== 'none') periodTagIds.add(pk)
       }
       const mode = modeOf(expanded, vw, dock.side, sidebarEdge, widthPref, dragW, READING_RESERVE)
-      // R244：同一 render 内把模式镜像给模块级稳定相等函数；满宽严格口径、窄版 2s 桶口径，
-      // 相等函数引用恒定（不新建闭包），切模式后下一拍即生效。
-      boardListNarrowMode = mode === 'compact'
+      // R244/R249：同一 render 内把模式镜像给模块级稳定相等函数；满宽严格口径、窄版
+      // （compact 与 rail 折叠条）2s 桶口径；相等函数引用恒定（不新建闭包），切模式后下一拍即生效。
+      // rail 只用 updatedAt 判“是否今天”，不显示相对时间；2s 桶不会吞掉跨午夜（整点桶边界）。
+      boardListNarrowMode = mode !== 'full'
       // R230：窄版隐藏了筛选 chip（.filters display:none），不能让满宽留下的 fail/done/today 等隐藏 filter 暗中截断四类聚焦集合；
       // 窄版 buildRows 固定按 'all' 取（scope showAll 与 search 仍照常生效），满宽照旧传 filter。
       const allRows = buildRows(list, statusMap, showAll, currentId, t, stateMap, mode === 'compact' ? 'all' : filter, demoFail, search, skipIds, orderIds.current, periodTagIds, workspaceScope)
