@@ -1,4 +1,4 @@
-// R243 — 窄版 A 层标题行尾显示工作区名极淡微标（独占端口 9367）
+// R243/R247 — 窄版 A 层对话行上覆盖式工作区名小标签（独占端口 9367）
 // 先生原话：「以合适的元素形式在窄版的对话上显示工作区名」，选型「标题行尾极淡微标」。
 // 数据来源：R235 已订阅的 useWorkspaces 快照 items[].title，按 sessionIds 反查，0 额外请求。
 // 支持 PITWALL_CLIENT 指向基线 client.js 做反假对照。
@@ -178,6 +178,8 @@ try {
       const ws = el.querySelector('.dsh-pitwall-wslabel')
       const wcs = ws ? getComputedStyle(ws) : null
       const wrect = ws ? ws.getBoundingClientRect() : null
+      const rowrect = el.getBoundingClientRect()
+      const ttlrect = ttl ? ttl.getBoundingClientRect() : null
       return {
         id: el.getAttribute('data-rowid'),
         phase: el.getAttribute('data-phase'),
@@ -189,6 +191,8 @@ try {
         subDisplay: sub ? getComputedStyle(sub).display : null,
         ttlText: ttl ? ttl.textContent : '',
         ttlW: ttl ? +ttl.getBoundingClientRect().width.toFixed(1) : -1,
+        rowRect: { left: +rowrect.left.toFixed(1), top: +rowrect.top.toFixed(1), right: +rowrect.right.toFixed(1), bottom: +rowrect.bottom.toFixed(1) },
+        ttlRect: ttlrect ? { left: +ttlrect.left.toFixed(1), top: +ttlrect.top.toFixed(1), right: +ttlrect.right.toFixed(1), bottom: +ttlrect.bottom.toFixed(1) } : null,
         timeText: (el.querySelector('.dsh-pitwall-time') || {}).textContent || '',
         hasSbar: !!el.querySelector('.dsh-pitwall-sbar'),
         hasDot: !!el.querySelector('.dsh-pitwall-dot'),
@@ -203,6 +207,8 @@ try {
           fontSize: wcs.fontSize, opacity: wcs.opacity, color: wcs.color,
           borderWidth: wcs.borderTopWidth + '/' + wcs.borderRightWidth + '/' + wcs.borderBottomWidth + '/' + wcs.borderLeftWidth,
           background: wcs.backgroundColor, maxWidth: wcs.maxWidth,
+          position: wcs.position, pointerEvents: wcs.pointerEvents, borderRadius: wcs.borderRadius, padding: wcs.padding,
+          left: +wrect.left.toFixed(1), top: +wrect.top.toFixed(1), right: +wrect.right.toFixed(1), bottom: +wrect.bottom.toFixed(1),
           width: +wrect.width.toFixed(1), maxH: +wrect.height.toFixed(1),
           overflow: wcs.overflow, textOverflow: wcs.textOverflow,
           whiteSpace: wcs.whiteSpace, flex: wcs.flex, marginLeft: wcs.marginLeft,
@@ -242,26 +248,35 @@ try {
   const aIds = ['W_WAIT', 'A_FAIL', 'A_RUN', 'A_DONE']
   const bIds = ['B_12', 'B_59']
 
-  check('1 A 层四类行标题行尾都出现 .dsh-pitwall-wslabel（在 .ttlrow 内、紧跟 .ttl 之后）',
+  check('1 A 层四类行都出现覆盖式 .dsh-pitwall-wslabel（绝对定位、仍挂在 .ttlrow 内）',
     aIds.every((id) => byRow[id] && byRow[id].ws && byRow[id].ws.parentCls === 'dsh-pitwall-ttlrow'
-      && byRow[id].ws.prevCls === 'dsh-pitwall-ttl'),
+      && byRow[id].ws.position === 'absolute' && byRow[id].ws.prevCls === 'dsh-pitwall-ttl'),
     JSON.stringify(aIds.map((id) => byRow[id] && byRow[id].ws && byRow[id].ws.prevCls)))
   const wStyle = byRow.A_RUN && byRow.A_RUN.ws
-  check('2 微标 computed 实测：8.5px / opacity .62 / 淡灰主题色 / 无边框无底色 / ≤54px',
-    !!wStyle && wStyle.fontSize === '8.5px' && Math.abs(Number(wStyle.opacity) - 0.62) < 0.001
+  check('2 覆盖标签 computed 实测：8px / opacity .92 / 淡灰主题色 / 无边框 / 主题淡底小标签 / ≤64px / 圆角 4px',
+    !!wStyle && wStyle.fontSize === '8px' && Math.abs(Number(wStyle.opacity) - 0.92) < 0.001
       && wStyle.color === s.secondaryRgb && /^0px(\/0px){3}$/.test(wStyle.borderWidth)
-      && (wStyle.background === 'rgba(0, 0, 0, 0)' || wStyle.background === 'transparent')
-      && wStyle.maxWidth === '54px' && wStyle.width <= 54.5 && wStyle.maxH <= 12,
-    JSON.stringify(wStyle && { fontSize: wStyle.fontSize, opacity: wStyle.opacity, color: wStyle.color, secondary: s.secondaryRgb, border: wStyle.borderWidth, bg: wStyle.background, maxWidth: wStyle.maxWidth, width: wStyle.width, maxH: wStyle.maxH }))
-  check('3 微标无按钮感：nowrap / ellipsis / flex none / 无 aria-hidden 无 aria-label',
-    !!wStyle && wStyle.whiteSpace === 'nowrap' && wStyle.textOverflow === 'ellipsis'
-      && wStyle.overflow === 'hidden' && /^none$|^0 1 auto$|^0 0 auto$/.test(wStyle.flex)
-      && wStyle.ariaHidden === null && wStyle.ariaLabel === null,
-    JSON.stringify(wStyle && { whiteSpace: wStyle.whiteSpace, overflow: wStyle.overflow, textOverflow: wStyle.textOverflow, flex: wStyle.flex, ariaHidden: wStyle.ariaHidden, ariaLabel: wStyle.ariaLabel }))
+      && wStyle.background !== 'rgba(0, 0, 0, 0)' && wStyle.background !== 'transparent'
+      && wStyle.maxWidth === '64px' && wStyle.width <= 64.5 && wStyle.maxH <= 16
+      && wStyle.borderRadius === '4px',
+    JSON.stringify(wStyle && { fontSize: wStyle.fontSize, opacity: wStyle.opacity, color: wStyle.color, secondary: s.secondaryRgb, border: wStyle.borderWidth, bg: wStyle.background, maxWidth: wStyle.maxWidth, width: wStyle.width, maxH: wStyle.maxH, radius: wStyle.borderRadius }))
+  const overlapWs = byRow.W_WAIT && byRow.W_WAIT.ws
+  const overlapTtl = byRow.W_WAIT && byRow.W_WAIT.ttlRect
+  const overlapRow = byRow.W_WAIT && byRow.W_WAIT.rowRect
+  check('3 覆盖式标签无按钮感：nowrap/ellipsis/pointer-events none/无 aria-hidden 与 aria-label，且确实叠在标题区上、不出行界',
+    !!wStyle && !!overlapWs && wStyle.whiteSpace === 'nowrap' && wStyle.textOverflow === 'ellipsis'
+      && wStyle.overflow === 'hidden' && wStyle.pointerEvents === 'none'
+      && wStyle.ariaHidden === null && wStyle.ariaLabel === null
+      && !!overlapTtl && !!overlapRow
+      && overlapWs.left < overlapTtl.right && overlapWs.right > overlapTtl.left
+      && overlapWs.top < overlapTtl.bottom && overlapWs.bottom > overlapTtl.top
+      && overlapWs.left >= overlapRow.left && overlapWs.right <= overlapRow.right
+      && overlapWs.top >= overlapRow.top && overlapWs.bottom <= overlapRow.bottom,
+    JSON.stringify(wStyle && { whiteSpace: wStyle.whiteSpace, overflow: wStyle.overflow, textOverflow: wStyle.textOverflow, pointerEvents: wStyle.pointerEvents, ariaHidden: wStyle.ariaHidden, ariaLabel: wStyle.ariaLabel, ws: overlapWs && { l: overlapWs.left, t: overlapWs.top, r: overlapWs.right, b: overlapWs.bottom }, ttl: overlapTtl, row: overlapRow }))
   check('4 短工作区名原样显示不截断', !!byRow.A_RUN.ws && byRow.A_RUN.ws.text === SHORT_NAME && !byRow.A_RUN.ws.text.includes('…'), byRow.A_RUN.ws && byRow.A_RUN.ws.text)
   const longWs = byRow.W_WAIT.ws
-  check('5 长工作区名（>6 字）截断为 6 字 + …，宽度 ≤54px',
-    !!longWs && longWs.text === LONG_NAME.slice(0, 6) + '…' && longWs.width <= 54.5,
+  check('5 长工作区名（>6 字）截断为 6 字 + …，覆盖标签宽度 ≤64px',
+    !!longWs && longWs.text === LONG_NAME.slice(0, 6) + '…' && longWs.width <= 64.5,
     JSON.stringify(longWs && { text: longWs.text, width: longWs.width, clientW: longWs.clientW, scrollW: longWs.scrollW }))
   check('6 长名 hover title 给完整名，行 aria-label 含完整名且只念一次，行 hover title 也含完整名',
     !!longWs && longWs.title === LONG_NAME
