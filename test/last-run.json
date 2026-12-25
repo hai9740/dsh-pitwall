@@ -1,7 +1,7 @@
 {
-  "at": "2026-12-24T17:34:08.149Z",
-  "groups": 135,
-  "pass": 2149,
+  "at": "2026-12-25T06:30:52.475Z",
+  "groups": 140,
+  "pass": 2260,
   "perGroup": [
     {
       "name": "toc-halfbroken",
@@ -30,7 +30,7 @@
     },
     {
       "name": "doc-health",
-      "pass": 13,
+      "pass": 12,
       "ok": true
     },
     {
@@ -146,6 +146,11 @@
     {
       "name": "compat-dsh-04",
       "pass": 13,
+      "ok": true
+    },
+    {
+      "name": "official-icons-r246",
+      "pass": 32,
       "ok": true
     },
     {
@@ -325,7 +330,7 @@
     },
     {
       "name": "provider-icon",
-      "pass": 28,
+      "pass": 30,
       "ok": true
     },
     {
@@ -676,6 +681,26 @@
     {
       "name": "foot-slim-r241",
       "pass": 21,
+      "ok": true
+    },
+    {
+      "name": "standby-perf-r242",
+      "pass": 20,
+      "ok": true
+    },
+    {
+      "name": "workspace-label-r243",
+      "pass": 23,
+      "ok": true
+    },
+    {
+      "name": "provider-icons-r245",
+      "pass": 21,
+      "ok": true
+    },
+    {
+      "name": "current-done-r248",
+      "pass": 14,
       "ok": true
     }
   ]
