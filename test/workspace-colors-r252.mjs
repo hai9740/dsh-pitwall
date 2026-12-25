@@ -1,0 +1,232 @@
+// R252 — 窄版每个工作区按多色色盘染色（独占端口 9457）
+// 先生原话：「用一个种类很多的色系，给窄版每个工作区染色。」
+// 360 色相 × 3 明度档 = 1080 种稳定颜色，按 workspaceId 哈希；A/B 行同色左条 + 极淡同色底，
+// A 层覆盖标签同色淡底 + 彩色文字；无工作区行保持原样。
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { startServer, launch, FIXTURES } from './harness.mjs'
+
+const PORT = Number(process.env.R252_PORT || 9457)
+const SHOT_DIR = process.env.R252_SHOTS || path.join(process.env.TEMP || process.env.TMP || '.', 'r252-shots')
+const HERE = path.dirname(fileURLToPath(import.meta.url))
+const CLIENT_PATH = process.env.PITWALL_CLIENT || fileURLToPath(new URL('../client.js', import.meta.url))
+const SRC = fs.readFileSync(CLIENT_PATH, 'utf8')
+const NOW = Date.now()
+const M = 60000
+let passed = 0
+let failed = 0
+const check = (name, ok, detail) => {
+  if (ok) { passed += 1; console.log('✓ ' + name + (detail ? '  — ' + detail : '')) }
+  else { failed += 1; console.log('✗ ' + name + (detail ? '  — ' + detail : '')) }
+}
+
+const ids = ['A1', 'A2', 'B1', 'B2', 'ORPHAN']
+const byId = {
+  A1: { id: 'A1', title: 'R252 在跑 A1', cwd: 'D:/r252/w1', updatedAt: NOW - 2 * M, blank: false, origin: 'user' },
+  A2: { id: 'A2', title: 'R252 等我 A2', cwd: 'D:/r252/w2', updatedAt: NOW - 5 * M, blank: false, origin: 'user' },
+  B1: { id: 'B1', title: 'R252 动态 B1', cwd: 'D:/r252/w1', updatedAt: NOW - 12 * M, blank: false, origin: 'user' },
+  B2: { id: 'B2', title: 'R252 动态 B2', cwd: 'D:/r252/w2', updatedAt: NOW - 30 * M, blank: false, origin: 'user' },
+  ORPHAN: { id: 'ORPHAN', title: 'R252 无工作区', cwd: 'D:/r252/orphan', updatedAt: NOW - 3 * M, blank: false, origin: 'user' },
+}
+const statusSeed = [
+  ['A1', { running: true }],
+  ['A2', { pendingInteraction: { kind: 'approval', answerable: true, key: 'r252-approval', displayReason: { zh: '允许读取测试目录' } } }],
+  ['ORPHAN', { running: true }],
+]
+const stateSessions = {
+  A1: { total: 12345, failed: 0, phase: 'run', waitMs: 10000, cwd: byId.A1.cwd, title: byId.A1.title, model: { provider: 'anthropic', model: 'claude' }, ctx: null, todos: { current: '整理测试清单', done: 1, total: 4 }, events: null, verify: null },
+  A2: { total: 23456, failed: 0, phase: 'wait', waitMs: 2 * 3600000, cwd: byId.A2.cwd, title: byId.A2.title, model: { provider: 'openai', model: 'gpt' }, ctx: null, todos: null, events: null, verify: null },
+  B1: { total: 800, failed: 0, phase: 'idle', waitMs: 12 * M, cwd: byId.B1.cwd, title: byId.B1.title, model: null, ctx: null, todos: null, events: null, verify: null },
+  B2: { total: 900, failed: 0, phase: 'idle', waitMs: 30 * M, cwd: byId.B2.cwd, title: byId.B2.title, model: null, ctx: null, todos: null, events: null, verify: null },
+  ORPHAN: { total: 3000, failed: 0, phase: 'run', waitMs: 10000, cwd: byId.ORPHAN.cwd, title: byId.ORPHAN.title, model: null, ctx: null, todos: null, events: null, verify: null },
+}
+const SNAP = {
+  items: [
+    { workspaceId: 'w1', defaultEnvironmentId: 'e1', path: 'D:/r252/w1', title: '者海', sessionIds: ['A1', 'B1'], createdAt: '', updatedAt: '2026-12-25T00:00:00.000Z' },
+    { workspaceId: 'w2', defaultEnvironmentId: 'e2', path: 'D:/r252/w2', title: '虹桥', sessionIds: ['A2', 'B2'], createdAt: '', updatedAt: '2026-12-25T00:00:00.000Z' },
+  ],
+  archivedSessionIds: [], pinnedSessionIds: [], state: 'idle', phase: 'ready', error: null,
+}
+const LS = { expanded: '1', hinted: '1', width: 'compact', skin: 'deepseek', fx: 'lite', filter: 'all', showall: '1', demo: 'off' }
+
+const server = await startServer(PORT, { sessions: stateSessions, totals: {}, archived: [] })
+const browser = await launch()
+const ctx = await browser.newContext({ viewport: { width: 1200, height: 760 }, locale: 'zh-CN', deviceScaleFactor: 1 })
+const page = await ctx.newPage()
+const pageErrors = []
+const hooksErrors = []
+const workspaceRequests = []
+page.on('pageerror', (err) => pageErrors.push(String(err && err.message ? err.message : err)))
+page.on('console', (msg) => { const txt = msg.text(); if (msg.type() === 'error' && /hooks|Rendered fewer|Rendered more/i.test(txt)) hooksErrors.push(txt) })
+page.on('request', (req) => { if (/workspace/i.test(req.url())) workspaceRequests.push(req.url()) })
+
+try {
+  await page.addInitScript((h) => { window.__harnessHour = h; Date.prototype.getHours = function () { return h } }, 14)
+  await page.goto('http://127.0.0.1:' + PORT + '/')
+  await page.evaluate(() => document.body.setAttribute('data-ds-dark-theme', ''))
+  await page.addStyleTag({ content: ':root{--dsw-alias-card-fill:#1e1e21;--dsw-alias-border-l2:rgba(255,255,255,.12);--dsw-alias-label-secondary:#9aa0a6;--dsw-alias-label-primary:#e6e6e6}' })
+  await page.addScriptTag({ path: FIXTURES + 'react.development.js' })
+  await page.addScriptTag({ path: FIXTURES + 'react-dom.development.js' })
+  await page.addScriptTag({ content: 'window.__ModuleLoader__ = { load: function (s) { window.__spec = s } }' })
+  await page.addScriptTag({ path: FIXTURES + 'boot-flip.js' })
+  await page.evaluate((arg) => {
+    localStorage.clear()
+    for (const [k, v] of Object.entries(arg.ls)) localStorage.setItem('dsh-pitwall:' + k, v)
+    localStorage.setItem('dsh-pitwall:dock', JSON.stringify({ side: 'right', center: false, top: 10, corner: 'br' }))
+    window.__current = 'A1'
+    const st = new Map()
+    for (const [id, raw] of arg.status) st.set(id, Object.assign({}, raw))
+    window.__set(arg.ids, arg.byId, st)
+    let snap = arg.snap
+    const subs = new Set()
+    window.__setWorkspaces = (next) => { snap = next; Array.from(subs).forEach((f) => { try { f() } catch (e) {} }) }
+    window.__useWorkspaces = function (sel, eq) {
+      const cache = React.useRef(null)
+      if (cache.current === null) cache.current = { has: false, input: undefined, out: undefined }
+      const getSnapshot = () => {
+        const c = cache.current
+        if (c.has && c.input === snap) return c.out
+        const next = sel(snap)
+        if (c.has && typeof eq === 'function' && eq(c.out, next)) { c.input = snap; return c.out }
+        c.has = true; c.input = snap; c.out = next
+        return next
+      }
+      return React.useSyncExternalStore((fn) => { subs.add(fn); return () => subs.delete(fn) }, getSnapshot)
+    }
+    const origCreateRoot = ReactDOM.createRoot
+    ReactDOM.createRoot = function (el) {
+      const root = origCreateRoot(el)
+      const origRender = root.render.bind(root)
+      root.render = function (element) {
+        if (element && element.props && typeof element.props.useSessions === 'function') {
+          element = Object.assign({}, element, { props: Object.assign({}, element.props, { useWorkspaces: window.__useWorkspaces }) })
+        }
+        return origRender(element)
+      }
+      return root
+    }
+  }, { ids, byId, status: statusSeed, snap: SNAP, ls: LS })
+  await page.addScriptTag({ path: CLIENT_PATH })
+  await page.evaluate(() => window.__mount())
+  await page.waitForTimeout(700)
+
+  const snap = () => page.evaluate(() => {
+    const card = document.querySelector('.dsh-pitwall-card')
+    const sheet = [...document.styleSheets].find((s) => s.ownerNode && s.ownerNode.getAttribute('data-plugin') === 'dsh-pitwall')
+    let rules = -1
+    try { rules = sheet ? sheet.cssRules.length : -1 } catch (_) {}
+    const probe = document.createElement('span')
+    probe.style.color = 'var(--dsw-alias-label-secondary,#8a8f98)'
+    document.body.appendChild(probe)
+    const secondaryRgb = getComputedStyle(probe).color
+    probe.remove()
+    const rows = card ? Array.from(card.querySelectorAll('.dsh-pitwall-body .dsh-pitwall-row')) : []
+    const rowOf = (el) => {
+      const cs = getComputedStyle(el)
+      const ws = el.querySelector('.dsh-pitwall-wslabel')
+      const wcs = ws ? getComputedStyle(ws) : null
+      const rect = el.getBoundingClientRect()
+      return {
+        id: el.getAttribute('data-rowid'), phase: el.getAttribute('data-phase'), compact: el.getAttribute('data-compact'),
+        h: +rect.height.toFixed(1),
+        wsColor: el.style.getPropertyValue('--ws-color').trim(),
+        borderLeftWidth: cs.borderLeftWidth, borderLeftColor: cs.borderLeftColor, paddingLeft: cs.paddingLeft,
+        bg: cs.backgroundColor,
+        ws: ws ? { text: ws.textContent, title: ws.getAttribute('title'), color: wcs.color, background: wcs.backgroundColor, width: +ws.getBoundingClientRect().width.toFixed(1) } : null,
+      }
+    }
+    return { mode: card ? card.getAttribute('data-mode') : null, rows: rows.map(rowOf), rules, secondaryRgb }
+  })
+  const s = await snap()
+  const byRow = Object.fromEntries(s.rows.map((r) => [r.id, r]))
+  const a1 = byRow.A1
+  const a2 = byRow.A2
+  const b1 = byRow.B1
+  const b2 = byRow.B2
+  const orphan = byRow.ORPHAN
+
+  check('1 源码：1080 色盘（360 色相 × 3 明度档）按 workspaceId 哈希，workspaceColorOf 已导出',
+    SRC.includes('function workspaceColorOf(') && SRC.includes('hue = h % 360') && SRC.includes('tone = (h >>> 16) % 3')
+      && SRC.includes('workspaceNameOf, workspaceColorOf, shortWorkspaceLabel')
+      && SRC.includes('Math.imul(h, 0x7feb352d)') && SRC.includes('Math.imul(h, 0x846ca68b)'),
+    'workspaceColorOf + 360 hue + 3 tone')
+  check('2 夹具：compact 模式，A1/A2/ORPHAN 在 A 层、B1/B2 在 B 层',
+    s.mode === 'compact' && a1 && a2 && b1 && b2 && orphan && b1.compact === '1' && b2.compact === '1' && a1.compact !== '1',
+    JSON.stringify({ ids: s.rows.map((r) => r.id), compact: s.rows.map((r) => r.compact) }))
+  check('3 不同工作区颜色不同：A1/A2 标签文字与底色都不同，且都不是旧淡灰文字',
+    !!a1.ws && !!a2.ws && a1.ws.color !== a2.ws.color && a1.ws.background !== a2.ws.background
+      && a1.ws.color !== s.secondaryRgb && a2.ws.color !== s.secondaryRgb,
+    JSON.stringify({ a1: a1.ws, a2: a2.ws, secondary: s.secondaryRgb }))
+  check('4 同一工作区 A/B 同色：A1 与 B1 的 --ws-color 相同、A2 与 B2 相同，且两工作区互不相同',
+    a1.wsColor !== '' && a1.wsColor === b1.wsColor && a2.wsColor !== '' && a2.wsColor === b2.wsColor && a1.wsColor !== a2.wsColor,
+    JSON.stringify({ A1: a1.wsColor, B1: b1.wsColor, A2: a2.wsColor, B2: b2.wsColor }))
+  check('5 A/B 行都染色：1px 同色左边框 + 不改内边距；B 层无标签但同色、行高 19.6px',
+    a1.borderLeftWidth === '1px' && b1.borderLeftWidth === '1px' && a2.borderLeftWidth === '1px' && b2.borderLeftWidth === '1px'
+      && a1.paddingLeft === orphan.paddingLeft && b1.paddingLeft === orphan.paddingLeft && a1.borderLeftColor === b1.borderLeftColor
+      && a2.borderLeftColor === b2.borderLeftColor && a1.borderLeftColor !== a2.borderLeftColor
+      && b1.ws === null && b2.ws === null && b1.h === 19.6 && b2.h === 19.6,
+    JSON.stringify({ A1: [a1.borderLeftWidth, a1.borderLeftColor, a1.paddingLeft], B1: [b1.borderLeftWidth, b1.borderLeftColor, b1.paddingLeft, b1.h, b1.ws], B2: [b2.borderLeftWidth, b2.borderLeftColor, b2.paddingLeft, b2.h, b2.ws] }))
+  check('6 B 层行背景按工作区极淡染色（B1/B2 背景不同）；A1/A2 行高仍 44px、标签宽度 ≤64px',
+    b1.bg !== b2.bg && a1.h === 44 && a2.h === 44
+      && a1.ws.width <= 64.5 && a2.ws.width <= 64.5,
+    JSON.stringify({ b1bg: b1.bg, b2bg: b2.bg, heights: [a1.h, a2.h, orphan.h], widths: [a1.ws.width, a2.ws.width] }))
+  check('7 无工作区行保持原样：无 --ws-color、无标签、默认 1px 左边框与内边距',
+    orphan.wsColor === '' && orphan.ws === null && orphan.borderLeftWidth === '1px' && orphan.paddingLeft === a1.paddingLeft,
+    JSON.stringify({ wsColor: orphan.wsColor, ws: orphan.ws, border: orphan.borderLeftWidth, pad: orphan.paddingLeft }))
+
+  const pure = await page.evaluate((arg) => {
+    const T = window.__spec.factory((n) => (n === 'react' ? React : undefined)).__test
+    if (typeof T.workspaceColorOf !== 'function') return { colors: [], hues: [], tones: [], sameId: null, missing: null, nullSnap: null, fallback: null }
+    const items = []
+    for (let i = 1; i <= 8; i += 1) items.push({ workspaceId: 'w' + i, defaultEnvironmentId: 'e', path: 'D:/x/w' + i, title: '工作区' + i, sessionIds: ['S' + i], createdAt: '', updatedAt: '' })
+    const snap = { items, archivedSessionIds: [], pinnedSessionIds: [], state: 'idle', phase: 'ready', error: null }
+    const cols = []
+    for (let i = 1; i <= 8; i += 1) cols.push(T.workspaceColorOf(snap, 'S' + i, ''))
+    const renamed = JSON.parse(JSON.stringify(snap)); renamed.items[0].title = '改名不影响色'
+    const sameId = T.workspaceColorOf(renamed, 'S1', '')
+    return {
+      colors: cols.map((c) => c && c.color), hues: cols.map((c) => c && c.hue), tones: cols.map((c) => c && c.tone),
+      sameId: sameId && sameId.color,
+      missing: T.workspaceColorOf(snap, 'NOPE', 'D:/nowhere'),
+      nullSnap: T.workspaceColorOf(null, 'S1', ''),
+      fallback: T.workspaceColorOf({ items: [{ workspaceId: 'w-path', path: 'D:/fallback', title: 'x', sessionIds: [] }] }, 'X', 'D:/fallback/sub'),
+    }
+  }, {})
+  check('8 纯函数：8 个工作区 8 种不同颜色，色相 0..359、明度档 0..2，确定性且改名不变色',
+    new Set(pure.colors).size === 8 && pure.colors.every((c) => /^hsl\(/.test(c))
+      && pure.hues.every((h) => h >= 0 && h <= 359) && pure.tones.every((t) => t >= 0 && t <= 2)
+      && pure.sameId === pure.colors[0],
+    JSON.stringify(pure))
+  check('9 纯函数：查不到工作区/空快照返回 null；无 sessionIds 时按 cwd 回退',
+    pure.missing === null && pure.nullSnap === null && pure.fallback !== null && pure.fallback.key === 'w-path',
+    JSON.stringify({ missing: pure.missing, nullSnap: pure.nullSnap, fallback: pure.fallback }))
+
+  fs.mkdirSync(SHOT_DIR, { recursive: true })
+  await page.screenshot({ path: path.join(SHOT_DIR, '01-compact-workspace-colors-dark.png') })
+  // 浅色主题：颜色派生自主题 label-primary/card-fill，标签仍染色、非透明
+  await page.evaluate(() => document.body.removeAttribute('data-ds-dark-theme'))
+  await page.waitForTimeout(150)
+  const light = await snap()
+  const la1 = light.rows.find((r) => r.id === 'A1')
+  const la2 = light.rows.find((r) => r.id === 'A2')
+  check('10 浅色主题：A1/A2 标签仍彩色、底色非透明且两工作区不同；B 层无标签、左条仍染色',
+    la1 && la2 && la1.ws && la2.ws && la1.ws.color !== light.secondaryRgb && la2.ws.color !== light.secondaryRgb
+      && la1.ws.color !== la2.ws.color && la1.ws.background !== 'rgba(0, 0, 0, 0)' && la1.ws.background !== 'transparent'
+      && light.rows.find((r) => r.id === 'B1').ws === null && light.rows.find((r) => r.id === 'B1').borderLeftWidth === '1px',
+    JSON.stringify({ A1: la1 && la1.ws, A2: la2 && la2.ws, B1: light.rows.find((r) => r.id === 'B1') }))
+  await page.screenshot({ path: path.join(SHOT_DIR, '02-compact-workspace-colors-light.png') })
+
+  check('11 CSS 规则数仍 949<950、0 额外 workspace 网络请求',
+    s.rules > 0 && s.rules < 950 && workspaceRequests.length === 0,
+    JSON.stringify({ rules: s.rules, workspaceRequests }))
+  check('12 全程 0 pageerror、0 hooks 报错', pageErrors.length === 0 && hooksErrors.length === 0, JSON.stringify({ pageErrors, hooksErrors }))
+  console.log('\nR252 合计 ' + passed + ' / ' + (passed + failed) + ' 条通过，失败 ' + failed + ' 条；截图目录 ' + SHOT_DIR)
+} catch (err) {
+  check('专项执行不抛未捕获异常', false, String(err && err.stack ? err.stack : err))
+} finally {
+  await ctx.close()
+  await browser.close()
+  server.close()
+}
+process.exit(failed === 0 ? 0 : 1)

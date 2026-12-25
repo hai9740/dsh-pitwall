@@ -1365,6 +1365,44 @@ html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitw
       }
       return null
     }
+    // R252：窄版工作区染色。360 色相 × 3 明度档 = 1080 种稳定颜色，按 workspaceId 哈希；
+    // 同一工作区的 A/B 行与标签同色；不同工作区尽量错开，不依赖列表顺序/改名（只认 id，id 缺失才回退 path/title）。
+    function workspaceColorOf(snapshot, sessionId, cwd) {
+      if (snapshot === null || snapshot === undefined || typeof snapshot !== 'object') return null
+      const items = Array.isArray(snapshot.items) ? snapshot.items : []
+      const rows = items.filter((it) => it !== null && it !== undefined && typeof it === 'object' && typeof it.workspaceId === 'string')
+      if (rows.length === 0) return null
+      let item = null
+      if (typeof sessionId === 'string' && sessionId !== '') {
+        for (let i = 0; i < rows.length; i += 1) { const sids = Array.isArray(rows[i].sessionIds) ? rows[i].sessionIds : []
+          if (sids.indexOf(sessionId) >= 0) { item = rows[i]; break }
+        }
+      }
+      if (item === null && typeof cwd === 'string' && cwd !== '') {
+        let best = -1
+        for (let i = 0; i < rows.length; i += 1) { const p = typeof rows[i].path === 'string' ? normWorkspacePath(rows[i].path) : ''
+          if (p === '' || !pathInsideWorkspace(cwd, p)) continue
+          if (best < 0 || p.length > normWorkspacePath(rows[best].path).length) best = i
+        }
+        if (best >= 0) item = rows[best]
+      }
+      if (item === null) return null
+      const rawKey = typeof item.workspaceId === 'string' && item.workspaceId !== '' ? item.workspaceId
+        : (typeof item.path === 'string' && normWorkspacePath(item.path) !== '' ? normWorkspacePath(item.path)
+          : (typeof item.title === 'string' ? item.title.trim() : ''))
+      if (rawKey === '') return null
+      let h = 2166136261
+      for (let i = 0; i < rawKey.length; i += 1) { h ^= rawKey.charCodeAt(i); h = Math.imul(h, 16777619) }
+      h = h >>> 0
+      h ^= h >>> 16; h = Math.imul(h, 0x7feb352d)
+      h ^= h >>> 15; h = Math.imul(h, 0x846ca68b)
+      h ^= h >>> 16; h = h >>> 0
+      const hue = h % 360
+      const tone = (h >>> 16) % 3
+      const sat = tone === 0 ? 82 : tone === 1 ? 72 : 64
+      const light = tone === 0 ? 54 : tone === 1 ? 60 : 66
+      return { key: rawKey, hue, tone, color: 'hsl(' + hue + ' ' + sat + '% ' + light + '%)' }
+    }
     function shortWorkspaceLabel(name) {
       if (typeof name !== 'string') return ''
       const chars = Array.from(name)
@@ -3004,6 +3042,9 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
       // R243：仅 A 层在标题行尾挂工作区名极淡微标，0 额外请求，查不到就不渲染
       const wsName = isB ? null : workspaceNameOf(props.workspaceSnapshot, row.id, row.cwd)
       const wsShort = wsName === null ? '' : shortWorkspaceLabel(wsName)
+      // R252：A/B 行都按工作区染色；查不到工作区的行保持原样。
+      const wsColor = workspaceColorOf(props.workspaceSnapshot, row.id, row.cwd)
+      const wsAccent = wsColor !== null ? wsColor.color : 'var(--dsw-alias-brand-primary,#1476ff)'
       const label = [row.title, prov !== null ? prov.name : '', baseTag,
         row.periodTag !== null && row.periodTag !== undefined ? periodName(row.periodTag, t) : '',
         kidsTotal > 0 ? kidsTotal + ' 个子会话' : '',
@@ -3026,7 +3067,15 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
         + (row.periodTag !== null && row.periodTag !== undefined ? '\n周期：' + periodName(row.periodTag, t) : '')
         + (state !== null ? '\n' + tokenTip(state, t) : '')
         + (wsName !== null ? '\n工作区：' + wsName : '')
-      return h('div', { className: PREFIX + '-row', style: { '--row-i': String(typeof props.bootIndex === 'number' ? props.bootIndex : 0) }, ref: (el) => { if (typeof registerRow === 'function') registerRow(row.id, el)
+      const rowStyle = { '--row-i': String(typeof props.bootIndex === 'number' ? props.bootIndex : 0) }
+      if (wsColor !== null) {
+        rowStyle['--ws-color'] = wsColor.color
+        rowStyle['--pw-tint-soft'] = 'color-mix(in srgb, ' + wsColor.color + ' 10%, transparent)'
+        rowStyle['--bio-row'] = 'color-mix(in srgb, ' + wsColor.color + ' 10%, transparent)'
+        rowStyle['--bio-row-hover'] = 'color-mix(in srgb, ' + wsColor.color + ' 16%, transparent)'
+        rowStyle.borderLeftColor = wsColor.color
+      }
+      return h('div', { className: PREFIX + '-row', style: rowStyle, ref: (el) => { if (typeof registerRow === 'function') registerRow(row.id, el)
           }, 'data-cur': row.isCurrent ? '1' : undefined, 'data-rowid': row.id, 'data-phase': eff, 'data-spd': eff === 'run' ? String(spd) : undefined, 'data-fail': eff === 'fail' ? '1' : undefined, 'data-done': eff === 'done' ? '1' : undefined, 'data-waited': waitedLong ? '1' : undefined, 'data-stall': activity.kind === 'stalled' ? '1' : undefined, 'data-compact': isB ? '1' : undefined, 'data-kids': kidsTotal > 0 ? '1' : undefined, 'data-narrow': narrow === true ? '1' : undefined, 'data-compact-w': compactW === true ? '1' : undefined, role: 'listitem', tabIndex: tabIndex, 'aria-label': label, 'aria-current': row.isCurrent ? 'true' : undefined, title: detailText, onClick: () => onOpen(row.id), onFocus: () => { if (typeof props.onFocus === 'function') props.onFocus(row.id) }, onContextMenu: (event) => { event.preventDefault()
             event.stopPropagation()
             if (typeof props.onMenu === 'function') props.onMenu(row, event, detailText)
@@ -3043,7 +3092,7 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
           : []), h('span', { className: PREFIX + '-sbar', 'aria-hidden': 'true' }), h('span', { className: PREFIX + '-dot', style: eff === 'run' ? undefined : { background: DOT[eff] }, 'data-run': eff === 'run' ? '1' : undefined, 'data-ping': eff === 'wait' ? '1' : undefined, 'data-fail': eff === 'fail' ? '1' : undefined, 'data-done': eff === 'done' ? '1' : undefined, }, eff === 'run' ? h('i', { 'aria-hidden': 'true' }) : null), h(ProviderIcon, { provider: prov, rail: false }), h('span', { className: PREFIX + '-txt' }, h('span', { className: PREFIX + '-ttlrow' }, h('span', { className: PREFIX + '-ttl' }, highlightTitle(row.title, row.hlKey, PREFIX)), isB && row.time !== ''
             ? h('span', { className: PREFIX + '-time', key: 'sk-time', title: t('timeTip') + ' ' + new Date(row.at).toLocaleString('zh-CN', { hour12: false }) }, row.time)
             : null, !isB && wsShort !== ''
-            ? h('span', { className: 'dsh-pitwall-wslabel', key: 'sk-wslabel', 'data-ws-tag': '1', title: wsName, style: { position: 'absolute', top: '2px', right: '0px', zIndex: '2', fontSize: '8px', lineHeight: '11px', fontWeight: '500', letterSpacing: '.02em', color: 'var(--dsw-alias-label-secondary,#8a8f98)', background: 'color-mix(in srgb, var(--dsw-alias-card-fill,#fff) 86%, var(--dsw-alias-brand-primary,#1476ff) 14%)', opacity: '.92', border: '0', borderRadius: '4px', padding: '1px 4px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '64px', pointerEvents: 'none', boxShadow: '0 1px 2px rgba(0,0,0,.22)' } }, wsShort)
+            ? h('span', { className: 'dsh-pitwall-wslabel', key: 'sk-wslabel', 'data-ws-tag': '1', title: wsName, style: { position: 'absolute', top: '2px', right: '0px', zIndex: '2', fontSize: '8px', lineHeight: '11px', fontWeight: '500', letterSpacing: '.02em', color: 'color-mix(in srgb, var(--dsw-alias-label-primary,#222) 46%, ' + wsAccent + ' 54%)', background: 'color-mix(in srgb, var(--dsw-alias-card-fill,#fff) 76%, ' + wsAccent + ' 24%)', opacity: '.92', border: '0', borderRadius: '4px', padding: '1px 4px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '64px', pointerEvents: 'none', boxShadow: 'inset 0 0 0 1px color-mix(in srgb, ' + wsAccent + ' 40%, transparent), 0 1px 2px rgba(0,0,0,.22)' } }, wsShort)
             : null, ), isB
             ? h('span', { className: PREFIX + '-sub' })
             : h('span', { className: PREFIX + '-sub', title: subTitle }, reason === '' ? null : reason), ))
@@ -5718,7 +5767,7 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
         return fallback[key] !== undefined ? fallback[key] : key
       }
     }
-    return { inject: ['slots', 'locale', 'sessions', 'uiSession', 'uiSession:sessionStatus'], __test: { shouldCompactRow, computeSidebarRight, cardWidthOf, PHASE_ORDER, makeLocalizer, DICT, waitLabel, shouldRetryPrimary, ROUTE_RETRY_MS, buildRows, modeOf, COMPACT_W, COMPACT_ROWS, compactRowLimit, groupRows, activityOf, STALL_MS, verdictOf, ctxRatio, readHidden, writeHidden, copyText, csvEscape, HIDDEN_KEY, Row, writeRouteUrl, postJson, getJson, sameIdSet, sameStateMap, ACTIVE_ARCHIVED, ARCHIVE_AVAILABLE, runSpeedLevel, speedRateOf, readStatePayload, SPEED_BOUNDS, SPEED_MULT, tokenTip, makeLocalizer, READING_RESERVE, migrateScopeDefaultV2, SCOPE_KEY, SCOPE_DEFAULT_V2_KEY, compactTierRows, sortCompactUrgent, readReadingReady, isCornerKey, normCorner, cornerSideOf, cornerPosOf, readDock, writeDock, normWorkspacePath, pathInsideWorkspace, sameWorkspaces, sameBoardList, sameBoardListStrict, sameBoardListNarrow, workspaceScopeOf, workspaceNameOf, shortWorkspaceLabel, inWorkspaceScope, cornerRightLine, rightPanelLeftOf },
+    return { inject: ['slots', 'locale', 'sessions', 'uiSession', 'uiSession:sessionStatus'], __test: { shouldCompactRow, computeSidebarRight, cardWidthOf, PHASE_ORDER, makeLocalizer, DICT, waitLabel, shouldRetryPrimary, ROUTE_RETRY_MS, buildRows, modeOf, COMPACT_W, COMPACT_ROWS, compactRowLimit, groupRows, activityOf, STALL_MS, verdictOf, ctxRatio, readHidden, writeHidden, copyText, csvEscape, HIDDEN_KEY, Row, writeRouteUrl, postJson, getJson, sameIdSet, sameStateMap, ACTIVE_ARCHIVED, ARCHIVE_AVAILABLE, runSpeedLevel, speedRateOf, readStatePayload, SPEED_BOUNDS, SPEED_MULT, tokenTip, makeLocalizer, READING_RESERVE, migrateScopeDefaultV2, SCOPE_KEY, SCOPE_DEFAULT_V2_KEY, compactTierRows, sortCompactUrgent, readReadingReady, isCornerKey, normCorner, cornerSideOf, cornerPosOf, readDock, writeDock, normWorkspacePath, pathInsideWorkspace, sameWorkspaces, sameBoardList, sameBoardListStrict, sameBoardListNarrow, workspaceScopeOf, workspaceNameOf, workspaceColorOf, shortWorkspaceLabel, inWorkspaceScope, cornerRightLine, rightPanelLeftOf },
       apply(ctx) { let fallback = zh
         try { if (typeof navigator !== 'undefined' && typeof navigator.language === 'string'
             && !/^zh/i.test(navigator.language)) fallback = en

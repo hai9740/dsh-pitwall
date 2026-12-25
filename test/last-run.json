@@ -1,7 +1,7 @@
 {
-  "at": "2026-12-25T09:31:18.621Z",
-  "groups": 144,
-  "pass": 2311,
+  "at": "2026-12-25T10:41:20.190Z",
+  "groups": 145,
+  "pass": 2323,
   "perGroup": [
     {
       "name": "toc-halfbroken",
@@ -721,6 +721,11 @@
     {
       "name": "workspace-perf-r251",
       "pass": 8,
+      "ok": true
+    },
+    {
+      "name": "workspace-colors-r252",
+      "pass": 12,
       "ok": true
     }
   ]
