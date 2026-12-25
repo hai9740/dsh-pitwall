@@ -253,9 +253,9 @@ try {
       && byRow[id].ws.position === 'absolute' && byRow[id].ws.prevCls === 'dsh-pitwall-ttl'),
     JSON.stringify(aIds.map((id) => byRow[id] && byRow[id].ws && byRow[id].ws.prevCls)))
   const wStyle = byRow.A_RUN && byRow.A_RUN.ws
-  check('2 覆盖标签 computed 实测：8px / opacity .92 / 淡灰主题色 / 无边框 / 主题淡底小标签 / ≤64px / 圆角 4px',
+  check('2 覆盖标签 computed 实测：8px / opacity .92 / 工作区染色非灰 / 无边框 / 同色淡底小标签 / ≤64px / 圆角 4px',
     !!wStyle && wStyle.fontSize === '8px' && Math.abs(Number(wStyle.opacity) - 0.92) < 0.001
-      && wStyle.color === s.secondaryRgb && /^0px(\/0px){3}$/.test(wStyle.borderWidth)
+      && wStyle.color !== s.secondaryRgb && /^0px(\/0px){3}$/.test(wStyle.borderWidth)
       && wStyle.background !== 'rgba(0, 0, 0, 0)' && wStyle.background !== 'transparent'
       && wStyle.maxWidth === '64px' && wStyle.width <= 64.5 && wStyle.maxH <= 16
       && wStyle.borderRadius === '4px',
