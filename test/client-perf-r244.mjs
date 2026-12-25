@@ -146,7 +146,7 @@ try {
     SRC.includes('function sameBoardListNarrow(a, b)') && SRC.includes('function sameBoardListStrict(a, b)')
     && /function sameBoardList\(a, b\) \{ return boardListNarrowMode \? sameBoardListNarrow\(a, b\) : sameBoardListStrict\(a, b\) \}/.test(SRC)
     && /const list = useSessions\(\(snapshot\) => snapshot, sameBoardList\)/.test(SRC)
-    && SRC.includes('boardListNarrowMode = mode === \'compact\''),
+    && SRC.includes('boardListNarrowMode = mode !== \'full\''),
     'narrow=' + SRC.includes('function sameBoardListNarrow(a, b)') + ' strict=' + SRC.includes('function sameBoardListStrict(a, b)'))
   check('2 定时器收口：侧栏兜底 10s→20s 且待机停，30s 时间滴答与 R242 待机口径不动',
     SRC.includes('timer = window.setInterval(sync, 20000)')
