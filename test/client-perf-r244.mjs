@@ -10,7 +10,7 @@
 //   · HTMLElement.prototype.offsetWidth getter → ow（同步布局读取次数）
 //   · React.createElement 包装 → cardCreates（Board 整块重渲染次数，创建 .dsh-pitwall-card 一次即一次）
 //
-// 反假对照（基线 451ff45 的 client.js 副本放 %TEMP%，同一脚本、同一窗口）：
+// 反假对照（父提交 / 451ff45 的 client.js 副本放 %TEMP%，同一脚本、同一窗口）：
 //   PITWALL_CLIENT=<基线副本> R244_MEASURE=1 node test/client-perf-r244.mjs
 // 基线在「窄版 40 次流式快照 → Board 重渲染 / DOM 变更」「定时器 20s 侧栏轮询」「窄版相等函数」
 // 等关键断言上必须变红；功能类断言仍绿。
