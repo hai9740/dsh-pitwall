@@ -250,9 +250,9 @@ const BOOT_AT = Date.now()
 .${PREFIX}-card[data-mode="compact"] .${PREFIX}-w, .${PREFIX}-card[data-mode="compact"] .${PREFIX}-rf, .${PREFIX}-card[data-mode="compact"] .${PREFIX}-dock, .${PREFIX}-card[data-mode="compact"] .${PREFIX}-pv, .${PREFIX}-card[data-mode="compact"] .${PREFIX}-x{width:24px;height:24px;margin:-1.5px}
 .${PREFIX}-card[data-mode="compact"] .${PREFIX}-htxt{flex:1 1 auto;min-width:0;font-size:12px}
 .${PREFIX}-card{position:relative;max-height:calc(100vh - 20px);display:flex;flex-direction:column;border-radius:8px;overflow:hidden;box-shadow:inset 0 0 0 1px var(--pw-tint-soft),0 14px 36px rgb(0 0 0 / .42)}
-.${PREFIX}-standby{all:unset;box-sizing:border-box;display:flex;flex-direction:row;align-items:center;justify-content:center;gap:8px;width:${STANDBY_W}px;height:${STANDBY_H}px;padding:0 16px;border-radius:999px;pointer-events:auto;cursor:pointer;font:inherit;font-size:11px;font-weight:500;line-height:1;letter-spacing:.04em;white-space:nowrap;color:var(--dsw-alias-label-primary,#222);background:rgba(128,128,128,.14);background:color-mix(in srgb,var(--dsw-alias-card-fill,#fff) 76%,transparent);border:1px solid var(--pw-tint-line);box-shadow:inset 0 1px 0 rgba(255,255,255,.09),0 4px 14px rgba(0,0,0,.22);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);user-select:none}
-.${PREFIX}-standby-dot{flex:none;width:6px;height:6px;border-radius:50%;background:var(--dsw-alias-brand-primary,#1476ff);opacity:.72;box-shadow:0 0 0 3px var(--pw-tint-soft),0 0 8px var(--pw-tint-line)}
-.${PREFIX}-standby:hover{border-color:color-mix(in srgb,var(--dsw-alias-brand-primary,#1476ff) 46%,transparent);box-shadow:inset 0 1px 0 rgba(255,255,255,.13),0 6px 18px rgba(0,0,0,.28)}
+.${PREFIX}-standby{all:unset;box-sizing:border-box;display:flex;flex-direction:row;align-items:center;justify-content:center;gap:8px;width:${STANDBY_W}px;height:${STANDBY_H}px;padding:0 16px;border-radius:999px;pointer-events:auto;cursor:pointer;font:inherit;font-size:11px;font-weight:500;line-height:1;letter-spacing:.04em;white-space:nowrap;color:var(--dsw-alias-label-primary,#222);background:rgba(128,128,128,.14);background:color-mix(in srgb,var(--dsw-alias-card-fill,#fff) 76%,transparent);border:1px solid var(--pw-tint-line);box-shadow:inset 0 1px 0 rgba(255,255,255,.09),0 2px 0 rgba(0,0,0,.16);user-select:none}
+.${PREFIX}-standby-dot{flex:none;width:6px;height:6px;border-radius:50%;background:var(--dsw-alias-brand-primary,#1476ff);opacity:.72;box-shadow:0 0 0 3px var(--pw-tint-soft)}
+.${PREFIX}-standby:hover{border-color:color-mix(in srgb,var(--dsw-alias-brand-primary,#1476ff) 46%,transparent);box-shadow:inset 0 1px 0 rgba(255,255,255,.13),0 3px 0 rgba(0,0,0,.2)}
 .${PREFIX}-node[data-dragging] .${PREFIX}-rail,.${PREFIX}-node[data-dragging] .${PREFIX}-card{cursor:grabbing;box-shadow:inset 0 0 0 1px var(--pw-tint-line),0 24px 52px rgb(0 0 0 / .55)}
 .${PREFIX}-rail:focus-visible,.${PREFIX}-card:focus-visible,.${PREFIX}-row:focus-visible,.${PREFIX}-seg button:focus-visible,.${PREFIX}-x:focus-visible,.${PREFIX}-dock:focus-visible,.${PREFIX}-menu button:focus-visible{outline:2px solid var(--dsw-alias-brand-primary,#1476ff);outline-offset:var(--pw-focus-offset)}
 .${PREFIX}-badge{display:flex;flex-direction:column;align-items:center;gap:1px;line-height:1}
@@ -1754,6 +1754,7 @@ const PROVIDER_NAME = { opencode: 'OpenCode', workbuddy: 'WorkBuddy', opendesign
     const TOKEN_REFRESH_MS = 8000
     const TOKEN_REFRESH_IDLE_MS = 20000
     const TOKEN_REFRESH_BLURRED_MS = 60000
+    const TOKEN_REFRESH_STANDBY_MS = 40000
     const STATE_KEY = 'dsh-pitwall:state'
     function readStateSeed() { try { const raw = window.localStorage.getItem(STATE_KEY)
         if (raw === null || raw === '') return null
@@ -3038,10 +3039,12 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
       const [buildMismatch, setBuildMismatch] = React.useState('')
   const [failStreak, setFailStreak] = React.useState(0)
       const pollMsRef = React.useRef(TOKEN_REFRESH_MS)
+      const standbyRef = React.useRef(false)
+      const prevStandbyRef = React.useRef(false)
       const blurredRef = React.useRef(false)
       const nextPollMs = () => (blurredRef.current
         ? TOKEN_REFRESH_BLURRED_MS
-        : pollMsRef.current)
+        : standbyRef.current ? TOKEN_REFRESH_STANDBY_MS : pollMsRef.current)
       const loadRef = React.useRef(null)
       const [fx, setFx] = React.useState(readFx)
       const [density, setDensity] = React.useState(readDensity)
@@ -3566,6 +3569,7 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
       const compactFoot = mode === 'compact'
       const standby = mode === 'compact' && narrowLiveReady === true && compactTiers !== null
         && compactTiers.a.length === 0 && compactTiers.b.length === 0 && !standbyDismissed
+      standbyRef.current = standby
       const placeCardW = cardWOf(mode, vw, dragW, dock.side, sidebarEdge, READING_RESERVE)
       React.useEffect(() => { if (stateMap === null || stateMap === undefined || typeof stateMap.forEach !== 'function') return
         const cur = readPeriodTags()
@@ -3786,7 +3790,7 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
           try { document.removeEventListener('visibilitychange', onVisible)
           } catch (_) {}
         }
-      }, [expanded])
+      }, [expanded, standby])
       React.useEffect(() => { const onBlur = () => { blurredRef.current = true
         }
         const onFocus = () => { if (!blurredRef.current) return
@@ -3997,7 +4001,9 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
       }, [menu, closeMenu])
       React.useEffect(() => { if (!__pitwallHarness) return undefined
         let timer = 0
-        const start = () => { if (timer !== 0) return
+        // R242：待机态没有 B 层 1h 动态需超时剔除，停掉 30s 强制 setTick 重渲染；
+        // standby 由 true→false 时补一次 tick 并重启定时器，非待机态行为不变。
+        const start = () => { if (timer !== 0 || standbyRef.current) return
           timer = window.setInterval(() => setTick((n) => n + 1), 30000)
         }
         const stop = () => { if (timer === 0) return
@@ -4010,6 +4016,8 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
           setTick((n) => n + 1)
           start()
         }
+        if (standby === false && prevStandbyRef.current === true) setTick((n) => n + 1)
+        prevStandbyRef.current = standby
         if (typeof document === 'undefined' || !document.hidden) start()
         try { document.addEventListener('visibilitychange', onVisible)
         } catch (_) {}
@@ -4017,7 +4025,7 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
           try { document.removeEventListener('visibilitychange', onVisible)
           } catch (_) {}
         }
-      }, [])
+      }, [standby])
       React.useEffect(() => () => { if (flashTimer.current !== 0) window.clearTimeout(flashTimer.current)
         if (pingTimer.current !== 0) window.clearTimeout(pingTimer.current)
         if (rafRef.current !== 0) window.cancelAnimationFrame(rafRef.current)
@@ -4839,6 +4847,9 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
         return undefined
       }, [])
       React.useEffect(() => {
+        // R242：待机胶囊没有动画可暂停，跳过 querySelectorAll / classList 空转；
+        // 退出待机时重挂，恢复 R199/R220 的休眠与唤醒逻辑。
+        if (standby) return undefined
         // R216: idle 只挂在本插件节点上。原来挂 <html>，静置/唤醒各触发一次整页 1 万+ 元素重算样式（实测 ~0.5s/次）。
         const idleNodes = () => { try { return Array.from(document.querySelectorAll('.' + PREFIX + '-node')) } catch (_) { return [] } }
         const setIdle = (on) => { const list = idleNodes()
@@ -4867,7 +4878,7 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
           document.removeEventListener('visibilitychange', onVis)
           setIdle(false)
         }
-      }, [activeNow])
+      }, [activeNow, standby])
       React.useEffect(() => { if (archivedIds.size === 0 && archiveOpen) setArchiveOpen(false)
       }, [archivedIds.size, archiveOpen])
       React.useEffect(() => { if (trashAllArmed !== true) return undefined
