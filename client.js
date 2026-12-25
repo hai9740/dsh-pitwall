@@ -1242,6 +1242,7 @@ html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitw
         if (x === null || x === undefined || y === null || y === undefined) return false
         if (x.workspaceId !== y.workspaceId || x.defaultEnvironmentId !== y.defaultEnvironmentId
           || x.path !== y.path || x.updatedAt !== y.updatedAt
+          || x.title !== y.title
           || !sameWorkspaceIds(x.sessionIds, y.sessionIds)) return false
       }
       if (a.environments !== b.environments) { const ae = Array.isArray(a.environments) ? a.environments : []
@@ -1306,6 +1307,38 @@ html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitw
       }
       if (dirs.length === 0 && sessionIds.size === 0) return null
       return { sessionIds, dirs, workspaceId: own.workspaceId }
+    }
+    // R243：按 sessionIds 反查会话所属工作区名（0.4 会话归属以 sessionIds 为权威）；
+    // 老测试桩无 sessionIds 时按 cwd 回退匹配最长 path，与 workspaceScopeOf 同口径，不改后者行为。
+    function workspaceNameOf(snapshot, sessionId, cwd) {
+      if (snapshot === null || snapshot === undefined || typeof snapshot !== 'object') return null
+      const items = Array.isArray(snapshot.items) ? snapshot.items : []
+      const rows = items.filter((it) => it !== null && it !== undefined && typeof it === 'object' && typeof it.workspaceId === 'string')
+      if (rows.length === 0) return null
+      const clean = (v) => typeof v === 'string' ? v.trim() : ''
+      if (typeof sessionId === 'string' && sessionId !== '') {
+        for (let i = 0; i < rows.length; i += 1) { const sids = Array.isArray(rows[i].sessionIds) ? rows[i].sessionIds : []
+          if (sids.indexOf(sessionId) >= 0) { const title = clean(rows[i].title)
+            if (title !== '') return title
+          }
+        }
+      }
+      if (typeof cwd === 'string' && cwd !== '') {
+        let best = -1
+        for (let i = 0; i < rows.length; i += 1) { const p = typeof rows[i].path === 'string' ? normWorkspacePath(rows[i].path) : ''
+          if (p === '' || !pathInsideWorkspace(cwd, p)) continue
+          if (best < 0 || p.length > normWorkspacePath(rows[best].path).length) best = i
+        }
+        if (best >= 0) { const title = clean(rows[best].title)
+          if (title !== '') return title
+        }
+      }
+      return null
+    }
+    function shortWorkspaceLabel(name) {
+      if (typeof name !== 'string') return ''
+      const chars = Array.from(name)
+      return chars.length > 6 ? chars.slice(0, 6).join('') + '…' : name
     }
     function inWorkspaceScope(summary, id, scope, currentCwd) {
       if (scope === null || scope === undefined) return summary !== null && summary !== undefined && summary.cwd === currentCwd
@@ -2938,11 +2971,15 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
         + (todo !== '' ? '\n' + todo : '')
       const kidsTotal = row.subCounts !== null && row.subCounts !== undefined && row.subCounts.total > 0
         ? row.subCounts.total : 0
+      // R243：仅 A 层在标题行尾挂工作区名极淡微标，0 额外请求，查不到就不渲染
+      const wsName = isB ? null : workspaceNameOf(props.workspaceSnapshot, row.id, row.cwd)
+      const wsShort = wsName === null ? '' : shortWorkspaceLabel(wsName)
       const label = [row.title, prov !== null ? prov.name : '', baseTag,
         row.periodTag !== null && row.periodTag !== undefined ? periodName(row.periodTag, t) : '',
         kidsTotal > 0 ? kidsTotal + ' 个子会话' : '',
         fullDetail !== '' ? fullDetail : reason,
         row.cwd !== '' ? tailOf(row.cwd) : '',
+        wsName !== null ? '工作区 ' + wsName : '',
         verdictText !== '' ? verdictText : '',
         lastEventErr !== '' ? lastEventErr : '',
         activityLabel !== '' ? activityLabel : '',
@@ -2958,6 +2995,7 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
       const detailText = (row.cwd === '' ? row.title : row.title + '\n' + row.cwd)
         + (row.periodTag !== null && row.periodTag !== undefined ? '\n周期：' + periodName(row.periodTag, t) : '')
         + (state !== null ? '\n' + tokenTip(state, t) : '')
+        + (wsName !== null ? '\n工作区：' + wsName : '')
       return h('div', { className: PREFIX + '-row', style: { '--row-i': String(typeof props.bootIndex === 'number' ? props.bootIndex : 0) }, ref: (el) => { if (typeof registerRow === 'function') registerRow(row.id, el)
           }, 'data-cur': row.isCurrent ? '1' : undefined, 'data-rowid': row.id, 'data-phase': eff, 'data-spd': eff === 'run' ? String(spd) : undefined, 'data-fail': eff === 'fail' ? '1' : undefined, 'data-done': eff === 'done' ? '1' : undefined, 'data-waited': waitedLong ? '1' : undefined, 'data-stall': activity.kind === 'stalled' ? '1' : undefined, 'data-compact': isB ? '1' : undefined, 'data-kids': kidsTotal > 0 ? '1' : undefined, 'data-narrow': narrow === true ? '1' : undefined, 'data-compact-w': compactW === true ? '1' : undefined, role: 'listitem', tabIndex: tabIndex, 'aria-label': label, 'aria-current': row.isCurrent ? 'true' : undefined, title: detailText, onClick: () => onOpen(row.id), onFocus: () => { if (typeof props.onFocus === 'function') props.onFocus(row.id) }, onContextMenu: (event) => { event.preventDefault()
             event.stopPropagation()
@@ -2974,6 +3012,8 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
           ? [h('span', { className: 'bio-unread', 'data-hot': props.unread === true ? '1' : undefined, 'aria-hidden': 'true', key: 'sk-unread' })]
           : []), h('span', { className: PREFIX + '-sbar', 'aria-hidden': 'true' }), h('span', { className: PREFIX + '-dot', style: eff === 'run' ? undefined : { background: DOT[eff] }, 'data-run': eff === 'run' ? '1' : undefined, 'data-ping': eff === 'wait' ? '1' : undefined, 'data-fail': eff === 'fail' ? '1' : undefined, 'data-done': eff === 'done' ? '1' : undefined, }, eff === 'run' ? h('i', { 'aria-hidden': 'true' }) : null), h('span', { className: PREFIX + '-txt' }, h('span', { className: PREFIX + '-ttlrow' }, h('span', { className: PREFIX + '-ttl' }, highlightTitle(row.title, row.hlKey, PREFIX)), isB && row.time !== ''
             ? h('span', { className: PREFIX + '-time', key: 'sk-time', title: t('timeTip') + ' ' + new Date(row.at).toLocaleString('zh-CN', { hour12: false }) }, row.time)
+            : null, !isB && wsShort !== ''
+            ? h('span', { className: 'dsh-pitwall-wslabel', key: 'sk-wslabel', title: wsName, style: { fontSize: '8.5px', lineHeight: '1', color: 'var(--dsw-alias-label-secondary,#8a8f98)', opacity: '.62', border: '0', background: 'transparent', whiteSpace: 'nowrap', flex: 'none', marginLeft: '4px', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '54px', fontWeight: '400' } }, wsShort)
             : null, ), isB
             ? h('span', { className: PREFIX + '-sub' })
             : h('span', { className: PREFIX + '-sub', title: subTitle }, reason === '' ? null : reason), ))
@@ -5293,7 +5333,7 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
                             if (ids.length === 0) return
                             markSessions(ids, false).then((ok) => { if (ok === true) armUndo({ kind: 'ack', count: ids.length, restore: () => { markSessions(ids, true) } }) })
                           } }, t('ackAllDone'))
-                      : h(mode === 'compact' ? CompactRow : Row, { key: item.row.id, bootIndex: index, row: Object.assign({}, item.row, { hlKey: search }), narrow: mode !== 'rail', compactW: mode === 'compact', compactRow: item.compactRow === true, t, beam: skin !== 'none' && fx !== 'off' && beamIds.has(item.row.id), unread: skin !== 'none' && fx !== 'off' && unreadIds.has(item.row.id), loopFx: loopIds.has(item.row.id), avatar: skin !== 'none' && avatarIds.has(item.row.id), flip: skin !== 'none' && fx === 'full', fx: fx, loading: !tokenReady, onOpen: openRow, onFocus: (id) => setFocusId(id), onMenu: onRowMenu, kidsOpen: openKids[item.row.id] === true, onToggleKids: mode === 'rail' ? null : toggleKids, tabIndex: focusIndex < 0
+                      : h(mode === 'compact' ? CompactRow : Row, { key: item.row.id, bootIndex: index, row: Object.assign({}, item.row, { hlKey: search }), narrow: mode !== 'rail', compactW: mode === 'compact', compactRow: item.compactRow === true, workspaceSnapshot, t, beam: skin !== 'none' && fx !== 'off' && beamIds.has(item.row.id), unread: skin !== 'none' && fx !== 'off' && unreadIds.has(item.row.id), loopFx: loopIds.has(item.row.id), avatar: skin !== 'none' && avatarIds.has(item.row.id), flip: skin !== 'none' && fx === 'full', fx: fx, loading: !tokenReady, onOpen: openRow, onFocus: (id) => setFocusId(id), onMenu: onRowMenu, kidsOpen: openKids[item.row.id] === true, onToggleKids: mode === 'rail' ? null : toggleKids, tabIndex: focusIndex < 0
                       ? (item.row.id === ((grouped.find((x) => x.kind === 'row') || {}).row || {}).id ? 0 : -1)
                       : (item.row.id === focusId ? 0 : -1), registerRow: (id, el) => { if (el === null || el === undefined) rowEls.current.delete(id)
                       else rowEls.current.set(id, el)
@@ -5612,7 +5652,7 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
         return fallback[key] !== undefined ? fallback[key] : key
       }
     }
-    return { inject: ['slots', 'locale', 'sessions', 'uiSession', 'uiSession:sessionStatus'], __test: { shouldCompactRow, computeSidebarRight, cardWidthOf, PHASE_ORDER, makeLocalizer, DICT, waitLabel, shouldRetryPrimary, ROUTE_RETRY_MS, buildRows, modeOf, COMPACT_W, COMPACT_ROWS, compactRowLimit, groupRows, activityOf, STALL_MS, verdictOf, ctxRatio, readHidden, writeHidden, copyText, csvEscape, HIDDEN_KEY, Row, writeRouteUrl, postJson, getJson, sameIdSet, sameStateMap, ACTIVE_ARCHIVED, ARCHIVE_AVAILABLE, runSpeedLevel, speedRateOf, readStatePayload, SPEED_BOUNDS, SPEED_MULT, tokenTip, makeLocalizer, READING_RESERVE, migrateScopeDefaultV2, SCOPE_KEY, SCOPE_DEFAULT_V2_KEY, compactTierRows, sortCompactUrgent, readReadingReady, isCornerKey, normCorner, cornerSideOf, cornerPosOf, readDock, writeDock, normWorkspacePath, pathInsideWorkspace, sameWorkspaces, workspaceScopeOf, inWorkspaceScope, cornerRightLine, rightPanelLeftOf },
+    return { inject: ['slots', 'locale', 'sessions', 'uiSession', 'uiSession:sessionStatus'], __test: { shouldCompactRow, computeSidebarRight, cardWidthOf, PHASE_ORDER, makeLocalizer, DICT, waitLabel, shouldRetryPrimary, ROUTE_RETRY_MS, buildRows, modeOf, COMPACT_W, COMPACT_ROWS, compactRowLimit, groupRows, activityOf, STALL_MS, verdictOf, ctxRatio, readHidden, writeHidden, copyText, csvEscape, HIDDEN_KEY, Row, writeRouteUrl, postJson, getJson, sameIdSet, sameStateMap, ACTIVE_ARCHIVED, ARCHIVE_AVAILABLE, runSpeedLevel, speedRateOf, readStatePayload, SPEED_BOUNDS, SPEED_MULT, tokenTip, makeLocalizer, READING_RESERVE, migrateScopeDefaultV2, SCOPE_KEY, SCOPE_DEFAULT_V2_KEY, compactTierRows, sortCompactUrgent, readReadingReady, isCornerKey, normCorner, cornerSideOf, cornerPosOf, readDock, writeDock, normWorkspacePath, pathInsideWorkspace, sameWorkspaces, workspaceScopeOf, workspaceNameOf, shortWorkspaceLabel, inWorkspaceScope, cornerRightLine, rightPanelLeftOf },
       apply(ctx) { let fallback = zh
         try { if (typeof navigator !== 'undefined' && typeof navigator.language === 'string'
             && !/^zh/i.test(navigator.language)) fallback = en
