@@ -1169,7 +1169,11 @@ html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitw
     // title cwd updatedAt blank origin running parentId + ids 顺序）。快照对象换了但内容没变时
     // 相等函数返回 true → useSessions 的 selector 结果没变 → 整块 Board 不重渲染（流式输出时
     // 宿主每帧都发新快照，但绝大多数字段根本没变）。
-    function sameBoardList(a, b) { if (a === b) return true
+    // R244：相等函数引用保持模块级稳定（useSessions 第二参恒为 sameBoardList）；
+    // 窄版由 boardListNarrowMode 切换到 2s 桶量化口径，满宽仍走原严格口径一字不改。
+    let boardListNarrowMode = false
+    function sameBoardList(a, b) { return boardListNarrowMode ? sameBoardListNarrow(a, b) : sameBoardListStrict(a, b) }
+    function sameBoardListStrict(a, b) { if (a === b) return true
       if (a === null || a === undefined || b === null || b === undefined) return false
       const ai = Array.isArray(a.ids) ? a.ids : []
       const bi = Array.isArray(b.ids) ? b.ids : []
@@ -1183,6 +1187,28 @@ html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitw
         if (x === undefined || x === null || y === undefined || y === null) return false
         if (x.id !== y.id || x.title !== y.title || x.cwd !== y.cwd || x.updatedAt !== y.updatedAt
           || x.blank !== y.blank || x.origin !== y.origin || x.running !== y.running || x.parentId !== y.parentId) return false
+      }
+      return true
+    }
+    // R244：窄版专用相等函数 —— 流式输出时宿主每帧刷新 updatedAt（±1s 抖动），
+    // 时间标签是分钟级、B 层 1h 边界容差 ≤2s，因此把 updatedAt 量化到 2 秒桶；
+    // 其余 7 个字段与 ids 顺序仍严格比较（新会话/phase/标题/顺序/工作区真变立即刷新）。
+    function sameBoardListNarrow(a, b) { if (a === b) return true
+      if (a === null || a === undefined || b === null || b === undefined) return false
+      const ai = Array.isArray(a.ids) ? a.ids : []
+      const bi = Array.isArray(b.ids) ? b.ids : []
+      if (ai.length !== bi.length) return false
+      for (let i = 0; i < ai.length; i += 1) if (ai[i] !== bi[i]) return false
+      const ab = a.byId !== null && a.byId !== undefined ? a.byId : {}
+      const bb = b.byId !== null && b.byId !== undefined ? b.byId : {}
+      const bucket = (v) => (typeof v === 'number' && Number.isFinite(v) ? Math.floor(v / 2000) : v)
+      for (let i = 0; i < ai.length; i += 1) { const id = ai[i]
+        const x = ab[id]; const y = bb[id]
+        if (x === y) continue
+        if (x === undefined || x === null || y === undefined || y === null) return false
+        if (x.id !== y.id || x.title !== y.title || x.cwd !== y.cwd
+          || x.blank !== y.blank || x.origin !== y.origin || x.running !== y.running || x.parentId !== y.parentId
+          || bucket(x.updatedAt) !== bucket(y.updatedAt)) return false
       }
       return true
     }
@@ -3604,6 +3630,9 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
         if (pv !== undefined && pv !== null && pv.key !== 'none') periodTagIds.add(pk)
       }
       const mode = modeOf(expanded, vw, dock.side, sidebarEdge, widthPref, dragW, READING_RESERVE)
+      // R244：同一 render 内把模式镜像给模块级稳定相等函数；满宽严格口径、窄版 2s 桶口径，
+      // 相等函数引用恒定（不新建闭包），切模式后下一拍即生效。
+      boardListNarrowMode = mode === 'compact'
       // R230：窄版隐藏了筛选 chip（.filters display:none），不能让满宽留下的 fail/done/today 等隐藏 filter 暗中截断四类聚焦集合；
       // 窄版 buildRows 固定按 'all' 取（scope showAll 与 search 仍照常生效），满宽照旧传 filter。
       const allRows = buildRows(list, statusMap, showAll, currentId, t, stateMap, mode === 'compact' ? 'all' : filter, demoFail, search, skipIds, orderIds.current, periodTagIds, workspaceScope)
@@ -3721,10 +3750,12 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
           const next = 'translate3d(' + Math.round(safeX) + 'px,' + Math.round(y) + 'px,0)'
           if (el.style.transform !== next) el.style.transform = next
         }
+        // R244：expanded 已由 mode 编码、dragW 已由 placeCardW 编码，剔除两项冗余依赖；
+        // standby 仍保留（胶囊宽高 104×32 与卡片不同），sizes.card / placeTick 静态守卫不动。
         place(railRef.current, RAIL_W, sizes.rail, 'rail')
         // R237：待机胶囊的 104×32 直接进 place()，四角 x/y 与卡片同口径，不读 offsetWidth
         place(cardRef.current, standby ? STANDBY_W : cardW, standby ? STANDBY_H : sizes.card, 'card')
-      }, [expanded, mode, vw, vh, dock.side, dock.center, dock.top, dock.corner, dragW, sidebarEdge, sizes.rail, sizes.card, placeTick, rightbarLeft, panelRightbarLeft, standby, placeCardW])
+      }, [mode, vw, vh, dock.side, dock.center, dock.top, dock.corner, sidebarEdge, sizes.rail, sizes.card, placeTick, rightbarLeft, panelRightbarLeft, standby, placeCardW])
       // R236：右栏边界用 ResizeObserver / MutationObserver 维护缓存，place() 只读缓存不摸 DOM 几何
       React.useEffect(() => { const sync = () => { const next = measureRightbarLeft()
           setRightbarLeft((prev) => (prev === next ? prev : next))
@@ -3878,9 +3909,11 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
           }
         } catch (_) {}
         let timer = 0
-        const startPoll = () => { if (!__pitwallHarness) return
+        // R244：侧栏兜底轮询 10s→20s，待机态完全停掉（侧栏 ResizeObserver / visibilitychange 仍实时生效）；
+        // 跨标签页同步走 storage 事件，不依赖此定时器。
+        const startPoll = () => { if (!__pitwallHarness || standbyRef.current) return
           if (timer !== 0) return
-          timer = window.setInterval(sync, 10000)
+          timer = window.setInterval(sync, 20000)
         }
         const stopPoll = () => { if (timer === 0) return
           window.clearInterval(timer)
@@ -3902,7 +3935,7 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
             } catch (_) {}
           }
         }
-      }, [vw, vh])
+      }, [vw, vh, standby])
       React.useEffect(() => { if (!expanded || fx !== 'full') return undefined
         if (readFlag(FX_HINTED_KEY, false)) return undefined
         let raf = 0
@@ -4484,7 +4517,10 @@ if (item.row.phase === 'wait' && avatarCount < 3) { avatarIds.add(item.row.id)
         if (pending === null || pending.el === null) return
         pending.el.style.transform = 'translate3d(' + Math.round(pending.x) + 'px,' + Math.round(pending.y) + 'px,0)'
       }
-      const applyWidth = (el, w) => { if (el !== null && el !== undefined && !resizingRef.current) el.style.width = Math.round(w) + 'px'
+      const applyWidth = (el, w) => { if (el !== null && el !== undefined && !resizingRef.current) {
+          const nw = Math.round(w) + 'px'
+          if (el.style.width !== nw) el.style.width = nw
+        }
       }
       const applyHeight = () => { if (resizingRef.current) return
         const el = cardElOf()
@@ -4498,10 +4534,11 @@ if (item.row.phase === 'wait' && avatarCount < 3) { avatarIds.add(item.row.id)
         if (rafRef.current !== 0) return
         rafRef.current = window.requestAnimationFrame(flush)
       }
+      // R244：expanded 由 mode 编码、vw 由 placeCardW 编码，剔除冗余依赖；保留 mode/vh/dragH 供 applyHeight
       React.useLayoutEffect(() => { applyWidth(railRef.current, RAIL_W)
         applyWidth(cardRef.current, standby ? STANDBY_W : placeCardW)
         applyHeight()
-      }, [expanded, mode, vw, dragH, vh, standby, placeCardW])
+      }, [mode, vh, dragH, standby, placeCardW])
       const setHint = (side) => { const l = hintLeft.current
         const r = hintRight.current
         if (l !== null) { if (side === 'left') l.setAttribute('data-on', '1')
@@ -5683,7 +5720,7 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
         return fallback[key] !== undefined ? fallback[key] : key
       }
     }
-    return { inject: ['slots', 'locale', 'sessions', 'uiSession', 'uiSession:sessionStatus'], __test: { shouldCompactRow, computeSidebarRight, cardWidthOf, PHASE_ORDER, makeLocalizer, DICT, waitLabel, shouldRetryPrimary, ROUTE_RETRY_MS, buildRows, modeOf, COMPACT_W, COMPACT_ROWS, compactRowLimit, groupRows, activityOf, STALL_MS, verdictOf, ctxRatio, readHidden, writeHidden, copyText, csvEscape, HIDDEN_KEY, Row, writeRouteUrl, postJson, getJson, sameIdSet, sameStateMap, ACTIVE_ARCHIVED, ARCHIVE_AVAILABLE, runSpeedLevel, speedRateOf, readStatePayload, SPEED_BOUNDS, SPEED_MULT, tokenTip, makeLocalizer, READING_RESERVE, migrateScopeDefaultV2, SCOPE_KEY, SCOPE_DEFAULT_V2_KEY, compactTierRows, sortCompactUrgent, readReadingReady, isCornerKey, normCorner, cornerSideOf, cornerPosOf, readDock, writeDock, normWorkspacePath, pathInsideWorkspace, sameWorkspaces, workspaceScopeOf, workspaceNameOf, shortWorkspaceLabel, inWorkspaceScope, cornerRightLine, rightPanelLeftOf },
+    return { inject: ['slots', 'locale', 'sessions', 'uiSession', 'uiSession:sessionStatus'], __test: { shouldCompactRow, computeSidebarRight, cardWidthOf, PHASE_ORDER, makeLocalizer, DICT, waitLabel, shouldRetryPrimary, ROUTE_RETRY_MS, buildRows, modeOf, COMPACT_W, COMPACT_ROWS, compactRowLimit, groupRows, activityOf, STALL_MS, verdictOf, ctxRatio, readHidden, writeHidden, copyText, csvEscape, HIDDEN_KEY, Row, writeRouteUrl, postJson, getJson, sameIdSet, sameStateMap, ACTIVE_ARCHIVED, ARCHIVE_AVAILABLE, runSpeedLevel, speedRateOf, readStatePayload, SPEED_BOUNDS, SPEED_MULT, tokenTip, makeLocalizer, READING_RESERVE, migrateScopeDefaultV2, SCOPE_KEY, SCOPE_DEFAULT_V2_KEY, compactTierRows, sortCompactUrgent, readReadingReady, isCornerKey, normCorner, cornerSideOf, cornerPosOf, readDock, writeDock, normWorkspacePath, pathInsideWorkspace, sameWorkspaces, sameBoardList, sameBoardListStrict, sameBoardListNarrow, workspaceScopeOf, workspaceNameOf, shortWorkspaceLabel, inWorkspaceScope, cornerRightLine, rightPanelLeftOf },
       apply(ctx) { let fallback = zh
         try { if (typeof navigator !== 'undefined' && typeof navigator.language === 'string'
             && !/^zh/i.test(navigator.language)) fallback = en

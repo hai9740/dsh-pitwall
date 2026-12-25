@@ -1,7 +1,7 @@
 {
-  "at": "2026-12-25T06:30:52.475Z",
-  "groups": 140,
-  "pass": 2260,
+  "at": "2026-12-25T07:29:11.429Z",
+  "groups": 141,
+  "pass": 2283,
   "perGroup": [
     {
       "name": "toc-halfbroken",
@@ -701,6 +701,11 @@
     {
       "name": "current-done-r248",
       "pass": 14,
+      "ok": true
+    },
+    {
+      "name": "client-perf-r244",
+      "pass": 23,
       "ok": true
     }
   ]

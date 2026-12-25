@@ -370,8 +370,9 @@ node tools\test-all.mjs            全量测试（条数以 test/last-run.json �
 | `workspace-label-r243` | 23 | ✅ | R243/R247 窄版 A 层工作区名覆盖式小标签（先生：放后面有点low，做成小字附在对话上、打标签那样、可覆盖）：数据直取 R235 已订阅 useWorkspaces 快照 items[].title，按 sessionIds 反查 0 额外请求，sameWorkspaces 补 title 比较使改名即刷新；仅 A 层在对话行右上角绝对定位覆盖（8px、opacity .92、主题淡底圆角 4px、无边框、maxWidth 64px、允许压标题尾部、pointer-events none），B 层不显示；不撑行高、0 新增 CSS 规则，独占端口 9367 |
 | `provider-icons-r245` | 21 | ✅ | R245 窄版恢复供应商图标并补全常用品牌（先生：「窄版供应商图标不需要删除，很紧凑不占位置，帮我去magpie找到常用的供应商图标补全插件显示，特别是商汤小浣熊 和 蚂蚁数科」）：CompactRow A/B 层在 dot 后标题前恢复 12px/10px ProviderIcon（沿用现有 CSS、0 新增规则、行高不变、标题不污染）；按 magpie BRAND 与 DSH profile 真实标识补全 raccoon（商汤小浣熊）/dtmaas（蚂蚁数科）/glm/kimi/claude/gpt/hy4 共 7 枚（图标素材已由 R246 全部换成官方原图）；未知走 ?、无 model 不画、CC/MM 与已有 9 枚不变；R240–R243 与满宽不受影响，CSS 规则 949<950，独占端口 9377 |
 | `current-done-r248` | 14 | ✅ | R248 当前选中的已完成会话不消失（先生：「当前选中的已完成会话不应该消失」）：点开 >1h 未读完成行后原版自动标已读 done→idle，旧 A/B 两层都不收导致消失甚至进待机；Board ref 记录点击时/当前为 done 的会话，当前选中期间变 idle 也保留为 A 层完整行（排在 done 后、B 前、不重复），切走即释放；非当前旧完成标已读照旧消失、从未完成过的当前旧 idle 不保留（R237 待机胶囊仍触发）；0 新增 CSS，独占端口 9417 |
+| `client-perf-r244` | 23 | ✅ | R244 纯客户端深度性能优化（先生：「针对 dsh0.4 最新版，深度优化插件性能」，只动客户端不动 index.js/不整体重启；R242 待机专项不回退）：窄版 useSessions 相等函数按 mode 选 2s 桶量化 updatedAt（满宽严格口径一字不改、相等函数引用稳定），流式 40 次同桶快照 Board 重渲染 41→1 次、DOM 变更 163→1 条；侧栏兜底轮询 10s→20s 且待机停、place 依赖 17→15、applyWidth 依赖 7→5 且值未变不写；真变必刷新（标题/跨桶/phase/新会话/顺序）、B 层 1h 边界与时间标签、满宽行为、R242 待机收益、四角/缩放、跨标签页 storage 同步全实测，CSS 规则 949<950，独占端口 9387 |
 
-合计 **140 组 / 2260 条断言**，跑于 2026-12-25T06:30:52.475Z。
+合计 **141 组 / 2283 条断言**，跑于 2026-12-25T07:29:11.429Z。
 <!-- TESTTABLE:END -->
 
 ## 十、任务达成有几层（第 230 轮，先生问的）
