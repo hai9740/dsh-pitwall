@@ -142,11 +142,11 @@ let pageFull = null
 let metrics = {}
 try {
   // ── ① 源码形状静态守卫 ────────────────────────────────────────────
-  check('1 窄版 2s 桶量化相等函数存在，满宽严格口径保留，sameBoardList 引用稳定',
+  check('1 全模式 2s 桶量化相等函数存在，严格函数保留给对照，sameBoardList 引用稳定',
     SRC.includes('function sameBoardListNarrow(a, b)') && SRC.includes('function sameBoardListStrict(a, b)')
-    && /function sameBoardList\(a, b\) \{ return boardListNarrowMode \? sameBoardListNarrow\(a, b\) : sameBoardListStrict\(a, b\) \}/.test(SRC)
+    && /function sameBoardList\(a, b\) \{ return sameBoardListNarrow\(a, b\) \}/.test(SRC)
     && /const list = useSessions\(\(snapshot\) => snapshot, sameBoardList\)/.test(SRC)
-    && SRC.includes('boardListNarrowMode = mode !== \'full\''),
+    && !SRC.includes('boardListNarrowMode ='),
     'narrow=' + SRC.includes('function sameBoardListNarrow(a, b)') + ' strict=' + SRC.includes('function sameBoardListStrict(a, b)'))
   check('2 定时器收口：侧栏兜底 10s→20s 且待机停，30s 时间滴答与 R242 待机口径不动',
     SRC.includes('timer = window.setInterval(sync, 20000)')
@@ -338,7 +338,7 @@ try {
   })
   check('16 跨标签页同步仍生效：storage 事件即时隐藏/恢复行（不靠轮询）', storageOk.gone && storageOk.back, JSON.stringify(storageOk))
 
-  // ── ⑦ 满宽行为完全不变（严格相等、40 次全部重渲染）─────────────────
+  // ── ⑦ R250：满宽同样 2s 桶去抖（可见行为不变，40 次同桶抖动不再全重渲染）──────
   const fullOpen = await openInstrumented(browser, PORT, {
     settle: 1100,
     context: { viewport: { width: 760, height: 900 } },
@@ -371,8 +371,8 @@ try {
     }
   }, { ids: IDS, base: BASE })
   metrics.fullStream = fullStream
-  check('17 满宽行为完全不变：同组 40 次抖动仍严格重渲染（40~42 次，与基线一致）、0 offsetWidth',
-    fullStream.mode === 'full' && fullStream.renders >= 40 && fullStream.renders <= 42 && fullStream.mut > 0 && fullStream.ow === 0,
+  check('17 满宽同样 2s 桶去抖：同组 40 次同桶抖动重渲染 ≤4 次（基线 41 次）、0 offsetWidth',
+    fullStream.mode === 'full' && fullStream.renders <= 4 && fullStream.ow === 0,
     JSON.stringify(fullStream))
 
   // ── ⑧ 布局依赖瘦身：四角停靠 + 窗口缩放不抖动 ─────────────────────
