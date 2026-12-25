@@ -19,7 +19,7 @@ const now = Date.now()
 const byId = {
   CUR: { id: 'CUR', title: 'R251 当前', cwd: 'D:/work/a', updatedAt: now - 60e3, blank: false, origin: 'user' },
   SAME: { id: 'SAME', title: 'R251 同目录', cwd: 'D:/work/a', updatedAt: now - 65e3, blank: false, origin: 'user' },
-  WB: { id: 'WB', title: 'R251 同工作区 b', cwd: 'D:/work/b', updatedAt: now - 70e3, blank: false, origin: 'user' },
+  WB: { id: 'WB', title: 'R251 同工作区 b', cwd: 'D:/work/z', updatedAt: now - 70e3, blank: false, origin: 'user' },
   OTHER: { id: 'OTHER', title: 'R251 别的工作区', cwd: 'D:/other/d', updatedAt: now - 80e3, blank: false, origin: 'user' },
 }
 const SNAP = {
@@ -28,7 +28,7 @@ const SNAP = {
     { workspaceId: 'w2', defaultEnvironmentId: 'e2', path: 'D:/other/d', title: 'Workspace Other', sessionIds: ['OTHER'], createdAt: '2026-12-20T00:00:00.000Z', updatedAt: '2026-12-20T00:00:00.000Z' },
   ],
   environments: [
-    { environmentId: 'e1', resources: [{ kind: 'dir', path: 'D:/work/a' }, { kind: 'dir', path: 'D:/work/b' }], createdAt: '2026-12-20T00:00:00.000Z', updatedAt: '2026-12-20T00:00:00.000Z' },
+    { environmentId: 'e1', resources: [{ kind: 'dir', path: 'D:/work/a' }], createdAt: '2026-12-20T00:00:00.000Z', updatedAt: '2026-12-20T00:00:00.000Z' },
   ],
   archivedSessionIds: [], pinnedSessionIds: [], state: 'idle', phase: 'ready', error: null,
 }
@@ -131,15 +131,20 @@ try {
   }
 
   const initial = await page.evaluate(snap)
+  const sameWsSrc = (() => {
+    const start = SRC.indexOf('function sameWorkspaces(')
+    const end = SRC.indexOf('function workspaceScopeOf(', start)
+    return start >= 0 && end > start ? SRC.slice(start, end) : ''
+  })()
   check('1 源码：sameWorkspaces 忽略未使用的 updatedAt/state/phase/error/archived/pinned，仍比较 title/path/sessionIds/resources',
-    !SRC.includes('|| x.path !== y.path || x.updatedAt !== y.updatedAt')
-      && !SRC.includes('|| x.updatedAt !== y.updatedAt')
-      && !SRC.includes('a.state !== b.state')
-      && !SRC.includes('!sameWorkspaceIds(a.archivedSessionIds, b.archivedSessionIds)')
-      && !SRC.includes('!sameWorkspaceIds(a.pinnedSessionIds, b.pinnedSessionIds)')
-      && SRC.includes('x.path !== y.path')
-      && SRC.includes('!sameWorkspaceIds(x.sessionIds, y.sessionIds)')
-      && SRC.includes('xr[j].kind !== yr[j].kind || xr[j].path !== yr[j].path'),
+    sameWsSrc.length > 0
+      && !sameWsSrc.includes('updatedAt')
+      && !sameWsSrc.includes('a.state !== b.state')
+      && !sameWsSrc.includes('archivedSessionIds')
+      && !sameWsSrc.includes('pinnedSessionIds')
+      && sameWsSrc.includes('x.path !== y.path')
+      && sameWsSrc.includes('!sameWorkspaceIds(x.sessionIds, y.sessionIds)')
+      && sameWsSrc.includes('xr[j].kind !== yr[j].kind || xr[j].path !== yr[j].path'),
     'unused fields ignored; used fields strict')
   check('2 真实注入 useWorkspaces：compact 本工作区 3 行，CUR 当前行有 Workspace A 标签',
     initial.mode === 'compact' && initial.rows === 3 && initial.ids.includes('CUR') && initial.labels.some((l) => l.title === 'Workspace A'),
@@ -164,7 +169,7 @@ try {
     await new Promise((r) => setTimeout(r, 300))
     return { cardCreates: window.__r251.cardCreates, nodeCreates: window.__r251.nodeCreates, mut: window.__r251.mut, ow: window.__r251.ow }
   }, { snap: SNAP })
-  check('3 只刷新 workspace/environment 未使用字段 20 次：Board 重渲染 ≤1 次（基线 20 次）',
+  check('3 只刷新 workspace/environment 未使用字段 20 次：Board 重渲染 ≤1 次（基线实测 10 次）',
     churn.cardCreates <= 1 && churn.ow === 0,
     JSON.stringify(churn))
 
