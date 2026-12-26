@@ -1,4 +1,4 @@
-// R265 — 窄版 CompactRow 补回状态动效层（独占端口 9517）
+// R265 — 窄版 CompactRow 补回状态动效层（独占端口 9517；R266 起结算文字短时显示后淡出）
 // 先生：「窄版也需要达成动画，以及其他状态的动画」
 // 口径：与满宽 Row 共用同一套触发条件与 DOM——达成（clear/ultra/burst/结算）、
 // 未读循环（bio-burst-loop）、在跑光束（bio-rowbeam）；wait/fail 的既有 CSS 状态动效保留。
@@ -129,6 +129,8 @@ const snap = () => current.page.evaluate(() => {
       settleText: ultra && ultra.querySelector('.bio-settle') ? ultra.querySelector('.bio-settle').textContent.replace(/\s+/g, ' ').trim() : '',
       settleLite: layer(q('.bio-settle-lite')),
       settleLiteText: q('.bio-settle-lite') ? q('.bio-settle-lite').textContent.replace(/\s+/g, ' ').trim() : '',
+      settleAnim: q('.bio-settle-lite') ? getComputedStyle(q('.bio-settle-lite')).animationName : '',
+      settleOpacity: q('.bio-settle-lite') ? getComputedStyle(q('.bio-settle-lite')).opacity : '',
       sbarAfter: sbar ? getComputedStyle(sbar, '::after').animationName : null,
       rowAfter: getComputedStyle(row, '::after').animationName,
       dotPing: dot ? dot.getAttribute('data-ping') : null,
@@ -156,8 +158,7 @@ const waitForSettle = async (kind) => {
   await current.page.waitForFunction((k) => {
     const row = document.querySelector('.dsh-pitwall-row[data-rowid="D_FRESH"]')
     if (row === null) return false
-    return row.getAttribute('data-settle') === '1'
-      && (k === 'full' ? row.querySelector('.bio-settle') !== null : row.querySelector('.bio-settle-lite') !== null)
+    return row.getAttribute('data-settle') === '1' && row.querySelector('.bio-settle-lite') !== null
   }, kind, { timeout: 6000 }).catch(() => {})
 }
 
@@ -194,12 +195,20 @@ try {
   await waitForSettle('full')
   s = await snap()
   const fs = s.rows.find((r) => r.id === 'D_FRESH')
-  check('6 full 档：/state 结算数据到达后 data-settle=1，结算文本 +4.5k tok · 23%',
-    fs && fs.settleAttr === '1' && fs.settleText.includes('+4.5k') && fs.settleText.includes('tok') && fs.settleText.includes('23%'),
-    JSON.stringify({ settleAttr: fs && fs.settleAttr, settleText: fs && fs.settleText }))
-  await current.page.waitForTimeout(180)
-  await current.page.locator('.dsh-pitwall-card').screenshot({ path: path.join(SHOT_DIR, '02-full-fresh-later.png') })
-  check('7 full 档：全程 0 pageerror、0 console.error', errorsOk(info), JSON.stringify({ pageErrors: info.pageErrors, consoleErrors: info.consoleErrors }))
+  check('6 full 档：/state 到达后 data-settle=1，结算文字 +4.5k tok · 23% 用既有 bio-settle-in 短时演出',
+    fs && fs.settleAttr === '1' && fs.settleLite && fs.settleLite.display !== 'none'
+      && fs.settleLiteText.includes('+4.5k') && fs.settleLiteText.includes('tok') && fs.settleLiteText.includes('23%')
+      && fs.settleAnim.includes('bio-settle-in'),
+    JSON.stringify({ settleAttr: fs && fs.settleAttr, settleText: fs && fs.settleLiteText, anim: fs && fs.settleAnim }))
+  await current.page.locator('.dsh-pitwall-card').screenshot({ path: path.join(SHOT_DIR, '02-full-settle.png') })
+  await current.page.waitForTimeout(2700)
+  s = await snap()
+  const ff = s.rows.find((r) => r.id === 'D_FRESH')
+  check('7 full 档：2.4 秒动画结束后结算文字 opacity=0，不再遮挡标题；data-settle 仍在（数据未丢）',
+    ff && ff.settleAttr === '1' && ff.settleLite && Number(ff.settleOpacity) === 0,
+    JSON.stringify({ settleAttr: ff && ff.settleAttr, opacity: ff && ff.settleOpacity, settle: ff && ff.settleLite }))
+  await current.page.locator('.dsh-pitwall-card').screenshot({ path: path.join(SHOT_DIR, '02b-full-settle-faded.png') })
+  check('8 full 档：全程 0 pageerror、0 console.error', errorsOk(info), JSON.stringify({ pageErrors: info.pageErrors, consoleErrors: info.consoleErrors }))
   await info.ctx.close()
 
   // ── 2. lite（默认档）：一次性达成仍演出，循环/光束按既有规则隐藏 ──────────────────
@@ -208,47 +217,46 @@ try {
   const lf = s.rows.find((r) => r.id === 'D_FRESH')
   const lo = s.rows.find((r) => r.id === 'D_OLD')
   const lr = s.rows.find((r) => r.id === 'R1')
-  check('8 lite 档：达成行仍 data-fresh=1，clear/ultra/burst 在跑（结算行另等 /state 到达）',
+  check('9 lite 档：达成行仍 data-fresh=1，clear/ultra/burst 在跑（结算行另等 /state 到达）',
     s.fx === 'lite' && lf && lf.fresh === '1' && lf.clear && lf.clear.running > 0
       && lf.ultra && lf.ultra.running > 0 && lf.burst && lf.burst.running > 0
       && s.running > 0,
     JSON.stringify({ fx: s.fx, running: s.running, fresh: lf }))
-  check('9 lite 档：未读循环与在跑光束 DOM 仍在但按既有性能口径 display:none；不产生可见无限动画',
+  check('10 lite 档：未读循环与在跑光束 DOM 仍在但按既有性能口径 display:none；不产生可见无限动画',
     lo && lo.loop && lo.loop.display === 'none' && lr && lr.beam && lr.beam.display === 'none'
       && lr.dotSpin !== 'none' && lr.dotCore !== 'none',
     JSON.stringify({ loop: lo && lo.loop, beam: lr && lr.beam, dotSpin: lr && lr.dotSpin, dotCore: lr && lr.dotCore }))
-  check('10 lite 档：行高/布局与 full 一致、0 横向溢出；CSS 规则仍 947<950',
+  check('11 lite 档：行高/布局与 full 一致、0 横向溢出；CSS 规则仍 947<950',
     lf && lo && lf.h === lo.h && lf.h < 46 && lf.overflow <= 0 && lo.overflow <= 0 && s.cardOverflow <= 0 && s.rules === 947,
     JSON.stringify({ h: [lf && lf.h, lo && lo.h], overflow: [lf && lf.overflow, lo && lo.overflow], rules: s.rules }))
   await current.page.locator('.dsh-pitwall-card').screenshot({ path: path.join(SHOT_DIR, '03-lite-fresh.png') })
   await waitForSettle('lite')
   s = await snap()
   const lfs = s.rows.find((r) => r.id === 'D_FRESH')
-  check('11 lite 档：/state 到达后显示静态结算行 bio-settle-lite（+4.5k tok · 23%）',
+  check('12 lite 档：/state 到达后结算行也走 bio-settle-in 短时演出（+4.5k tok · 23%）',
     lfs && lfs.settleLite && lfs.settleLite.display !== 'none' && lfs.settleLiteText.includes('+4.5k')
-      && lfs.settleLiteText.includes('tok') && lfs.settleLiteText.includes('23%'),
-    JSON.stringify({ settleLite: lfs && lfs.settleLite, text: lfs && lfs.settleLiteText }))
+      && lfs.settleLiteText.includes('tok') && lfs.settleLiteText.includes('23%') && lfs.settleAnim.includes('bio-settle-in'),
+    JSON.stringify({ settleLite: lfs && lfs.settleLite, text: lfs && lfs.settleLiteText, anim: lfs && lfs.settleAnim }))
   await current.page.locator('.dsh-pitwall-card').screenshot({ path: path.join(SHOT_DIR, '03b-lite-settle.png') })
-  check('12 lite 档：全程 0 pageerror、0 console.error', errorsOk(info), JSON.stringify({ pageErrors: info.pageErrors, consoleErrors: info.consoleErrors }))
+  check('13 lite 档：全程 0 pageerror、0 console.error', errorsOk(info), JSON.stringify({ pageErrors: info.pageErrors, consoleErrors: info.consoleErrors }))
   await info.ctx.close()
 
   // ── 3. off：不渲染任何动效层，也不激发动画 ────────────────────────────────────
   info = await mount('off')
-  await waitForSettle('off')
   s = await snap()
   const of = s.rows.find((r) => r.id === 'D_FRESH')
   const oo = s.rows.find((r) => r.id === 'D_OLD')
   const or = s.rows.find((r) => r.id === 'R1')
-  check('13 off 档：达成/循环/光束动效层全部不渲染，data-fresh 不置位；结算只是静态数据行（沿用满宽口径）',
+  check('14 off 档：达成/循环/光束动效层全部不渲染，data-fresh/data-settle 不置位，结算文字也不显示（不遮挡标题）',
     s.fx === 'off' && of && of.fresh === null
       && of.clear === null && of.ultra === null && of.burst === null && of.loop === null && of.beam === null
-      && of.settleAttr === '1' && of.settleLite && of.settleLiteText.includes('+4.5k')
+      && of.settleAttr === null && of.settleLite === null
       && oo && oo.loop === null && or && or.beam === null,
     JSON.stringify({ fx: s.fx, fresh: of && of.fresh, settleAttr: of && of.settleAttr, settleLite: of && of.settleLiteText, clear: of && of.clear, loop: oo && oo.loop, beam: or && or.beam }))
-  check('14 off 档：无运行中动画；行高/布局不变；CSS 规则仍 947<950',
+  check('15 off 档：无运行中动画；行高/布局不变；CSS 规则仍 947<950',
     s.running === 0 && of && oo && of.h === oo.h && of.h < 46 && of.overflow <= 0 && s.cardOverflow <= 0 && s.rules === 947,
     JSON.stringify({ running: s.running, animNames: s.animNames, h: [of && of.h, oo && oo.h], rules: s.rules }))
-  check('15 off 档：全程 0 pageerror、0 console.error', errorsOk(info), JSON.stringify({ pageErrors: info.pageErrors, consoleErrors: info.consoleErrors }))
+  check('16 off 档：全程 0 pageerror、0 console.error', errorsOk(info), JSON.stringify({ pageErrors: info.pageErrors, consoleErrors: info.consoleErrors }))
   await current.page.locator('.dsh-pitwall-card').screenshot({ path: path.join(SHOT_DIR, '04-off.png') })
   await info.ctx.close()
 

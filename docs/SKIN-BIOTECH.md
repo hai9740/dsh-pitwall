@@ -387,9 +387,9 @@ node tools\test-all.mjs            全量测试（条数以 test/last-run.json �
 | `menu-more-r262` | 6 | ✅ | R262 窄版右键菜单瘦身（先生选做 P2-8）：30 项一长条 → 窄版默认只留常用项（导出四档/刷新/切宽/收起/贴左贴右居中复位），四角停靠/紧凑密度/动效档/皮肤网格/管理（归档·回收站·隐藏·撤销）/演示三项收进「更多…」；点开 aria-expanded=true 且菜单不关，再点收起；关菜单后下次仍从折叠开始（不记忆）；满宽不受影响（无「更多…」、25 项全可见）。浏览器组 6/6；独立端口 9505 |
 | `run-pager-spark-r263` | 8 | ✅ | R263 多跑切主体 + 速度趋势火花（先生选做 P0-3 / P1-4）：底栏指标列出所有在跑行（当前排第一），多枚时出「1/N」微标，点一下切到下一个在跑会话的指标（只切指标不切走当前会话，Enter 可触发）；速度后加 18×8 静态小火花，最近 8 次内存采样、0 新请求，title 给 最近/峰值/均值，换主体即换曲线不混用别人历史；两者都是附加物——挤时先藏附加物保住 10/8 字号、仍挤再退 9/7（worst 场景由 R255 组守 pager/spark 必藏）。浏览器组 8/8；独立端口 9504 |
 | `run-waiting-r264` | 5 | ✅ | R264 在跑但尚无 token/首字时显示「等待首字…」（先生截图：在跑绿点但 — — 0 像坏了）：核实为刚起步会话 projection total/decode/ttft 全 0；修法是在 total=0 且无 speed/ttft/avg 时不再渲染三枚空指标，保留绿色运行点与子智能体数，显示等待首字…，数据一出现立即恢复四枚指标；只有 total 时不误判等待；aria/title 同步；0 新 CSS/0 新请求，底栏 24px 一行，独占端口 9507 |
-| `compact-anim-r265` | 15 | ✅ | R265 窄版 CompactRow 补回状态动效层（先生：「窄版也需要达成动画，以及其他状态的动画」）：与满宽 Row 共用触发条件与 DOM——达成行 data-fresh/data-settle + bio-clear/bio-ultra/bio-burst + 结算；未读 done 行 bio-burst-loop；在跑行 bio-rowbeam；wait pixel-fill 与 fail failflash 既有 CSS 保留；lite 默认档一次性达成仍演出、循环/光束按既有 display:none；off 不渲染不播放；0 新 CSS/0 新 hook，行高/0 溢出不变，独占端口 9517 |
+| `compact-anim-r265` | 16 | ✅ | R265/R266 窄版 CompactRow 补回状态动效层（先生：「窄版也需要达成动画，以及其他状态的动画」）：与满宽 Row 共用触发条件与 DOM——达成行 data-fresh + bio-clear/bio-ultra/bio-burst；未读 done 行 bio-burst-loop；在跑行 bio-rowbeam；wait pixel-fill 与 fail failflash 既有 CSS 保留；R266 起窄版结算文字只用既有 bio-settle-in 短时显示 2.4 秒后淡出、off 不显示，避免压住长标题；lite 默认档一次性达成仍演出、循环/光束按既有 display:none；off 不渲染不播放；0 新 CSS/0 新 hook，行高/0 溢出不变，独占端口 9517 |
 
-合计 **158 组 / 2453 条断言**，跑于 2026-12-26T14:37:11.958Z。
+合计 **158 组 / 2454 条断言**，跑于 2026-12-26T15:14:24.349Z。
 <!-- TESTTABLE:END -->
 
 ## 十、任务达成有几层（第 230 轮，先生问的）
