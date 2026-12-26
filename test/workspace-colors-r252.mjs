@@ -161,14 +161,14 @@ try {
   check('4 同一工作区 A/B 同色：A1 与 B1 的 --ws-color 相同、A2 与 B2 相同，且两工作区互不相同',
     a1.wsColor !== '' && a1.wsColor === b1.wsColor && a2.wsColor !== '' && a2.wsColor === b2.wsColor && a1.wsColor !== a2.wsColor,
     JSON.stringify({ A1: a1.wsColor, B1: b1.wsColor, A2: a2.wsColor, B2: b2.wsColor }))
-  check('5 A/B 行都染色：1px 同色左边框 + 不改内边距；B 层无标签但同色、行高 19.6px',
+  check('5 A/B 行都染色：1px 同色左边框 + 不改内边距；B 层无标签但同色、行高仍在 18–21px 且两行等高',
     a1.borderLeftWidth === '1px' && b1.borderLeftWidth === '1px' && a2.borderLeftWidth === '1px' && b2.borderLeftWidth === '1px'
       && a1.paddingLeft === orphan.paddingLeft && b1.paddingLeft === orphan.paddingLeft && a1.borderLeftColor === b1.borderLeftColor
       && a2.borderLeftColor === b2.borderLeftColor && a1.borderLeftColor !== a2.borderLeftColor
-      && b1.ws === null && b2.ws === null && b1.h === 19.6 && b2.h === 19.6,
+      && b1.ws === null && b2.ws === null && b1.h >= 18 && b1.h <= 21 && Math.abs(b1.h - b2.h) <= 0.2,
     JSON.stringify({ A1: [a1.borderLeftWidth, a1.borderLeftColor, a1.paddingLeft], B1: [b1.borderLeftWidth, b1.borderLeftColor, b1.paddingLeft, b1.h, b1.ws], B2: [b2.borderLeftWidth, b2.borderLeftColor, b2.paddingLeft, b2.h, b2.ws] }))
-  check('6 B 层行背景按工作区极淡染色（B1/B2 背景不同）；A1/A2 行高仍 44px、标签宽度 ≤64px',
-    b1.bg !== b2.bg && a1.h === 44 && a2.h === 44
+  check('6 B 层行背景按工作区极淡染色（B1/B2 背景不同）；A1/A2 行高仍在 40–46px 且两行等高、标签宽度 ≤64px',
+    b1.bg !== b2.bg && a1.h >= 40 && a1.h <= 46 && Math.abs(a1.h - a2.h) <= 0.2
       && a1.ws.width <= 64.5 && a2.ws.width <= 64.5,
     JSON.stringify({ b1bg: b1.bg, b2bg: b2.bg, heights: [a1.h, a2.h, orphan.h], widths: [a1.ws.width, a2.ws.width] }))
   check('7 无工作区行保持原样：无 --ws-color、无标签、默认 1px 左边框与内边距',

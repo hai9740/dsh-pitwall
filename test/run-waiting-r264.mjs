@@ -1,4 +1,4 @@
-// R264 — 在跑但尚无 token/首字时显示「等待首字…」（独占端口 9497）
+// R264 — 在跑但尚无 token/首字时显示「等待首字…」（独占端口 9507）
 // 先生截图：新起的在跑会话 projection 还是 total=0/decode=0/ttft=0，底栏显示 — — 0 像坏了。
 // 修法：只有 total=0 且 speed/ttft 均无数据时才显示等待文案；有子智能体仍显示子数；
 // 数据一出现立即恢复速度/首字/总 token；有 total 但速度未测出时仍显示真实指标（不误判等待）。
@@ -6,7 +6,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { startServer, launch, openBoard } from './harness.mjs'
 
-const PORT = Number(process.env.R264_PORT || 9497)
+const PORT = Number(process.env.R264_PORT || 9507)
 const SHOT_DIR = process.env.R264_SHOTS || path.join(process.env.TEMP || process.env.TMP || '.', 'r264-shots')
 const NOW = Date.now()
 let passed = 0
