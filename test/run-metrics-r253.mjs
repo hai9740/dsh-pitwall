@@ -86,7 +86,7 @@ try {
       footH: footRect ? +footRect.height.toFixed(1) : null,
       footText: foot ? foot.textContent.replace(/\s+/g, ' ').trim() : '',
       bar: bar ? {
-        id: bar.getAttribute('data-run-id'), sub: bar.getAttribute('data-run-sub'), speed: bar.getAttribute('data-run-speed'),
+        id: bar.getAttribute('data-run-id'), wait: bar.getAttribute('data-run-wait'), sub: bar.getAttribute('data-run-sub'), speed: bar.getAttribute('data-run-speed'),
         ttft: bar.getAttribute('data-run-ttft'), total: bar.getAttribute('data-run-total'),
         aria: bar.getAttribute('aria-label') || '', title: bar.getAttribute('title') || '',
         text: bar.textContent.replace(/\s+/g, ' ').trim(), metrics,
@@ -160,9 +160,9 @@ try {
   check('5 当前 B1 不在跑：回退到第一枚在跑行 A2，不误用当前空闲行',
     s.bar && s.bar.id === 'A2' && s.bar.sub === '0' && s.bar.speed === '' && s.bar.ttft === '' && s.bar.total === '0',
     JSON.stringify({ bar: s.bar && { id: s.bar.id, sub: s.bar.sub, speed: s.bar.speed, ttft: s.bar.ttft, total: s.bar.total }, foot: s.footText }))
-  check('6 缺数据占位（R259）：子 0 不占位（不渲染该项）；速度/首字显示 —，总 0；不写假 0 tok/s',
-    s.bar && s.bar.metrics.sub === undefined && s.bar.metrics.speed.includes('—') && s.bar.metrics.first.includes('—')
-      && s.bar.metrics.total.includes('0') && !s.bar.text.includes('0 tok/s'),
+  check('6 缺数据（R264）：在跑尚无 token/首字时显示「等待首字…」，不渲染空指标、不写假 0 tok/s',
+    s.bar && s.bar.wait === '1' && Object.keys(s.bar.metrics).length === 0 && s.bar.text === '等待首字…'
+      && s.bar.aria.includes('等待首字…') && !s.bar.text.includes('0 tok/s'),
     JSON.stringify(s.bar && s.bar.metrics))
 
   // ── 当前 A2 也在跑：当前优先于第一枚在跑行 A1 ───────────────────────────────

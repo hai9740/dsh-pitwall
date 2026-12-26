@@ -153,7 +153,7 @@ try {
           inside: er.left >= br.left - 0.5 && er.right <= br.right + 0.5 && er.right <= contentRight + 0.5 && er.left >= contentLeft - 0.5 }
       }
       const icons = Array.from(bar.querySelectorAll('svg')).map((s) => { const r = s.getBoundingClientRect(); return { w: r2(r.width), h: r2(r.height), hidden: s.getAttribute('aria-hidden'), inside: r.right <= br.right + 0.5 } })
-      barInfo = { id: bar.getAttribute('data-run-id'), sub: bar.getAttribute('data-run-sub'), speed: bar.getAttribute('data-run-speed'), ttft: bar.getAttribute('data-run-ttft'), total: bar.getAttribute('data-run-total'),
+      barInfo = { id: bar.getAttribute('data-run-id'), wait: bar.getAttribute('data-run-wait'), sub: bar.getAttribute('data-run-sub'), speed: bar.getAttribute('data-run-speed'), ttft: bar.getAttribute('data-run-ttft'), total: bar.getAttribute('data-run-total'),
         aria: bar.getAttribute('aria-label') || '', title: bar.getAttribute('title') || '', text: bar.textContent.replace(/\s+/g, ' ').trim(),
         w: r2(br.width), naturalW: r2(naturalW), h: r2(br.height), right: r2(br.right), metrics, icons,
         inside: br.left >= contentLeft - 0.5 && br.right <= contentRight + 0.5, scrollOverflow: bar.scrollWidth - bar.clientWidth,
@@ -288,13 +288,13 @@ try {
       && s.bar.metrics.speed.title.includes('速度 1035 tok/s') && s.bar.metrics.total.title.includes('总 token 999.9M'),
     JSON.stringify({ aria: s.bar && s.bar.aria }))
 
-  // ── 4. 缺数据：子 0 不占位（R259）/ 速度— / 首字— / 总0，不写假 0 tok/s ──────────
+  // ── 4. 缺数据（R264）：在跑但尚无 token/首字 → 明确显示「等待首字…」 ─────────────
   await apply('missing', baseIds, 'A2')
   s = await snap()
-  check('9 缺数据（R259）：子 0 不占位（不渲染该项）；速度— / 首字— / 总0，不写假 0 tok/s，无单位残片，仍单行不裁',
-    s.bar && s.bar.id === 'A2' && s.bar.metrics.sub === undefined && s.bar.metrics.speed.text === '—' && s.bar.metrics.first.text === '—'
-      && s.bar.metrics.total.text === '0' && !s.bar.text.includes('0 tok/s') && !s.bar.text.includes('—tok/s')
-      && s.bar.icons.length === 3 && s.bar.text === '——0' && !(s.bar.aria || '').includes('子智能体 0')
+  check('9 缺数据（R264）：在跑尚无 token/首字时显示「等待首字…」，不渲染三枚空指标图标、不出现 —/0 占位，仍单行不裁',
+    s.bar && s.bar.id === 'A2' && s.bar.wait === '1' && Object.keys(s.bar.metrics).length === 0
+      && s.bar.icons.length === 0 && s.bar.text === '等待首字…' && (s.bar.aria || '').includes('等待首字…')
+      && !(s.bar.aria || '').includes('子智能体 0') && !s.bar.text.includes('0 tok/s')
       && Math.abs(s.bar.naturalW - s.bar.w) <= 0.6 && s.bar.scrollOverflow <= 0 && s.spare !== null && s.spare >= 20 && s.footOverflow === 0,
     logSnap(s))
 
