@@ -4453,14 +4453,28 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
       }, [menu, closeMenu])
       React.useEffect(() => { if (!__pitwallHarness) return undefined
         let timer = 0
+        let midnight = 0
         // R242：待机态没有 B 层 1h 动态需超时剔除，停掉 30s 强制 setTick 重渲染；
-        // standby 由 true→false 时补一次 tick 并重启定时器，非待机态行为不变。
-        const start = () => { if (timer !== 0 || standbyRef.current) return
+        // standby 由 true→false 时补一次 tick 并重启定时器；非待机、非 rail 行为不变。
+        // R267：rail 折叠态不显示行，30s tick 只会重渲染隐藏卡片（240 会话实测约 147ms 长任务）；
+        // 改为只在本地午夜补一次（doneToday / 今天圆点跨日），非 rail 仍保留 30s tick。
+        const start = () => { if (timer !== 0 || midnight !== 0 || standbyRef.current) return
+          if (mode === 'rail') { const d = new Date()
+            const next = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1, 0, 0, 0, 50)
+            midnight = window.setTimeout(() => { midnight = 0
+              setTick((n) => n + 1)
+              start()
+            }, Math.max(1000, next.getTime() - d.getTime()))
+            return
+          }
           timer = window.setInterval(() => setTick((n) => n + 1), 30000)
         }
-        const stop = () => { if (timer === 0) return
-          window.clearInterval(timer)
-          timer = 0
+        const stop = () => { if (timer !== 0) { window.clearInterval(timer)
+            timer = 0
+          }
+          if (midnight !== 0) { window.clearTimeout(midnight)
+            midnight = 0
+          }
         }
         const onVisible = () => { if (typeof document !== 'undefined' && document.hidden) { stop()
             return
@@ -4477,7 +4491,7 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
           try { document.removeEventListener('visibilitychange', onVisible)
           } catch (_) {}
         }
-      }, [standby])
+      }, [standby, mode])
       React.useEffect(() => () => { if (flashTimer.current !== 0) window.clearTimeout(flashTimer.current)
         if (pingTimer.current !== 0) window.clearTimeout(pingTimer.current)
         if (rafRef.current !== 0) window.cancelAnimationFrame(rafRef.current)
@@ -5485,7 +5499,7 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
             if (dragRef.current === null) toggle()
           }, onDoubleClick: () => { if (firstWaiting !== null) openRow(firstWaiting)
             else toggle()
-          }, }, nodeHandlers), h('div', { className: PREFIX + '-shell' }, h('div', { className: PREFIX + '-rail', 'data-busy': railCounts.run > 0 ? '1' : undefined, role: 'group', 'aria-label': t('title'), }, h('div', { className: PREFIX + '-railstat', 'data-idle': needCount === 0 ? '1' : undefined, 'data-tone': railCounts.fail > 0 ? 'fail' : railCounts.wait > 0 ? 'wait' : undefined, 'data-wait-lv': needCount >= 3 ? '2' : needCount > 0 ? '1' : undefined, 'data-ping': failPing ? '1' : undefined, role: 'group', 'aria-label': t('title'), title: t('railExpandTip') || t('railFilterTip'), }, h('button', { type: 'button', className: PREFIX + '-railstat-main', 'aria-expanded': expanded ? 'true' : 'false', 'aria-label': t('expand') + ' · ' + t('railExpandTip'), onClick: (event) => { event.stopPropagation()
+          }, }, nodeHandlers), h('div', { className: PREFIX + '-shell' }, h('div', { className: PREFIX + '-rail', 'data-busy': railCounts.run > 0 ? '1' : undefined, role: 'group', 'aria-label': t('title'), onMouseEnter: () => { if (mode === 'rail') setTick((n) => n + 1) }, onFocusCapture: () => { if (mode === 'rail') setTick((n) => n + 1) }, }, h('div', { className: PREFIX + '-railstat', 'data-idle': needCount === 0 ? '1' : undefined, 'data-tone': railCounts.fail > 0 ? 'fail' : railCounts.wait > 0 ? 'wait' : undefined, 'data-wait-lv': needCount >= 3 ? '2' : needCount > 0 ? '1' : undefined, 'data-ping': failPing ? '1' : undefined, role: 'group', 'aria-label': t('title'), title: t('railExpandTip') || t('railFilterTip'), }, h('button', { type: 'button', className: PREFIX + '-railstat-main', 'aria-expanded': expanded ? 'true' : 'false', 'aria-label': t('expand') + ' · ' + t('railExpandTip'), onClick: (event) => { event.stopPropagation()
                   if (suppressClick.current) { suppressClick.current = false; return }
                   toggle()
                   window.setTimeout(() => { const el = document.querySelector('.' + PREFIX + '-h')
