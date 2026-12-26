@@ -105,6 +105,7 @@ const BOOT_AT = Date.now()
     const RAIL_MAX_DOTS = 10
     const CARD_MAX_W = 344
     const COMPACT_W = 264
+const TL_BLOCK_W = 12 // 底边进度条：blocked=true 时阻塞段占整条宽度的百分比（pct 接近 100 时按剩余宽度截断）
     const STANDBY_W = 104
     const STANDBY_H = 32
     const EDGE = 10
@@ -255,6 +256,10 @@ const BOOT_AT = Date.now()
 .${PREFIX}-card[data-mode="compact"] .${PREFIX}-w, .${PREFIX}-card[data-mode="compact"] .${PREFIX}-rf, .${PREFIX}-card[data-mode="compact"] .${PREFIX}-dock, .${PREFIX}-card[data-mode="compact"] .${PREFIX}-pv, .${PREFIX}-card[data-mode="compact"] .${PREFIX}-x{width:24px;height:24px;margin:-1.5px}
 .${PREFIX}-card[data-mode="compact"] .${PREFIX}-htxt{flex:1 1 auto;min-width:0;font-size:12px}
 .${PREFIX}-card{position:relative;max-height:calc(100vh - 20px);display:flex;flex-direction:column;border-radius:8px;overflow:hidden;box-shadow:inset 0 0 0 1px var(--pw-tint-soft),0 14px 36px rgb(0 0 0 / .42)}
+/* 行底 2px 进度条（每条会话行各一条）：absolute 贴行内容区下缘，不画轨道（未完成部分全透明），不改行高、不动左侧状态方块 */
+.${PREFIX}-rowtl{position:absolute;left:39px;right:9px;bottom:0;height:2px;display:flex;pointer-events:none;overflow:hidden;border-radius:0 0 var(--bio-r-sm,6px) var(--bio-r-sm,6px);z-index:1}
+.${PREFIX}-rowtl>i{flex:none;height:100%}
+.${PREFIX}-row[data-compact="1"] .${PREFIX}-rowtl{left:30px;right:9px}
 .${PREFIX}-standby{all:unset;box-sizing:border-box;display:flex;flex-direction:row;align-items:center;justify-content:center;gap:8px;width:${STANDBY_W}px;height:${STANDBY_H}px;padding:0 16px;border-radius:999px;pointer-events:auto;cursor:pointer;font:inherit;font-size:11px;font-weight:500;line-height:1;letter-spacing:.04em;white-space:nowrap;color:var(--dsw-alias-label-primary,#222);background:rgba(128,128,128,.14);background:color-mix(in srgb,var(--dsw-alias-card-fill,#fff) 76%,transparent);border:1px solid var(--pw-tint-line);box-shadow:inset 0 1px 0 rgba(255,255,255,.09),0 2px 0 rgba(0,0,0,.16);user-select:none}
 .${PREFIX}-standby-dot{flex:none;width:6px;height:6px;border-radius:50%;background:var(--dsw-alias-brand-primary,#1476ff);opacity:.72;box-shadow:0 0 0 3px var(--pw-tint-soft)}
 .${PREFIX}-standby:hover{border-color:color-mix(in srgb,var(--dsw-alias-brand-primary,#1476ff) 46%,transparent);box-shadow:inset 0 1px 0 rgba(255,255,255,.13),0 3px 0 rgba(0,0,0,.2)}
@@ -2109,6 +2114,12 @@ const PROVIDER_NAME = { opencode: 'OpenCode', workbuddy: 'WorkBuddy', opendesign
         if (rate < SPEED_BOUNDS[3]) return 3
         return 4
       }
+      // 行底 2px 条：每会话的 tl 只认 { pct: 0..100, blocked }；缺失 / pct<=0 → null（那一行不画条、行高不变、不留空位）。
+      function readRowTl(raw) { if (raw === null || raw === undefined || typeof raw !== 'object') return null
+        const pct = typeof raw.pct === 'number' && Number.isFinite(raw.pct) ? raw.pct : NaN
+        if (!(pct > 0)) return null
+        return { pct: pct > 100 ? 100 : pct, blocked: raw.blocked === true }
+      }
       function readStatePayload(body, opts) { const noSpeed = opts !== undefined && opts !== null && opts.noSpeed === true
       const map = new Map()
       if (body === null || typeof body !== 'object') return map
@@ -2135,8 +2146,8 @@ const PROVIDER_NAME = { opencode: 'OpenCode', workbuddy: 'WorkBuddy', opendesign
               : null, failed: raw.failed === true, endedAtSeq: typeof raw.endedAtSeq === 'number' ? raw.endedAtSeq : 0, turnOpen: raw.turnOpen === true, lastStepKind: typeof raw.lastStepKind === 'string' ? raw.lastStepKind : '', step: raw.step !== null && typeof raw.step === 'object' ? raw.step : null, decode: raw.decode !== null && raw.decode !== undefined && typeof raw.decode === 'object' && Number.isFinite(raw.decode.tokens) && Number.isFinite(raw.decode.ms) && raw.decode.tokens > 0 && raw.decode.ms > 0 ? { tokens: raw.decode.tokens, ms: raw.decode.ms } : null, tools: raw.tools !== null && typeof raw.tools === 'object' && raw.tools.count > 0 ? raw.tools : null, verify: raw.verify !== null && typeof raw.verify === 'object' ? raw.verify : null, events: Array.isArray(raw.events) && raw.events.length > 0 ? raw.events : null, git: raw.git !== null && typeof raw.git === 'object' ? raw.git : null, cwd: typeof raw.cwd === 'string' ? raw.cwd : '', title: typeof raw.title === 'string' && raw.title.trim() !== '' ? raw.title.trim() : '', period: raw.period !== null && raw.period !== undefined && typeof raw.period === 'object'
               && typeof raw.period.key === 'string'
               ? { key: raw.period.key, label: typeof raw.period.label === 'string' ? raw.period.label : '', evidence: typeof raw.period.evidence === 'string' ? raw.period.evidence : '', }
-              : null, plan: raw.plan === true, goal: raw.goal !== null && typeof raw.goal === 'object' ? raw.goal : null, todos: raw.todos !== null && typeof raw.todos === 'object' ? raw.todos : null, model: raw.model !== null && typeof raw.model === 'object' ? raw.model : null, ctx: raw.ctx !== null && typeof raw.ctx === 'object' && raw.ctx.window > 0 ? raw.ctx : null, decode: decodeObj, decodeRate, ttft: raw.ttft !== null && raw.ttft !== undefined && typeof raw.ttft === 'object' && typeof raw.ttft.ms === 'number' && typeof raw.ttft.steps === 'number' && raw.ttft.ms > 0 && raw.ttft.steps > 0 ? { ms: raw.ttft.ms, steps: raw.ttft.steps } : null, spd: runSpeedLevel(rateFinal), spdRate: rateFinal === null ? 0 : Math.round(rateFinal), }
-          if (total > 0 || entry.failed || entry.plan || entry.ctx !== null || entry.todos !== null || entry.events !== null || entry.title !== '') map.set(id, entry)
+              : null, plan: raw.plan === true, goal: raw.goal !== null && typeof raw.goal === 'object' ? raw.goal : null, todos: raw.todos !== null && typeof raw.todos === 'object' ? raw.todos : null, model: raw.model !== null && typeof raw.model === 'object' ? raw.model : null, ctx: raw.ctx !== null && typeof raw.ctx === 'object' && raw.ctx.window > 0 ? raw.ctx : null, decode: decodeObj, decodeRate, ttft: raw.ttft !== null && raw.ttft !== undefined && typeof raw.ttft === 'object' && typeof raw.ttft.ms === 'number' && typeof raw.ttft.steps === 'number' && raw.ttft.ms > 0 && raw.ttft.steps > 0 ? { ms: raw.ttft.ms, steps: raw.ttft.steps } : null, spd: runSpeedLevel(rateFinal), spdRate: rateFinal === null ? 0 : Math.round(rateFinal), tl: readRowTl(raw.tl), }
+          if (total > 0 || entry.failed || entry.plan || entry.ctx !== null || entry.todos !== null || entry.events !== null || entry.title !== '' || entry.tl !== null) map.set(id, entry)
         }
         if (SPEED_MEM.size > seen.size) { for (const id of SPEED_MEM.keys()) if (!seen.has(id)) SPEED_MEM.delete(id)
         }
@@ -2515,6 +2526,23 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
           if (!changed) return h('span', { className: 'bio-fliptok-c', key: i }, ch)
           return h('span', { className: 'bio-fliptok-c bio-fliptok-anim', key: i }, h('span', { className: 'n' }, ch), h('span', { className: 'o' }, old), )
         }), )
+    }
+    // 每行一个：把 state.tl 收成 { pct, blocked }；pct<=0 直接 null（行不画条）
+    function rowTlOf(state) { if (state === null || state === undefined || typeof state !== 'object') return null
+      const tl = state.tl
+      if (tl === null || tl === undefined || typeof tl !== 'object') return null
+      const pct = typeof tl.pct === 'number' && Number.isFinite(tl.pct) && tl.pct > 0 ? (tl.pct > 100 ? 100 : tl.pct) : 0
+      if (pct <= 0) return null
+      return { pct: pct, blocked: tl.blocked === true }
+    }
+    // 行底 2px 条：只画完成段（--bio-mint）与阻塞段（--bio-rose），未完成部分全透明（不画轨道）。
+    // absolute 定位在行内 bottom:0，行的 overflow:hidden + 圆角负责收口；不参与 flex、不改行高。
+    function RowTl(props) { const tl = props.tl
+      if (tl === null || tl === undefined) return null
+      const blk = tl.blocked === true && tl.pct < 100 ? Math.min(TL_BLOCK_W, 100 - tl.pct) : 0
+      return h('div', { className: PREFIX + '-rowtl', 'aria-hidden': 'true', 'data-tl': String(Math.round(tl.pct)) + (tl.blocked === true ? 'b' : '') },
+        h('i', { key: 'tl-done', style: { width: tl.pct + '%', background: 'var(--bio-mint,var(--dsw-alias-brand-primary,#1476ff))' } }),
+        blk > 0 ? h('i', { key: 'tl-blocked', style: { width: blk + '%', background: 'var(--bio-rose,var(--dsw-alias-state-error-primary,#e5484d))' } }) : null)
     }
     function Row(props) { const { row, t, onOpen, tabIndex, registerRow, loading, onMenu, beam, unread, avatar, flip, fx , narrow, compactW, compactRow, loopFx, kidsOpen, onToggleKids } = props
       const state = row.state !== undefined && row.state !== null ? row.state : null
@@ -2908,7 +2936,7 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
                   : null), h('span', { className: 'bio-burst', 'aria-hidden': 'true', key: 'sk-burst' }, h('i', { className: 'b-splash' }), h('i', { className: 'b-wave' }), h('i', { className: 'b-wave b-wave-2' }), h('i', { className: 'b-wave b-wave-3' }), h('i', { className: 'b-whale' }, h('svg', { viewBox: '0 0 26 17', width: '26', height: '17', 'aria-hidden': 'true' },  h('path', { className: 'w-body', d: 'M4.6 14.2C4.6 8.4 8.9 4.1 14.6 4.1c4.9 0 8.1 2.6 9.4 6.2.5 1.5-.3 2.6-1.8 2.6-5.1 0-12.4.5-16.2 1.5-.9.2-1.4-.1-1.4-1.2z' }),  h('path', { className: 'w-tail', d: 'M5.1 13.2 1.1 9.4l.9 5.5 3.1-1.7z' }),  h('path', { className: 'w-fin', d: 'M13.2 13.1c1.2 1.6 3 2.4 4.9 2.3-1.2 1.2-3.2 1.4-4.6.4-.6-.4-.9-1-.9-1.7 0-.4.2-.7.6-1z' }),  h('circle', { className: 'w-eye', cx: '19.2', cy: '8.2', r: '1.05' }))), h('i', { className: 'b-star' })), ]
           : []), settleFresh && fx !== 'full'
           ? h('span', { className: 'bio-settle bio-settle-lite' }, h('b', null, '+' + formatTokens(settleTokens)), h('i', null, t('tokens')), settleShare > 0 ? h('span', { className: 'bio-settle-s' }, '· ' + settleShare + '%') : null)
-          : null, h('span', { className: PREFIX + '-sbar', 'aria-hidden': 'true' }), h('span', { className: PREFIX + '-dot', style: eff === 'run' ? undefined : { background: DOT[eff] }, 'data-run': eff === 'run' ? '1' : undefined, 'data-ping': eff === 'wait' ? '1' : undefined, 'data-fail': eff === 'fail' ? '1' : undefined, 'data-done': eff === 'done' ? '1' : undefined, 'data-fresh': eff === 'done' && doneFresh ? '1' : undefined, }, eff === 'run' ? h('i', { 'aria-hidden': 'true' }) : null), h(ProviderIcon, { provider: prov }), h('span', { className: PREFIX + '-txt' }, h('span', { className: PREFIX + '-ttlrow' }, h('span', { className: PREFIX + '-ttl' }, highlightTitle(row.title, row.hlKey, PREFIX)), row.periodTag !== null && row.periodTag !== undefined
+          : null, h('span', { className: PREFIX + '-sbar', 'aria-hidden': 'true' }), h('span', { className: PREFIX + '-dot', style: eff === 'run' ? undefined : { background: DOT[eff] }, 'data-run': eff === 'run' ? '1' : undefined, 'data-ping': eff === 'wait' ? '1' : undefined, 'data-fail': eff === 'fail' ? '1' : undefined, 'data-done': eff === 'done' ? '1' : undefined, 'data-fresh': eff === 'done' && doneFresh ? '1' : undefined, }, eff === 'run' ? h('i', { 'aria-hidden': 'true' }) : null), h(ProviderIcon, { provider: prov }), h(RowTl, { key: 'sk-tlrow', tl: rowTlOf(row.state) }), h('span', { className: PREFIX + '-txt' }, h('span', { className: PREFIX + '-ttlrow' }, h('span', { className: PREFIX + '-ttl' }, highlightTitle(row.title, row.hlKey, PREFIX)), row.periodTag !== null && row.periodTag !== undefined
               ? h('span', { className: PREFIX + '-ptag', 'data-k': row.periodTag.key, 'data-src': row.periodTag.source === 'auto' ? 'auto' : 'manual', style: { '--pw-pc': PERIOD_COLOR[row.periodTag.key] || PERIOD_COLOR.custom }, title: periodName(row.periodTag, t)
                   + (row.periodTag.source === 'auto' ? ' · ' + t('periodAutoHint') : '')
                   + (row.periodTag.evidence !== '' ? '\n' + t('periodEvidence') + '：' + row.periodTag.evidence : ''), }, periodName(row.periodTag, t))
@@ -3129,7 +3157,7 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
             }
           }, }, ...(doneUnread
           ? [h('span', { className: 'bio-unread', 'data-hot': props.unread === true ? '1' : undefined, 'aria-hidden': 'true', key: 'sk-unread' })]
-          : []), h('span', { className: PREFIX + '-sbar', 'aria-hidden': 'true' }), h('span', { className: PREFIX + '-dot', style: eff === 'run' ? undefined : { background: DOT[eff] }, 'data-run': eff === 'run' ? '1' : undefined, 'data-ping': eff === 'wait' ? '1' : undefined, 'data-fail': eff === 'fail' ? '1' : undefined, 'data-done': eff === 'done' ? '1' : undefined, }, eff === 'run' ? h('i', { 'aria-hidden': 'true' }) : null), h(ProviderIcon, { provider: prov, rail: false }), h('span', { className: PREFIX + '-txt' }, h('span', { className: PREFIX + '-ttlrow' }, h('span', { className: PREFIX + '-ttl' }, highlightTitle(row.title, row.hlKey, PREFIX)), isB && row.time !== ''
+          : []), h('span', { className: PREFIX + '-sbar', 'aria-hidden': 'true' }), h('span', { className: PREFIX + '-dot', style: eff === 'run' ? undefined : { background: DOT[eff] }, 'data-run': eff === 'run' ? '1' : undefined, 'data-ping': eff === 'wait' ? '1' : undefined, 'data-fail': eff === 'fail' ? '1' : undefined, 'data-done': eff === 'done' ? '1' : undefined, }, eff === 'run' ? h('i', { 'aria-hidden': 'true' }) : null), h(ProviderIcon, { provider: prov, rail: false }), h(RowTl, { key: 'sk-tlrow', tl: rowTlOf(row.state) }), h('span', { className: PREFIX + '-txt' }, h('span', { className: PREFIX + '-ttlrow' }, h('span', { className: PREFIX + '-ttl' }, highlightTitle(row.title, row.hlKey, PREFIX)), isB && row.time !== ''
             ? h('span', { className: PREFIX + '-time', key: 'sk-time', title: t('timeTip') + ' ' + new Date(row.at).toLocaleString('zh-CN', { hour12: false }) }, row.time)
             : null, !isB && wsShort !== ''
             ? h('span', { className: 'dsh-pitwall-wslabel', key: 'sk-wslabel', 'data-ws-tag': '1', title: wsName, style: { position: 'absolute', top: '2px', right: '0px', zIndex: '2', fontSize: '8px', lineHeight: '11px', fontWeight: '500', letterSpacing: '.02em', color: 'color-mix(in srgb, var(--dsw-alias-label-primary,#222) 46%, ' + wsAccent + ' 54%)', background: 'color-mix(in srgb, var(--dsw-alias-card-fill,#fff) 76%, ' + wsAccent + ' 24%)', opacity: '.92', border: '0', borderRadius: '4px', padding: '1px 4px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '64px', pointerEvents: 'none', boxShadow: 'inset 0 0 0 1px color-mix(in srgb, ' + wsAccent + ' 40%, transparent), 0 1px 2px rgba(0,0,0,.22)' } }, wsShort)

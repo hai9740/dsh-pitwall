@@ -172,7 +172,7 @@ function sameOriginOk(req) { const originHdr = typeof req.headers.origin === 'st
 }
 const CACHE_TTL_MS = 21000
 const LOG_SCAN_HEAP_GUARD_MB = 1600
-const KEYS = ['tokenUsage', 'contextPressure', 'conversationContinuation', 'plan', 'goal', 'todos', 'modelSelection', 'sessionListMetadata', 'turnBoundary', 'sessionStats', 'workingDirectory', 'title', ]
+const KEYS = ['tokenUsage', 'contextPressure', 'conversationContinuation', 'plan', 'goal', 'todos', 'modelSelection', 'sessionListMetadata', 'turnBoundary', 'sessionStats', 'workingDirectory', 'title', 'timeline', ]
 function home() { const fromEnv = process.env.DSH_HOME
 	if (typeof fromEnv === 'string' && fromEnv !== '') return fromEnv
 	return join(homedir(), '.dsh')
@@ -190,6 +190,48 @@ function totalOf(usage) { if (usage === null || typeof usage !== 'object') retur
 		: buckets.uncachedInputTokens + buckets.outputTokens + buckets.cacheReadTokens + buckets.cacheWriteTokens
 	if (sum > 0) return sum
 	return bucketNum(t.totalTokens)
+}
+// 每会话行的 2px 底边进度：从 timeline 投影的 view.trees 派生 { pct, blocked }。
+// 口径：按 task.timeShare 加权；status==="done" 计满 1；其它按 task.done=[d,n] 的 d/n；
+// status==="retired"（被撤掉的步骤）既不计分子也不计分母；weighted 分母<=0（全 retired / 无任务）→ 返回 null（该行不画条）。
+// 复杂度：只看 activeTree（缺则最后一棵）的任务，最多 TL_TASKS_CAP 个 → O(TL_TASKS_CAP)，不递归、不遍历整棵树、不读盘。
+const TL_TASKS_CAP = 64
+function timelineBarOf(val) { if (val === null || typeof val !== 'object') return null
+  const view = val.view !== null && typeof val.view === 'object' ? val.view : (Array.isArray(val.trees) ? val : null)
+  if (view === null) return null
+  const trees = Array.isArray(view.trees) ? view.trees : []
+  if (trees.length === 0) return null
+  let tree = null
+  const activeId = typeof view.activeTreeId === 'string' ? view.activeTreeId : ''
+  if (activeId !== '') { for (let i = 0; i < trees.length; i += 1) { const t = trees[i]
+      if (t !== null && typeof t === 'object' && t.id === activeId) { tree = t; break }
+    }
+  }
+  if (tree === null) tree = trees[trees.length - 1]
+  if (tree === null || typeof tree !== 'object') return null
+  const tasks = Array.isArray(tree.tasks) ? tree.tasks : []
+  let weighted = 0; let weight = 0; let blocked = false; let seen = 0
+  for (let i = 0; i < tasks.length && seen < TL_TASKS_CAP; i += 1) { const task = tasks[i]
+    if (task === null || typeof task !== 'object') continue
+    seen += 1
+    const status = typeof task.status === 'string' ? task.status : ''
+    if (status === 'retired') continue
+    const share = typeof task.timeShare === 'number' && Number.isFinite(task.timeShare) && task.timeShare > 0 ? task.timeShare : 1
+    let progress = 0
+    if (status === 'done') progress = 1
+    else if (Array.isArray(task.done) && task.done.length >= 2 && typeof task.done[0] === 'number' && typeof task.done[1] === 'number' && task.done[1] > 0) {
+      progress = task.done[0] / task.done[1]
+      if (progress < 0) progress = 0
+      if (progress > 1) progress = 1
+    }
+    if (status === 'blocked') blocked = true
+    weighted += share * progress
+    weight += share
+  }
+  if (!(weight > 0)) return null
+  const pct = weighted / weight * 100
+  if (!(pct > 0)) return null
+  return { pct: Math.min(100, Math.round(pct * 10) / 10), blocked }
 }
 function entryOf(values) { const entry = {}
 	if (values === null || typeof values !== 'object') return entry
@@ -275,6 +317,10 @@ function entryOf(values) { const entry = {}
 	}
 	const wd = values.workingDirectory
 	if (typeof wd === 'string' && wd !== '') entry.cwd = wd
+	// 行底进度：只带两个数，绝不把整棵树塞进帧
+	const timelineVal = values.timeline
+	const tl = timelineBarOf(timelineVal)
+	if (tl !== null) entry.tl = tl
 	return entry
 }
 const LOG_MAGIC = Buffer.from([0x28, 0xB5, 0x2F, 0xFD])
@@ -717,7 +763,7 @@ async function collectFromServices(ctx) { const query = ctx.get('sessionQuery')
 	}
 	return result
 }
-export const __internals = { bucketsOf, totalOf, entryOf, collectFromServices, verifyOf, verifyInto, gitInfoOf, KEYS, verifyFromLog, verifyFromLogFile, streamWhole, readTail, frameStarts, eventsOf, LOG_TAIL_TIERS, scanLogs, idVariants, isSafeSegment }
+export const __internals = { bucketsOf, totalOf, entryOf, timelineBarOf, TL_TASKS_CAP, collectFromServices, verifyOf, verifyInto, gitInfoOf, KEYS, verifyFromLog, verifyFromLogFile, streamWhole, readTail, frameStarts, eventsOf, LOG_TAIL_TIERS, scanLogs, idVariants, isSafeSegment }
 export async function scanCacheDir(dir, memo, budget = SCAN_FILES_READ_BUDGET) { let names
 	try { names = await readdir(dir)
 	} catch { return {}
