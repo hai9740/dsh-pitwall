@@ -161,6 +161,9 @@ try {
     let rules = -1
     try { rules = sheet ? sheet.cssRules.length : -1 } catch (_) {}
     const infinite = [...document.querySelectorAll('.dsh-pitwall-card *')].filter((el) => {
+      // R257：默认 lite 档保留在跑点主环（::before）+ 中心核（>i，dotcore 无限）——要的「还在动」信号；
+      // 这里只数除在跑点之外的无限循环动画（装饰/呼吸类仍不许常驻）。
+      if (el.closest && el.closest('.dsh-pitwall-dot[data-run="1"]') !== null) return false
       const a = getComputedStyle(el).animationName
       return a && a !== 'none' && /infinite/.test(getComputedStyle(el).animationIterationCount)
     }).map((el) => el.className)
@@ -357,7 +360,7 @@ try {
   await page.evaluate((arg) => window.__set(arg.ids, arg.byId, new Map(arg.status)), { ids, byId, status: statusSeed })
   await page.waitForTimeout(300)
   s = await snap()
-  check('20 CSS 规则数 <950、0 pageerror、0 hooks 报错、无无限循环动画',
+  check('20 CSS 规则数 <950、0 pageerror、0 hooks 报错、无多余无限循环动画（在跑点主环/核心除外）',
     s.rules > 0 && s.rules < 950 && pageErrors.length === 0 && hooksErrors.length === 0 && s.infinite.length === 0,
     JSON.stringify({ rules: s.rules, pageErrors, hooksErrors, infinite: s.infinite }))
 } catch (err) {

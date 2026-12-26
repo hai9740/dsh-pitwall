@@ -4,7 +4,7 @@
 // 直接加 `.ptag{display:none}` —— 先生给一个会话打上每月，屏幕上什么都没有。
 // R239 先生新规格：窄版 A/B 两层一律不显示 `.ptag`，周期标签信息改走 aria-label / hover title；
 // 满宽 Row 的周期标签渲染与几何一字不动，本组改在满宽上守「手动/自动标签可见、文案正确、落在卡片内、不撑高、不溢出」。
-import { startServer, launch, openBoard, contextMenu } from './harness.mjs'
+import { startServer, launch, openBoard, contextMenu, expandMenuMore } from './harness.mjs'
 
 const PORT = 8987
 let failed = 0
@@ -115,6 +115,7 @@ check('R239 窄版周期标签信息仍在 aria-label / hover title 中（视觉
 
 // R238：窄版换肤入口从底栏收进表头右键菜单，断言标准不降级（◐ 且 title 非空，并点击验换肤生效）
 await contextMenu(page.locator('.dsh-pitwall-foot').first(), { timeout: 4000 })
+await expandMenuMore(page)
 const pvMenu = await page.evaluate(() => {
   const b = document.querySelector('.dsh-pitwall-menu [data-r239-pv="1"]')
   return b ? { disabled: b.disabled === true, title: b.title || '' } : null

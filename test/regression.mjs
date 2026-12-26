@@ -2,7 +2,12 @@
 import fs from 'node:fs'
 import http from 'node:http'
 import { fileURLToPath } from 'node:url'
-import PW from 'file:///C:/Users/Administrator/.dsh/profiles/desktop/node_modules/playwright-core/index.js'
+// R255：优先吃环境变量（与 test/harness.mjs 一致），旧机器没有这两个变量时退回原硬编码路径。
+const PW_PATH = process.env.PITWALL_PLAYWRIGHT ||
+  'file:///C:/Users/Administrator/.dsh/profiles/desktop/node_modules/playwright-core/index.js'
+const PW = (await import(PW_PATH)).default
+const CHROME_PATH = process.env.PITWALL_CHROME ||
+  'C:/Users/Administrator/AppData/Local/ms-playwright/chromium-1248/chrome-win64/chrome.exe'
 const pw = PW.default || PW
 const chromium = pw.chromium || pw.chromium
 // 右键统一走 harness 里的 contextMenu（指针不稳定时自己命中测试 + 派发，不让整组卡 30 秒）
@@ -33,7 +38,7 @@ if (chromium === undefined || chromium === null) {
   console.log('跳过：本机没有 playwright-core')
   process.exit(1)
 }
-const browser = await chromium.launch({ executablePath: 'C:/Users/Administrator/AppData/Local/ms-playwright/chromium-1248/chrome-win64/chrome.exe', headless: true })
+const browser = await chromium.launch({ executablePath: CHROME_PATH, headless: true })
 
 async function mount(seedOpts) {
   const ctx = await browser.newContext({ viewport: { width: 900, height: 720 }, deviceScaleFactor: 2, acceptDownloads: true })

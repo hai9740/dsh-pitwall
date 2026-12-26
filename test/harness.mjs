@@ -174,3 +174,18 @@ export async function contextMenu(locator, opts) {
     return 'dispatch'
   }
 }
+
+/**
+ * R262：窄版右键菜单默认把低频项收进「更多…」。需要在菜单里找四角/皮肤/管理/演示的测试，
+ * 打开菜单后先调它展开（满宽菜单没有这个按钮 → 返回 false，什么都不做）。
+ * 返回是否展开（已展开也算 true）。
+ */
+export async function expandMenuMore(page) {
+  const more = page.locator('.dsh-pitwall-menu [data-menu-more]')
+  if (await more.count() === 0) return false
+  const expanded = await more.getAttribute('aria-expanded')
+  if (expanded === 'true') return true
+  await more.click({ timeout: 5000 })
+  await page.waitForTimeout(250)
+  return true
+}

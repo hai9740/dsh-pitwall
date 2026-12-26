@@ -56,10 +56,18 @@ await page.waitForTimeout(300)
 const snap = () => page.evaluate(() => {
   const nodes = [...document.querySelectorAll('.dsh-pitwall-node')]
   const all = document.getAnimations()
+  // R255：休眠（dsh-pitwall-idle 的 animation-play-state:paused）只作用于 CSS 动画。
+  // document.getAnimations() 还会把行重排时 R184 用 el.animate 创建的 FLIP Web Animation 算进来：
+  // 它不受 animation-play-state 控制，而且偶发停在 pending（startTime=null/currentTime=0，playState 仍是 running），
+  // 于是「休眠时全部 paused」会假红（R254 备份 client 实测 2/8 同样复现，非 R255 引入）。
+  // 这里只统计 CSSAnimation / CSSTransition —— 正是休眠语义覆盖的那一类。
+  const cssAll = all.filter((a) => a.constructor && /^CSS/.test(a.constructor.name))
   return {
     phases: [...document.querySelectorAll('.dsh-pitwall-row')].map((x) => x.getAttribute('data-phase')),
     idleNodes: nodes.filter((n) => n.classList.contains('dsh-pitwall-idle')).length,
-    total: all.length, running: all.filter((a) => a.playState === 'running').length, paused: all.filter((a) => a.playState === 'paused').length,
+    total: cssAll.length, running: cssAll.filter((a) => a.playState === 'running').length, paused: cssAll.filter((a) => a.playState === 'paused').length,
+    // 诊断：非 CSS 的 WAAPI 动画（行 FLIP）单独记，别混进休眠断言
+    waapi: all.length - cssAll.length,
   }
 })
 

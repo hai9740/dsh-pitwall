@@ -9,10 +9,13 @@
 // 差着 30 多个百分点；这次也一样，缩减层数/被别的规则覆盖都只会在像素上露出来。
 import { startServer, launch, openBoard } from './harness.mjs'
 
-// 端口区间 9010-9022（PORT+1/2 与 PORT+10/11/12）。原来 8981 起的 8981-8993 与
+// 端口区间 9210-9222（PORT+1/2 与 PORT+10/11/12）。原来 8981 起的 8981-8993 与
 // run-speed 的 8993 撞车——并行两路时 EADDRINUSE，表现为「22✓ 然后一行 Node.js v24.21.0」，
 // 单跑却全绿（2026-12-07 卡了两轮才拿到现场）。现在由 test/port-map.mjs 静态守着不许再撞。
-const PORT = 9010
+// R255：9010 起那组在本机被华硕奥创的 ArmourySocketServer / ArmouryHtmlDebugServer 占了
+// 9012-9014（常驻系统服务，不是测试残留），run-loader 第二次 startServer(PORT+2) 直接
+// EADDRINUSE；整体挪到本期无人占用的 9210 起，port-map 仍静态校验两两不交。
+const PORT = 9210
 const mk = (o) => Object.assign({
   total: 400, failed: false, turnOpen: false, lastStepKind: '', step: null, tools: null,
   verify: null, events: null, git: null, cwd: 'D:/x', plan: false, goal: null,
@@ -485,9 +488,11 @@ for (const c of cases) {
   if (c.silentAll) {
     check(c.label + '：六层全停（含行横扫）', live.length === 0, JSON.stringify(live))
   } else {
-    check(c.label + '：动画全停，状态用静止形状/颜色表达（R203 的规矩）',
-      live.length === 0, JSON.stringify(live))
-    check(c.label + '：横扫与三圈弧都停了',
+    // R257：lite（默认档）必须留主环 + 中心核这两层 —— 先生实测默认设置下「在跑的点一层都不动」，
+    // 因为 R203 把 dot::before / >i 也 animation:none 了。其余昂贵层（轨道弧/冲击波/仪表环/行横扫）仍停。
+    check(c.label + '：主环 + 中心核仍在转（默认档也必须看得出在跑）',
+      r.dot !== 'none' && r.core !== 'none' && r.dot !== '(没有节点)' && r.core !== '(没有节点)', JSON.stringify(live))
+    check(c.label + '：横扫与三圈弧都停了（lite 只留主环 + 核心）',
       r.sweep === 'none' && r.orbit === 'none' && r.shock === 'none' && r.dash === 'none', JSON.stringify(live))
   }
   await o.ctx.close()

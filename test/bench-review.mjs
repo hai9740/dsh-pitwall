@@ -280,7 +280,8 @@ out.unit = await page.evaluate(() => {
       question: T.waitLabel('question', (k) => k),
       unknown: T.waitLabel('permission_request', (k) => k),
     },
-    stallMs: T.STALL_MS,
+    // R255：不再按耗时判卡住（DSH 0.4 的 openStep.firstTokenTime 正常步骤恒 null），故无阈值可报
+    stallMs: null,
     order: rows.map((r) => r.id + ':' + r.phase),
   }
 })

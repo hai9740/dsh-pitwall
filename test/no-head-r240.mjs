@@ -3,7 +3,7 @@
 // 支持 PITWALL_CLIENT 指向基线 client.js 做反假对照。
 import fs from 'node:fs'
 import path from 'node:path'
-import { startServer, launch, openBoard, contextMenu } from './harness.mjs'
+import { startServer, launch, openBoard, contextMenu, expandMenuMore } from './harness.mjs'
 
 const PORT = Number(process.env.R240_PORT || 9337)
 const SHOT_DIR = process.env.R240_SHOTS || path.join(process.env.TEMP || process.env.TMP || '.', 'r240-shots')
@@ -116,6 +116,9 @@ try {
     let rules = -1
     try { rules = sheet ? sheet.cssRules.length : -1 } catch (_) {}
     const infinite = [...document.querySelectorAll('.dsh-pitwall-card *')].filter((el) => {
+      // R257：默认 lite 档保留在跑点主环（::before）+ 中心核（>i，dotcore 无限）——要的「还在动」信号；
+      // 这里只数除在跑点之外的无限循环动画（装饰/呼吸类仍不许常驻）。
+      if (el.closest && el.closest('.dsh-pitwall-dot[data-run="1"]') !== null) return false
       const a = getComputedStyle(el).animationName
       return a && a !== 'none' && /infinite/.test(getComputedStyle(el).animationIterationCount)
     }).map((el) => el.className)
@@ -149,8 +152,9 @@ try {
     const fr = foot ? foot.getBoundingClientRect() : null
     return {
       cap: cap ? cap.textContent.trim() : null,
-      capW: cap ? Math.round(cap.getBoundingClientRect().width) : null,
-      capH: cap ? Math.round(cap.getBoundingClientRect().height) : null,
+      // R255：用量布局尺寸（offset*），不吃入场动画的 transform:scale（0.955 会把 104×32 量成 99×31）
+      capW: cap ? cap.offsetWidth : null,
+      capH: cap ? cap.offsetHeight : null,
       mode: card ? card.getAttribute('data-mode') : null,
       cardH: cr ? +cr.height.toFixed(1) : null,
       cardW: cr ? Math.round(cr.width) : null,
@@ -254,11 +258,11 @@ try {
   check('4 窄版彻底不渲染 .dsh-pitwall-head 及全部表头内部元素，标题「看板」不在表头位置',
     s.hasHead === false && s.headSelectors.length === 0 && !s.cardHasTitle,
     JSON.stringify({ hasHead: s.hasHead, selectors: s.headSelectors, cardHasTitle: s.cardHasTitle }))
-  // R253 在跑指标带是新增内容（20px），比较省高时加回，避免把新功能高度误算成表头没省掉。
-  const savedPx = R239_BASE_H > 0 ? +(R239_BASE_H - s.cardH + (s.runbarH || 0)).toFixed(1) : null
-  check('5 窄版卡片高度比 R239 实测显著省高（R240 省 44px，R241 再省 8px，共约 52px；R253 指标带另计）',
+  // R254：在跑指标并入底栏一行（不再占独立 20px 带），省高直接按卡片高度算，不再加回 runbar。
+  const savedPx = R239_BASE_H > 0 ? +(R239_BASE_H - s.cardH).toFixed(1) : null
+  check('5 窄版卡片高度比 R239 实测显著省高（R240 省 44px，R241 再省 8px，共约 52px）',
     R239_BASE_H === 0 ? true : (savedPx >= 36 && savedPx <= 56),
-    `R239=${R239_BASE_H}px → R241 card=${s.cardH}px + runbar=${s.runbarH || 0}px，省下 ${savedPx}px`)
+    `R239=${R239_BASE_H}px → card=${s.cardH}px，省下 ${savedPx}px`)
 
   // ── 3. 单行底栏 + 微型范围切换钮与持久化 ────────────────────────────────────────
   check('6 窄版底栏存在、单行不换行、≤34px、264px 内不溢出',
@@ -297,6 +301,8 @@ try {
   // ── 4. 底栏右键菜单：四角/刷新/宽窄/管理入口 + 视口内 + 点击生效 ─────────────────
   await contextMenu(page.locator('.dsh-pitwall-foot').first(), { timeout: 4000 })
   await page.waitForTimeout(350)
+  // R262：窄版菜单默认折叠低频项，先展开「更多…」再查完整菜单
+  await expandMenuMore(page)
   const m = await menuRect()
   check('10 窄版底栏右键 → 菜单整体在视口内且从底栏向上弹',
     m !== null && m.top >= 7 && m.bottom <= m.vh - 7 && m.left >= 7 && m.right <= m.vw - 7
@@ -370,6 +376,8 @@ try {
   await page.locator('.dsh-pitwall-foot').first().focus()
   await page.keyboard.press('Shift+F10')
   await page.waitForTimeout(300)
+  // R262：四角/管理在「更多…」里；键盘打开菜单后同样先展开再查
+  await expandMenuMore(page)
   const kbMenu = await menuRect()
   check('18 键盘 Shift+F10 在窄版底栏可打开表头菜单，Esc 关闭并回焦底栏',
     kbMenu !== null && kbMenu.corners === 4, JSON.stringify(kbMenu))
@@ -397,7 +405,7 @@ try {
     JSON.stringify({ ids: s.ids, a: [waitRow, failRow, runRow, doneRow].map((r) => r && r.subText), b: [b12, b59].map((r) => r && r.h) }))
   const hintCount = await page.locator('.dsh-pitwall-hint').count()
   check('21 窄版不凭空出现 .hint 提示条', hintCount === 0, 'hint=' + hintCount)
-  check('22 CSS 规则数 <950、0 pageerror、0 hooks 报错、无无限循环动画',
+  check('22 CSS 规则数 <950、0 pageerror、0 hooks 报错、无多余无限循环动画（在跑点主环/核心除外）',
     s.rules > 0 && s.rules < 950 && pageErrors.length === 0 && hooksErrors.length === 0 && s.infinite.length === 0,
     JSON.stringify({ rules: s.rules, pageErrors, hooksErrors, infinite: s.infinite }))
   console.log('\nR240 实测高度：R239=' + R239_BASE_H + 'px → R240=' + s.cardH + 'px（省 ' + savedPx + 'px）；CSS 规则数=' + s.rules)

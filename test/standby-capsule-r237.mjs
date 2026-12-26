@@ -3,7 +3,7 @@
 // 覆盖：待机判定与尺寸、语义与轻提示、四角几何与右栏避让、点击展开/Esc 回待机、
 //       A/B 任务生命周期、readingReady 同步态、右键四角菜单、满宽不变、CSS 规则预算与动效克制。
 // 支持 PITWALL_CLIENT 指向基线 client.js 做反假对照（关键断言应变红）。
-import { startServer, launch, openBoard, contextMenu } from './harness.mjs'
+import { startServer, launch, openBoard, contextMenu, expandMenuMore } from './harness.mjs'
 
 const PORT = Number(process.env.R237_PORT || 9307)
 const EDGE = 10
@@ -130,6 +130,7 @@ try {
 
   // ── 2. 右键胶囊 → 表头菜单可用、四角选项在视口内、点选即时跟随 ───────────────────
   await contextMenu(page.locator('.dsh-pitwall-standby'), { timeout: 6000 })
+  await expandMenuMore(page)
   await page.waitForTimeout(250)
   const menuFit = await page.evaluate(() => {
     const m = document.querySelector('.dsh-pitwall-menu')
@@ -149,7 +150,8 @@ try {
       window.dispatchEvent(new Event('resize'))
     }, rightbar)
     await page.waitForTimeout(220)
-    await contextMenu(page.locator('.dsh-pitwall-standby'), { timeout: 6000 })
+  await contextMenu(page.locator('.dsh-pitwall-standby'), { timeout: 6000 })
+  await expandMenuMore(page)
     await page.waitForTimeout(180)
     await page.locator('.dsh-pitwall-menu [data-corner="' + corner + '"]').click()
     await page.waitForTimeout(420)

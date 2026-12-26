@@ -204,7 +204,7 @@ if (one.filter((x) => x.kind === 'group').length !== 1) throw new Error('单组�
 if (groupRows([]).length !== 0) throw new Error('空列表应返回空')
 console.log('✓ 分组边界：单组只插 1 个标题，空列表安全')
 
-// ── 活动状态：思考中 / 输出中 / 卡住了（idle ≠ done 的落点）────────
+// ── 活动状态：进行中 / 输出中 / 跑工具（R255：首字时间缺失不得凭耗时判卡住）────
 const { activityOf } = plugin.__test
 const NOW = 1794900000000
 function actCase(name, state, expectKind, why) {
@@ -215,19 +215,19 @@ function actCase(name, state, expectKind, why) {
 // 没有 step 数据 → 不知道，别瞎报
 actCase('无活动数据', null, 'none', '没有 openStep 就不猜')
 actCase('step 没有开始时间', { step: { turn: 1, step: 1, startedAt: 0, firstTokenAt: 0 } }, 'none', '缺时间戳不猜')
-// 刚发请求还没吐字 → 思考中
-actCase('刚发出 10s 没吐字', { step: { startedAt: NOW - 10000, firstTokenAt: 0 }, turnOpen: true }, 'thinking', '才 10 秒，正常思考')
-// 很久没吐字 → 卡住了（关键区分点）
-// 90s 起算「久无响应」：推理模型静默一两分钟很常见，上来就喊「卡住了」会让人麻木
-actCase('95s 还没吐字', { step: { startedAt: NOW - 95000, firstTokenAt: 0 }, turnOpen: true }, 'slow', '超 90s 提示久无响应，但还没定性')
-actCase('91s 刚过阈值', { step: { startedAt: NOW - 91000, firstTokenAt: 0 }, turnOpen: true }, 'slow', '刚好越过 90s 边界——这条用来钉死阈值，改阈值会被它拦住')
-actCase('85s 未到阈值', { step: { startedAt: NOW - 85000, firstTokenAt: 0 }, turnOpen: true }, 'thinking', '离阈值还差 5 秒，不能提前报久无响应')
-// 4 分钟仍无首字才算「卡住了」
-actCase('239s 差一秒到硬阈值', { step: { startedAt: NOW - 239000, firstTokenAt: 0 }, turnOpen: true }, 'slow', '硬卡住阈值 240s 的左侧：仍是 slow，不能提前判 stalled')
-actCase('240s 刚好到硬阈值', { step: { startedAt: NOW - 240000, firstTokenAt: 0 }, turnOpen: true }, 'stalled', '硬卡住阈值 240s 的右侧：一毫秒都不能多等')
-actCase('300s 还没吐字', { step: { startedAt: NOW - 300000, firstTokenAt: 0 }, turnOpen: true }, 'stalled', '超 4 分钟才判卡住')
+// R255 修复：DSH 0.4 的 sessionStats.openStep.firstTokenTime 在正常步骤里全程是 null
+// （fold 只在失败重试/中断的 assistant/attempt 上写它）。没有首字时间 ≠ 还没吐字：
+// 不能凭耗时判「久无响应 / 卡住了」—— 那会把正常的长思考、长输出步骤误判成卡住，
+// 打上 data-stall 后六层动画全停，任务还在跑却看着像死了。
+actCase('刚发出 10s（首字时间缺失）', { step: { startedAt: NOW - 10000, firstTokenAt: 0 }, turnOpen: true }, 'active', '10 秒：进行中，转圈照常')
+actCase('85s 首字时间缺失', { step: { startedAt: NOW - 85000, firstTokenAt: 0 }, turnOpen: true }, 'active', '未到旧阈值也只是进行中')
+actCase('95s 首字时间缺失', { step: { startedAt: NOW - 95000, firstTokenAt: 0 }, turnOpen: true }, 'active', '过了旧 90s 阈值也不能报久无响应')
+actCase('239s 首字时间缺失', { step: { startedAt: NOW - 239000, firstTokenAt: 0 }, turnOpen: true }, 'active', '旧 240s 硬阈值左侧：不判卡住')
+actCase('240s 首字时间缺失', { step: { startedAt: NOW - 240000, firstTokenAt: 0 }, turnOpen: true }, 'active', '旧硬阈值右侧也不能判卡住')
+actCase('300s 首字时间缺失', { step: { startedAt: NOW - 300000, firstTokenAt: 0 }, turnOpen: true }, 'active', '5 分钟长步骤：进行中，转圈不停')
+actCase('首字时间为 null', { step: { startedAt: NOW - 300000, firstTokenAt: null }, turnOpen: true }, 'active', 'null 与 0 同样按「没有首字时间」处理')
 
-// 已经吐字且 turn 还开着 → 输出中。时长要从**首字**算，不是从步骤开始：
+// 已经吐字（有首字时间）且 turn 还开着 → 输出中。时长要从**首字**算，不是从步骤开始：
 // 中间可能花了几分钟思考/跑工具，那些不该算进「输出中」。
 const streamAct = activityOf({ step: { startedAt: NOW - 300000, firstTokenAt: NOW - 5000 }, turnOpen: true }, NOW)
 if (streamAct.kind !== 'streaming') throw new Error('已吐字且在 turn 里应判 streaming')
@@ -237,7 +237,7 @@ if (Math.round(streamAct.ms / 1000) !== 5) {
 console.log('✓ 已吐字且在 turn 里: streaming 5s — 从首字算，不算上前面思考的时间')
 // 已吐字但 turn 关了 → 这轮结束了，不算活动
 actCase('已吐字但 turn 已关', { step: { startedAt: NOW - 30000, firstTokenAt: NOW - 25000 }, turnOpen: false }, 'none', 'turn 关了就是结束了')
-console.log('✓ 活动状态：思考中/卡住/输出中/已结束 四种都能分清')
+console.log('✓ 活动状态：进行中/输出中/已结束 三种都能分清，首字时间缺失不再误报卡住')
 
 // 关键区分：工具执行中 ≠ 卡住。长任务跑脚本几分钟没输出是正常的，判成卡住就是误报。
 actCase('工具在跑（长任务）', {
@@ -248,12 +248,12 @@ actCase('工具在跑（长任务）', {
 const multi = activityOf({ tools: { count: 3, since: NOW - 5000 } }, NOW)
 if (multi.kind !== 'tools' || multi.count !== 3) throw new Error('多工具并发应报 tools 且带 count')
 console.log('✓ 工具执行中单独识别（×3），长任务不误报卡住')
-// 工具跑完后回到无工具状态，若仍久无首字才判卡住
-actCase('工具跑完仍无首字', {
+// 工具跑完后回到无工具状态：首字时间缺失时仍只报进行中（不能再拿耗时当卡住证据）
+actCase('工具跑完仍无首字时间', {
   tools: null,
   step: { startedAt: NOW - 300000, firstTokenAt: 0 },
   turnOpen: true,
-}, 'stalled', '工具结束了 5 分钟还没吐字，这才是真卡住')
+}, 'active', '工具结束后仍只报进行中，不凭耗时判卡住')
 
 // ── 验证车道：这一轮到底怎么结束的（idle ≠ done）──────────────────
 const { verdictOf } = plugin.__test

@@ -157,10 +157,10 @@ const CASES = [
     to: 'void 0',
   },
   {
-    name: '久无首字要分级：90s 提示、4 分钟定性（idle ≠ done）',
-    // 现在判定分两级，mutation 改成「一上来就判 stalled」，dock 里的 10s 用例必须失败
-    from: "elapsed >= HARD_STALL_MS ? 'stalled' : elapsed >= STALL_MS ? 'slow'",
-    to: "elapsed >= 0 ? 'stalled' : elapsed >= STALL_MS ? 'slow'",
+    name: '首字时间缺失不得凭耗时判卡住（R255：DSH 0.4 正常步骤 openStep.firstTokenTime 恒 null）',
+    // 回退成旧逻辑「没有首字时间就按耗时判 slow/stalled」→ dock 里 95s/240s/300s 的进行中用例必须失败
+    from: "return { kind: 'active', ms: elapsed }",
+    to: "return { kind: elapsed >= 240000 ? 'stalled' : elapsed >= 90000 ? 'slow' : 'thinking', ms: elapsed }",
     test: DOCK,
   },
   {

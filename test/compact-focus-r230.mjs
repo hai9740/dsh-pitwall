@@ -93,8 +93,8 @@ const snap = () => {
   })
   const lastRow = rowEls.length ? rowEls[rowEls.length - 1].getBoundingClientRect() : null
   const foot = card.querySelector('.dsh-pitwall-foot')
-  const runbar = card.querySelector('[data-r253-runbar]')
-  const tail = runbar || foot
+  // R254：在跑指标已并入底栏一行（不再有独立指标带），紧贴末行的下层元素恒为底栏本身。
+  const tail = foot
   const body = card.querySelector('.dsh-pitwall-body')
   const quiet = card.querySelector('.dsh-pitwall-quiet')
   return {

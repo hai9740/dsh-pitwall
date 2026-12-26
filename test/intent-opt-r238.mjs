@@ -2,7 +2,7 @@
 // 先生拍板三项：① 紧迫度排序（等我久→失败→在跑→未读完成）② 底栏瘦身+低频管理入口收进表头右键菜单
 //               ③ A/B 层轻分界（最近 1 小时）。满宽排序与底栏一字不改，R237 待机胶囊不受破坏。
 // 支持 PITWALL_CLIENT 指向基线 client.js 做反假对照。
-import { startServer, launch, openBoard, contextMenu } from './harness.mjs'
+import { startServer, launch, openBoard, contextMenu, expandMenuMore } from './harness.mjs'
 
 const PORT = Number(process.env.R238_PORT || 9317)
 const VW = 1200
@@ -95,8 +95,11 @@ const snap = () => {
     footJump: (() => { const b = foot && foot.querySelector('.dsh-pitwall-jump'); return b ? { text: b.textContent.trim(), title: b.title } : null })(),
     statusParts: foot ? Array.from(foot.querySelectorAll('[data-r241-k]')).map((el) => {
       const dot = el.querySelector('i')
+      const shortEl = el.querySelector('[data-r241-short]')
       return { k: el.getAttribute('data-r241-k'), text: el.textContent.trim(), title: el.title,
-        dotBg: dot ? getComputedStyle(dot).backgroundColor : null }
+        shortText: shortEl ? shortEl.textContent.trim() : null,
+        dotBg: dot ? getComputedStyle(dot).backgroundColor : null,
+        markColor: shortEl ? getComputedStyle(shortEl).color : null }
     }) : [],
     statusAria: foot && foot.querySelector('[data-r241-status="1"]') ? foot.querySelector('[data-r241-status="1"]').getAttribute('aria-label') : null,
     footSkin: !!(foot && foot.querySelector('.dsh-pitwall-skin')),
@@ -236,11 +239,12 @@ try {
 
   // ── 3. 窄版底栏瘦身 + 管理入口收进表头右键菜单 ─────────────────────────────────
   // R241：窄版底栏压薄为细状态带，状态计数改「语义色点 + 数字 + 单字短标」，title/aria 仍给全称
-  check('10 窄版底栏只含紧凑状态短标（色点+数字+单字，title/aria 全称），不含已归档/回收站/换肤/隐藏恢复/今日完成',
+  // R255：语义色从独立圆点移到单字上（跑/等/败 + 数字），紧凑度不变、含义仍由颜色+单字+全称三路给出。
+  check('10 窄版底栏只含紧凑状态短标（语义色单字+数字，title/aria 全称），不含已归档/回收站/换肤/隐藏恢复/今日完成',
     s.footText !== null && s.footH <= 34
       && ['已归档', '回收站', '换肤', '隐藏恢复', '今日完成', '本周完成', '本月完成'].every((k) => !s.footText.includes(k))
       && ['run', 'wait', 'fail'].every((k) => s.statusParts.some((p) => p.k === k && /\d/.test(p.text)
-        && p.dotBg && p.dotBg !== 'rgba(0, 0, 0, 0)'))
+        && p.shortText && p.markColor && p.markColor !== 'rgba(0, 0, 0, 0)'))
       && ['在跑', '待处理', '失败'].every((k) => s.statusParts.some((p) => p.title && p.title.includes(k))
         && (s.statusAria || '').includes(k))
       && !s.footSkin && !s.footArchived && !s.footTrash,
@@ -266,6 +270,7 @@ try {
   await page.waitForTimeout(450)
 
   await contextMenu(page.locator('.dsh-pitwall-foot').first(), { timeout: 4000 })
+  await expandMenuMore(page)
   const menu = await page.evaluate(() => {
     const m = document.querySelector('.dsh-pitwall-menu')
     if (!m) return null
@@ -292,6 +297,7 @@ try {
   check('13 点菜单「已归档」真弹出归档面板（原回调与文案不丢）',
     archivePop !== null && archivePop.aria === '已归档会话' && archivePop.rows === 1, JSON.stringify(archivePop))
   await contextMenu(page.locator('.dsh-pitwall-foot').first(), { timeout: 4000 })
+  await expandMenuMore(page)
   await page.locator('.dsh-pitwall-menu .dsh-pitwall-skin').click()
   await page.waitForTimeout(300)
   s = await page.evaluate(snap)
@@ -304,6 +310,7 @@ try {
   check('15 窄版已隐藏会话不走底栏、列表真被隐藏',
     !s.ids.includes('R1') && !s.footText.includes('隐藏'), JSON.stringify({ ids: s.ids, foot: s.footText }))
   await contextMenu(page.locator('.dsh-pitwall-foot').first(), { timeout: 4000 })
+  await expandMenuMore(page)
   const hiddenMenu = await page.evaluate(() => {
     const m = document.querySelector('.dsh-pitwall-menu')
     const b = m && Array.from(m.querySelectorAll('button')).find((x) => x.textContent.includes('已隐藏'))

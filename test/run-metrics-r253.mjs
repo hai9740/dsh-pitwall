@@ -73,20 +73,25 @@ try {
     const card = document.querySelector('.dsh-pitwall-card')
     const foot = document.querySelector('.dsh-pitwall-foot')
     const bar = document.querySelector('[data-r253-runbar]')
+    const footRect = foot ? foot.getBoundingClientRect() : null
+    const barRect = bar ? bar.getBoundingClientRect() : null
+    const inFoot = !!(foot && bar && foot.contains(bar))
     const metrics = bar ? Object.fromEntries(Array.from(bar.querySelectorAll('[data-r253-k]')).map((el) => [el.getAttribute('data-r253-k'), el.textContent.trim()])) : null
     const rows = card ? Array.from(card.querySelectorAll('.dsh-pitwall-body .dsh-pitwall-row')) : []
-    const rect = bar ? bar.getBoundingClientRect() : null
+    const rect = barRect
     return {
       mode: card ? card.getAttribute('data-mode') : null,
       cardH: card ? +card.getBoundingClientRect().height.toFixed(1) : null,
       cardW: card ? +card.getBoundingClientRect().width.toFixed(1) : null,
-      footH: foot ? +foot.getBoundingClientRect().height.toFixed(1) : null,
+      footH: footRect ? +footRect.height.toFixed(1) : null,
       footText: foot ? foot.textContent.replace(/\s+/g, ' ').trim() : '',
       bar: bar ? {
         id: bar.getAttribute('data-run-id'), sub: bar.getAttribute('data-run-sub'), speed: bar.getAttribute('data-run-speed'),
         ttft: bar.getAttribute('data-run-ttft'), total: bar.getAttribute('data-run-total'),
         aria: bar.getAttribute('aria-label') || '', title: bar.getAttribute('title') || '',
         text: bar.textContent.replace(/\s+/g, ' ').trim(), metrics,
+        inFoot,
+        sameLine: !!(footRect && barRect && Math.abs((barRect.top + barRect.bottom) / 2 - (footRect.top + footRect.bottom) / 2) <= 2),
         h: rect ? +rect.height.toFixed(1) : -1, w: rect ? +rect.width.toFixed(1) : -1,
         overflow: bar.scrollWidth - bar.clientWidth,
         nextCls: bar.nextElementSibling ? String(bar.nextElementSibling.className) : '',
@@ -116,9 +121,9 @@ try {
   }
 
   let s = await snap()
-  check('1 当前在跑 A1 时出现指标带：data-run-id=A1，位于列表与底栏之间',
-    s.mode === 'compact' && !!s.bar && s.bar.id === 'A1' && s.bar.nextCls === 'dsh-pitwall-foot',
-    JSON.stringify({ mode: s.mode, bar: s.bar, footH: s.footH }))
+  check('1 当前在跑 A1 时出现指标：data-run-id=A1，与底栏同一行（指标在 .dsh-pitwall-foot 内）',
+    s.mode === 'compact' && !!s.bar && s.bar.id === 'A1' && s.bar.inFoot === true && s.bar.sameLine === true,
+    JSON.stringify({ mode: s.mode, bar: s.bar && { id: s.bar.id, inFoot: s.bar.inFoot, sameLine: s.bar.sameLine }, footH: s.footH }))
   check('2 首轮指标带：子 2 / 首字 800ms / 总 23.4k；速度未测出时显示 —（不写假 0）',
     s.bar && s.bar.sub === '2' && s.bar.speed === '' && s.bar.ttft === '800' && s.bar.total === '23400'
       && s.bar.metrics.sub.includes('2') && s.bar.metrics.speed.includes('—')
@@ -128,8 +133,8 @@ try {
     s.bar && s.bar.aria.includes('R253 在跑主会话') && s.bar.aria.includes('子智能体 2（1 在跑）')
       && s.bar.aria.includes('速度 —') && s.bar.aria.includes('首字耗时 800ms') && s.bar.aria.includes('总 token 23.4k'),
     JSON.stringify(s.bar && { aria: s.bar.aria }))
-  check('4 布局：指标带 20px、底栏仍 24px、卡片 264px 内不溢出；A/B 行高不变',
-    s.bar && s.bar.h === 20 && s.bar.w <= 264 && s.bar.overflow <= 1 && s.footH === 24 && s.cardW === 264
+  check('4 布局：指标与底栏同一行（24px 内、垂直居中）、卡片 264px 内不溢出；A/B 行高不变',
+    s.bar && s.bar.h <= 24 && s.bar.inFoot === true && s.bar.sameLine === true && s.bar.w <= 264 && s.bar.overflow <= 1 && s.footH === 24 && s.cardW === 264
       && s.rows.find((r) => r.id === 'A1').h === 44 && s.rows.find((r) => r.id === 'B1').h === 19.6,
     JSON.stringify({ barH: s.bar && s.bar.h, barW: s.bar && s.bar.w, overflow: s.bar && s.bar.overflow, footH: s.footH, cardW: s.cardW, rows: s.rows }))
 
@@ -155,8 +160,8 @@ try {
   check('5 当前 B1 不在跑：回退到第一枚在跑行 A2，不误用当前空闲行',
     s.bar && s.bar.id === 'A2' && s.bar.sub === '0' && s.bar.speed === '' && s.bar.ttft === '' && s.bar.total === '0',
     JSON.stringify({ bar: s.bar && { id: s.bar.id, sub: s.bar.sub, speed: s.bar.speed, ttft: s.bar.ttft, total: s.bar.total }, foot: s.footText }))
-  check('6 缺数据占位：速度/首字显示 —，总 0，子 0；不写假 0 tok/s',
-    s.bar && s.bar.metrics.sub.includes('0') && s.bar.metrics.speed.includes('—') && s.bar.metrics.first.includes('—')
+  check('6 缺数据占位（R259）：子 0 不占位（不渲染该项）；速度/首字显示 —，总 0；不写假 0 tok/s',
+    s.bar && s.bar.metrics.sub === undefined && s.bar.metrics.speed.includes('—') && s.bar.metrics.first.includes('—')
       && s.bar.metrics.total.includes('0') && !s.bar.text.includes('0 tok/s'),
     JSON.stringify(s.bar && s.bar.metrics))
 
@@ -173,9 +178,9 @@ try {
   await switchCurrent('B1')
   await setStatus({ A1: { running: false }, A2: { running: false }, C1: { running: false } })
   s = await snap()
-  check('8 无在跑行：指标带不渲染、底栏仍 24px，卡片高度回缩（指标带 20px 已由检查 4 验证）',
-    s.bar === null && s.footH === 24 && s.cardH < withBarH,
-    JSON.stringify({ bar: s.bar, footH: s.footH, withBarH, withoutH: s.cardH }))
+  check('8 无在跑行：指标不渲染、底栏仍 24px 且回到范围钮；卡片高度回缩（有指标时多 20px 已由检查 4 验证）',
+    s.bar === null && s.footH === 24 && s.footText.includes('全') && s.cardH < withBarH,
+    JSON.stringify({ bar: s.bar, footH: s.footH, footText: s.footText, withBarH, withoutH: s.cardH }))
 
   const unit = await page.evaluate(() => {
     const T = window.__spec.factory((n) => (n === 'react' ? React : undefined)).__test

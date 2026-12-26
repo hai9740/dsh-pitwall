@@ -42,8 +42,11 @@ const got = await page.evaluate(() => ({
   n: document.getAnimations().length,
 }))
 check('无存储时默认档是 lite', got.fx === 'lite', got.fx)
-check('lite 档不再挂 dot 最贵循环（dotcore / bio-blink-soft）',
-  !got.names.includes('dsh-pitwall-dotcore') && !got.names.includes('bio-blink-soft'), JSON.stringify(got.names.slice(0, 20)))
+// R257：先生实测默认设置（=lite）下在跑的点完全不动 —— R203 当年把 dot::before / >i 也关了。
+// 现在 lite 保留在跑点的主环（spin）+ 中心核（dotcore）两层（只动 transform/opacity），
+// 其余昂贵层（bio-blink-soft 呼吸、轨道弧/冲击波/仪表环/行横扫）仍然关着。
+check('lite 档保留在跑点主环 + 中心核（spin / dotcore），仍不挂 bio-blink-soft 等昂贵层',
+  got.names.includes('dsh-pitwall-spin') && got.names.includes('dsh-pitwall-dotcore') && !got.names.includes('bio-blink-soft'), JSON.stringify(got.names.slice(0, 20)))
 check('lite 档仍有基础动效（不是全静）', got.names.length > 0 && got.names.includes('dsh-pitwall-breathe'), JSON.stringify(got.names.slice(0, 20)))
 check('lite 档动画数 ≤ 14', got.n <= 14, 'n=' + got.n)
 

@@ -8,7 +8,7 @@
 //     ⑤ 双击表头复位回 { side:'right', center:true, top:0 } 三键；刷新后四角从 localStorage 恢复；
 //     ⑥ 旧 localStorage（无 corner）与非法 corner 向后兼容；非四角 writeDock 只写三键；
 //     ⑦ 纯计算 cornerPosOf 边界（窄视口/矮视口防出屏夹紧）与菜单键盘导航兼容。
-import { startServer, launch, openBoard, contextMenu, FIXTURES, CLIENT } from './harness.mjs'
+import { startServer, launch, openBoard, contextMenu, expandMenuMore, FIXTURES, CLIENT } from './harness.mjs'
 
 const PORT = 9247
 const EDGE = 10
@@ -97,6 +97,8 @@ async function openMenu(page) {
   })
   await contextMenu(page.locator(mode === 'compact' ? '.dsh-pitwall-foot' : '.dsh-pitwall-h').first(), { timeout: 4000 })
   await page.waitForTimeout(350)
+  // R262：窄版菜单的四角停靠在「更多…」里，先展开再取四角
+  await expandMenuMore(page)
 }
 async function pickCorner(page, key) {
   const loc = page.locator('.dsh-pitwall-menu button[data-corner="' + key + '"]')

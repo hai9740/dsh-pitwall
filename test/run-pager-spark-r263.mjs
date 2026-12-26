@@ -1,0 +1,156 @@
+// R263 — ①(P0-3) 多枚在跑会话时底栏指标可「1/N」切换主体（不切走当前会话）；②(P1-4) 速度趋势小火花（内存采样，0 新请求）
+//
+// 先生选做 P0-3 与 P1-4。
+//   P0-3：原先 runbar 只会显示「当前在跑行，否则第一枚在跑行」；两条并行时另一个会话的速度/子智能体在底栏永远看不到。
+//         现在列出所有在跑行（当前在跑排第一），底栏后面多一枚 1/N 微标，点一下切到下一个在跑会话的指标——只切指标、不切走当前会话。
+//   P1-4：单个 tok/s 看不出是加速还是掉速；用最近 8 次采样（内存、0 请求）在速度后画 18×8 静态小火花，title 给 最近/峰值/均值。
+//   两者都是「附加物」：宽度不够时先藏它们保住 10/8 字号，仍不够再退 9/7（一个指标数值都不隐藏）——
+//   极端值场景由 test/foot-display-r255 的 worst 断言守（pager/spark 必须被藏）。
+//
+// 反假对照（手工）：PITWALL_CLIENT=部署前（R262 之前）的 client → 没有 1/N 与火花节点，第 2~7 条会红。
+// @browser-group
+import { startServer, launch, openBoard } from './harness.mjs'
+
+const PORT = 9504
+const NOW = Date.now()
+const M = 60000
+const ids = ['R1', 'R2', 'S1', 'I1']
+const byId = {}
+const titles = { R1: 'R263 在跑甲', R2: 'R263 在跑乙', S1: 'R263 子智能体', I1: 'R263 空闲' }
+for (const id of ids) {
+  byId[id] = { id, title: titles[id], cwd: 'D:/r263', updatedAt: NOW - (ids.indexOf(id) + 1) * M, blank: false, origin: id === 'S1' ? 'subagent' : 'user', parentId: id === 'S1' ? 'R1' : undefined }
+}
+const states = {}
+for (const id of ids) states[id] = { total: 800, failed: 0, phase: 'idle', waitMs: 0, cwd: 'D:/r263', title: titles[id], model: null, ctx: null, todos: null, events: null, verify: null }
+states.R1.total = 134680179
+states.R1.phase = 'run'
+states.R1.turnOpen = true
+states.R1.step = { turn: 1, step: 2, startedAt: NOW - 3000, firstTokenAt: 0 }
+states.R1.decode = { tokens: 80000, ms: 298483 }
+states.R1.ttft = { ms: 84000, steps: 10 }
+states.R2.total = 2400000
+states.R2.phase = 'run'
+states.R2.turnOpen = true
+states.R2.step = { turn: 1, step: 1, startedAt: NOW - 2000, firstTokenAt: 0 }
+states.R2.decode = { tokens: 51200, ms: 100000 }
+const status = [['R1', { running: true }], ['R2', { running: true }]]
+const LS = { expanded: '1', hinted: '1', width: 'compact', skin: 'dark', fx: 'lite', filter: 'all', showall: '1', demo: 'off' }
+
+let passed = 0
+let failed = 0
+const check = (name, ok, detail) => {
+  if (ok) { passed += 1; console.log('✓ ' + name + (detail ? '  — ' + detail : '')) }
+  else { failed += 1; console.log('✗ ' + name + (detail ? '  — ' + detail : '')) }
+}
+
+const server = await startServer(PORT, { sessions: states, totals: {}, archived: [] })
+const browser = await launch()
+let ctx
+const pageErrors = []
+const consoleErrors = []
+try {
+  const opened = await openBoard({
+    browser, port: PORT, settle: 1500, hour: 14,
+    context: { viewport: { width: 1200, height: 760 }, deviceScaleFactor: 1 },
+    beforeMount: async (p) => {
+      await p.evaluate((arg) => {
+        localStorage.clear()
+        for (const [k, v] of Object.entries(arg.LS)) localStorage.setItem('dsh-pitwall:' + k, v)
+        window.__opened = []
+        window.__current = 'R1'
+        window.__set(arg.ids, arg.byId, new Map(arg.status))
+      }, { LS, ids, byId, status })
+    },
+  })
+  ctx = opened.ctx
+  const page = opened.page
+  page.on('pageerror', (err) => pageErrors.push(String(err && err.message ? err.message : err)))
+  page.on('console', (msg) => { if (msg.type() === 'error') consoleErrors.push(msg.text().slice(0, 200)) })
+  await page.waitForTimeout(1100)
+
+  const snap = () => page.evaluate(() => {
+    const bar = document.querySelector('[data-r253-runbar]')
+    const pager = document.querySelector('[data-run-pager]')
+    const spark = document.querySelector('[data-run-spark]')
+    const foot = document.querySelector('.dsh-pitwall-foot')
+    const fr = foot.getBoundingClientRect()
+    const br = bar ? bar.getBoundingClientRect() : null
+    const sheet = [...document.styleSheets].find((s) => s.ownerNode && s.ownerNode.getAttribute('data-plugin') === 'dsh-pitwall')
+    let rules = -1
+    try { rules = sheet ? sheet.cssRules.length : -1 } catch (_) {}
+    const poly = spark ? spark.querySelector('polyline') : null
+    return {
+      barId: bar ? bar.getAttribute('data-run-id') : null, barText: bar ? bar.textContent.replace(/\s+/g, ' ').trim() : '',
+      speed: bar ? bar.querySelector('[data-r253-k="speed"] b') ? bar.querySelector('[data-r253-k="speed"] b').textContent.trim() : '' : '',
+      speedText: bar ? bar.querySelector('[data-r253-k="speed"]') ? bar.querySelector('[data-r253-k="speed"]').textContent.trim() : '' : '',
+      total: bar ? bar.getAttribute('data-run-total') : null,
+      pagerText: pager ? pager.textContent.trim() : null, pagerTitle: pager ? pager.title : null, pagerAria: pager ? pager.getAttribute('aria-label') : null,
+      pagerCursor: pager ? getComputedStyle(pager).cursor : null, pagerInside: pager ? (pager.getBoundingClientRect().right <= fr.right + 0.5 && pager.getBoundingClientRect().left >= fr.left - 0.5) : null,
+      pagerRect: pager ? { h: +pager.getBoundingClientRect().height.toFixed(1), w: +pager.getBoundingClientRect().width.toFixed(1) } : null,
+      spark: spark !== null, sparkPts: poly ? String(poly.getAttribute('points')).trim().split(/\s+/).length : 0,
+      sparkTitle: spark ? spark.getAttribute('title') || '' : '', sparkHidden: spark ? spark.querySelector('svg').getAttribute('aria-hidden') : null,
+      sparkPoints: poly ? poly.getAttribute('points') : null,
+      footH: +fr.height.toFixed(1), footOverflow: foot.scrollWidth - foot.clientWidth, barOverflow: bar ? bar.scrollWidth - bar.clientWidth : null,
+      current: window.__current === undefined ? null : window.__current, opened: (window.__opened || []).slice(), rules,
+    }
+  })
+
+  let s = await snap()
+  check('1 两条在跑会话时底部出现「1/2」微标：文本 1/2、cursor=pointer、落在底栏内、title/aria 说明可切换（不切走当前会话）',
+    s.pagerText === '1/2' && s.pagerCursor === 'pointer' && s.pagerInside === true
+      && (s.pagerTitle || '').includes('切换在跑会话') && (s.pagerAria || '').includes('不切走当前会话')
+      && s.barId === 'R1' && s.footH === 24 && s.footOverflow === 0 && s.barOverflow === 0,
+    JSON.stringify({ pager: s.pagerText, title: s.pagerTitle, cursor: s.pagerCursor, barId: s.barId, footH: s.footH, rect: s.pagerRect }))
+
+  // ── 火花：同一主体更新一次速度 → 第二次采样后出现 ───────────────────────────
+  // 改的是 Node 侧夹具对象（/plugin 响应直接读它）；visibilitychange 会让插件立刻重新 load 一次 /state
+  states.R1.decode = { tokens: 90000, ms: 298483 }
+  await page.evaluate((arg) => {
+    window.__set(arg.ids, arg.byId, new Map(arg.status))
+    document.dispatchEvent(new Event('visibilitychange'))
+  }, { ids, byId, status })
+  await page.waitForTimeout(1100)
+  s = await snap()
+  check('2 速度变化后出现小火花（≥2 个采样点、18×8 SVG、aria-hidden），title 给 最近/峰值/均值；仍是 10/8 字号（附加物没把字挤小）',
+    s.spark === true && s.sparkPts >= 2 && s.sparkHidden === 'true'
+      && /最近速度/.test(s.sparkTitle) && /峰值/.test(s.sparkTitle) && /均值/.test(s.sparkTitle) && /tok\/s/.test(s.sparkTitle)
+      && s.barId === 'R1' && s.speedText === '302tok/s',
+    JSON.stringify({ spark: s.spark, pts: s.sparkPts, title: s.sparkTitle, points: s.sparkPoints, speed: s.speedText }))
+
+  // ── 点 1/2：切到第二个在跑会话的指标（不切走当前会话）─────────────────────────
+  const pager = page.locator('[data-run-pager]')
+  await pager.click({ timeout: 6000 })
+  await page.waitForTimeout(300)
+  s = await snap()
+  check('3 点「1/2」：指标切到 R2（speed 512、total 2.4M、pager 2/2），当前会话没被切走、没有打开任何会话',
+    s.barId === 'R2' && s.speedText === '512tok/s' && s.total === '2400000' && s.pagerText === '2/2'
+      && s.current === 'R1' && s.opened.length === 0,
+    JSON.stringify({ barId: s.barId, speed: s.speedText, total: s.total, pager: s.pagerText, current: s.current, opened: s.opened }))
+  check('4 R2 只有一次采样 → 火花暂时不出现（换主体=换曲线，不拿别人的历史冒充）',
+    s.spark === false, JSON.stringify({ spark: s.spark, barId: s.barId }))
+
+  await pager.click({ timeout: 6000 })
+  await page.waitForTimeout(300)
+  s = await snap()
+  check('5 再点一次回到 R1（pager 1/2），R1 的指标回来', s.barId === 'R1' && s.pagerText === '1/2' && s.speedText === '302tok/s', JSON.stringify({ barId: s.barId, pager: s.pagerText, speed: s.speedText }))
+
+  await pager.focus()
+  await page.keyboard.press('Enter')
+  await page.waitForTimeout(300)
+  s = await snap()
+  check('6 键盘：聚焦 1/N 后按 Enter 也能切主体（到 R2、2/2）', s.barId === 'R2' && s.pagerText === '2/2', JSON.stringify({ barId: s.barId, pager: s.pagerText }))
+
+  check('7 全程底栏仍 24px 单行、0 横向溢出、runbar 未被压缩；CSS 规则数不变（<950）',
+    s.footH === 24 && s.footOverflow === 0 && s.barOverflow === 0 && s.rules > 0 && s.rules < 950 && s.pagerInside === true,
+    JSON.stringify({ footH: s.footH, footOverflow: s.footOverflow, barOverflow: s.barOverflow, rules: s.rules, pagerInside: s.pagerInside }))
+  check('8 全程 0 pageerror、0 console.error', pageErrors.length === 0 && consoleErrors.length === 0, JSON.stringify({ pageErrors: pageErrors.slice(0, 2), consoleErrors: consoleErrors.slice(0, 2) }))
+
+  console.log('\nR263 主体切换 + 速度火花合计 ' + passed + ' / ' + (passed + failed) + ' 条通过，失败 ' + failed + ' 条')
+} catch (err) {
+  check('专项执行不抛未捕获异常', false, String(err && err.stack ? err.stack : err))
+} finally {
+  if (ctx) { try { await ctx.close() } catch (_) {} }
+  await browser.close()
+  server.close()
+}
+process.exit(failed === 0 ? 0 : 1)

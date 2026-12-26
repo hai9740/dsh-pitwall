@@ -111,7 +111,7 @@ const BOOT_AT = Date.now()
     const SNAP_EDGE = 56
     const SNAP_CENTER = 76
     const DRAG_THRESHOLD = 4
-    const DICT = { zh: {title: '会话看板', empty: '这里还很安静 —— 开个新会话，它就会出现在这儿', scopeWorkspace: '本工作区', scopeAll: '全部', scopeWorkspaceTip: '只看当前会话所在目录的会话（点开别区的会话会跟着换）', scopeAllTip: '所有工作区的会话都显示（默认）', collapse: '收起', refresh: '刷新', csvScopeView: '当前视图', csvScopeAll: '全部', csvScopeWeek: '本周完成', csvScopeMonth: '本月完成', csvStateWait: '待处理', csvStateFail: '失败', csvStateRun: '在跑', csvStateDone: '已完成', csvStateIdle: '空闲', refreshing: '正在刷新…', refreshed: '已更新', refreshFailed: '刷新没成功', expand: '展开', drag: '拖动', running: '在跑', waiting: '待处理', approval: '待批准', approvalPlan: '待批准计划', allowOnce: '允许一次', allowOnceHint: '允许一次 —— 这次工具调用放行，会话继续跑', rejectOnceHint: '拒绝 —— 这次工具调用失败，会话继续（不会中止整轮）', stopTurn: '停止这一轮', stopTurnHint: '停止 —— 只中止这一轮，队列还在；停止不可撤销，只能重新发一句', stopConfirm: '再点一次停止（不可撤销）', stopping: '停止中…', rejectOnce: '拒绝', answerFailed: '没答上，去会话里处理', stopFailed: '停止没送达', stopTimeout: '已送达，但没停下来', question: '待回答', interaction: '待处理', confirm: '待确认', choice: '待选择', done: '已达成', idle: '空闲', todayDone: '今日完成', jumpCurrent: '定位当前', atGroupTip: '你现在滚动到的分组', undoHide: '已隐藏', undoPin: '已置顶', undoPinFull: '已置顶（满 8 条，最早一条已取消）', undoAction: '撤销', undoTip: '回到操作之前（4 秒内有效）', jumpCurrentTip: '滚到当前会话那一行并高亮一下', jumpMissing: '当前会话不在当前筛选里，先切回「全部」再找', todayDoneTip: '只看今天完成的（再点一次回到全部）', weekDone: '本周完成', weekDoneTip: '只看本周一以来完成的（再点一次回到全部）', filterWeek: '本周完成', monthDone: '本月完成', monthDoneTip: '只看本月完成的（再点一次回到全部）', filterMonth: '本月完成', periodTip: '切换统计周期：今日 → 本周 → 本月', filterToday: '今日完成', now: '刚刚', timeTip: '最后更新', minutes: ' 分钟前', hours: ' 小时前', days: ' 天前', newSession: '新会话', init: '会话资源未就绪', tokens: 'tok', speedApprox: '约', speedUnit: 'tok/s', speedTip: '吞吐', speedLevel: '档位', subShort: '子', speedShort: '速度', firstShort: '首字', totalShort: '总', currentRun: '当前在跑', runMetricsAria: '当前在跑会话指标', subagentTip: '子智能体', firstTokenTip: '首字耗时', totalTokensTip: '总 token', noFirstToken: '尚未首字', hint: '可拖动 · / 搜索 · Esc 收起 · 右键表头：导出 / 换肤 · 右键会话行：周期标签', previewTitle: '要你管的', previewRunning: '在跑', previewDone: '已达成', previewEmpty: '暂时没有要你管的', previewMore: '还有', previewNeedHidden: '个要你管的没列出', more: '另有', cannotSwitch: '该会话不可切换', menuLeft: '贴左', menuRight: '贴右', menuDockToggle: '一键换边', menuDockToLeft: '挪到左边', menuDockToRight: '挪到右边', menuCenter: '垂直居中', menuReset: '复位位置', menuDensity: '紧凑密度', menuSkin: '主题皮肤', menuLabel: '操作菜单', skinNone: '原版', skinDeepseek: '深海', skinBiotech: '薄荷', skinJade: '深绿', skinCyber: '赛博', skinSafety: '安全', skinPatina: '铜绿', skinNight: '夜巡', skinIndigo: '靛蓝', menuFx: '动效', fxFull: '完整', fxLite: '轻量', fxOff: '关闭', fxSlowHint: '这台机器偏慢，可在右键菜单把动效切「轻量」', menuWidthFull: '宽版（344）', menuWidthCompact: '窄版', menuDemoWait: '演示等我态', menuDemoDone: '演示达成特效', menuDemoFail: '演示失败态', menuOpen: '打开会话', menuRename: '重命名这条', renameFailed: '改名没成功', renameUnsupported: '这个环境不支持改名', menuCopyTitle: '复制标题', menuCopyPath: '复制目录路径', menuCopyId: '复制会话 ID', menuCopyDetail: '复制完整信息（token/模型/计划）', menuCopyEvents: '复制最近事件', menuHide: '隐藏这条', menuHideOthers: '隐藏其它', menuArchive: '归档这条', menuUnarchive: '取消归档', archiveN: '已归档', archiveRestore: '取消归档', archiveRestored: '已取消归档', archiveRestoreHint: '点开已归档清单，逐条或全部取消归档（文件一直都在，没删过）', archivePanelTitle: '已归档会话', archiveLoading: '正在读取归档清单…', archiveEmpty: '没有读到归档清单，稍后再点一次', archiveRestoreAll: '全部取消归档', archiveBusy: '这个会话还在跑，先把它的活停下来再归档', archiveFailed: '归档没成功', archiveUnavailable: '这个宿主不支持归档', menuTrash: '移入回收站', menuTrashConfirm: '再点一次移入回收站', trashN: '回收站', trashRestore: '全部还原', trashRestoreOne: '还原', trashRestoreHint: '点开回收站清单，逐条或全部还原（文件一直在，没删过）', trashPanelTitle: '回收站', trashRestoreAllConfirm: '再点一次全部还原', trashRestored: '已还原', trashed: '已移入回收站', trashFailed: '移入回收站没成功', trashRestoreFailed: '还原没成功', trashBusy: '这条会话正在跑（或就是当前会话），先停下再移入回收站', trashUnverified: '无法确认这条会话是否在跑（缺少投影），先刷新再试', menuExportCsv: '导出当前视图', menuExportAll: '导出全部（不受筛选）', menuExportWeek: '导出本周完成', menuExportMonth: '导出本月完成', csvState: '状态', csvTitle: '标题', csvWait: '等了', csvTokens: 'token', csvCwd: '目录', csvId: '会话ID', csvDone: '已导出', csvCopied: '宿主禁止下载，CSV 已复制到剪贴板', menuGroupCopy: '复制', menuGroupManage: '管理', menuGroupDanger: '危险操作', menuGroupArchive: '归档 / 清理', menuHideOthersConfirm: '再点一次确认隐藏', copiedOk: '已复制', copyFailed: '复制失败（剪贴板被挡）', hiddenN: '已隐藏', hiddenRestore: '恢复', hiddenRestoreHint: '把右键藏起来的会话都放回来', hiddenRestored: '已全部恢复', otherScope: '其他工作区', offline: '连不上宿主', offlineHint: '轮询连续失败，显示的可能不是最新数据；宿主恢复后会自动接上', otherScopeHint: '当前只看本工作区；点一下看全部', demoTag: '演示', srWaiting: '个会话待处理', srDone: '个已完成', groupWait: '要你管', groupFail: '失败了', groupRun: '正在跑', groupDone: '✦ 已达成', ackAllDone: '一键已完成', ackAllDoneTip: '把整个已达成组标为已读并清空（不动其他组）', ackAllDoneAria: '一键已完成：清空整个已达成组', undoAck: '已清空已达成', groupPinned: '★ 置顶', groupPinnedFold: '收起置顶', groupPinnedUnfold: '展开置顶', menuPin: '置顶这条', menuUnpin: '取消置顶', menuMarkUnread: '标为未读（稍后再看）', menuMarkRead: '标为已读', groupIdle: '更早', groupPeriodic: '周期任务', groupPeriodicFold: '收起周期任务', groupPeriodicUnfold: '展开周期任务', periodDay: '每天', periodWeek: '每周', periodMonth: '每月', periodQuarter: '每季', periodYear: '每年', periodCustom: '自定义', periodNone: '未标注', menuPeriod: '周期标签', menuPeriodClear: '清除周期标签', periodViewOn: '周期优先', periodShort: '周期', periodViewOff: '按状态', periodViewOnHint: '周期任务收进一个可折叠组，置顶组仍然保留', periodViewOffHint: '关闭周期分组，回到按状态分组', periodViewNeedsFull: '展开成全宽后才能按周期分组', periodTagged: '已打周期标签', periodCleared: '已清除周期标签', periodAutoHint: '自动识别', periodEvidence: '依据', periodGroupAll: '按周期分组', staleBadge: '需刷新', staleHint: '服务端已更新，本页还在用旧模块，刷新或重启 DSH 后生效', ctxLabel: '上下文占用', actThinking: '思考中', actStreaming: '输出中', actStalled: '卡住了', actSlow: '久无响应', actTools: '跑工具', vErrored: '有工具报错', vAborted: '被中止', vInterrupted: '被打断', srFailed: '个失败', loading: '加载中', bootLoading: '正在连接会话语料', fail: '失败', filterAll: '全部', railFilterTip: '点数字切筛选', railExpandTip: '点数字展开面板', railMoreTip: '还有几条没画出来，点开看全部', railMoreAria: '还有几条没显示，点开看全部', markAll: '全', markWait: '管', markRun: '跑', markFail: '败', filterWait: '等我', filterRun: '在跑', filterFail: '失败', filterEmpty: '这个筛选下空空的', searchPlaceholder: '搜标题/目录 · @pin 置顶 · @done 完成', searchEmpty: '没找到，换个词试试？', clearSearch: '清空搜索', clearFilter: '看全部', showMore: '展开', showLess: '收起', allShown: '已全部展开 · 收起', resizeLabel: '调整面板宽度', resizeTip: '左右拖动调宽（双击恢复自动宽度）', widthAuto: '宽度已恢复自动', widthNow: '宽度', scrollHint: '列表可滚动，上下滚轮看全部', hresizeLabel: '调整面板高度', hresizeTip: '上下拖动调高（双击恢复自动高度）', heightAuto: '高度已恢复自动', heightNow: '高度', hitCwd: '目录', hitBranch: '分支', hitId: 'ID', keyHelpTitle: '快捷键', filterGroup: '会话筛选', scopeGroup: '显示范围', titleShort: '看板', keyHelp: '打开/关闭本表', keySearch: '聚焦搜索框', keyCollapse: '收起 / 关浮层', keyMove: '在列表里移动', keyPage: '整屏翻页（PageUp / PageDown）', keyOpen: '打开选中会话', keyMenu: '更多操作（复制 / 置顶 / 隐藏）', keyReset: '把面板位置复位', keyHeadMenu: '导出 / 位置 / 外观都在这里', toTopTip: '回到列表顶部', planTag: '计划', todosTag: '待办', compactQuiet: '当前没有进行中或待处理的对话', readingSyncing: '正在同步阅读状态…', standbyLabel: '空闲', standbyAria: '会话看板待机态 · 当前没有进行中或待处理的对话，点击展开完整看板', menuCornerPos: '停靠位置', menuCornerTl: '左上', menuCornerTr: '右上', menuCornerBl: '左下', menuCornerBr: '右下', compactRecent: '最近 1 小时'}, en: {title: 'Session board', empty: 'Quiet in here — start a session and it will show up', scopeWorkspace: 'This workspace', scopeAll: 'All', scopeWorkspaceTip: 'Only sessions in the current session’s directory (follows the session you open)', scopeAllTip: 'Sessions from every workspace (default)', collapse: 'Collapse', refresh: 'Refresh', csvScopeView: 'view', csvScopeAll: 'all', csvScopeWeek: 'week-done', csvScopeMonth: 'month-done', csvStateWait: 'Waiting', csvStateFail: 'Failed', csvStateRun: 'Running', csvStateDone: 'Done', csvStateIdle: 'Idle', refreshing: 'Refreshing…', refreshed: 'Updated', refreshFailed: 'Refresh failed', expand: 'Expand', drag: 'Drag', running: 'Running', waiting: 'Needs you', approval: 'Approval', approvalPlan: 'Plan review', allowOnce: 'Allow once', allowOnceHint: 'Allow once — this tool call runs, the turn continues', rejectOnceHint: 'Reject — this tool call fails, the turn continues (not aborted)', stopTurn: 'Stop this turn', stopTurnHint: 'Stop — aborts this turn only, the queue stays; cannot be undone', stopConfirm: 'Click again to stop (cannot be undone)', stopping: 'Stopping…', rejectOnce: 'Reject', answerFailed: 'Could not answer', stopFailed: 'Stop did not reach the host', stopTimeout: 'Delivered, but did not stop', question: 'Question', interaction: 'Needs you', confirm: 'Confirm', choice: 'Choose', done: 'Achieved', idle: 'Idle', todayDone: 'Done today', jumpCurrent: 'Find current', atGroupTip: 'Group you are currently scrolled to', undoHide: 'Hidden', undoPin: 'Pinned', undoPinFull: 'Pinned (max 8 — oldest unpinned)', undoAction: 'Undo', undoTip: 'Restore to before the action (4s)', jumpCurrentTip: 'Scroll to the current session and flash it', jumpMissing: 'Current session is filtered out; switch back to All first', todayDoneTip: 'Show only what was finished today (click again for all)', weekDone: 'Done this week', weekDoneTip: 'Show only what was finished since Monday (click again for all)', filterWeek: 'Done this week', monthDone: 'Done this month', monthDoneTip: 'Show only what was finished this month (click again for all)', filterMonth: 'Done this month', periodTip: 'Switch period: today → week → month', filterToday: 'Done today', now: 'just now', timeTip: 'Last updated', minutes: 'm ago', hours: 'h ago', days: 'd ago', newSession: 'New session', init: 'Session services unavailable', tokens: 'tok', speedApprox: '~', speedUnit: 'tok/s', speedTip: 'Throughput', speedLevel: 'level', subShort: 'sub', speedShort: 'speed', firstShort: 'first', totalShort: 'total', currentRun: 'Running now', runMetricsAria: 'Running session metrics', subagentTip: 'Subagents', firstTokenTip: 'Time to first token', totalTokensTip: 'Total tokens', noFirstToken: 'No first token yet', hint: 'Drag · / search · Esc collapse · right-click header: export / theme · right-click a row: period tag', previewTitle: 'Needs you', previewRunning: 'Running', previewDone: 'Done', previewEmpty: 'Nothing needs you right now', previewMore: 'more', previewNeedHidden: 'need you, not listed', more: 'more', cannotSwitch: 'This session cannot be opened', menuLeft: 'Dock left', menuRight: 'Dock right', menuDockToggle: 'Switch side', menuDockToLeft: 'Move to left', menuDockToRight: 'Move to right', menuCenter: 'Center vertically', menuReset: 'Reset position', menuDensity: 'Compact density', menuSkin: 'Theme', menuLabel: 'Actions', skinNone: 'Original', skinDeepseek: 'Deep sea', skinBiotech: 'Mint', skinJade: 'Deep green', skinCyber: 'Cyber', skinSafety: 'Safety', skinPatina: 'Patina', skinNight: 'Night', skinIndigo: 'Indigo', menuFx: 'Effects', fxFull: 'full', fxLite: 'lite', fxOff: 'off', fxSlowHint: 'This machine is slow — switch Effects to lite in the right-click menu', menuWidthFull: 'Wide (344)', menuWidthCompact: 'Narrow', menuDemoWait: 'Demo waiting state', menuDemoDone: 'Demo achieve effect', menuDemoFail: 'Demo failure state', menuOpen: 'Open session', menuRename: 'Rename', renameFailed: 'Rename failed', renameUnsupported: 'Rename is not available here', menuCopyTitle: 'Copy title', menuCopyPath: 'Copy folder path', menuCopyId: 'Copy session ID', menuCopyDetail: 'Copy full details (tokens/model/plan)', menuCopyEvents: 'Copy recent events', menuHide: 'Hide this one', menuHideOthers: 'Hide others', menuArchive: 'Archive this one', menuUnarchive: 'Unarchive', archiveN: 'Archived', archiveRestore: 'Unarchive', archiveRestored: 'Unarchived', archiveRestoreHint: 'Open the archived list and unarchive one by one or all (files were never deleted)', archivePanelTitle: 'Archived sessions', archiveLoading: 'Loading archived sessions…', archiveEmpty: 'Could not load the archived list; try again', archiveRestoreAll: 'Unarchive all', archiveBusy: 'This session is still running; stop it before archiving', archiveFailed: 'Archive failed', archiveUnavailable: 'This host does not support archiving', menuTrash: 'Move to trash', menuTrashConfirm: 'Click again to move to trash', trashN: 'Trash', trashRestore: 'Restore all', trashRestoreOne: 'Restore', trashRestoreHint: 'Open the trash list to restore one or all (files were never deleted)', trashPanelTitle: 'Trash', trashRestoreAllConfirm: 'Click again to restore all', trashRestored: 'Restored', trashed: 'Moved to trash', trashFailed: 'Move to trash failed', trashRestoreFailed: 'Restore failed', trashBusy: 'This session is running (or is the current one); stop it before moving to trash', trashUnverified: 'Cannot verify whether this session is running (projection missing); refresh and retry', menuExportCsv: 'Export current view', menuExportAll: 'Export all (ignore filter)', menuExportWeek: 'Export this week', menuExportMonth: 'Export this month', csvState: 'State', csvTitle: 'Title', csvWait: 'Waiting', csvTokens: 'Tokens', csvCwd: 'Directory', csvId: 'Session ID', csvDone: 'Exported', csvCopied: 'Download blocked, CSV copied to clipboard', menuGroupCopy: 'Copy', menuGroupManage: 'Manage', menuGroupDanger: 'Dangerous', menuGroupArchive: 'Archive / cleanup', menuHideOthersConfirm: 'Click again to confirm', copiedOk: 'Copied', copyFailed: 'Copy failed (clipboard blocked)', hiddenN: 'Hidden', hiddenRestore: 'Restore', hiddenRestoreHint: 'Bring back every session you hid', hiddenRestored: 'All restored', otherScope: 'other workspace', offline: 'Host unreachable', offlineHint: 'Polling keeps failing; what you see may be stale. It reconnects automatically.', otherScopeHint: 'Showing this workspace only; click to see all', demoTag: 'DEMO', srWaiting: ' sessions waiting', srDone: ' done', groupWait: 'Needs you', groupFail: 'Failed', groupRun: 'Running', groupDone: '✦ Achieved', ackAllDone: 'Clear achieved', ackAllDoneTip: 'Mark the whole Achieved group as read and clear it', ackAllDoneAria: 'Clear the whole Achieved group', undoAck: 'Cleared achieved', groupPinned: '★ Pinned', groupPinnedFold: 'Collapse pinned', groupPinnedUnfold: 'Expand pinned', menuPin: 'Pin this session', menuUnpin: 'Unpin', menuMarkUnread: 'Mark unread (review later)', menuMarkRead: 'Mark read', groupIdle: 'Earlier', groupPeriodic: 'Cycle tasks', groupPeriodicFold: 'Collapse cycle tasks', groupPeriodicUnfold: 'Expand cycle tasks', periodDay: 'Daily', periodWeek: 'Weekly', periodMonth: 'Monthly', periodQuarter: 'Quarterly', periodYear: 'Yearly', periodCustom: 'Custom', periodNone: 'No cycle', menuPeriod: 'Cycle tag', menuPeriodClear: 'Clear cycle tag', periodViewOn: 'Cycles first', periodShort: 'Cycle', periodViewOff: 'By state', periodViewOnHint: 'Keep cycles in one collapsible group; pinned stays on top', periodViewOffHint: 'Back to grouping by state', periodViewNeedsFull: 'Expand to full width to group by cycle', periodTagged: 'Cycle tag set', periodCleared: 'Cycle tag cleared', periodAutoHint: 'auto-detected', periodEvidence: 'evidence', periodGroupAll: 'Group by cycle', staleBadge: 'Reload', staleHint: 'Server updated; this page still runs the old module. Refresh or restart DSH.', ctxLabel: 'Context used', actThinking: 'Thinking', actStreaming: 'Writing', actStalled: 'Stalled', actSlow: 'No response', actTools: 'Tools', vErrored: 'Tool errors', vAborted: 'Aborted', vInterrupted: 'Interrupted', srFailed: ' failed', loading: 'loading', bootLoading: 'Connecting to session data', fail: 'Failed', filterAll: 'All', railFilterTip: 'Click the number to switch filter', railExpandTip: 'Click the number to expand', railMoreTip: 'More sessions not drawn — open the panel', railMoreAria: 'more sessions not shown, open the panel', markAll: 'A', markWait: 'W', markRun: 'R', markFail: 'F', filterWait: 'Needs you', filterRun: 'Running', filterFail: 'Failed', filterEmpty: 'Nothing in this filter', searchPlaceholder: 'Title/path · @pin pinned · @done done', searchEmpty: 'No match — try another word?', clearSearch: 'Clear search', clearFilter: 'Show all', showMore: 'Show', showLess: 'Less', allShown: 'All shown · less', resizeLabel: 'Resize panel width', resizeTip: 'Drag left/right to resize (double-click to reset width)', widthAuto: 'Width reset to auto', widthNow: 'Width', scrollHint: 'Scroll the list to see everything', hresizeLabel: 'Resize panel height', hresizeTip: 'Drag up/down to resize height (double-click to reset height)', heightAuto: 'Height reset to auto', heightNow: 'Height', hitCwd: 'dir', hitBranch: 'branch', hitId: 'ID', keyHelpTitle: 'Shortcuts', filterGroup: 'Session filters', scopeGroup: 'Scope', titleShort: 'Board', keyHelp: 'Toggle this list', keySearch: 'Focus search', keyCollapse: 'Collapse / close', keyMove: 'Move in list', keyPage: 'Page up / down', keyOpen: 'Open selected session', keyMenu: 'More actions', keyReset: 'Reset panel position', keyHeadMenu: 'Export / position / look all live here', toTopTip: 'Scroll back to top', planTag: 'Plan', todosTag: 'Todo', compactQuiet: 'No running or pending conversations', readingSyncing: 'Syncing reading status…', standbyLabel: 'Idle', standbyAria: 'Session board standby · No running or pending conversations, click to expand', menuCornerPos: 'Position', menuCornerTl: 'Top left', menuCornerTr: 'Top right', menuCornerBl: 'Bottom left', menuCornerBr: 'Bottom right', compactRecent: 'Last hour'}, }
+    const DICT = { zh: {title: '会话看板', empty: '这里还很安静 —— 开个新会话，它就会出现在这儿', scopeWorkspace: '本工作区', scopeAll: '全部', scopeWorkspaceTip: '只看当前会话所在目录的会话（点开别区的会话会跟着换）', scopeAllTip: '所有工作区的会话都显示（默认）', collapse: '收起', refresh: '刷新', csvScopeView: '当前视图', csvScopeAll: '全部', csvScopeWeek: '本周完成', csvScopeMonth: '本月完成', csvStateWait: '待处理', csvStateFail: '失败', csvStateRun: '在跑', csvStateDone: '已完成', csvStateIdle: '空闲', refreshing: '正在刷新…', refreshed: '已更新', refreshFailed: '刷新没成功', expand: '展开', drag: '拖动', running: '在跑', waiting: '待处理', approval: '待批准', approvalPlan: '待批准计划', allowOnce: '允许一次', allowOnceHint: '允许一次 —— 这次工具调用放行，会话继续跑', rejectOnceHint: '拒绝 —— 这次工具调用失败，会话继续（不会中止整轮）', stopTurn: '停止这一轮', stopTurnHint: '停止 —— 只中止这一轮，队列还在；停止不可撤销，只能重新发一句', stopConfirm: '再点一次停止（不可撤销）', stopping: '停止中…', rejectOnce: '拒绝', answerFailed: '没答上，去会话里处理', stopFailed: '停止没送达', stopTimeout: '已送达，但没停下来', question: '待回答', interaction: '待处理', confirm: '待确认', choice: '待选择', done: '已达成', idle: '空闲', todayDone: '今日完成', jumpCurrent: '定位当前', atGroupTip: '你现在滚动到的分组', undoHide: '已隐藏', undoPin: '已置顶', undoPinFull: '已置顶（满 8 条，最早一条已取消）', undoAction: '撤销', undoTip: '回到操作之前（4 秒内有效）', jumpCurrentTip: '滚到当前会话那一行并高亮一下', jumpMissing: '当前会话不在当前筛选里，先切回「全部」再找', todayDoneTip: '只看今天完成的（再点一次回到全部）', weekDone: '本周完成', weekDoneTip: '只看本周一以来完成的（再点一次回到全部）', filterWeek: '本周完成', monthDone: '本月完成', monthDoneTip: '只看本月完成的（再点一次回到全部）', filterMonth: '本月完成', periodTip: '切换统计周期：今日 → 本周 → 本月', filterToday: '今日完成', now: '刚刚', timeTip: '最后更新', minutes: ' 分钟前', hours: ' 小时前', days: ' 天前', newSession: '新会话', init: '会话资源未就绪', tokens: 'tok', speedApprox: '约', speedUnit: 'tok/s', speedTip: '吞吐', speedLevel: '档位', subShort: '子', speedShort: '速度', firstShort: '首字', totalShort: '总', currentRun: '当前在跑', runMetricsAria: '当前在跑会话指标', subagentTip: '子智能体', firstTokenTip: '首字耗时', firstTokenAvgTip: '平均首字（历史步骤均值）', totalTokensTip: '总 token', noFirstToken: '尚未首字', hint: '可拖动 · / 搜索 · Esc 收起 · 右键表头：导出 / 换肤 · 右键会话行：周期标签', previewTitle: '要你管的', previewRunning: '在跑', previewDone: '已达成', previewEmpty: '暂时没有要你管的', previewMore: '还有', previewNeedHidden: '个要你管的没列出', more: '另有', cannotSwitch: '该会话不可切换', menuLeft: '贴左', menuRight: '贴右', menuDockToggle: '一键换边', menuDockToLeft: '挪到左边', menuDockToRight: '挪到右边', menuCenter: '垂直居中', menuReset: '复位位置', menuDensity: '紧凑密度', menuSkin: '主题皮肤', menuLabel: '操作菜单', skinNone: '原版', skinDeepseek: '深海', skinBiotech: '薄荷', skinJade: '深绿', skinCyber: '赛博', skinSafety: '安全', skinPatina: '铜绿', skinNight: '夜巡', skinIndigo: '靛蓝', menuFx: '动效', fxFull: '完整', fxLite: '轻量', fxOff: '关闭', fxSlowHint: '这台机器偏慢，可在右键菜单把动效切「轻量」', menuWidthFull: '宽版（344）', menuWidthCompact: '窄版', menuDemoWait: '演示等我态', menuDemoDone: '演示达成特效', menuDemoFail: '演示失败态', menuOpen: '打开会话', menuRename: '重命名这条', renameFailed: '改名没成功', renameUnsupported: '这个环境不支持改名', menuCopyTitle: '复制标题', menuCopyPath: '复制目录路径', menuCopyId: '复制会话 ID', menuCopyDetail: '复制完整信息（token/模型/计划）', menuCopyEvents: '复制最近事件', menuHide: '隐藏这条', menuHideOthers: '隐藏其它', menuArchive: '归档这条', menuUnarchive: '取消归档', archiveN: '已归档', archiveRestore: '取消归档', archiveRestored: '已取消归档', archiveRestoreHint: '点开已归档清单，逐条或全部取消归档（文件一直都在，没删过）', archivePanelTitle: '已归档会话', archiveLoading: '正在读取归档清单…', archiveEmpty: '没有读到归档清单，稍后再点一次', archiveRestoreAll: '全部取消归档', archiveBusy: '这个会话还在跑，先把它的活停下来再归档', archiveFailed: '归档没成功', archiveUnavailable: '这个宿主不支持归档', menuTrash: '移入回收站', menuTrashConfirm: '再点一次移入回收站', trashN: '回收站', trashRestore: '全部还原', trashRestoreOne: '还原', trashRestoreHint: '点开回收站清单，逐条或全部还原（文件一直在，没删过）', trashPanelTitle: '回收站', trashRestoreAllConfirm: '再点一次全部还原', trashRestored: '已还原', trashed: '已移入回收站', trashFailed: '移入回收站没成功', trashRestoreFailed: '还原没成功', trashBusy: '这条会话正在跑（或就是当前会话），先停下再移入回收站', trashUnverified: '无法确认这条会话是否在跑（缺少投影），先刷新再试', menuExportCsv: '导出当前视图', menuExportAll: '导出全部（不受筛选）', menuExportWeek: '导出本周完成', menuExportMonth: '导出本月完成', csvState: '状态', csvTitle: '标题', csvWait: '等了', csvTokens: 'token', csvCwd: '目录', csvId: '会话ID', csvDone: '已导出', csvCopied: '宿主禁止下载，CSV 已复制到剪贴板', menuGroupCopy: '复制', menuGroupManage: '管理', menuGroupDanger: '危险操作', menuGroupArchive: '归档 / 清理', menuHideOthersConfirm: '再点一次确认隐藏', copiedOk: '已复制', copyFailed: '复制失败（剪贴板被挡）', hiddenN: '已隐藏', hiddenRestore: '恢复', hiddenRestoreHint: '把右键藏起来的会话都放回来', hiddenRestored: '已全部恢复', otherScope: '其他工作区', offline: '连不上宿主', offlineHint: '轮询连续失败，显示的可能不是最新数据；宿主恢复后会自动接上', otherScopeHint: '当前只看本工作区；点一下看全部', demoTag: '演示', srWaiting: '个会话待处理', srDone: '个已完成', groupWait: '要你管', groupFail: '失败了', groupRun: '正在跑', groupDone: '✦ 已达成', ackAllDone: '一键已完成', ackAllDoneTip: '把整个已达成组标为已读并清空（不动其他组）', ackAllDoneAria: '一键已完成：清空整个已达成组', undoAck: '已清空已达成', groupPinned: '★ 置顶', groupPinnedFold: '收起置顶', groupPinnedUnfold: '展开置顶', menuPin: '置顶这条', menuUnpin: '取消置顶', menuMarkUnread: '标为未读（稍后再看）', menuMarkRead: '标为已读', groupIdle: '更早', groupPeriodic: '周期任务', groupPeriodicFold: '收起周期任务', groupPeriodicUnfold: '展开周期任务', periodDay: '每天', periodWeek: '每周', periodMonth: '每月', periodQuarter: '每季', periodYear: '每年', periodCustom: '自定义', periodNone: '未标注', menuPeriod: '周期标签', menuPeriodClear: '清除周期标签', periodViewOn: '周期优先', periodShort: '周期', periodViewOff: '按状态', periodViewOnHint: '周期任务收进一个可折叠组，置顶组仍然保留', periodViewOffHint: '关闭周期分组，回到按状态分组', periodViewNeedsFull: '展开成全宽后才能按周期分组', periodTagged: '已打周期标签', periodCleared: '已清除周期标签', periodAutoHint: '自动识别', periodEvidence: '依据', periodGroupAll: '按周期分组', staleBadge: '需刷新', staleHint: '服务端已更新，本页还在用旧模块，刷新或重启 DSH 后生效', ctxLabel: '上下文占用', actThinking: '思考中', actActive: '进行中', jumpNextHint: '点击跳到下一条', legendTitle: '在跑指标说明', legendClose: '知道了', legendOpenHint: '点击查看指标说明', menuMore: '更多…', menuLess: '收起更多', runPagerTip: '点击切换在跑会话的指标（不切走当前会话）', runSparkTip: '最近速度', runSparkPeak: '峰值', runSparkAvg: '均值', legendFirstLabel: '平均首字', legendSubDesc: '当前在跑会话的子智能体数，括号内是在跑数', legendSpeedDesc: '解码速度 = 输出 token ÷ 解码耗时（sessionStats 累计均值，不含首字等待与缓存读）', legendFirstAvgDesc: '当前步没有首字时间时，显示本会话历史已完成步骤的平均值（带 ≈）', legendFirstDesc: '当前步从发出请求到第一个 token 的耗时', legendTotalDesc: '本会话累计 token（含缓存读）', actStreaming: '输出中', actStalled: '卡住了', actSlow: '久无响应', actTools: '跑工具', vErrored: '有工具报错', vAborted: '被中止', vInterrupted: '被打断', srFailed: '个失败', loading: '加载中', bootLoading: '正在连接会话语料', fail: '失败', filterAll: '全部', railFilterTip: '点数字切筛选', railExpandTip: '点数字展开面板', railMoreTip: '还有几条没画出来，点开看全部', railMoreAria: '还有几条没显示，点开看全部', markAll: '全', markWait: '管', markRun: '跑', markFail: '败', filterWait: '等我', filterRun: '在跑', filterFail: '失败', filterEmpty: '这个筛选下空空的', searchPlaceholder: '搜标题/目录 · @pin 置顶 · @done 完成', searchEmpty: '没找到，换个词试试？', clearSearch: '清空搜索', clearFilter: '看全部', showMore: '展开', showLess: '收起', allShown: '已全部展开 · 收起', resizeLabel: '调整面板宽度', resizeTip: '左右拖动调宽（双击恢复自动宽度）', widthAuto: '宽度已恢复自动', widthNow: '宽度', scrollHint: '列表可滚动，上下滚轮看全部', hresizeLabel: '调整面板高度', hresizeTip: '上下拖动调高（双击恢复自动高度）', heightAuto: '高度已恢复自动', heightNow: '高度', hitCwd: '目录', hitBranch: '分支', hitId: 'ID', keyHelpTitle: '快捷键', filterGroup: '会话筛选', scopeGroup: '显示范围', titleShort: '看板', keyHelp: '打开/关闭本表', keySearch: '聚焦搜索框', keyCollapse: '收起 / 关浮层', keyMove: '在列表里移动', keyPage: '整屏翻页（PageUp / PageDown）', keyOpen: '打开选中会话', keyMenu: '更多操作（复制 / 置顶 / 隐藏）', keyReset: '把面板位置复位', keyHeadMenu: '导出 / 位置 / 外观都在这里', toTopTip: '回到列表顶部', planTag: '计划', todosTag: '待办', compactQuiet: '当前没有进行中或待处理的对话', readingSyncing: '正在同步阅读状态…', standbyLabel: '空闲', standbyAria: '会话看板待机态 · 当前没有进行中或待处理的对话，点击展开完整看板', menuCornerPos: '停靠位置', menuCornerTl: '左上', menuCornerTr: '右上', menuCornerBl: '左下', menuCornerBr: '右下', compactRecent: '最近 1 小时'}, en: {title: 'Session board', empty: 'Quiet in here — start a session and it will show up', scopeWorkspace: 'This workspace', scopeAll: 'All', scopeWorkspaceTip: 'Only sessions in the current session’s directory (follows the session you open)', scopeAllTip: 'Sessions from every workspace (default)', collapse: 'Collapse', refresh: 'Refresh', csvScopeView: 'view', csvScopeAll: 'all', csvScopeWeek: 'week-done', csvScopeMonth: 'month-done', csvStateWait: 'Waiting', csvStateFail: 'Failed', csvStateRun: 'Running', csvStateDone: 'Done', csvStateIdle: 'Idle', refreshing: 'Refreshing…', refreshed: 'Updated', refreshFailed: 'Refresh failed', expand: 'Expand', drag: 'Drag', running: 'Running', waiting: 'Needs you', approval: 'Approval', approvalPlan: 'Plan review', allowOnce: 'Allow once', allowOnceHint: 'Allow once — this tool call runs, the turn continues', rejectOnceHint: 'Reject — this tool call fails, the turn continues (not aborted)', stopTurn: 'Stop this turn', stopTurnHint: 'Stop — aborts this turn only, the queue stays; cannot be undone', stopConfirm: 'Click again to stop (cannot be undone)', stopping: 'Stopping…', rejectOnce: 'Reject', answerFailed: 'Could not answer', stopFailed: 'Stop did not reach the host', stopTimeout: 'Delivered, but did not stop', question: 'Question', interaction: 'Needs you', confirm: 'Confirm', choice: 'Choose', done: 'Achieved', idle: 'Idle', todayDone: 'Done today', jumpCurrent: 'Find current', atGroupTip: 'Group you are currently scrolled to', undoHide: 'Hidden', undoPin: 'Pinned', undoPinFull: 'Pinned (max 8 — oldest unpinned)', undoAction: 'Undo', undoTip: 'Restore to before the action (4s)', jumpCurrentTip: 'Scroll to the current session and flash it', jumpMissing: 'Current session is filtered out; switch back to All first', todayDoneTip: 'Show only what was finished today (click again for all)', weekDone: 'Done this week', weekDoneTip: 'Show only what was finished since Monday (click again for all)', filterWeek: 'Done this week', monthDone: 'Done this month', monthDoneTip: 'Show only what was finished this month (click again for all)', filterMonth: 'Done this month', periodTip: 'Switch period: today → week → month', filterToday: 'Done today', now: 'just now', timeTip: 'Last updated', minutes: 'm ago', hours: 'h ago', days: 'd ago', newSession: 'New session', init: 'Session services unavailable', tokens: 'tok', speedApprox: '~', speedUnit: 'tok/s', speedTip: 'Throughput', speedLevel: 'level', subShort: 'sub', speedShort: 'speed', firstShort: 'first', totalShort: 'total', currentRun: 'Running now', runMetricsAria: 'Running session metrics', subagentTip: 'Subagents', firstTokenTip: 'Time to first token', firstTokenAvgTip: 'Average first-token time (history mean)', totalTokensTip: 'Total tokens', noFirstToken: 'No first token yet', hint: 'Drag · / search · Esc collapse · right-click header: export / theme · right-click a row: period tag', previewTitle: 'Needs you', previewRunning: 'Running', previewDone: 'Done', previewEmpty: 'Nothing needs you right now', previewMore: 'more', previewNeedHidden: 'need you, not listed', more: 'more', cannotSwitch: 'This session cannot be opened', menuLeft: 'Dock left', menuRight: 'Dock right', menuDockToggle: 'Switch side', menuDockToLeft: 'Move to left', menuDockToRight: 'Move to right', menuCenter: 'Center vertically', menuReset: 'Reset position', menuDensity: 'Compact density', menuSkin: 'Theme', menuLabel: 'Actions', skinNone: 'Original', skinDeepseek: 'Deep sea', skinBiotech: 'Mint', skinJade: 'Deep green', skinCyber: 'Cyber', skinSafety: 'Safety', skinPatina: 'Patina', skinNight: 'Night', skinIndigo: 'Indigo', menuFx: 'Effects', fxFull: 'full', fxLite: 'lite', fxOff: 'off', fxSlowHint: 'This machine is slow — switch Effects to lite in the right-click menu', menuWidthFull: 'Wide (344)', menuWidthCompact: 'Narrow', menuDemoWait: 'Demo waiting state', menuDemoDone: 'Demo achieve effect', menuDemoFail: 'Demo failure state', menuOpen: 'Open session', menuRename: 'Rename', renameFailed: 'Rename failed', renameUnsupported: 'Rename is not available here', menuCopyTitle: 'Copy title', menuCopyPath: 'Copy folder path', menuCopyId: 'Copy session ID', menuCopyDetail: 'Copy full details (tokens/model/plan)', menuCopyEvents: 'Copy recent events', menuHide: 'Hide this one', menuHideOthers: 'Hide others', menuArchive: 'Archive this one', menuUnarchive: 'Unarchive', archiveN: 'Archived', archiveRestore: 'Unarchive', archiveRestored: 'Unarchived', archiveRestoreHint: 'Open the archived list and unarchive one by one or all (files were never deleted)', archivePanelTitle: 'Archived sessions', archiveLoading: 'Loading archived sessions…', archiveEmpty: 'Could not load the archived list; try again', archiveRestoreAll: 'Unarchive all', archiveBusy: 'This session is still running; stop it before archiving', archiveFailed: 'Archive failed', archiveUnavailable: 'This host does not support archiving', menuTrash: 'Move to trash', menuTrashConfirm: 'Click again to move to trash', trashN: 'Trash', trashRestore: 'Restore all', trashRestoreOne: 'Restore', trashRestoreHint: 'Open the trash list to restore one or all (files were never deleted)', trashPanelTitle: 'Trash', trashRestoreAllConfirm: 'Click again to restore all', trashRestored: 'Restored', trashed: 'Moved to trash', trashFailed: 'Move to trash failed', trashRestoreFailed: 'Restore failed', trashBusy: 'This session is running (or is the current one); stop it before moving to trash', trashUnverified: 'Cannot verify whether this session is running (projection missing); refresh and retry', menuExportCsv: 'Export current view', menuExportAll: 'Export all (ignore filter)', menuExportWeek: 'Export this week', menuExportMonth: 'Export this month', csvState: 'State', csvTitle: 'Title', csvWait: 'Waiting', csvTokens: 'Tokens', csvCwd: 'Directory', csvId: 'Session ID', csvDone: 'Exported', csvCopied: 'Download blocked, CSV copied to clipboard', menuGroupCopy: 'Copy', menuGroupManage: 'Manage', menuGroupDanger: 'Dangerous', menuGroupArchive: 'Archive / cleanup', menuHideOthersConfirm: 'Click again to confirm', copiedOk: 'Copied', copyFailed: 'Copy failed (clipboard blocked)', hiddenN: 'Hidden', hiddenRestore: 'Restore', hiddenRestoreHint: 'Bring back every session you hid', hiddenRestored: 'All restored', otherScope: 'other workspace', offline: 'Host unreachable', offlineHint: 'Polling keeps failing; what you see may be stale. It reconnects automatically.', otherScopeHint: 'Showing this workspace only; click to see all', demoTag: 'DEMO', srWaiting: ' sessions waiting', srDone: ' done', groupWait: 'Needs you', groupFail: 'Failed', groupRun: 'Running', groupDone: '✦ Achieved', ackAllDone: 'Clear achieved', ackAllDoneTip: 'Mark the whole Achieved group as read and clear it', ackAllDoneAria: 'Clear the whole Achieved group', undoAck: 'Cleared achieved', groupPinned: '★ Pinned', groupPinnedFold: 'Collapse pinned', groupPinnedUnfold: 'Expand pinned', menuPin: 'Pin this session', menuUnpin: 'Unpin', menuMarkUnread: 'Mark unread (review later)', menuMarkRead: 'Mark read', groupIdle: 'Earlier', groupPeriodic: 'Cycle tasks', groupPeriodicFold: 'Collapse cycle tasks', groupPeriodicUnfold: 'Expand cycle tasks', periodDay: 'Daily', periodWeek: 'Weekly', periodMonth: 'Monthly', periodQuarter: 'Quarterly', periodYear: 'Yearly', periodCustom: 'Custom', periodNone: 'No cycle', menuPeriod: 'Cycle tag', menuPeriodClear: 'Clear cycle tag', periodViewOn: 'Cycles first', periodShort: 'Cycle', periodViewOff: 'By state', periodViewOnHint: 'Keep cycles in one collapsible group; pinned stays on top', periodViewOffHint: 'Back to grouping by state', periodViewNeedsFull: 'Expand to full width to group by cycle', periodTagged: 'Cycle tag set', periodCleared: 'Cycle tag cleared', periodAutoHint: 'auto-detected', periodEvidence: 'evidence', periodGroupAll: 'Group by cycle', staleBadge: 'Reload', staleHint: 'Server updated; this page still runs the old module. Refresh or restart DSH.', ctxLabel: 'Context used', actThinking: 'Thinking', actActive: 'In progress', jumpNextHint: 'Click to jump to next', legendTitle: 'Running metrics explained', legendClose: 'Got it', legendOpenHint: 'Click for metric explanations', menuMore: 'More…', menuLess: 'Show less', runPagerTip: 'Click to switch the running session shown in the metrics (does not change your current session)', runSparkTip: 'Recent speed', runSparkPeak: 'Peak', runSparkAvg: 'Avg', legendFirstLabel: 'Avg first token', legendSubDesc: 'Subagents of the running session; parentheses = how many are running', legendSpeedDesc: 'Decode speed = output tokens / decode time (cumulative sessionStats mean; excludes first-token wait and cache reads)', legendFirstAvgDesc: 'When the current step has no first-token time, shows the session average over completed steps (marked ~)', legendFirstDesc: 'Time from request to first token for the current step', legendTotalDesc: 'Cumulative tokens of this session (includes cache reads)', actStreaming: 'Writing', actStalled: 'Stalled', actSlow: 'No response', actTools: 'Tools', vErrored: 'Tool errors', vAborted: 'Aborted', vInterrupted: 'Interrupted', srFailed: ' failed', loading: 'loading', bootLoading: 'Connecting to session data', fail: 'Failed', filterAll: 'All', railFilterTip: 'Click the number to switch filter', railExpandTip: 'Click the number to expand', railMoreTip: 'More sessions not drawn — open the panel', railMoreAria: 'more sessions not shown, open the panel', markAll: 'A', markWait: 'W', markRun: 'R', markFail: 'F', filterWait: 'Needs you', filterRun: 'Running', filterFail: 'Failed', filterEmpty: 'Nothing in this filter', searchPlaceholder: 'Title/path · @pin pinned · @done done', searchEmpty: 'No match — try another word?', clearSearch: 'Clear search', clearFilter: 'Show all', showMore: 'Show', showLess: 'Less', allShown: 'All shown · less', resizeLabel: 'Resize panel width', resizeTip: 'Drag left/right to resize (double-click to reset width)', widthAuto: 'Width reset to auto', widthNow: 'Width', scrollHint: 'Scroll the list to see everything', hresizeLabel: 'Resize panel height', hresizeTip: 'Drag up/down to resize height (double-click to reset height)', heightAuto: 'Height reset to auto', heightNow: 'Height', hitCwd: 'dir', hitBranch: 'branch', hitId: 'ID', keyHelpTitle: 'Shortcuts', filterGroup: 'Session filters', scopeGroup: 'Scope', titleShort: 'Board', keyHelp: 'Toggle this list', keySearch: 'Focus search', keyCollapse: 'Collapse / close', keyMove: 'Move in list', keyPage: 'Page up / down', keyOpen: 'Open selected session', keyMenu: 'More actions', keyReset: 'Reset panel position', keyHeadMenu: 'Export / position / look all live here', toTopTip: 'Scroll back to top', planTag: 'Plan', todosTag: 'Todo', compactQuiet: 'No running or pending conversations', readingSyncing: 'Syncing reading status…', standbyLabel: 'Idle', standbyAria: 'Session board standby · No running or pending conversations, click to expand', menuCornerPos: 'Position', menuCornerTl: 'Top left', menuCornerTr: 'Top right', menuCornerBl: 'Bottom left', menuCornerBr: 'Bottom right', compactRecent: 'Last hour'}, }
     const CSS = `.${PREFIX}-node{--pw-tint:rgba(20,118,255,.14); --pw-tint-soft:rgba(20,118,255,.07); --pw-tint-line:rgba(20,118,255,.28); --pw-tint:color-mix(in srgb,var(--dsw-alias-brand-primary,#1476ff) 14%,transparent); --pw-tint-soft:color-mix(in srgb,var(--dsw-alias-brand-primary,#1476ff) 7%,transparent); --pw-tint-line:color-mix(in srgb,var(--dsw-alias-brand-primary,#1476ff) 28%,transparent); --pw-scroll-thumb:rgba(138,143,152,.42); --pw-scroll-thumb-hover:rgba(138,143,152,.68); --pw-scroll-thumb:color-mix(in srgb,var(--dsw-alias-label-secondary,#8a8f98) 42%,transparent); --pw-scroll-thumb-hover:color-mix(in srgb,var(--dsw-alias-label-secondary,#8a8f98) 68%,transparent); --bio-celebrate:255,211,122; --bio-amber:#C9A87C; --bio-rose:#C98A8F; --bio-cyan:#8FB9C9; --bio-mint:#7FD9B4; --bio-ink-2:#9AA9A4; --bio-ink-3:#87948D;}
 @supports not (color: color-mix(in srgb, red, blue)) {.${PREFIX}-node{--pw-tint:rgba(20,118,255,.14); --pw-tint-soft:rgba(20,118,255,.07); --pw-tint-line:rgba(20,118,255,.28); --pw-scroll-thumb:rgba(138,143,152,.42); --pw-scroll-thumb-hover:rgba(138,143,152,.68);}}
 .${PREFIX}-node{--pw-dur-1:120ms;--pw-dur-enter:230ms;--pw-dur-leave:130ms;--pw-dur-2:180ms;--pw-dur-3:260ms;--pw-dur-4:320ms; --pw-ease-std:cubic-bezier(.2,0,0,1); --pw-ease-out:cubic-bezier(.2,.8,.2,1); --pw-ease-settle:cubic-bezier(.18,.86,.26,1); --pw-ease-press:cubic-bezier(.2,.8,.2,1); --pw-ease-return:cubic-bezier(.2,.9,.34,1.16); --pw-dur-press:45ms; --pw-focus-offset:3px; --pw-focus-offset-tight:2px; --pw-caret-box:13px; position:fixed;left:0;top:0;z-index:40;box-sizing:border-box;font:inherit; will-change:transform;transition:transform var(--pw-dur-4) var(--pw-ease-settle);}
@@ -599,8 +599,6 @@ const BOOT_AT = Date.now()
 .${PREFIX}-node[data-fx="lite"] .bio-rowbeam, .${PREFIX}-node[data-fx="lite"] .bio-holo, .${PREFIX}-node[data-fx="lite"] .bio-gloss, .${PREFIX}-node[data-fx="lite"] .bio-aurora, .${PREFIX}-node[data-fx="lite"] .bio-wellgrid{display:none}
 .${PREFIX}-node[data-fx="lite"] .${PREFIX}-dot[data-run="1"]::after{animation:none!important;opacity:0!important}
 .${PREFIX}-node[data-fx="lite"] .${PREFIX}-dot{animation:none!important}
-.${PREFIX}-node[data-fx="lite"] .${PREFIX}-dot::before{animation:none!important}
-.${PREFIX}-node[data-fx="lite"] .${PREFIX}-dot[data-run="1"] > i{animation:none!important}
 .${PREFIX}-node[data-fx="lite"] .${PREFIX}-badge, .${PREFIX}-node[data-fx="lite"] .${PREFIX}-dna i{animation:none!important}
 .dsh-pitwall-row{border-radius:8px;border-color:transparent}
 .dsh-pitwall-search input{border-radius:6px}
@@ -2026,6 +2024,15 @@ const PROVIDER_NAME = { opencode: 'OpenCode', workbuddy: 'WorkBuddy', opendesign
         const am = av.model, bm = bv.model
         if ((am === null) !== (bm === null)) return false
         if (am !== null && am !== undefined && (am.provider !== bm.provider || am.model !== bm.model)) return false
+        const ad = av.decode, bd = bv.decode
+        if ((ad === null || ad === undefined) !== (bd === null || bd === undefined)) return false
+        if (ad !== null && ad !== undefined && (ad.tokens !== bd.tokens || ad.ms !== bd.ms)) return false
+        const adr = av.decodeRate, bdr = bv.decodeRate
+        if ((typeof adr === 'number') !== (typeof bdr === 'number')) return false
+        if (typeof adr === 'number' && adr !== bdr) return false
+        const atf = av.ttft, btf = bv.ttft
+        if ((atf === null || atf === undefined) !== (btf === null || btf === undefined)) return false
+        if (atf !== null && atf !== undefined && (atf.ms !== btf.ms || atf.steps !== btf.steps)) return false
         const aspd = av.spd, bspd = bv.spd
         if ((typeof aspd === 'number') !== (typeof bspd === 'number')) return false
         if (typeof aspd === 'number' && aspd !== bspd) return false
@@ -2083,6 +2090,18 @@ const PROVIDER_NAME = { opencode: 'OpenCode', workbuddy: 'WorkBuddy', opendesign
         const k = inst >= lastRate ? SPEED_EMA_UP : SPEED_EMA_DOWN
         return lastRate + (inst - lastRate) * k
       }
+      // R254：真实解码速度 = 输出 token ÷ decodeMs（来自宿主 sessionStats，累计值）。
+      // 不含 cacheRead 输入 token，所以不会被「缓存读几次就跳好几万」带偏。
+      function decodeObjOf(raw) { if (raw === null || raw === undefined || typeof raw !== 'object') return null
+        const tokens = typeof raw.tokens === 'number' ? raw.tokens : 0
+        const ms = typeof raw.ms === 'number' ? raw.ms : 0
+        if (!(tokens > 0) || !(ms > 0)) return null
+        return { tokens, ms }
+      }
+      function decodeRateOf(raw) { const d = decodeObjOf(raw)
+        if (d === null) return null
+        return d.tokens / (d.ms / 1000)
+      }
       function runSpeedLevel(rate) { if (rate === null || rate === undefined || !Number.isFinite(rate)) return 2
         if (rate < SPEED_BOUNDS[0]) return 0
         if (rate < SPEED_BOUNDS[1]) return 1
@@ -2107,12 +2126,16 @@ const PROVIDER_NAME = { opencode: 'OpenCode', workbuddy: 'WorkBuddy', opendesign
           const total = typeof raw.total === 'number' && Number.isFinite(raw.total) ? raw.total : 0
           const rate = noSpeed ? null : speedRateOf(SPEED_MEM.get(id), total, nowMs)
           if (!noSpeed) SPEED_MEM.set(id, { total, at: nowMs, rate })
+          const decodeObj = decodeObjOf(raw.decode)
+          const decodeRate = decodeRateOf(raw.decode)
+          // R254：真实解码速度优先（decodeTokens/decodeMs，只含输出 token）；无 decode 数据时回退旧的总量差 EMA。
+          const rateFinal = decodeRate !== null ? decodeRate : rate
           const entry = { total, buckets: raw.buckets !== undefined ? raw.buckets : null, last: raw.last !== null && raw.last !== undefined && typeof raw.last === 'object'
               ? { turn: raw.last.turn, step: raw.last.step, buckets: raw.last.buckets !== undefined ? raw.last.buckets : null }
-              : null, failed: raw.failed === true, endedAtSeq: typeof raw.endedAtSeq === 'number' ? raw.endedAtSeq : 0, turnOpen: raw.turnOpen === true, lastStepKind: typeof raw.lastStepKind === 'string' ? raw.lastStepKind : '', step: raw.step !== null && typeof raw.step === 'object' ? raw.step : null, tools: raw.tools !== null && typeof raw.tools === 'object' && raw.tools.count > 0 ? raw.tools : null, verify: raw.verify !== null && typeof raw.verify === 'object' ? raw.verify : null, events: Array.isArray(raw.events) && raw.events.length > 0 ? raw.events : null, git: raw.git !== null && typeof raw.git === 'object' ? raw.git : null, cwd: typeof raw.cwd === 'string' ? raw.cwd : '', title: typeof raw.title === 'string' && raw.title.trim() !== '' ? raw.title.trim() : '', period: raw.period !== null && raw.period !== undefined && typeof raw.period === 'object'
+              : null, failed: raw.failed === true, endedAtSeq: typeof raw.endedAtSeq === 'number' ? raw.endedAtSeq : 0, turnOpen: raw.turnOpen === true, lastStepKind: typeof raw.lastStepKind === 'string' ? raw.lastStepKind : '', step: raw.step !== null && typeof raw.step === 'object' ? raw.step : null, decode: raw.decode !== null && raw.decode !== undefined && typeof raw.decode === 'object' && Number.isFinite(raw.decode.tokens) && Number.isFinite(raw.decode.ms) && raw.decode.tokens > 0 && raw.decode.ms > 0 ? { tokens: raw.decode.tokens, ms: raw.decode.ms } : null, tools: raw.tools !== null && typeof raw.tools === 'object' && raw.tools.count > 0 ? raw.tools : null, verify: raw.verify !== null && typeof raw.verify === 'object' ? raw.verify : null, events: Array.isArray(raw.events) && raw.events.length > 0 ? raw.events : null, git: raw.git !== null && typeof raw.git === 'object' ? raw.git : null, cwd: typeof raw.cwd === 'string' ? raw.cwd : '', title: typeof raw.title === 'string' && raw.title.trim() !== '' ? raw.title.trim() : '', period: raw.period !== null && raw.period !== undefined && typeof raw.period === 'object'
               && typeof raw.period.key === 'string'
               ? { key: raw.period.key, label: typeof raw.period.label === 'string' ? raw.period.label : '', evidence: typeof raw.period.evidence === 'string' ? raw.period.evidence : '', }
-              : null, plan: raw.plan === true, goal: raw.goal !== null && typeof raw.goal === 'object' ? raw.goal : null, todos: raw.todos !== null && typeof raw.todos === 'object' ? raw.todos : null, model: raw.model !== null && typeof raw.model === 'object' ? raw.model : null, ctx: raw.ctx !== null && typeof raw.ctx === 'object' && raw.ctx.window > 0 ? raw.ctx : null, spd: runSpeedLevel(rate), spdRate: rate === null ? 0 : Math.round(rate), }
+              : null, plan: raw.plan === true, goal: raw.goal !== null && typeof raw.goal === 'object' ? raw.goal : null, todos: raw.todos !== null && typeof raw.todos === 'object' ? raw.todos : null, model: raw.model !== null && typeof raw.model === 'object' ? raw.model : null, ctx: raw.ctx !== null && typeof raw.ctx === 'object' && raw.ctx.window > 0 ? raw.ctx : null, decode: decodeObj, decodeRate, ttft: raw.ttft !== null && raw.ttft !== undefined && typeof raw.ttft === 'object' && typeof raw.ttft.ms === 'number' && typeof raw.ttft.steps === 'number' && raw.ttft.ms > 0 && raw.ttft.steps > 0 ? { ms: raw.ttft.ms, steps: raw.ttft.steps } : null, spd: runSpeedLevel(rateFinal), spdRate: rateFinal === null ? 0 : Math.round(rateFinal), }
           if (total > 0 || entry.failed || entry.plan || entry.ctx !== null || entry.todos !== null || entry.events !== null || entry.title !== '') map.set(id, entry)
         }
         if (SPEED_MEM.size > seen.size) { for (const id of SPEED_MEM.keys()) if (!seen.has(id)) SPEED_MEM.delete(id)
@@ -2399,8 +2422,6 @@ const PROVIDER_NAME = { opencode: 'OpenCode', workbuddy: 'WorkBuddy', opendesign
     function tailOf(cwd) { if (typeof cwd !== 'string' || cwd === '') return ''
       return cwd.split(/[\\/]/).filter(Boolean).slice(-2).join('/')
     }
-    const STALL_MS = 90000
-    const HARD_STALL_MS = 240000
 function progressGlyph(done, total, cells) { const n = Math.max(2, Math.min(cells || 5, total))
   const filled = total > 0 ? Math.round((done / total) * n) : 0
   return '▰'.repeat(filled) + '▱'.repeat(n - filled)
@@ -2422,7 +2443,13 @@ function activityOf(state, now) { if (state === null || state === undefined) ret
       if (!(startedAt > 0)) return { kind: 'none', ms: 0 }
       const elapsed = Math.max(0, now - startedAt)
       const gotFirstToken = step.firstTokenAt > 0
-      if (!gotFirstToken) { return { kind: elapsed >= HARD_STALL_MS ? 'stalled' : elapsed >= STALL_MS ? 'slow' : 'thinking', ms: elapsed }
+      if (!gotFirstToken) {
+        // R255 修复：DSH 0.4 的 sessionStats.openStep.firstTokenTime 正常步骤全程是 null
+        // （fold 只在失败重试/中断的 assistant/attempt 上写它，正常步骤只有 step/start 与 assistant/message）。
+        // 所以「没有首字时间」≠「还没吐字」：不能按耗时判久无响应/卡住了，否则任何跑过 90s/240s 的
+        // 正常长思考、长输出步骤都会被误判，打上 data-stall 后六层动画全停 —— 任务在跑却看着像卡死。
+        // 没有首字时间就只报「进行中」+ 已用时，转圈照常转。
+        return { kind: 'active', ms: elapsed }
       }
       if (state.turnOpen === true) { const fromFirst = Math.max(0, now - step.firstTokenAt)
         return { kind: 'streaming', ms: fromFirst }
@@ -2454,6 +2481,15 @@ function IconDock(props) { const right = props !== null && props !== undefined &
 function IconPeriod() { return h('svg', { className: PREFIX + '-ico', width: '12', height: '12', viewBox: '0 0 16 16', fill: 'none', stroke: 'currentColor', strokeWidth: 1.5, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': 'true', }, h('rect', { x: 2, y: 3, width: 12, height: 11, rx: 2.2 }), h('path', { d: 'M2 6.6h12M5.2 1.6v3M10.8 1.6v3' }))
 }
 function IconCaret() { return h('svg', { className: PREFIX + '-ico', width: '1em', height: '1em', viewBox: '0 0 16 16', fill: 'none', stroke: 'currentColor', strokeWidth: 2.2, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': 'true', }, h('path', { d: 'M3.5 5.5l4.5 5 4.5-5' }))
+}
+// R255：窄版底栏在跑指标的小图标（8px，与数值同高）。类名不用 -ico：那条 CSS 在底栏里会把它撑到 10px。
+function IconUsers() { return h('svg', { className: PREFIX + '-mico', width: '8', height: '8', viewBox: '0 0 16 16', fill: 'none', stroke: 'currentColor', strokeWidth: 1.6, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': 'true', }, h('circle', { cx: 6, cy: 5, r: 2.3 }), h('path', { d: 'M2.2 13c.3-2.2 1.8-3.4 3.8-3.4s3.5 1.2 3.8 3.4' }), h('path', { d: 'M10.8 3.2a2 2 0 0 1 0 3.8M11.6 9.9c1.2.3 2 1.3 2.2 2.8' }))
+}
+function IconBolt() { return h('svg', { className: PREFIX + '-mico', width: '8', height: '8', viewBox: '0 0 16 16', fill: 'none', stroke: 'currentColor', strokeWidth: 1.6, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': 'true', }, h('path', { d: 'M9 1.8 3.6 9h4L7 14.2 12.4 7h-4L9 1.8Z' }))
+}
+function IconTimer() { return h('svg', { className: PREFIX + '-mico', width: '8', height: '8', viewBox: '0 0 16 16', fill: 'none', stroke: 'currentColor', strokeWidth: 1.6, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': 'true', }, h('circle', { cx: 8, cy: 8.8, r: 5.1 }), h('path', { d: 'M8 6v3l1.8 1.2M6 1.8h4' }))
+}
+function IconStack() { return h('svg', { className: PREFIX + '-mico', width: '8', height: '8', viewBox: '0 0 16 16', fill: 'none', stroke: 'currentColor', strokeWidth: 1.6, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': 'true', }, h('ellipse', { cx: 8, cy: 4, rx: 4.6, ry: 1.9 }), h('path', { d: 'M3.4 4v3.6c0 1 2 1.9 4.6 1.9s4.6-.9 4.6-1.9V4' }), h('path', { d: 'M3.4 7.8v3.6c0 1 2 1.9 4.6 1.9s4.6-.9 4.6-1.9V7.8' }))
 }
 function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
   const hh = Math.round(size * 17 / 26)
@@ -2607,8 +2643,7 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
       const activity = activityOf(state, Date.now())
       const activityLabel = activity.kind === 'none'
         ? ''
-        : (activity.kind === 'stalled' ? t('actStalled')
-          : activity.kind === 'slow' ? t('actSlow')
+        : (activity.kind === 'active' ? t('actActive')
           : activity.kind === 'tools' ? t('actTools') + (activity.count > 1 ? ' ×' + activity.count : '')
             : activity.kind === 'streaming' ? t('actStreaming') : t('actThinking'))
           + (activity.ms >= 1000 ? ' ' + fmtSpan(activity.ms) : '')
@@ -2958,8 +2993,7 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
       const activity = activityOf(state, Date.now())
       const activityLabel = activity.kind === 'none'
         ? ''
-        : (activity.kind === 'stalled' ? t('actStalled')
-          : activity.kind === 'slow' ? t('actSlow')
+        : (activity.kind === 'active' ? t('actActive')
           : activity.kind === 'tools' ? t('actTools') + (activity.count > 1 ? ' ×' + activity.count : '')
             : activity.kind === 'streaming' ? t('actStreaming') : t('actThinking'))
           + (activity.ms >= 1000 ? ' ' + fmtSpan(activity.ms) : '')
@@ -3110,6 +3144,20 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
       const openSession = props.openSession
       const t = props.t
       const [openKids, setOpenKids] = React.useState({})
+      // R259：点底栏「跑/等/败」跳到下一条同状态会话的循环游标（每个状态各记一个最近跳到的 id）
+      const jumpCursorRef = React.useRef({})
+      // R259：底栏指标字号自适应（10/8 好读；放不下时退回 9/7）——记上一次量过的内容签名，内容没变不重复量
+      const footFitRef = React.useRef('')
+      const dataBaseRef = React.useRef('')
+      // R260（P1-5）：在跑指标「图例」浮层——点 runbar（或聚焦后 Enter/Space）展开；Esc / 点外面 / 再点一次收起
+      const [legendOpen, setLegendOpen] = React.useState(false)
+      const runBarRef = React.useRef(null)
+      const legendElRef = React.useRef(null)
+      // R263（P0-3 / P1-4）：多枚在跑会话时可以切换指标主体（1/N 微标，不切走当前会话）；速度趋势小火花（内存采样，0 新请求）
+      const [runPick, setRunPick] = React.useState(0)
+      const [sparkState, setSparkState] = React.useState({ id: '', pts: [] })
+      // 宽度不够时先退回 9/7 字号；仍不够再把「小火花 + 1/N 微标」这类附加物藏掉（一个指标都不隐藏）
+      const [barExtraHidden, setBarExtraHidden] = React.useState(false)
       const toggleKids = (rid) => { setOpenKids((old) => { const next = Object.assign({}, old)
           if (next[rid] === true) delete next[rid]
           else next[rid] = true
@@ -3242,6 +3290,8 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
       const [placeTick, setPlaceTick] = React.useState(0)
       const [sizes, setSizes] = React.useState({ rail: 0, card: 0 })
       const [menu, setMenu] = React.useState(null)
+      // R262（P2-8）：窄版右键菜单「更多…」折叠——低频项（四角停靠/紧凑密度/动效/皮肤/管理/演示）默认收起
+      const [menuMore, setMenuMore] = React.useState(false)
       // R239：窄版行内行动按钮全收进右键菜单，对应状态挂在 Board 上（全部 hook 位于条件 return 之前）
       const [compactAnsBusy, setCompactAnsBusy] = React.useState(false)
       const [compactStopArmed, setCompactStopArmed] = React.useState(false)
@@ -3291,7 +3341,8 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
           }
         }
         menuWasOpen.current = true
-      }, [menu])
+        // R262：展开「更多…」会变高——菜单变高后要重新夹一次顶边（否则底部顶出视口、条目点不到）
+      }, [menu, menuMore])
       const [renaming, setRenaming] = React.useState(null)
       const railRef = React.useRef(null)
       const cardRef = React.useRef(null)
@@ -3647,6 +3698,7 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
           titleStash.current = null
         }
         setMenu(null)
+        setMenuMore(false)
         menuWasOpen.current = false
         if (restoreFocus !== false) { const op = menuOpenerRef.current
           if (op !== null && op !== undefined && op.isConnected === true && typeof op.focus === 'function') { try { op.focus() } catch (_) {}
@@ -3731,41 +3783,84 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
       const counts = countsOf(allRows)
       const chipCounts = allRows.tally !== undefined ? allRows.tally : counts
       const runBadgeNode = h('span', { className: PREFIX + '-badge', style: { flexDirection: 'row', gap: 4 } }, h('i', { style: { background: DOT.run, marginBottom: 0 } }), h('b', { style: { fontWeight: 500 } }, String(chipCounts.run) + ' ' + t('running')))
-      // R241：窄版状态带用「语义色小圆点 + 数字 + 单字短标」，取代全称计数（读屏仍给全称）
+      // R241：窄版状态带用紧凑短标取代全称计数（读屏仍给全称）。
+      // R255：去掉独立圆点与「·」分隔符——语义色单字本身就是标签（跑/等/败），紧跟数字，三态合计省约 30px 给在跑指标。
       const compactStatusNode = (() => {
         const parts = []
         const aria = []
+        // R259（P0-1）：点「跑 / 等 / 败」跳到下一条同状态会话（再点下一条、循环）。
+        // 候选＝当前 allRows 里有效相位（groupPhase ?? phase）等于该状态的会话，顺序同列表；
+        // 走同一个 openRow（含 R248 的完成行保持、不可切换时的 flash）。
+        const jump = (key) => { const list = []
+          for (let i = 0; i < allRows.length; i += 1) { const r = allRows[i]
+            const gp = r.groupPhase !== undefined && r.groupPhase !== null ? r.groupPhase : r.phase
+            if (gp === key) list.push(r.id)
+          }
+          if (list.length === 0) return
+          const cur = jumpCursorRef.current[key]
+          let at = typeof cur === 'string' ? list.indexOf(cur) : -1
+          if (at < 0 && typeof currentId === 'string') at = list.indexOf(currentId)
+          const next = list[(at + 1) % list.length]
+          jumpCursorRef.current[key] = next
+          openRow(next)
+        }
         const push = (key, num, short, full) => {
           if (!(num > 0)) return
-          if (parts.length > 0) parts.push(h('span', { key: 'sep-' + key, 'aria-hidden': 'true', style: { color: 'var(--dsw-alias-label-tertiary,#9aa0a8)', opacity: .7 } }, '·'))
-          parts.push(h('span', { key: 'st-' + key, 'data-r241-k': key, title: String(num) + ' ' + full, style: { display: 'inline-flex', alignItems: 'center', gap: '2px', flex: 'none' } },
-            h('i', { style: { display: 'inline-block', width: '5px', height: '5px', borderRadius: '50%', flex: 'none', margin: '0', background: DOT[key] } }),
-            h('b', { style: { fontSize: '9px', fontWeight: 600, lineHeight: '1', color: 'var(--dsw-alias-label-primary,#222)', fontVariantNumeric: 'tabular-nums' } }, String(num)),
-            h('span', { style: { fontSize: '9px', lineHeight: '1', color: 'var(--dsw-alias-label-secondary,#8a8f98)' } }, short)))
+          parts.push(h('button', { key: 'st-' + key, type: 'button', 'data-r241-k': key, 'data-r241-jump': key,
+            title: String(num) + ' ' + full + ' · ' + t('jumpNextHint'), 'aria-label': String(num) + ' ' + full + ' · ' + t('jumpNextHint'),
+            onClick: (event) => { if (event !== null && event !== undefined && typeof event.stopPropagation === 'function') event.stopPropagation()
+              jump(key)
+            },
+            // R261：命中区扩展 —— 按钮盒仍只有 9px 字那么高（≈10px），底栏 24px 里其余地方全是 grab 拖动区，鼠标稍偏就是巴掌、点不到。
+            // 不改盒模型（不 padding、不 margin）：按钮里放一个绝对定位的透明 <i> 当「命中扩展层」——
+            // 上下各伸出 7px（盖满底栏 20px 内高）、左右各伸出 3px（与相邻计数在 2px 间隙里相接/微重叠，没有死区）；
+            // 不占布局、不改宽度、文字位置不变；cursor 从按钮继承 pointer，点击/键盘仍落在按钮上。
+            style: { position: 'relative', display: 'inline-flex', alignItems: 'center', gap: '1px', flex: 'none', whiteSpace: 'nowrap', lineHeight: '1', margin: '0', padding: '0', border: '0', background: 'transparent', font: 'inherit', color: 'inherit', cursor: 'pointer' } },
+            h('span', { 'data-r241-short': key, style: { fontSize: '9px', fontWeight: 600, lineHeight: '1', color: DOT[key] } }, short),
+            h('b', { style: { fontSize: '9px', fontWeight: 600, lineHeight: '1', color: 'var(--dsw-alias-label-primary,#222)', fontVariantNumeric: 'tabular-nums', letterSpacing: '-.02em' } }, String(num)),
+            h('i', { 'aria-hidden': 'true', 'data-hit': key, style: { position: 'absolute', left: '-3px', right: '-3px', top: '-7px', bottom: '-7px' } })))
           aria.push(String(num) + ' ' + full)
         }
         push('run', chipCounts.run || 0, '跑', t('running'))
         push('wait', chipCounts.wait || 0, '等', t('waiting'))
         push('fail', chipCounts.fail || 0, '败', t('fail'))
         if (parts.length === 0) {
-          parts.push(h('span', { key: 'st-idle', 'data-r241-k': 'idle', style: { display: 'inline-flex', alignItems: 'center', gap: '2px', flex: 'none' } },
-            h('i', { style: { display: 'inline-block', width: '5px', height: '5px', borderRadius: '50%', flex: 'none', margin: '0', background: DOT.idle } }),
-            h('span', { style: { fontSize: '9px', lineHeight: '1', color: 'var(--dsw-alias-label-secondary,#8a8f98)' } }, '闲')))
+          parts.push(h('span', { key: 'st-idle', 'data-r241-k': 'idle', title: t('idle'), style: { display: 'inline-flex', alignItems: 'center', gap: '2px', flex: 'none' } },
+            h('span', { style: { fontSize: '9px', fontWeight: 600, lineHeight: '1', color: DOT.idle } }, '闲')))
           aria.push(t('idle'))
         }
-        return h('span', { 'data-r241-status': '1', 'aria-label': aria.join(' '), style: { display: 'inline-flex', alignItems: 'center', gap: '4px', flex: 'none', flexWrap: 'nowrap', whiteSpace: 'nowrap', lineHeight: '1' } }, parts)
+        return h('span', { 'data-r241-status': '1', role: 'group', 'aria-label': aria.join(' '), style: { display: 'inline-flex', alignItems: 'center', gap: '2px', flex: 'none', flexWrap: 'nowrap', whiteSpace: 'nowrap', lineHeight: '1' } }, parts)
       })()
-      // R253：窄版在跑指标带。只在 compact 且有在跑行时出现，插在列表与 24px 底栏之间；
-      // 当前会话在跑优先，否则取第一枚在跑行；无在跑行不渲染（不占高度）。
-      const runRow = (() => {
-        let first = null
+      // R254：窄版在跑指标并入底栏（不再单独占一行）。只在 compact 且有在跑行时出现。
+      // R263（P0-3）：列出所有在跑行（当前在跑排第一），底栏指标可以「1/N」切换主体——只切指标，不切走当前会话。
+      const runRows = (() => {
+        const cur = []
+        const rest = []
         for (let i = 0; i < allRows.length; i += 1) { const r = allRows[i]
           if (r === null || r === undefined || r.phase !== 'run') continue
-          if (r.isCurrent === true) return r
-          if (first === null) first = r
+          if (r.isCurrent === true) cur.push(r)
+          else rest.push(r)
         }
-        return first
+        return cur.concat(rest)
       })()
+      const runPageCount = runRows.length
+      const runPage = runPageCount > 1 ? ((runPick % runPageCount) + runPageCount) % runPageCount : 0
+      const runRow = runRows.length > 0 ? runRows[runPage] : null
+      // P1-4：当前主体的速度（与 runbar 同源，取已是解码优先的 spdRate）；用于内存采样画小火花
+      const runSpeedNow = (() => {
+        const rs = runRow !== null && runRow !== undefined && runRow.state !== undefined && runRow.state !== null ? runRow.state : null
+        return rs !== null && typeof rs.spdRate === 'number' && Number.isFinite(rs.spdRate) && rs.spdRate > 0 ? Math.round(rs.spdRate) : null
+      })()
+      React.useEffect(() => {
+        if (runSpeedNow === null || runRow === null || runRow === undefined) return
+        setSparkState((old) => {
+          const same = old.id === runRow.id
+          const pts = same ? old.pts : []
+          if (same && pts.length > 0 && pts[pts.length - 1].v === runSpeedNow) return old
+          return { id: runRow.id, pts: pts.concat([{ v: runSpeedNow, t: Date.now() }]).slice(-8) }
+        })
+      }, [runSpeedNow, runRow !== null && runRow !== undefined ? runRow.id : ''])
+      let legendNode = null
       const runBarNode = (() => {
         if (!compactFoot || runRow === null || runRow === undefined) return null
         const rs = runRow.state !== undefined && runRow.state !== null ? runRow.state : null
@@ -3777,29 +3872,165 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
         const step = rs !== null && rs.step !== null && rs.step !== undefined ? rs.step : null
         const ttft = step !== null && typeof step.startedAt === 'number' && typeof step.firstTokenAt === 'number'
           && step.startedAt > 0 && step.firstTokenAt >= step.startedAt ? step.firstTokenAt - step.startedAt : 0
+        // R254：当前步的 firstTokenAt 在 DSH 0.4 里实测恒为 0/null（宿主不再回写），导致首字永远显示「—」。
+        // 回退：用 sessionStats 的历史均值 ttftMs/ttftSteps（已完成步骤的平均首字耗时），标注为「均值」。
+        const avgTtft = rs !== null && rs.ttft !== null && rs.ttft !== undefined && typeof rs.ttft === 'object'
+          && typeof rs.ttft.ms === 'number' && typeof rs.ttft.steps === 'number' && rs.ttft.ms > 0 && rs.ttft.steps > 0
+          ? Math.round(rs.ttft.ms / rs.ttft.steps) : 0
+        const ttftFromAvg = ttft <= 0 && avgTtft > 0
         const speedText = speed !== null ? String(Math.round(speed)) + ' ' + t('speedUnit') : '—'
-        const firstText = ttft > 0 ? firstTokenLabel(ttft) : '—'
+        const firstText = ttft > 0 ? firstTokenLabel(ttft) : (avgTtft > 0 ? '≈' + firstTokenLabel(avgTtft) : '—')
+        const firstTip = ttftFromAvg ? t('firstTokenAvgTip') + ' ' + firstTokenLabel(avgTtft) : t('firstTokenTip')
         const totalText = total > 0 ? formatTokens(total) : '0'
         const runTitle = runRow.title !== '' ? runRow.title : runRow.id
-        const aria = t('runMetricsAria') + ' ' + runTitle + ' · ' + t('subagentTip') + ' ' + String(subs)
-          + (subRun > 0 ? '（' + String(subRun) + ' ' + t('running') + '）' : '')
+        // R259（P0-2）：子智能体 = 0 时整项不渲染（跟计数不画 0 同一逻辑：0 不占位），aria/title 也一并省掉这一项。
+        const aria = t('runMetricsAria') + ' ' + runTitle
+          + (subs > 0 ? ' · ' + t('subagentTip') + ' ' + String(subs) + (subRun > 0 ? '（' + String(subRun) + ' ' + t('running') + '）' : '') : '')
           + ' · ' + t('speedShort') + ' ' + speedText
-          + ' · ' + t('firstTokenTip') + ' ' + firstText
+          + ' · ' + firstTip + ' ' + firstText
           + ' · ' + t('totalTokensTip') + ' ' + totalText
-        const metric = (key, label, value, tip) => h('span', { key: key, 'data-r253-k': key, title: tip, style: { display: 'inline-flex', alignItems: 'baseline', gap: '2px', flex: 'none' } },
-          h('span', { style: { fontSize: '8px', color: 'var(--dsw-alias-label-secondary,#8a8f98)', opacity: .9 } }, label),
-          h('b', { style: { fontSize: '9px', fontWeight: 600, color: 'var(--dsw-alias-label-primary,#222)', fontVariantNumeric: 'tabular-nums', letterSpacing: '-.01em' } }, value), )
-        const sep = (key) => h('span', { key: 'sep-' + key, 'aria-hidden': 'true', style: { color: 'var(--dsw-alias-label-tertiary,#9aa0a8)', opacity: .55, flex: 'none' } }, '·')
-        return h('div', { className: PREFIX + '-runbar', 'data-r253-runbar': '1', 'data-run-id': runRow.id, 'data-run-sub': String(subs), 'data-run-speed': speed !== null ? String(Math.round(speed)) : '', 'data-run-ttft': ttft > 0 ? String(ttft) : '', 'data-run-total': String(total), role: 'group', 'aria-label': aria, title: aria, style: { flex: 'none', display: 'flex', alignItems: 'center', gap: '6px', height: '20px', boxSizing: 'border-box', padding: '2px 6px', borderTop: '1px solid var(--dsw-alias-border-l2,var(--pw-tint-line))', background: 'color-mix(in srgb, var(--dsw-alias-card-fill,#fff) 94%, ' + DOT.run + ' 6%)', fontSize: '8px', lineHeight: '1', color: 'var(--dsw-alias-label-secondary,#8a8f98)', whiteSpace: 'nowrap', overflow: 'hidden', cursor: 'default' } }, [
-          h('span', { key: 'run', style: { display: 'inline-flex', alignItems: 'center', gap: '3px', flex: 'none', color: 'var(--dsw-alias-label-secondary,#8a8f98)' } },
-            h('i', { 'aria-hidden': 'true', style: { width: '5px', height: '5px', borderRadius: '50%', flex: 'none', background: DOT.run, boxShadow: '0 0 0 2px color-mix(in srgb, ' + DOT.run + ' 18%, transparent)' } }),
-            h('span', { style: { fontSize: '8px', letterSpacing: '.02em' } }, t('currentRun'))),
-          metric('sub', t('subShort'), String(subs), t('subagentTip')),
-          sep('speed'), metric('speed', t('speedShort'), speedText, t('speedShort')),
-          sep('first'), metric('first', t('firstShort'), firstText, t('firstTokenTip')),
-          sep('total'), metric('total', t('totalShort'), totalText, t('totalTokensTip')),
+        const firstTitle = ttftFromAvg ? t('firstTokenAvgTip') + ' ' + firstTokenLabel(avgTtft) : t('firstTokenTip') + ' ' + firstText
+        // R255：可见层用「8px 图标 + 数值（速度带 tok/s 单位）」替代「子/速度/首字/总」四个文字标签；
+        // 图标语义：users=子智能体、bolt=解码速度、timer=首字耗时、stack=累计 token；全称仍由 title 与 aria-label 给出。
+        // R259（P0-2）：数值 9→10px、单位 7→8px（一眼更好读）；挤的时候整组自动退回 9/7（见下面的 fit 效果），不隐藏任何数据。
+        const metric = (key, icon, value, unit, tip) => h('span', { key: key, 'data-r253-k': key, title: tip, style: { display: 'inline-flex', alignItems: 'center', gap: '1px', flex: 'none', whiteSpace: 'nowrap', lineHeight: '1' } },
+          h('span', { 'aria-hidden': 'true', style: { display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flex: 'none', color: 'var(--dsw-alias-label-secondary,#8a8f98)', opacity: .82 } }, icon),
+          h('b', { style: { fontSize: '10px', fontWeight: 600, lineHeight: '1', color: 'var(--dsw-alias-label-primary,#222)', fontVariantNumeric: 'tabular-nums', letterSpacing: '-.02em' } }, value),
+          unit !== '' ? h('em', { style: { fontSize: '8px', fontStyle: 'normal', lineHeight: '1', color: 'var(--dsw-alias-label-secondary,#8a8f98)', opacity: .85, letterSpacing: '-.01em' } }, unit) : null)
+        // P1-4：速度趋势小火花——只用内存里最近 8 次采样（0 新请求）；挤的时候（barExtraHidden）不画。
+        const spark = (() => {
+          if (barExtraHidden || sparkState.id !== runRow.id || sparkState.pts.length < 2) return null
+          const pts = sparkState.pts.slice(-8)
+          const vals = pts.map((p) => p.v)
+          const min = Math.min.apply(null, vals)
+          const max = Math.max.apply(null, vals)
+          const span = max - min
+          const poly = pts.map((p, i) => { const x = (i / (pts.length - 1)) * 16 + 1
+              const y = span <= 0 ? 4 : 7 - ((p.v - min) / span) * 6
+              return x.toFixed(1) + ',' + y.toFixed(1)
+            }).join(' ')
+          const avg = Math.round(vals.reduce((a, b) => a + b, 0) / vals.length)
+          const tip = t('runSparkTip') + ' ' + String(vals[vals.length - 1]) + ' ' + t('speedUnit') + ' · ' + t('runSparkPeak') + ' ' + String(max) + ' · ' + t('runSparkAvg') + ' ' + String(avg)
+          return { poly, tip }
+        })()
+        // R260（P1-5）：图例浮层——四枚小图标不再靠猜：点一下给全称 + 当前值 + 口径说明。
+        // 内容与可见项一致（子=0 不列）；不常驻、不占位，打开时才建这个节点。
+        if (legendOpen) {
+          const row = (key, icon, label, value, desc) => h('div', { key: key, 'data-legend-k': key, style: { display: 'flex', alignItems: 'flex-start', gap: '6px', padding: '3px 0' } },
+            h('span', { 'aria-hidden': 'true', style: { flex: 'none', marginTop: '2px', display: 'inline-flex', color: 'var(--dsw-alias-label-secondary,#8a8f98)' } }, icon),
+            h('div', { style: { minWidth: '0', flex: '1 1 auto', textAlign: 'left' } },
+              h('div', { style: { display: 'flex', alignItems: 'baseline', gap: '5px', whiteSpace: 'nowrap' } },
+                h('span', { style: { fontSize: '10px', fontWeight: 600, color: 'var(--dsw-alias-label-primary,#222)' } }, label),
+                h('span', { style: { fontSize: '10px', fontWeight: 600, color: 'var(--dsw-alias-label-primary,#222)', fontVariantNumeric: 'tabular-nums' } }, value)),
+              h('div', { style: { fontSize: '9px', lineHeight: '1.4', color: 'var(--dsw-alias-label-secondary,#8a8f98)', marginTop: '1px', whiteSpace: 'normal' } }, desc)))
+          const closeLegend = () => { setLegendOpen(false)
+            try { if (runBarRef.current !== null && typeof runBarRef.current.focus === 'function') runBarRef.current.focus() } catch (_) {}
+          }
+          legendNode = h('div', { key: 'legend', ref: legendElRef, id: PREFIX + '-legend', 'data-r259-legend': '1', role: 'dialog', 'aria-label': t('legendTitle'),
+            onClick: (event) => { if (event !== null && event !== undefined && typeof event.stopPropagation === 'function') event.stopPropagation() },
+            style: { position: 'absolute', left: '6px', right: '6px', bottom: '30px', zIndex: 6, boxSizing: 'border-box', padding: '8px 9px', borderRadius: '9px', background: 'var(--dsw-alias-card-fill,#fff)', border: '1px solid var(--dsw-alias-border-l2,rgba(0,0,0,.12))', boxShadow: '0 8px 22px rgba(0,0,0,.35)', color: 'var(--dsw-alias-label-primary,#222)', cursor: 'default', whiteSpace: 'normal', lineHeight: '1.2', textAlign: 'left' } },
+            h('div', { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '2px' } },
+              h('span', { style: { fontSize: '10px', fontWeight: 700 } }, t('legendTitle')),
+              h('button', { type: 'button', onClick: closeLegend, style: { margin: '0', padding: '2px 6px', border: '0', background: 'transparent', font: 'inherit', fontSize: '10px', lineHeight: '1', color: 'var(--dsw-alias-label-secondary,#8a8f98)', cursor: 'pointer' } }, t('legendClose'))),
+            subs > 0 ? row('sub', IconUsers(), t('subagentTip'), String(subs) + (subRun > 0 ? '（' + String(subRun) + ' ' + t('running') + '）' : ''), t('legendSubDesc')) : null,
+            row('speed', IconBolt(), t('speedShort'), speedText, t('legendSpeedDesc')),
+            row('first', IconTimer(), ttftFromAvg ? t('legendFirstLabel') : t('firstTokenTip'), firstText, ttftFromAvg ? t('legendFirstAvgDesc') : t('legendFirstDesc')),
+            row('total', IconStack(), t('totalTokensTip'), totalText, t('legendTotalDesc')))
+        }
+        const barLabel = aria + ' · ' + t('legendOpenHint')
+        // R254：不单独成行，直接作为底栏左侧的指标组（与状态计数同一行；不再带自己的边框/底色）。
+        // R255：组内 gap 4→2.5px、去掉「·」分隔符与「当前在跑」文字（保留 5px 绿色在跑点），三态/极端值下也整组放得下。
+        return h('span', { key: 'runbar', ref: runBarRef, className: PREFIX + '-runbar', 'data-r253-runbar': '1', 'data-run-id': runRow.id, 'data-run-sub': String(subs), 'data-run-speed': speed !== null ? String(Math.round(speed)) : '', 'data-run-ttft': ttft > 0 ? String(ttft) : '', 'data-run-total': String(total), role: 'button', tabIndex: 0, 'aria-haspopup': 'dialog', 'aria-expanded': legendOpen ? 'true' : 'false', 'aria-controls': legendOpen ? PREFIX + '-legend' : undefined, 'data-legend-open': legendOpen ? '1' : undefined, 'aria-label': barLabel, title: barLabel,
+          onClick: (event) => { if (suppressClick.current) return
+            if (event !== null && event !== undefined && typeof event.stopPropagation === 'function') event.stopPropagation()
+            setLegendOpen((v) => !v)
+          },
+          onKeyDown: (event) => { const k = event.key
+            if (k === 'Enter' || k === ' ' || k === 'Spacebar') { if (typeof event.preventDefault === 'function') event.preventDefault()
+              if (typeof event.stopPropagation === 'function') event.stopPropagation()
+              setLegendOpen((v) => !v)
+            } else if (k === 'Escape' && legendOpen) { if (typeof event.stopPropagation === 'function') event.stopPropagation()
+              setLegendOpen(false)
+            }
+          },
+          style: { flex: '0 1 auto', minWidth: '0', display: 'inline-flex', alignItems: 'center', gap: '2.5px', height: '24px', boxSizing: 'border-box', padding: '0', fontSize: '9px', lineHeight: '1', color: 'var(--dsw-alias-label-secondary,#8a8f98)', whiteSpace: 'nowrap', overflow: 'hidden', cursor: 'pointer' } }, [
+          h('i', { key: 'run', 'aria-hidden': 'true', style: { width: '5px', height: '5px', borderRadius: '50%', flex: 'none', background: DOT.run, boxShadow: '0 0 0 2px color-mix(in srgb, ' + DOT.run + ' 18%, transparent)' } }),
+          subs > 0 ? metric('sub', IconUsers(), String(subs), '', t('subagentTip') + ' ' + String(subs) + (subRun > 0 ? '（' + String(subRun) + ' ' + t('running') + '）' : '')) : null,
+          metric('speed', IconBolt(), speed !== null ? String(Math.round(speed)) : '—', speed !== null ? t('speedUnit') : '', t('speedShort') + ' ' + speedText),
+          spark !== null ? h('span', { key: 'spark', 'data-run-spark': '1', title: spark.tip, style: { display: 'inline-flex', alignItems: 'center', flex: 'none' } },
+            h('svg', { width: 18, height: 8, viewBox: '0 0 18 8', 'aria-hidden': 'true', focusable: 'false' },
+              h('polyline', { points: spark.poly, fill: 'none', stroke: 'var(--dsw-alias-label-secondary,#8a8f98)', strokeWidth: 1.5, strokeLinejoin: 'round', strokeLinecap: 'round', opacity: .95 }))) : null,
+          metric('first', IconTimer(), firstText, '', firstTitle),
+          metric('total', IconStack(), totalText, '', t('totalTokensTip') + ' ' + totalText),
         ])
       })()
+      // R263（P0-3）：在跑 ≥2 时给一枚「1/N」微标——点一下切到下一个在跑会话的指标（只切指标，不切走当前会话）；
+      // 与「小火花」一样属于附加物：宽度不够时先退字号、仍不够再藏掉，绝不隐藏任何指标数值。
+      let runPagerNode = null
+      if (compactFoot && runPageCount > 1 && !barExtraHidden) {
+        const pagerText = String(runPage + 1) + '/' + String(runPageCount)
+        const pagerTip = pagerText + ' · ' + t('runPagerTip')
+        runPagerNode = h('button', { key: 'pager', type: 'button', 'data-run-pager': '1', title: pagerTip, 'aria-label': pagerTip,
+          onClick: (event) => { if (event !== null && event !== undefined && typeof event.stopPropagation === 'function') event.stopPropagation()
+            setRunPick((v) => (v + 1) % runPageCount)
+          },
+          style: { position: 'relative', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flex: 'none', margin: '0', padding: '0', border: '0', background: 'transparent', font: 'inherit', fontSize: '9px', lineHeight: '1', color: 'var(--dsw-alias-label-secondary,#8a8f98)', fontVariantNumeric: 'tabular-nums', cursor: 'pointer', whiteSpace: 'nowrap' } },
+          h('span', null, pagerText),
+          h('i', { 'aria-hidden': 'true', style: { position: 'absolute', left: '-3px', right: '-3px', top: '-7px', bottom: '-7px' } }))
+      }
+      // R259（P0-2）：指标字号自适应。平时数值 10px / 单位 8px；整行放不下（最坏值：子12·1035 tok/s·≈10.0s·999.9M·12跑3等2败）
+      // 时整组退回 9px / 7px —— 一个指标都不隐藏，只是字小一号。用 layout effect 在绘制前量：先用大号量，
+      // scrollWidth 溢出才缩小；内容没变（签名相同）不重复量，也不动 DOM。
+      React.useLayoutEffect(() => {
+        const card = cardRef.current
+        const foot = card !== null && card !== undefined ? card.querySelector('.' + PREFIX + '-foot') : null
+        const bar = foot !== null && foot !== undefined ? foot.querySelector('.' + PREFIX + '-runbar') : null
+        if (foot === null || foot === undefined || bar === null || bar === undefined) { footFitRef.current = ''
+          return
+        }
+        // R263：附加物（小火花 + 1/N 微标）与字号共用一份宽度预算：数据一变先重新给附加物机会，
+        // 溢出就逐级退（10/8 → 9/7 → 藏附加物）；指标数值一个都不藏。
+        const extrasPresent = runPageCount > 1 || (runRow !== null && runRow !== undefined && sparkState.id === runRow.id && sparkState.pts.length >= 2)
+        const baseSig = bar.textContent + '|' + String(runPageCount) + '|' + (mode || '')
+        if (dataBaseRef.current !== baseSig) { dataBaseRef.current = baseSig
+          if (barExtraHidden) { setBarExtraHidden(false); footFitRef.current = ''
+            return
+          }
+        }
+        const sig = baseSig + '|' + (barExtraHidden ? '1' : '0')
+        if (footFitRef.current === sig) return
+        footFitRef.current = sig
+        const vals = bar.querySelectorAll('b')
+        const units = bar.querySelectorAll('em')
+        const setSizes = (v, u) => { for (let i = 0; i < vals.length; i += 1) vals[i].style.fontSize = v
+          for (let i = 0; i < units.length; i += 1) units[i].style.fontSize = u
+        }
+        const over = () => bar.scrollWidth > bar.clientWidth + 0.5 || foot.scrollWidth > foot.clientWidth + 0.5
+        setSizes('10px', '8px')
+        // R263：优先保住 10/8 的可读性 —— 先藏「小火花 / 1/N」这类附加物，还不够再退字号（9/7）。
+        if (over() && !barExtraHidden && extrasPresent) { setBarExtraHidden(true); footFitRef.current = ''
+          return
+        }
+        // 注意：runbar 是 flex: 0 1 auto + min-width:0 + overflow:hidden —— 挤的时候是**它自己被压缩**（scrollWidth > clientWidth），
+        // 外层 foot 的 scrollWidth 不一定涨；所以两处都要看。
+        if (over()) setSizes('9px', '7px')
+      })
+      // R260（P1-5）：图例的开关副作用——离开窄版 / 没有在跑行就收起；打开时点外面或按 Esc 关闭（Esc 后焦点回 runbar）。
+      React.useEffect(() => { if (!compactFoot || runRow === null || runRow === undefined) setLegendOpen(false) }, [compactFoot, runRow === null || runRow === undefined])
+      React.useEffect(() => { if (!legendOpen) return undefined
+        const onDown = (event) => { const tgt = event.target
+          try { if (legendElRef.current !== null && legendElRef.current.contains(tgt)) return
+            if (runBarRef.current !== null && runBarRef.current.contains(tgt)) return
+          } catch (_) {}
+          setLegendOpen(false)
+        }
+        const onKey = (event) => { if (event.key === 'Escape') { setLegendOpen(false)
+            try { if (runBarRef.current !== null && typeof runBarRef.current.focus === 'function') runBarRef.current.focus() } catch (_) {}
+          } }
+        document.addEventListener('pointerdown', onDown, true)
+        document.addEventListener('keydown', onKey)
+        return () => { document.removeEventListener('pointerdown', onDown, true); document.removeEventListener('keydown', onKey) }
+      }, [legendOpen])
       // R220：有活跃会话（在跑/等我/失败）时不做静置休眠——那些动画就是「它还在动」的信儿
       const activeNow = (chipCounts.run || 0) + (chipCounts.wait || 0) + (chipCounts.fail || 0) > 0
       React.useLayoutEffect(() => { if (filter === 'all') orderIds.current = allRows.map((row) => row.id)
@@ -5321,10 +5552,11 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
                   : null, ), ), ), ), )
       // R241：窄版范围切换改「全/本」轻量微标，与状态带融为一体；保留「1 枚可见 + 2 枚隐藏兼容钮」结构
       const compactScopeColor = showAll ? 'var(--dsw-alias-brand-primary,#1476ff)' : 'var(--dsw-alias-label-secondary,#8a8f98)'
-      const compactScopeNode = h('div', { className: PREFIX + '-seg', role: 'group', 'aria-label': t('scopeGroup'), style: { flex: '0 0 auto', marginLeft: '0', marginRight: '0', padding: '0', gap: '0', border: '0', background: 'transparent', alignItems: 'center' }, },
+      // R255：范围钮 marginLeft 改 auto —— 指标在左、范围+状态贴右；指标短时中间留白，不再全部挤在左端。
+      const compactScopeNode = h('div', { key: 'scope', className: PREFIX + '-seg', role: 'group', 'aria-label': t('scopeGroup'), style: { flex: '0 0 auto', marginLeft: 'auto', marginRight: '0', padding: '0', gap: '0', border: '0', background: 'transparent', alignItems: 'center' }, },
         h('button', { type: 'button', style: { display: 'none' }, 'data-on': showAll ? undefined : '1', 'aria-pressed': showAll ? 'false' : 'true', 'aria-hidden': 'true', tabIndex: -1, onClick: () => scopeTo('workspace') }, t('scopeWorkspace')),
         h('button', { type: 'button', style: { display: 'none' }, 'data-on': showAll ? '1' : undefined, 'aria-pressed': showAll ? 'true' : 'false', 'aria-hidden': 'true', tabIndex: -1, onClick: () => scopeTo('all') }, t('scopeAll')),
-        h('button', { type: 'button', 'data-scope-toggle': '1', 'data-on': showAll ? '1' : undefined, 'aria-pressed': showAll ? 'true' : 'false', style: { boxSizing: 'border-box', minWidth: '16px', width: '20px', maxWidth: '22px', minHeight: '0', height: '14px', padding: '0', border: '0', borderStyle: 'none', borderWidth: '0', borderRadius: '0', background: 'transparent', backgroundColor: 'transparent', backgroundImage: 'none', boxShadow: 'none', fontSize: '9px', lineHeight: '14px', textAlign: 'center', color: compactScopeColor, opacity: '.78', fontWeight: 600, cursor: 'pointer', transition: 'opacity var(--pw-dur-1) linear,color var(--pw-dur-1) linear' }, title: showAll ? '当前：' + t('scopeAll') + ' · 点击切' + t('scopeWorkspace') : '当前：' + t('scopeWorkspace') + ' · 点击切' + t('scopeAll'), 'aria-label': showAll ? '当前：' + t('scopeAll') + ' · 点击切' + t('scopeWorkspace') : '当前：' + t('scopeWorkspace') + ' · 点击切' + t('scopeAll'), onMouseEnter: (e) => { e.currentTarget.style.opacity = '1'; e.currentTarget.style.color = 'var(--dsw-alias-brand-primary,#1476ff)' }, onMouseLeave: (e) => { e.currentTarget.style.opacity = '.78'; e.currentTarget.style.color = compactScopeColor }, onClick: () => scopeTo(showAll ? 'workspace' : 'all') }, showAll ? '全' : '本'))
+        h('button', { type: 'button', 'data-scope-toggle': '1', 'data-on': showAll ? '1' : undefined, 'aria-pressed': showAll ? 'true' : 'false', style: { position: 'relative', boxSizing: 'border-box', minWidth: '16px', width: '20px', maxWidth: '22px', minHeight: '0', height: '14px', padding: '0', border: '0', borderStyle: 'none', borderWidth: '0', borderRadius: '0', background: 'transparent', backgroundColor: 'transparent', backgroundImage: 'none', boxShadow: 'none', fontSize: '9px', lineHeight: '14px', textAlign: 'center', color: compactScopeColor, opacity: '.78', fontWeight: 600, cursor: 'pointer', transition: 'opacity var(--pw-dur-1) linear,color var(--pw-dur-1) linear' }, title: showAll ? '当前：' + t('scopeAll') + ' · 点击切' + t('scopeWorkspace') : '当前：' + t('scopeWorkspace') + ' · 点击切' + t('scopeAll'), 'aria-label': showAll ? '当前：' + t('scopeAll') + ' · 点击切' + t('scopeWorkspace') : '当前：' + t('scopeWorkspace') + ' · 点击切' + t('scopeAll'), onMouseEnter: (e) => { e.currentTarget.style.opacity = '1'; e.currentTarget.style.color = 'var(--dsw-alias-brand-primary,#1476ff)' }, onMouseLeave: (e) => { e.currentTarget.style.opacity = '.78'; e.currentTarget.style.color = compactScopeColor }, onClick: () => scopeTo(showAll ? 'workspace' : 'all') }, showAll ? '全' : '本', h('i', { 'aria-hidden': 'true', 'data-hit': 'scope', style: { position: 'absolute', left: '-2px', right: '-2px', top: '-3px', bottom: '-3px' } })))
       const standbyButton = h('button', { type: 'button', className: PREFIX + '-standby', 'data-standby': '1', title: t('compactQuiet'), 'aria-label': t('standbyAria'), onContextMenu: onHeadMenu, onClick: (event) => { if (suppressClick.current) { suppressClick.current = false
           return
         }
@@ -5523,7 +5755,7 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
                   : trashItems.map((item, index) => { const label = item.title !== '' ? item.title : t('newSession') + ' · ' + item.id.slice(-8)
                     return h('div', { key: 'tp-' + item.id, className: PREFIX + '-archivepop-row' }, h('span', { className: PREFIX + '-archivepop-title', title: item.title !== '' ? item.title : item.id }, label), h('button', { type: 'button', className: PREFIX + '-archivepop-btn', autoFocus: index === 0, 'aria-label': t('trashRestoreOne') + ' ' + label, onClick: () => restoreTrashIds([item.id]), }, t('trashRestoreOne')), )
                   }), )
-                : null, runBarNode, h('div', Object.assign({ className: PREFIX + '-foot' }, compactFoot ? { role: 'toolbar', 'aria-label': t('title'), title: t('drag'), tabIndex: 0, onPointerDown: startDrag, onDoubleClick: resetDock, onContextMenu: onCompactFootMenu, onKeyDown: onHeadKeyDown, style: { flexWrap: 'nowrap', padding: '2px 6px', gap: '4px', fontSize: '9px', lineHeight: '1', height: '24px', boxSizing: 'border-box', overflow: 'hidden', cursor: 'grab', touchAction: 'none', userSelect: 'none' } } : {}), compactFoot ? compactScopeNode : null, compactFoot ? null : h(React.Fragment, null, undo === null || undo === undefined
+                : null, h('div', Object.assign({ className: PREFIX + '-foot' }, compactFoot ? { role: 'toolbar', 'aria-label': t('title'), title: t('drag'), tabIndex: 0, onPointerDown: startDrag, onDoubleClick: resetDock, onContextMenu: onCompactFootMenu, onKeyDown: onHeadKeyDown, style: { flexWrap: 'nowrap', padding: '2px 6px', gap: '2.5px', fontSize: '9px', lineHeight: '1', height: '24px', boxSizing: 'border-box', overflow: 'hidden', cursor: 'grab', touchAction: 'none', userSelect: 'none' } } : {}), compactFoot ? (runBarNode !== null ? [runBarNode, runPagerNode, compactScopeNode] : compactScopeNode) : null, compactFoot ? null : h(React.Fragment, null, undo === null || undo === undefined
                 ? null
                 : h('button', { type: 'button', className: PREFIX + '-more ' + PREFIX + '-undo', title: t('undoTip'), onClick: () => { undo.restore()
                     setUndo(null)
@@ -5584,7 +5816,7 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
                 ? h('button', { type: 'button', className: PREFIX + '-more ' + PREFIX + '-jump', title: t('jumpCurrentTip'), onClick: jumpToCurrent, }, t('jumpCurrent'))
                 : null), tokenSum > 0
                 ? (compactFoot ? null : h('span', { className: PREFIX + '-tok', style: { marginLeft: 'auto' }, title: formatExact(tokenSum) + ' tokens', }, formatTokens(tokenSum) + ' ' + t('tokens')))
-                : null, ), flash === '' ? null : h('div', { className: PREFIX + '-flash', role: 'status' }, flash), ), ), )
+                : null, ), flash === '' ? null : h('div', { className: PREFIX + '-flash', role: 'status' }, flash), ), ), legendNode, )
       const curPeriod = menu !== null && menu.kind === 'row' && periodTags[menu.rowId] !== undefined
         && periodTags[menu.rowId].key !== 'none' ? periodTags[menu.rowId] : null
       const menuRow = menu !== null && menu.kind === 'row' ? allRows.find((row) => row.id === menu.rowId) : undefined
@@ -5743,7 +5975,7 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
             closeMenu()
           }, }, t('menuCenter')), h('button', { type: 'button', role: 'menuitem', onClick: () => { resetDock()
             closeMenu()
-          }, }, t('menuReset')), h('div', { className: PREFIX + '-menu-sep', role: 'separator', 'aria-hidden': 'true' }), h('div', { className: PREFIX + '-menu-label', 'aria-hidden': 'true' }, t('menuCornerPos')), CORNER_LIST.map((it) => h('button', { key: 'ck-' + it.key, type: 'button', role: 'menuitem', 'data-corner': it.key, 'data-on': dock.corner === it.key ? '1' : undefined, title: t(it.labelKey), onClick: () => applyCorner(it.key) }, t(it.labelKey))), h('button', { type: 'button', role: 'menuitem', onClick: () => { const next = density === 'compact' ? 'cozy' : 'compact'
+                }, }, t('menuReset')), compactFoot ? h('button', { type: 'button', role: 'menuitem', 'data-menu-more': '1', 'aria-expanded': menuMore ? 'true' : 'false', onClick: () => { setMenuMore((v) => !v) } }, menuMore ? t('menuLess') : t('menuMore')) : null, (compactFoot && !menuMore) ? null : h(React.Fragment, null, h('div', { className: PREFIX + '-menu-sep', role: 'separator', 'aria-hidden': 'true' }), h('div', { className: PREFIX + '-menu-label', 'aria-hidden': 'true' }, t('menuCornerPos')), CORNER_LIST.map((it) => h('button', { key: 'ck-' + it.key, type: 'button', role: 'menuitem', 'data-corner': it.key, 'data-on': dock.corner === it.key ? '1' : undefined, title: t(it.labelKey), onClick: () => applyCorner(it.key) }, t(it.labelKey))), h('button', { type: 'button', role: 'menuitem', onClick: () => { const next = density === 'compact' ? 'cozy' : 'compact'
             setDensity(next)
             writeDensity(next)
             closeMenu()
@@ -5800,7 +6032,7 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
               }, }, (undo.kind === 'pin'
               ? (undo.replaced ? t('undoPinFull') : t('undoPin'))
               : undo.kind === 'ack' ? (t('undoAck') + ' ' + String(undo.count || 0) + ' 条') : t('undoHide')) + ' · ' + t('undoAction')),
-        ) : null, demoMenuItem('wait', t('menuDemoWait')), demoMenuItem('fail', t('menuDemoFail')), demoMenuItem('done', t('menuDemoDone')), )
+        ) : null, demoMenuItem('wait', t('menuDemoWait')), demoMenuItem('fail', t('menuDemoFail')), demoMenuItem('done', t('menuDemoDone')), ))
       return h(React.Fragment, null, railNode, cardNode, h('div', { key: 'sl', className: PREFIX + '-snap', ref: hintLeft, style: { left: (sidebarEdge > 0 ? sidebarEdge : EDGE) + 'px' } }), h('div', { key: 'sr', className: PREFIX + '-snap', ref: hintRight, style: { right: '0px' } }), h('div', { className: PREFIX + '-sr', 'aria-live': 'polite' }, String(chipCounts.wait || 0) + t('srWaiting') + (chipCounts.done > 0 ? '，' + chipCounts.done + t('srDone') : '') + (counts.realFail > 0 ? '，' + counts.realFail + t('srFailed') : '')), menuNode, rowMenuNode, keysNode, )
     }
     // R235：PitwallOverlay 用 Object.assign({}, props, ...) 把 shell.overlay 标准 props
@@ -5818,7 +6050,7 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
         return fallback[key] !== undefined ? fallback[key] : key
       }
     }
-    return { inject: ['slots', 'locale', 'sessions', 'uiSession', 'uiSession:sessionStatus'], __test: { shouldCompactRow, computeSidebarRight, cardWidthOf, PHASE_ORDER, makeLocalizer, DICT, waitLabel, firstTokenLabel, shouldRetryPrimary, ROUTE_RETRY_MS, buildRows, modeOf, COMPACT_W, COMPACT_ROWS, compactRowLimit, groupRows, activityOf, STALL_MS, verdictOf, ctxRatio, readHidden, writeHidden, copyText, csvEscape, HIDDEN_KEY, Row, writeRouteUrl, postJson, getJson, sameIdSet, sameStateMap, ACTIVE_ARCHIVED, ARCHIVE_AVAILABLE, runSpeedLevel, speedRateOf, readStatePayload, SPEED_BOUNDS, SPEED_MULT, tokenTip, makeLocalizer, READING_RESERVE, migrateScopeDefaultV2, SCOPE_KEY, SCOPE_DEFAULT_V2_KEY, compactTierRows, sortCompactUrgent, readReadingReady, isCornerKey, normCorner, cornerSideOf, cornerPosOf, readDock, writeDock, normWorkspacePath, pathInsideWorkspace, sameWorkspaces, sameBoardList, sameBoardListStrict, sameBoardListNarrow, workspaceScopeOf, workspaceNameOf, workspaceColorOf, shortWorkspaceLabel, inWorkspaceScope, cornerRightLine, rightPanelLeftOf },
+    return { inject: ['slots', 'locale', 'sessions', 'uiSession', 'uiSession:sessionStatus'], __test: { shouldCompactRow, computeSidebarRight, cardWidthOf, PHASE_ORDER, makeLocalizer, DICT, waitLabel, firstTokenLabel, shouldRetryPrimary, ROUTE_RETRY_MS, buildRows, modeOf, COMPACT_W, COMPACT_ROWS, compactRowLimit, groupRows, activityOf, verdictOf, ctxRatio, readHidden, writeHidden, copyText, csvEscape, HIDDEN_KEY, Row, writeRouteUrl, postJson, getJson, sameIdSet, sameStateMap, ACTIVE_ARCHIVED, ARCHIVE_AVAILABLE, runSpeedLevel, speedRateOf, readStatePayload, SPEED_BOUNDS, SPEED_MULT, tokenTip, makeLocalizer, READING_RESERVE, migrateScopeDefaultV2, SCOPE_KEY, SCOPE_DEFAULT_V2_KEY, compactTierRows, sortCompactUrgent, readReadingReady, isCornerKey, normCorner, cornerSideOf, cornerPosOf, readDock, writeDock, normWorkspacePath, pathInsideWorkspace, sameWorkspaces, sameBoardList, sameBoardListStrict, sameBoardListNarrow, workspaceScopeOf, workspaceNameOf, workspaceColorOf, shortWorkspaceLabel, inWorkspaceScope, cornerRightLine, rightPanelLeftOf },
       apply(ctx) { let fallback = zh
         try { if (typeof navigator !== 'undefined' && typeof navigator.language === 'string'
             && !/^zh/i.test(navigator.language)) fallback = en
@@ -5843,7 +6075,53 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
           } catch (_) {}
           return false
         }
-        ctx.slots.inject('shell.overlay', () => ctx.slots.register({ name: 'shell.overlay', id: 'dsh-pitwall', order: 60, locale: NS, }, function PitwallOverlay(props) { return h(Panel, Object.assign({}, props, { services: ctx, openSession, t: makeLocalizer(props.t, fallback) }))
+        ctx.slots.inject('shell.overlay', () => ctx.slots.register({ name: 'shell.overlay', id: 'dsh-pitwall', order: 60, locale: NS, }, function PitwallOverlay(props) {
+          // R256：只在会话/对话主视图里显示。切到插件页、设置页、用量页等 MainPanel 时，DSH 会把
+          // layout 的 activePanelId 设成非 null；这时浮层再挂在 shell.overlay 上就会盖住那些页面
+          // （先生：「插件窗口在非对话界面不应该显示，比如说插件页面不应该显示，反而产生了遮挡」）。
+          // 桩/旧版只给 activePanel（会话 id）、没有 activePanelId —— undefined 按「会话视图」处理，
+          // 保证测试夹具与老宿主都不被误伤。
+          const usePanelInfo = props.usePanelInfo
+          const info = typeof usePanelInfo === 'function' ? usePanelInfo((value) => value) : null
+          const panelId = info !== null && info !== undefined && typeof info === 'object' && info.activePanelId !== undefined
+            ? info.activePanelId : null
+          // R258：同一个会话里还有「对话 / 上下文 / 编队 / 统计 …」这些标签页（dsh-context 等注册在 DSH 的
+          // conversation.view 槽位上）。切到它们时 activePanelId 仍是 null，R256 的 guard 拦不住，浮层照样盖在上面
+          // （先生截图：停在「编队」页，看板盖住了它）。shell.overlay 是 root 作用域、拿不到会话内 hook，
+          // 所以读 DSH 自己渲染的视图标签条：`[data-conversation-tabs]` 里 role="tab" 的 aria-selected。
+          // 「对话」是 DSH 的 chat 视图（order 0），永远是第一个可见标签；第一个标签不是选中态 = 当前不在对话页。
+          // 没有标签条（空白新会话 / 只有对话一个视图 / 测试夹具）一律按对话页处理，宁可不隐藏也不错杀。
+          const readChatTab = () => { try {
+              const strip = document.querySelector('[data-conversation-tabs]')
+              if (strip === null || strip === undefined) return true
+              const tabs = strip.querySelectorAll('[role="tab"]')
+              if (tabs.length === 0) return true
+              return tabs[0].getAttribute('aria-selected') === 'true'
+            } catch (_) { return true }
+          }
+          const [chatTab, setChatTab] = React.useState(readChatTab)
+          React.useEffect(() => {
+            let last = readChatTab()
+            let scheduled = false
+            const run = () => { scheduled = false
+              const next = readChatTab()
+              if (next !== last) { last = next; setChatTab(next) }
+            }
+            const schedule = () => { if (scheduled) return
+              scheduled = true
+              if (typeof window.requestAnimationFrame === 'function') window.requestAnimationFrame(run)
+              else window.setTimeout(run, 50)
+            }
+            schedule()
+            let mo = null
+            try { if (typeof MutationObserver === 'function') { mo = new MutationObserver(schedule)
+                mo.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['aria-selected'] })
+              } } catch (_) {}
+            return () => { try { if (mo !== null) mo.disconnect() } catch (_) {} }
+          }, [])
+          if (panelId !== null && panelId !== '') return null
+          if (!chatTab) return null
+          return h(Panel, Object.assign({}, props, { services: ctx, openSession, t: makeLocalizer(props.t, fallback) }))
         }))
       }, }
   }, })

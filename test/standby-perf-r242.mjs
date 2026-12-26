@@ -7,7 +7,7 @@
 // 反假对照：把基线 client.js（176e01a）副本放 %TEMP%，
 //   PITWALL_CLIENT=<基线副本> R242_MEASURE=1 node test/standby-perf-r242.mjs
 // 与本组优化版同一脚本、同一窗口对照，基线四项开销应全部变正。
-import { startServer, launch, openBoard, contextMenu } from './harness.mjs'
+import { startServer, launch, openBoard, contextMenu, expandMenuMore } from './harness.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -264,7 +264,8 @@ try {
     await page.waitForTimeout(400)
     check('12 Esc 收起再展开：仍回到待机胶囊（不丢待机态）', await page.locator('.dsh-pitwall-standby').count() === 1)
 
-    await contextMenu(page.locator('.dsh-pitwall-standby'), { timeout: 6000 })
+  await contextMenu(page.locator('.dsh-pitwall-standby'), { timeout: 6000 })
+  await expandMenuMore(page)
     await page.waitForTimeout(200)
     const menu = await page.evaluate(() => {
       const el = document.querySelector('.dsh-pitwall-menu')
@@ -308,7 +309,8 @@ try {
       mode: (document.querySelector('.dsh-pitwall-card') || {}).getAttribute ? document.querySelector('.dsh-pitwall-card').getAttribute('data-mode') : null,
     }))
     check('17 非待机窄版（原版未读完成行）完整显示、胶囊消失', !active.cap && active.rows >= 1 && active.mode === 'compact', JSON.stringify(active))
-    await contextMenu(page.locator('.dsh-pitwall-foot').first(), { timeout: 4000 })
+  await contextMenu(page.locator('.dsh-pitwall-foot').first(), { timeout: 4000 })
+  await expandMenuMore(page)
     await page.click('.dsh-pitwall-menu [data-r239-width="1"]')
     await page.waitForTimeout(350)
     const full = await page.evaluate(() => ({

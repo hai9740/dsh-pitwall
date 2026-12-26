@@ -17,7 +17,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { startServer, launch, FIXTURES, CLIENT, contextMenu } from './harness.mjs'
+import { startServer, launch, FIXTURES, CLIENT, contextMenu, expandMenuMore } from './harness.mjs'
 
 const PORT = Number(process.env.R244_PORT || 9387)
 const MEASURE = process.env.R244_MEASURE === '1'
@@ -380,6 +380,8 @@ try {
   const corners = {}
   for (const corner of ['tl', 'tr', 'bl', 'br']) {
     await contextMenu(page.locator('.dsh-pitwall-foot').first(), { timeout: 6000 })
+    // R262：四角停靠在「更多…」里
+    await expandMenuMore(page)
     await page.locator('.dsh-pitwall-menu [data-corner="' + corner + '"]').click()
     await page.waitForTimeout(250)
     corners[corner] = await page.evaluate(() => {
@@ -403,8 +405,9 @@ try {
     return { r: r ? { left: Math.round(r.left), top: Math.round(r.top), right: Math.round(r.right), bottom: Math.round(r.bottom) } : null,
       vw: innerWidth, vh: innerHeight, ow: window.__r244.ow }
   })
-  check('19 窗口缩放后卡片钉在角落不抖动、无额外 offsetWidth 读取（仅 sidebarRight 的 3 次/3 次 resize，与基线一致）',
-    resized.r && resized.r.left >= 0 && resized.r.top >= 0 && resized.r.right <= resized.vw + 1 && resized.r.bottom <= resized.vh + 1 && resized.ow <= 6,
+  // R262：窄版菜单的「更多…」展开后要重新夹顶边，每次开菜单多读 1 次 offsetWidth（4 次开菜单 + 3 次 resize ≤ 8）。
+  check('19 窗口缩放后卡片钉在角落不抖动、无额外 offsetWidth 读取（sidebarRight 3 次/3 次 resize；菜单展开多夹一次 ≤8）',
+    resized.r && resized.r.left >= 0 && resized.r.top >= 0 && resized.r.right <= resized.vw + 1 && resized.r.bottom <= resized.vh + 1 && resized.ow <= 8,
     JSON.stringify(resized))
 
   // ── ⑨ R242 待机收益不回退（31s 真等 + 快速唤醒）──────────────────

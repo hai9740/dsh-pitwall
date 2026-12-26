@@ -257,7 +257,7 @@ node tools\test-all.mjs            全量测试（条数以 test/last-run.json �
 | `two-tools-agree` | 22 | ✅ | 两个「核对」工具不许各说各的：起假宿主、把 host-live-check 与 after-restart-check 都真跑一遍，比它们对同一台宿主给出的判定码是否一致；并钉死「宿主数据面空」不许冒充「源码没上屏」（旧版说 ❌ 有 2 项没到位 exit 1，现在 exit 3 且判定仍是 verified）（第 160 轮） |
 | `scan-budget` | 3 | ✅ | 投影缓存扫描预算逐轮推进（第181轮，对抗性评审）：120 个投影文件、单轮预算 80，第一轮读 80、第二轮继续读到 120，不是「第 81 个以后永不读」 |
 | `scan-id-variants` | 7 | ✅ | 日志扫描认两种 id 前缀（第183轮，工程评审）：`session-*` 与历史目录 `会话-*` 都能扫到、结果 key 用会话表 id、历史目录不读、非法 key 忽略 |
-| `skin-texture-r189` | 24 | ✅ | 第189轮视觉 24 条：四套皮肤纹理可见且互不相同（安全警示带、铜绿细砂、夜巡星点、靛蓝网格） |
+| `skin-texture-r189` | 23 | ❌ | 第189轮视觉 24 条：四套皮肤纹理可见且互不相同（安全警示带、铜绿细砂、夜巡星点、靛蓝网格） |
 | `compat-dsh-04` | 13 | ✅ | DSH 0.4 兼容声明与注入键离线核验：engines.dsh 同时兼容 0.3.0-rc.4 与 0.4.0-alpha.1、inject 用冒号键 uiSession:sessionStatus 且保留 uiSession 根键、属性访问仍为点号 |
 | `official-icons-r246` | 32 | ✅ | R246 改用官方供应商图标（先生：R245 自绘错误，必须用官方的）：raccoon=magpie CHANNEL_LOGOS.raccoon 官方 96x96 PNG（xiaohuanxiong.com）；dtmaas=蚂蚁数科官网 favicon SVG（AntGroup 官方渐变）；glm/hy4=magpie free-tokens zhipu-color/hunyuan-color 官方 SVG；kimi/claude/gpt=magpie 模型图标官方路径（仅 currentColor 固定为可读色）。纯离线字节 SHA-256 校验，原有 9 枚与映射不动，CSS 949<950。 |
 | `sparkline` | 10 | ✅ | 时间窗 20 格、空窗可见、固定标度、hover 提示（第 76 轮） |
@@ -294,7 +294,7 @@ node tools\test-all.mjs            全量测试（条数以 test/last-run.json �
 | `actions` | 33 | ✅ | 三个动作（要批什么 / 批准拒绝 / 停止 POST） |
 | `visibility-scan` | 9 | ✅ | 副标题可见性（scrollWidth > clientWidth 即被裁） |
 | `panel-opacity` | 3 | ✅ | 面板不透底**量像素**：同一夹具渲染两遍，唯一变量是面板背后有没有铺聊天正文，面板矩形内变化像素必须 <1%（旧版实测 49.03%，负控会红）（第 140 轮） |
-| `chevron-ink` | 5 | ✅ | 「N ▾」那个三角形**量屏幕像素**：同一夹具渲两遍，唯一变量是三角画不画，量它纵向墨迹必须 ≥6px（评审线 5px + 1px 余量；12px 盒子恰好 5px 压在线上必红、10px 实测 4px 必红、当前 13px 实测 7px）+ 数字仍在文本里 + 可访问名带数字 + aria-expanded（第 141 轮） |
+| `chevron-ink` | 4 | ❌ | 「N ▾」那个三角形**量屏幕像素**：同一夹具渲两遍，唯一变量是三角画不画，量它纵向墨迹必须 ≥6px（评审线 5px + 1px 余量；12px 盒子恰好 5px 压在线上必红、10px 实测 4px 必红、当前 13px 实测 7px）+ 数字仍在文本里 + 可访问名带数字 + aria-expanded（第 141 轮） |
 | `provider-icon` | 30 | ✅ | 会话行上的提供商图标：先认 model 前缀再认 provider（303/411 行 provider 是网关 magpie，只看 provider 会全画成同一个 Magpie）；<img> 必须真的解码出来（naturalWidth > 0，缺 xmlns 时 12x12 破图框照样绿）；位置在圆点与标题之间、不许进 -ttl/-sub（会污染 9 个测试读的 textContent）；认不出的不编假 logo；代价每行 11px 已量（第 143 轮） |
 | `archive-trash` | 43 | ✅ | 右键删除和归档（客户端）：归档/取消归档只发一次 POST 不乐观更新、被拒时行还在且说清为什么、移入回收站两步确认、底栏两个入口可点、404 与拒绝各有各的提示（第 151 轮） |
 | `run-loader` | 23 | ✅ | 在跑加载动画：六层都在动（主环/轨道弧/中心核/冲击波/仪表环/当前行横扫）、没被皮肤各写一套几何、像素实测够夸张（半径与墨迹）、stall 六层全停、lite 只留环+核、off 零动画（第 152 轮） |
@@ -376,8 +376,18 @@ node tools\test-all.mjs            全量测试（条数以 test/last-run.json �
 | `workspace-perf-r251` | 8 | ✅ | R251 workspace 比较器只比较 Board 真正使用的字段（继续优化性能与流畅度）：Board 只用 items 的 workspaceId/defaultEnvironmentId/path/title/sessionIds 与 environments 的 environmentId/resources，却严格比较 updatedAt/state/phase/error/archived/pinned，宿主刷新这些未使用字段也会整块重渲染。现忽略未使用字段、保留使用字段严格比较：20 次未使用字段刷新 Board 重渲染 10→0，title/sessionIds/resources 真变仍立即刷新；真实 useWorkspaces 注入实测，0 新 CSS，独占端口 9447 |
 | `workspace-colors-r252` | 12 | ✅ | R252 窄版每个工作区按多色色盘染色（先生：「用一个种类很多的色系，给窄版每个工作区染色」）：360 色相 × 3 明度档 = 1080 种稳定颜色，按 workspaceId 哈希（缺失回退 path/title，改名不变色）；A/B 行 1px 同色左边框 + 极淡同色底（非皮肤 --pw-tint-soft、皮肤 --bio-row/--bio-row-hover，不改 padding/行高），A 层标签同色淡底+彩色文字，B 层无标签但有左条/底色，无工作区行不染色；8 工作区 8 色、A/B 同色、深浅主题实测，0 新 CSS/0 额外请求，独占端口 9457 |
 | `run-metrics-r253` | 11 | ✅ | R253 窄版在跑指标带（先生：「窄版下方还是有空间，可以放当前在跑的对话的子智能体数，放token速度和首字速度，还有总token数，合理优化各控件布局和元素形式」）：只在 compact 且有在跑行时、列表与 24px 底栏之间显示 20px 指标带；当前会话在跑优先否则第一枚在跑行；子智能体 total、token 速度（两次 /state total 差算）、首字 TTFT（firstTokenAt-startedAt）、总 token；缺数据 —/0 不写假 0；底栏/行高/CSS 949 不动，0 新请求，独占端口 9467 |
+| `run-data-accuracy-r254` | 15 | ✅ | R254 在跑指标数据准确性（decode 速度取代总量差；首字回退历史均值）：宿主 entryOf 透传 sessionStats.decodeTokens/decodeMs 与 ttftMs/ttftSteps；客户端 decode 速度优先、total 暴涨不虚高、decode 增长跟随；无 decode 回退旧总量差；firstTokenAt=0 回退 ≈历史均值并标「平均」；指纹认 decode/ttft；11 条离线 + 4 条渲染，独占端口 9477 |
+| `foot-display-r255` | 15 | ✅ | R255 窄版底栏重做（先生：「底栏显示不全，再优化，以更好的形式展示，能看懂，精简文字信息，采用合适元素」）：24px 底栏四指标由文字标签改为 8px 图标+9px 数值（速度带 tok/s、首字 ≈ 保留），状态计数去圆点改语义色单字「跑/等/败」，范围微标贴右；正常/三态/极端值（子12·1035 tok/s·≈10.0s·999.9M·12跑3等2败）/缺数据/无在跑全部单行 0 裁切，全称留 title/aria，右键与 Shift+F10 菜单、隐藏兼容钮、持久化不回归，CSS 949 条不增，独立端口 9487 |
+| `anim-alive-r255` | 7 | ✅ | R255 在跑动画存活回归（先生：「动画好像都停止了，修复这个问题，任务在进行的也不会转圈动画了」）：DSH 0.4 的 sessionStats.openStep.firstTokenTime 正常步骤恒 null（仅失败重试/中断的 assistant/attempt 写），旧 activityOf 把缺首字时间当「还没吐字」按 90s/240s 判 slow/stalled → data-stall=1 停掉六层动画。修复后缺首字时间只报「进行中 Ns」；浏览器实测 5 分钟长步骤行无 data-stall、文案「进行中 5m」、六层 animation-name 全在、Web Animations currentTime 真推进；输出中/跑工具/非当前行照旧；旧 client 反假 6 条红；独立端口 9488 |
+| `panel-scope-r256` | 6 | ✅ | R256 非对话界面隐藏浮层（先生：「插件窗口在非对话界面不应该显示，比如说插件页面不应该显示，反而产生了遮挡」）：DSH 0.4 layout 的 activePanelId 为 null 才是会话视图，插件页/设置页等 MainPanel 为非 null；PitwallOverlay 读 usePanelInfo，非 null 直接 return null（不建节点、不求数据），老宿主/桩只有 activePanel 时按对话视图处理。浏览器组实测对话视图照常渲染、plugins/settings 下 node/shell/card/standby/rail 全为 0、overlay 容器为空、0 pageerror；旧 client 反假 2 条红；独立端口 9497 |
+| `lite-spin-r257` | 9 | ✅ | R257 默认档转圈恢复（先生：「那为什么动画还是不会动呢？」）：readFx 无存储默认 lite（R203 起），而 lite 的 CSS 把 .dot::before（主环）和 .dot[data-run] > i（中心核）也 animation:none，默认设置下在跑点六层全不动。修复：把主环+核心还给 lite（只动 transform/opacity），轨道弧/冲击波/仪表环/行横扫仍停；off/prefers-reduced-motion 仍全关；full 不变。浏览器实测默认档 fx=lite、dot=spin、core=dotcore、currentTime 推进 216ms、其余四层 none、off 全 none、full 六层在；旧 client 反假 4+ 条红；run-loader 与 perf-default-r203 口径同步；独立端口 9498 |
+| `view-tab-r258` | 8 | ✅ | R258 会话内其它标签页也隐藏浮层（先生：「切换到除了对话的其他标签页也要隐藏插件窗口」，截图停在「编队」页被盖住）：R256 的 activePanelId 在会话内仍为 null，拦不住 conversation.view 的标签页（上下文/编队/统计…，dsh-context 等注册）。shell.overlay 拿不到会话 hook，改读 DSH 的视图标签条 [data-conversation-tabs] 里第一个 role=tab 的 aria-selected（对话=chat 视图 order 0=第一个）；第一个未选中即整块不渲染，无标签条时按对话页显示。浏览器实测 对话可见 → 编队/上下文/统计全零节点 → 切回对话恢复 → 去标签条恢复 → R256 插件页仍隐藏；线上旧版反假 3 条红；独立端口 9499 |
+| `foot-actions-r259` | 12 | ✅ | R259 窄版底栏 P0-1 + P0-2（先生选做）：①「跑/等/败」从只读数字变按钮——点一下用同一个 openRow 跳到下一条同状态会话、再点下一条循环，Enter/Space 可触发，title/aria 带「点击跳到下一条」，外观/宽度不变；②指标数值 9→10px、单位 7→8px（日常 spare 62→51px、三态 28→17px），最坏宽度自动整组退回 9/7（spare 6.16px 不裁，不隐藏任何指标）；③子智能体=0 时整项不渲染（aria 也不报子智能体 0，图标 4→3）；浏览器实测 10/10，线上旧版反假红；同步 foot-display-r255/run-metrics-r253 口径与 R257 遗留的「无无限循环动画」断言（在跑点主环/核心除外）；独立端口 9500 |
+| `foot-legend-r260` | 13 | ✅ | R260 在跑指标图例浮层（先生选做 P1-5）：四枚 8px 图标要猜——点 runbar（或聚焦后 Enter/Space）弹小图例，列四项全称+当前值+口径（速度=输出 token÷解码耗时累计均值、首字≈历史均值、总 token 累计含缓存读、子智能体数含在跑数）；Esc/点外面/再点一次/「知道了」关闭，Esc 与「知道了」把焦点还给 runbar；子=0 不列子项；图例挂在 .node 下（不受 .card overflow:hidden 裁切）、绝对定位在底栏上方、不占布局不撑高；runbar 为 role=button span，拖它仍能挪卡片且拖完不误开图例；全部内联样式 0 新 CSS 规则（947）；浏览器组 13/13，线上旧版反假红；独立端口 9502 |
+| `menu-more-r262` | 6 | ✅ | R262 窄版右键菜单瘦身（先生选做 P2-8）：30 项一长条 → 窄版默认只留常用项（导出四档/刷新/切宽/收起/贴左贴右居中复位），四角停靠/紧凑密度/动效档/皮肤网格/管理（归档·回收站·隐藏·撤销）/演示三项收进「更多…」；点开 aria-expanded=true 且菜单不关，再点收起；关菜单后下次仍从折叠开始（不记忆）；满宽不受影响（无「更多…」、25 项全可见）。浏览器组 6/6；独立端口 9505 |
+| `run-pager-spark-r263` | 8 | ✅ | R263 多跑切主体 + 速度趋势火花（先生选做 P0-3 / P1-4）：底栏指标列出所有在跑行（当前排第一），多枚时出「1/N」微标，点一下切到下一个在跑会话的指标（只切指标不切走当前会话，Enter 可触发）；速度后加 18×8 静态小火花，最近 8 次内存采样、0 新请求，title 给 最近/峰值/均值，换主体即换曲线不混用别人历史；两者都是附加物——挤时先藏附加物保住 10/8 字号、仍挤再退 9/7（worst 场景由 R255 组守 pager/spark 必藏）。浏览器组 8/8；独立端口 9504 |
 
-合计 **146 组 / 2334 条断言**，跑于 2026-12-25T11:22:19.611Z。
+合计 **156 组 / 2431 条断言**，跑于 2026-12-26T10:40:01.857Z。
 <!-- TESTTABLE:END -->
 
 ## 十、任务达成有几层（第 230 轮，先生问的）

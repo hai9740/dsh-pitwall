@@ -1,5 +1,7 @@
 # R253 — 窄版在跑指标带
 
+> **R254 更新（2026-12-26）**：20px 独立指标带已并入 24px 底栏同一行（不再单独成行）；速度改用宿主 `sessionStats.decodeTokens/decodeMs` 的真实解码速度（两次 total 差只作无 decode 时的回退）；首字 `firstTokenTime` 为 null 时回退 `ttftMs/ttftSteps` 历史均值并标 `≈`。详见 `docs/R254-MERGE-BAR-DATA.md`。
+
 先生 2026-12-25：「窄版下方还是有空间，可以放当前在跑的对话的子智能体数，放token速度和首字速度，还有总token数，合理优化各控件布局和元素形式」
 
 ## 一、形态与位置

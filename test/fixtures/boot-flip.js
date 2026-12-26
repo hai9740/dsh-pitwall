@@ -46,7 +46,9 @@ function selectorHook(getSource) {
 window.__useSessions = selectorHook(function () { return st.sessions })
 window.__useSessionStatus = selectorHook(function () { return st.status })
 window.__usePanelInfo = function (select) {
-  var info = { activePanel: window.__current || 's1' }
+  // R256：真实 DSH 0.4 的 layout 还带 activePanelId —— null = 会话/对话主视图，非 null = 插件页/设置页等 MainPanel。
+  // 桩默认给 null（= 对话视图，浮层照常显示）；用例想模拟「切到插件页」时在挂载前设 window.__panelId。
+  var info = { activePanel: window.__current || 's1', activePanelId: window.__panelId === undefined ? null : window.__panelId }
   return typeof select === 'function' ? select(info) : info
 }
 

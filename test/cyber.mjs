@@ -11,8 +11,11 @@ import { fileURLToPath } from 'node:url'
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const ROOT = path.resolve(HERE, '..')
 const CLIENT = path.join(ROOT, 'client.js')
-const PW_PATH = 'file:///C:/Users/Administrator/.dsh/profiles/desktop/node_modules/playwright-core/index.js'
-const EXE = 'C:/Users/Administrator/AppData/Local/ms-playwright/chromium-1248/chrome-win64/chrome.exe'
+// R255：优先吃环境变量（与 test/harness.mjs 一致），旧机器没有这两个变量时退回原硬编码路径。
+const PW_PATH = process.env.PITWALL_PLAYWRIGHT ||
+  'file:///C:/Users/Administrator/.dsh/profiles/desktop/node_modules/playwright-core/index.js'
+const EXE = process.env.PITWALL_CHROME ||
+  'C:/Users/Administrator/AppData/Local/ms-playwright/chromium-1248/chrome-win64/chrome.exe'
 
 let PW
 try {

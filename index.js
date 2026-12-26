@@ -224,6 +224,16 @@ function entryOf(values) { const entry = {}
 	if (stats !== null && typeof stats === 'object') { const open = stats.openStep
 		if (open !== null && typeof open === 'object') { entry.step = { turn: typeof open.turn === 'number' ? open.turn : 0, step: typeof open.step === 'number' ? open.step : 0, startedAt: typeof open.startTime === 'number' ? open.startTime : 0, firstTokenAt: typeof open.firstTokenTime === 'number' ? open.firstTokenTime : 0, }
 		}
+		// R254：真实解码速度（只算输出 token ÷ 解码耗时，不含缓存读）。宿主 projection 自带这两个累计值，
+		// 用于替代「两次轮询 total 差」的虚高速度；数据缺失（0/非数）时客户端回退旧算法。
+		const decMs = typeof stats.decodeMs === 'number' && stats.decodeMs > 0 ? stats.decodeMs : 0
+		const decTok = typeof stats.decodeTokens === 'number' && stats.decodeTokens > 0 ? stats.decodeTokens : 0
+		if (decMs > 0 && decTok > 0) entry.decode = { tokens: decTok, ms: decMs }
+		// R254：sessionStats 的 ttftMs/ttftSteps 是历史已完成步骤的累计均值。DSH 0.4 的
+		// openStep.firstTokenTime 实测恒为 null（不再写回），所以首字耗尽时用这份均值兜底。
+		const ttftMs = typeof stats.ttftMs === 'number' && stats.ttftMs > 0 ? stats.ttftMs : 0
+		const ttftSteps = typeof stats.ttftSteps === 'number' && stats.ttftSteps > 0 ? stats.ttftSteps : 0
+		if (ttftMs > 0 && ttftSteps > 0) entry.ttft = { ms: ttftMs, steps: ttftSteps }
 		const pending = stats.pendingCalls
 		if (pending !== null && typeof pending === 'object') { let count = 0
 			let earliest = 0

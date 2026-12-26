@@ -38,6 +38,25 @@ const { ctx, page } = await openBoard({
 })
 await page.waitForTimeout(900)
 
+// R255：并行跑全量时无头 Chrome 偶尔拖帧，入场动画还没落地就去算 resizer 坐标，
+// 拖拽会落在别的控件上（实测整组停在 rail 44px）。等卡片连续两次量到同一宽高再开始。
+const waitStableNode = async () => {
+  let last = ''
+  for (let i = 0; i < 15; i += 1) {
+    const cur = await page.evaluate(() => {
+      const n = document.querySelector('.dsh-pitwall-node[data-active="1"]')
+      if (n === null) return ''
+      const r = n.getBoundingClientRect()
+      return r.width.toFixed(1) + 'x' + r.height.toFixed(1) + '@' + r.left.toFixed(1)
+    })
+    if (cur !== '' && cur === last) return cur
+    last = cur
+    await page.waitForTimeout(120)
+  }
+  return last
+}
+await waitStableNode()
+
 const snap = (tag) => page.evaluate((tag) => {
   const node = document.querySelector('.dsh-pitwall-node[data-active="1"]')
   const card = document.querySelector('.dsh-pitwall-card')

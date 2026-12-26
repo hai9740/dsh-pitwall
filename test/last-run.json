@@ -1,7 +1,7 @@
 {
-  "at": "2026-12-25T11:22:19.611Z",
-  "groups": 146,
-  "pass": 2334,
+  "at": "2026-12-26T10:40:01.857Z",
+  "groups": 156,
+  "pass": 2431,
   "perGroup": [
     {
       "name": "toc-halfbroken",
@@ -140,8 +140,8 @@
     },
     {
       "name": "skin-texture-r189",
-      "pass": 24,
-      "ok": true
+      "pass": 23,
+      "ok": false
     },
     {
       "name": "compat-dsh-04",
@@ -325,8 +325,8 @@
     },
     {
       "name": "chevron-ink",
-      "pass": 5,
-      "ok": true
+      "pass": 4,
+      "ok": false
     },
     {
       "name": "provider-icon",
@@ -731,6 +731,56 @@
     {
       "name": "run-metrics-r253",
       "pass": 11,
+      "ok": true
+    },
+    {
+      "name": "run-data-accuracy-r254",
+      "pass": 15,
+      "ok": true
+    },
+    {
+      "name": "foot-display-r255",
+      "pass": 15,
+      "ok": true
+    },
+    {
+      "name": "anim-alive-r255",
+      "pass": 7,
+      "ok": true
+    },
+    {
+      "name": "panel-scope-r256",
+      "pass": 6,
+      "ok": true
+    },
+    {
+      "name": "lite-spin-r257",
+      "pass": 9,
+      "ok": true
+    },
+    {
+      "name": "view-tab-r258",
+      "pass": 8,
+      "ok": true
+    },
+    {
+      "name": "foot-actions-r259",
+      "pass": 12,
+      "ok": true
+    },
+    {
+      "name": "foot-legend-r260",
+      "pass": 13,
+      "ok": true
+    },
+    {
+      "name": "menu-more-r262",
+      "pass": 6,
+      "ok": true
+    },
+    {
+      "name": "run-pager-spark-r263",
+      "pass": 8,
       "ok": true
     }
   ]

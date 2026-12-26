@@ -1,8 +1,10 @@
-﻿// 第180轮产品评审：唯一会话且它在等我时，不能因为「只剩自己」就把整块看板藏掉。
+// 第180轮产品评审：唯一会话且它在等我时，不能因为「只剩自己」就把整块看板藏掉。
 // 以前 others===0 && !keepAlive 直接 return null，用户连「有一个会话在等我」都看不到。
 import { startServer, launch, openBoard } from './harness.mjs'
 
-const PORT = 9013
+// R255：原端口 9013 在本机被华硕奥创的 ArmourySocketServer.exe 常驻占用（EADDRINUSE），
+// 与 run-loader 同因；挪到无人使用的 9240，port-map 仍静态校验两两不交。
+const PORT = 9240
 let failed = 0
 const check = (name, ok, detail) => { if (!ok) failed += 1; console.log((ok ? '✓' : '✗') + ' ' + name + (detail ? ' — ' + detail : '')) }
 

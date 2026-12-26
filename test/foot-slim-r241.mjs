@@ -6,7 +6,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { startServer, launch, openBoard, contextMenu } from './harness.mjs'
+import { startServer, launch, openBoard, contextMenu, expandMenuMore } from './harness.mjs'
 
 const PORT = Number(process.env.R241_PORT || 9347)
 const SHOT_DIR = process.env.R241_SHOTS || path.join(process.env.TEMP || process.env.TMP || '.', 'r241-shots')
@@ -118,8 +118,10 @@ try {
       const cs = getComputedStyle(el)
       const dot = el.querySelector('i')
       const dcs = dot ? getComputedStyle(dot) : null
+      const shortEl = el.querySelector('[data-r241-short]')
       return { k: el.getAttribute('data-r241-k'), text: el.textContent.trim(), title: el.title,
         dotBg: dcs ? dcs.backgroundColor : null, dotW: dcs ? dcs.width : null,
+        shortText: shortEl ? shortEl.textContent.trim() : null, shortColor: shortEl ? getComputedStyle(shortEl).color : null,
         fontSize: cs.fontSize }
     }) : []
     const visibleToggle = segBtns.find((b) => b.getClientRects().length > 0) || null
@@ -128,6 +130,9 @@ try {
     let rules = -1
     try { rules = sheet ? sheet.cssRules.length : -1 } catch (_) {}
     const infinite = [...document.querySelectorAll('.dsh-pitwall-card *')].filter((el) => {
+      // R257：默认 lite 档保留在跑点主环（::before）+ 中心核（>i，dotcore 无限）——要的「还在动」信号；
+      // 这里只数除在跑点之外的无限循环动画（装饰/呼吸类仍不许常驻）。
+      if (el.closest && el.closest('.dsh-pitwall-dot[data-run="1"]') !== null) return false
       const a = getComputedStyle(el).animationName
       return a && a !== 'none' && /infinite/.test(getComputedStyle(el).animationIterationCount)
     }).map((el) => el.className)
@@ -135,7 +140,8 @@ try {
     const fr = foot ? foot.getBoundingClientRect() : null
     const cr = card ? card.getBoundingClientRect() : null
     return {
-      cap: cap ? { text: cap.textContent.trim(), h: +cap.getBoundingClientRect().height.toFixed(1), w: +cap.getBoundingClientRect().width.toFixed(1) } : null,
+      // R255：用布局尺寸（offset*）而不是 getBoundingClientRect —— 后者会把入场动画的 transform:scale(.955) 算进去（104×32 → 99.3×30.6）
+      cap: cap ? { text: cap.textContent.trim(), h: cap.offsetHeight, w: cap.offsetWidth } : null,
       mode: card ? card.getAttribute('data-mode') : null,
       cardH: cr ? +cr.height.toFixed(1) : null,
       cardW: cr ? Math.round(cr.width) : null,
@@ -238,6 +244,9 @@ try {
     let rules = -1
     try { rules = sheet ? sheet.cssRules.length : -1 } catch (_) {}
     const infinite = [...document.querySelectorAll('.dsh-pitwall-card *')].filter((el) => {
+      // R257：默认 lite 档保留在跑点主环（::before）+ 中心核（>i，dotcore 无限）——要的「还在动」信号；
+      // 这里只数除在跑点之外的无限循环动画（装饰/呼吸类仍不许常驻）。
+      if (el.closest && el.closest('.dsh-pitwall-dot[data-run="1"]') !== null) return false
       const a = getComputedStyle(el).animationName
       return a && a !== 'none' && /infinite/.test(getComputedStyle(el).animationIterationCount)
     }).map((el) => el.className)
@@ -254,12 +263,14 @@ try {
     s.footJump === null && !s.footText.includes('定位当前')
       && pageErrors.length === 0,
     JSON.stringify({ footJump: s.footJump, footText: s.footText }))
-  check('6 窄版底栏有紧凑状态计数（在跑/等我/失败对应数字与语义色点，非全称）',
+  // R255：圆点并入语义色单字（跑/等/败），去掉「·」分隔；仍须三态齐全、数字在、语义色不同、非全称。
+  check('6 窄版底栏有紧凑状态计数（语义色单字 跑/等/败 + 数字，三态各异色，非全称）',
     s.statusParts.length === 3
       && s.statusParts.map((p) => p.k).join(',') === 'run,wait,fail'
-      && s.statusText === '1跑·1等·1败'
-      && s.statusParts.every((p) => p.dotBg && p.dotBg !== 'rgba(0, 0, 0, 0)' && p.dotW === '5px')
-      && !s.footText.includes('在跑') && !s.footText.includes('待处理') && !s.footText.includes('失败'),
+      && s.statusText === '跑1等1败1'
+      && s.statusParts.every((p) => p.shortText && p.shortText.length === 1 && p.shortColor && p.shortColor !== 'rgba(0, 0, 0, 0)' && /\d/.test(p.text))
+      && new Set(s.statusParts.map((p) => p.shortColor)).size === 3
+      && !s.footText.includes('待处理') && !s.footText.includes('失败'),
     JSON.stringify({ statusText: s.statusText, parts: s.statusParts, footText: s.footText }))
   check('7 紧凑状态计数读屏给全称 aria-label',
     s.statusAria !== null && s.statusAria.includes('在跑') && s.statusAria.includes('待处理') && s.statusAria.includes('失败'),
@@ -321,8 +332,10 @@ try {
   // ── 5. 菜单 / 双击复位 / 拖动 / 满宽定位当前 ─────────────────────────────────────
   await contextMenu(page.locator('.dsh-pitwall-foot').first(), { timeout: 4000 })
   await page.waitForTimeout(350)
+  // R262：窄版菜单默认折叠低频项，测「菜单仍完整」前先展开「更多…」
+  await expandMenuMore(page)
   let m = await menuRect()
-  check('16 窄版底栏右键菜单仍完整、向上弹且整体在视口内',
+  check('16 窄版底栏右键菜单展开「更多…」后仍完整、向上弹且整体在视口内',
     m !== null && m.top >= 7 && m.bottom <= m.vh - 7 && m.left >= 7 && m.right <= m.vw - 7
       && m.top < m.footTop && m.corners === 4 && m.refresh === 1 && m.width === 1
       && m.manage && m.skin && m.archived && m.trash,
@@ -339,14 +352,16 @@ try {
   const beforeDrag = await page.evaluate(() => {
     const f = document.querySelector('.dsh-pitwall-foot').getBoundingClientRect()
     const n = document.querySelector('.dsh-pitwall-card').getBoundingClientRect()
-    const cands = [[f.right - 10, f.top + 2], [f.right - 16, f.top + 2], [f.left + 30, f.top + 2], [f.left + 6, f.top + 2]]
-    for (const [x, y] of cands) {
-      const hit = document.elementFromPoint(x, y)
-      const cls = hit ? String(hit.className || '') : ''
-      if (cls.indexOf('dsh-pitwall-foot') >= 0) return { x, y, hit: cls, left: Math.round(n.left), top: Math.round(n.top), side: JSON.parse(localStorage.getItem('dsh-pitwall:dock') || '{}').side }
+    // R261：计数按钮与范围微标都有了命中扩展层（上下/左右各多出几 px），原来写死的几个取样点现在落在按钮上。
+    // 拖动必须从 footer 本体开始 —— 扫一遍底栏中线，找第一个 elementFromPoint 就是 footer 的 x（runbar 与范围微标之间的 auto 空白等）。
+    const footEl = document.querySelector('.dsh-pitwall-foot')
+    let pick = null
+    for (let x = Math.ceil(f.left + 1); x <= f.right - 1; x += 1) {
+      const hit = document.elementFromPoint(x, f.top + f.height / 2)
+      if (hit === footEl) { pick = { x, y: f.top + f.height / 2, hit: 'dsh-pitwall-foot' }; break }
     }
-    const hit = document.elementFromPoint(f.right - 3, f.top + 2)
-    return { x: f.right - 3, y: f.top + 2, hit: hit ? String(hit.className || hit.tagName) : null, f: { left: f.left, right: f.right, top: f.top, bottom: f.bottom }, side: JSON.parse(localStorage.getItem('dsh-pitwall:dock') || '{}').side }
+    if (pick === null) pick = { x: f.right - 2, y: f.top + f.height / 2, hit: null }
+    return { x: pick.x, y: pick.y, hit: pick.hit, f: { left: f.left, right: f.right, top: f.top, bottom: f.bottom }, left: Math.round(n.left), top: Math.round(n.top), side: JSON.parse(localStorage.getItem('dsh-pitwall:dock') || '{}').side }
   })
   await page.mouse.move(beforeDrag.x, beforeDrag.y)
   await page.mouse.down()
