@@ -2971,9 +2971,11 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
           : h('span', { className: PREFIX + '-ctx', 'data-level': level, title: t('ctxLabel') + ' ' + Math.round(ratio * 100) + '%', }, h('i', { className: PREFIX + '-ctxring', style: { '--p': String(Math.round(ratio * 100)) }, 'aria-hidden': 'true', }), Math.round(ratio * 100) + '%'), )
     }
     // R239：窄版专属 CompactRow —— 与满宽 Row 完全不同的一套元素清单，
-    // 不引入新 hook（R232 静态守卫），不挂任何满宽特效层，完整信息留给 title / aria-label / 右键菜单。
+    // 不引入新 hook（R232 静态守卫），完整信息留给 title / aria-label / 右键菜单。
+    // R265：窄版补回状态动效层（达成 / 未读循环 / 在跑光束 / 结算），复用满宽同一套
+    // 触发条件与 DOM；fx=off 仍全停，lite 档按既有 CSS 只保留允许的动画，行高/布局不变。
     function CompactRow(props) {
-      const { row, t, onOpen, tabIndex, registerRow, narrow, compactW, compactRow } = props
+      const { row, t, onOpen, tabIndex, registerRow, narrow, compactW, compactRow, fx, beam, loopFx } = props
       const state = row.state !== undefined && row.state !== null ? row.state : null
       const prov = providerOf(state)
       const pi = row.status !== undefined && row.status !== null ? row.status.pendingInteraction : undefined
@@ -2987,6 +2989,20 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
         ? waitAgeLabel(_waitMsForAge) : ''
       const waitedLong = (eff === 'wait' || eff === 'fail') && _waitMsForAge >= 30 * 60000
       const doneUnread = eff === 'done' && row.unread === true
+      const compactDoneFresh = eff === 'done' && row.waitMs <= 90000 && fx !== 'off'
+      const compactSettleTokens = (() => { if (state === null || state.last === undefined || state.last === null) return 0
+        const b = state.last.buckets
+        if (b === null || b === undefined) return 0
+        const sum = (b.uncachedInputTokens || 0) + (b.outputTokens || 0) + (b.cacheReadTokens || 0) + (b.cacheWriteTokens || 0)
+        return sum > 0 ? sum : 0
+      })()
+      const compactSettleFresh = eff === 'done' && row.waitMs <= 90000 && compactSettleTokens > 0
+      const compactSettleTotal = state !== null && state !== undefined && typeof state.total === 'number' ? state.total : 0
+      const compactSettleShare = compactSettleTotal > compactSettleTokens && compactSettleTokens > 0
+        ? Math.round((compactSettleTokens / compactSettleTotal) * 100)
+        : 0
+      const compactShowSettle = compactSettleFresh
+      const compactSettleInUltra = compactSettleFresh && compactDoneFresh
       const total = state !== null ? state.total : 0
       const spd = state !== null && Number.isFinite(state.spd) ? state.spd : 2
       const ratio = state !== null ? ctxRatio(state) : null
@@ -3116,7 +3132,7 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
         rowStyle.borderLeftColor = wsColor.color
       }
       return h('div', { className: PREFIX + '-row', style: rowStyle, ref: (el) => { if (typeof registerRow === 'function') registerRow(row.id, el)
-          }, 'data-cur': row.isCurrent ? '1' : undefined, 'data-rowid': row.id, 'data-phase': eff, 'data-spd': eff === 'run' ? String(spd) : undefined, 'data-fail': eff === 'fail' ? '1' : undefined, 'data-done': eff === 'done' ? '1' : undefined, 'data-waited': waitedLong ? '1' : undefined, 'data-stall': activity.kind === 'stalled' ? '1' : undefined, 'data-compact': isB ? '1' : undefined, 'data-kids': kidsTotal > 0 ? '1' : undefined, 'data-narrow': narrow === true ? '1' : undefined, 'data-compact-w': compactW === true ? '1' : undefined, role: 'listitem', tabIndex: tabIndex, 'aria-label': label, 'aria-current': row.isCurrent ? 'true' : undefined, title: detailText, onClick: () => onOpen(row.id), onFocus: () => { if (typeof props.onFocus === 'function') props.onFocus(row.id) }, onContextMenu: (event) => { event.preventDefault()
+          }, 'data-cur': row.isCurrent ? '1' : undefined, 'data-rowid': row.id, 'data-phase': eff, 'data-spd': eff === 'run' ? String(spd) : undefined, 'data-fail': eff === 'fail' ? '1' : undefined, 'data-done': eff === 'done' ? '1' : undefined, 'data-fresh': compactDoneFresh ? '1' : undefined, 'data-waited': waitedLong ? '1' : undefined, 'data-stall': activity.kind === 'stalled' ? '1' : undefined, 'data-compact': isB ? '1' : undefined, 'data-kids': kidsTotal > 0 ? '1' : undefined, 'data-narrow': narrow === true ? '1' : undefined, 'data-compact-w': compactW === true ? '1' : undefined, 'data-settle': compactShowSettle ? '1' : undefined, role: 'listitem', tabIndex: tabIndex, 'aria-label': label, 'aria-current': row.isCurrent ? 'true' : undefined, title: detailText, onClick: () => onOpen(row.id), onFocus: () => { if (typeof props.onFocus === 'function') props.onFocus(row.id) }, onContextMenu: (event) => { event.preventDefault()
             event.stopPropagation()
             if (typeof props.onMenu === 'function') props.onMenu(row, event, detailText)
           }, onKeyDown: (event) => { if (event.target !== event.currentTarget) return
@@ -3129,7 +3145,17 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
             }
           }, }, ...(doneUnread
           ? [h('span', { className: 'bio-unread', 'data-hot': props.unread === true ? '1' : undefined, 'aria-hidden': 'true', key: 'sk-unread' })]
-          : []), h('span', { className: PREFIX + '-sbar', 'aria-hidden': 'true' }), h('span', { className: PREFIX + '-dot', style: eff === 'run' ? undefined : { background: DOT[eff] }, 'data-run': eff === 'run' ? '1' : undefined, 'data-ping': eff === 'wait' ? '1' : undefined, 'data-fail': eff === 'fail' ? '1' : undefined, 'data-done': eff === 'done' ? '1' : undefined, }, eff === 'run' ? h('i', { 'aria-hidden': 'true' }) : null), h(ProviderIcon, { provider: prov, rail: false }), h('span', { className: PREFIX + '-txt' }, h('span', { className: PREFIX + '-ttlrow' }, h('span', { className: PREFIX + '-ttl' }, highlightTitle(row.title, row.hlKey, PREFIX)), isB && row.time !== ''
+          : []), ...(eff === 'done' && doneUnread && !compactDoneFresh && loopFx === true
+            ? [h('span', { className: 'bio-burst bio-burst-loop', 'aria-hidden': 'true', key: 'sk-burst-loop' }, h('i', { className: 'b-splash' }), h('i', { className: 'b-wave' }), h('i', { className: 'b-wave b-wave-2' }), h('i', { className: 'b-wave b-wave-3' }), h('i', { className: 'b-whale' }, h('svg', { viewBox: '0 0 26 17', width: '26', height: '17', 'aria-hidden': 'true' }, h('path', { className: 'w-body', d: 'M4.6 14.2C4.6 8.4 8.9 4.1 14.6 4.1c4.9 0 8.1 2.6 9.4 6.2.5 1.5-.3 2.6-1.8 2.6-5.1 0-12.4.5-16.2 1.5-.9.2-1.4-.1-1.4-1.2z' }), h('path', { className: 'w-tail', d: 'M5.1 13.2 1.1 9.4l.9 5.5 3.1-1.7z' }), h('path', { className: 'w-fin', d: 'M13.2 13.1c1.2 1.6 3 2.4 4.9 2.3-1.2 1.2-3.2 1.4-4.6.4-.6-.4-.9-1-.9-1.7 0-.4.2-.7.6-1z' }), h('circle', { className: 'w-eye', cx: '19.2', cy: '8.2', r: '1.05' }))))]
+            : []), ...(eff === 'run' && beam === true
+          ? [h('span', { className: 'bio-rowbeam', 'aria-hidden': 'true', key: 'sk-beam' }, h('i'))]
+          : []), ...(eff === 'done' && compactDoneFresh
+          ? [h('span', { className: 'bio-clear', 'aria-hidden': 'true', key: 'sk-clear' }, h('i')), h('span', { className: 'bio-ultra', 'aria-hidden': 'true', key: 'sk-ultra', 'data-settle-on': compactShowSettle ? '1' : undefined, }, h('i', { className: 'u-flash' }), h('i', { className: 'u-rays' }), h('i', { className: 'u-ring' }), h('i', { className: 'u-ring r2' }), h('i', { className: 'u-bar' }), h('i', { className: 'u-neon' }), h('i', { className: 'u-stamp' }), compactSettleInUltra
+                  ? h('span', { className: 'bio-settle' }, h('b', null, '+' + formatTokens(compactSettleTokens)), h('i', null, t('tokens')), compactSettleShare > 0 ? h('span', { className: 'bio-settle-s' }, '· ' + compactSettleShare + '%') : null)
+                  : null), h('span', { className: 'bio-burst', 'aria-hidden': 'true', key: 'sk-burst' }, h('i', { className: 'b-splash' }), h('i', { className: 'b-wave' }), h('i', { className: 'b-wave b-wave-2' }), h('i', { className: 'b-wave b-wave-3' }), h('i', { className: 'b-whale' }, h('svg', { viewBox: '0 0 26 17', width: '26', height: '17', 'aria-hidden': 'true' }, h('path', { className: 'w-body', d: 'M4.6 14.2C4.6 8.4 8.9 4.1 14.6 4.1c4.9 0 8.1 2.6 9.4 6.2.5 1.5-.3 2.6-1.8 2.6-5.1 0-12.4.5-16.2 1.5-.9.2-1.4-.1-1.4-1.2z' }), h('path', { className: 'w-tail', d: 'M5.1 13.2 1.1 9.4l.9 5.5 3.1-1.7z' }), h('path', { className: 'w-fin', d: 'M13.2 13.1c1.2 1.6 3 2.4 4.9 2.3-1.2 1.2-3.2 1.4-4.6.4-.6-.4-.9-1-.9-1.7 0-.4.2-.7.6-1z' }), h('circle', { className: 'w-eye', cx: '19.2', cy: '8.2', r: '1.05' }))), h('i', { className: 'b-star' })), ]
+          : []), compactSettleFresh && fx !== 'full'
+          ? h('span', { className: 'bio-settle bio-settle-lite' }, h('b', null, '+' + formatTokens(compactSettleTokens)), h('i', null, t('tokens')), compactSettleShare > 0 ? h('span', { className: 'bio-settle-s' }, '· ' + compactSettleShare + '%') : null)
+          : null, h('span', { className: PREFIX + '-sbar', 'aria-hidden': 'true' }), h('span', { className: PREFIX + '-dot', style: eff === 'run' ? undefined : { background: DOT[eff] }, 'data-run': eff === 'run' ? '1' : undefined, 'data-ping': eff === 'wait' ? '1' : undefined, 'data-fail': eff === 'fail' ? '1' : undefined, 'data-done': eff === 'done' ? '1' : undefined, 'data-fresh': compactDoneFresh ? '1' : undefined, }, eff === 'run' ? h('i', { 'aria-hidden': 'true' }) : null), h(ProviderIcon, { provider: prov, rail: false }), h('span', { className: PREFIX + '-txt' }, h('span', { className: PREFIX + '-ttlrow' }, h('span', { className: PREFIX + '-ttl' }, highlightTitle(row.title, row.hlKey, PREFIX)), isB && row.time !== ''
             ? h('span', { className: PREFIX + '-time', key: 'sk-time', title: t('timeTip') + ' ' + new Date(row.at).toLocaleString('zh-CN', { hour12: false }) }, row.time)
             : null, !isB && wsShort !== ''
             ? h('span', { className: 'dsh-pitwall-wslabel', key: 'sk-wslabel', 'data-ws-tag': '1', title: wsName, style: { position: 'absolute', top: '2px', right: '0px', zIndex: '2', fontSize: '8px', lineHeight: '11px', fontWeight: '500', letterSpacing: '.02em', color: 'color-mix(in srgb, var(--dsw-alias-label-primary,#222) 46%, ' + wsAccent + ' 54%)', background: 'color-mix(in srgb, var(--dsw-alias-card-fill,#fff) 76%, ' + wsAccent + ' 24%)', opacity: '.92', border: '0', borderRadius: '4px', padding: '1px 4px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '64px', pointerEvents: 'none', boxShadow: 'inset 0 0 0 1px color-mix(in srgb, ' + wsAccent + ' 40%, transparent), 0 1px 2px rgba(0,0,0,.22)' } }, wsShort)

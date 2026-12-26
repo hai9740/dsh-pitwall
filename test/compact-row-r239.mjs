@@ -62,8 +62,7 @@ const stateSessions = {
 const FORBIDDEN = [
   '.dsh-pitwall-tok', '.dsh-pitwall-spk', '.dsh-pitwall-ctx', '.dsh-pitwall-avatar',
   '.dsh-pitwall-kidbtn', '.dsh-pitwall-ptag', '.dsh-pitwall-ans', '.dsh-pitwall-stop',
-  '.dsh-pitwall-wage', '.bio-ultra',
-  '.bio-burst', '.bio-rowbeam', '.bio-waite', '.bio-clear', '.bio-settle', '.bio-burst-loop',
+  '.dsh-pitwall-wage', '.bio-waite',
 ]
 const HEADER_FORBIDDEN = ['.dsh-pitwall-pv', '.dsh-pitwall-rf', '.dsh-pitwall-dock', '.dsh-pitwall-w', '.dsh-pitwall-x', '.dsh-pitwall-grip']
 
@@ -112,8 +111,7 @@ try {
     const FORBIDDEN = [
       '.dsh-pitwall-tok', '.dsh-pitwall-spk', '.dsh-pitwall-ctx', '.dsh-pitwall-avatar',
       '.dsh-pitwall-kidbtn', '.dsh-pitwall-ptag', '.dsh-pitwall-ans', '.dsh-pitwall-stop',
-      '.dsh-pitwall-wage', '.bio-ultra',
-      '.bio-burst', '.bio-rowbeam', '.bio-waite', '.bio-clear', '.bio-settle', '.bio-burst-loop',
+      '.dsh-pitwall-wage', '.bio-waite',
     ]
     const HEADER_FORBIDDEN = ['.dsh-pitwall-pv', '.dsh-pitwall-rf', '.dsh-pitwall-dock', '.dsh-pitwall-w', '.dsh-pitwall-x', '.dsh-pitwall-grip']
     const card = document.querySelector('.dsh-pitwall-card')
@@ -129,6 +127,8 @@ try {
       // R257：默认 lite 档保留在跑点主环（::before）+ 中心核（>i，dotcore 无限）——要的「还在动」信号；
       // 这里只数除在跑点之外的无限循环动画（装饰/呼吸类仍不许常驻）。
       if (el.closest && el.closest('.dsh-pitwall-dot[data-run="1"]') !== null) return false
+      // R265：窄版补回未读循环层后，lite 档由 CSS display:none 关闭；隐藏节点不产生实际动画，不计入。
+      if (el.getClientRects().length === 0) return false
       const a = getComputedStyle(el).animationName
       return a && a !== 'none' && /infinite/.test(getComputedStyle(el).animationIterationCount)
     }).map((el) => el.className)
@@ -240,7 +240,7 @@ try {
   check('8 A 层 done 未读保留静态 bio-unread 星点、副行留空不撑高',
     doneRow.hasUnread && (doneRow.subText === null || doneRow.subText === '') && doneRow.h < 46,
     JSON.stringify({ unread: doneRow.hasUnread, sub: doneRow.subText, h: doneRow.h }))
-  check('9 A 层不渲染满宽元素与特效层，并恢复显示 12px ProviderIcon（R245）',
+  check('9 A 层不渲染满宽元素（R265 起状态动效层按需恢复），并恢复显示 12px ProviderIcon（R245）',
     [waitRow, failRow, runRow, doneRow].every((r) => r && r.forbidden.length === 0 && !r.timeText
       && r.icon !== null && r.icon.w === 12 && r.icon.h === 12 && r.icon.naturalW > 0),
     JSON.stringify([waitRow, failRow, runRow, doneRow].map((r) => r && r.icon)))
@@ -259,7 +259,7 @@ try {
     [b12, b59].every((r) => r && r.compact === '1' && r.hasDot && r.ttlText !== ''
       && r.timeText !== '' && r.subDisplay === 'none' && (r.subText === '' || r.subText === null) && r.h < 24),
     JSON.stringify([b12, b59].map((r) => r && { id: r.id, h: r.h, time: r.timeText, sub: r.subText, display: r.subDisplay })))
-  check('13 B 层不渲染任何副标题内容、满宽元素或特效层，有来源的行恢复显示 10px ProviderIcon（R245）',
+  check('13 B 层不渲染任何副标题内容与满宽元素（R265 起状态动效层按需恢复），有来源的行恢复显示 10px ProviderIcon（R245）',
     [b12, b59].every((r) => r.forbidden.length === 0
       && (r.id === 'B_12'
         ? (r.icon !== null && r.icon.w === 10 && r.icon.h === 10 && r.icon.naturalW > 0)
