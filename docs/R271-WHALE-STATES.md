@@ -18,11 +18,10 @@
      一次性 clear/ultra/burst 层，loop 节点因同 key 被 React 保留、动画不重挂不中断 → 切换无跳变/不中断。
   3. 行上同时挂 `data-loop="1"`；CSS 在 `[data-loop="1"]` 时隐藏一次性 `.bio-burst:not(.bio-burst-loop) .b-whale`，
      避免开场两只鲸鱼叠加（一次性层的 wave/splash/star 仍保留）。
-  4. 循环 keyframes `bio-whale-loop` / `bio-whale-loop-narrow` 重写为**整周期可见**的水面起伏：
-     0% 在水面（opacity .6、下沉）→ 22% 跃起最高（opacity 1，translateY -15）→ 46% 侧落（+4）→ 58% 沉到水面下（.7，+10）
-     → 84% 再次跃起（1，-12）→ 100% 回到起点；3.6s `linear infinite`。只动 transform / opacity。
-     （原 keyframes 只有 33% 时间可见、00%–33% 之外完全透明；现在每个采样点（含 t=0/1.2/2.4/3.6/4.8s）
-     都能看到鲸鱼且位置/透明度在变，证明是周期循环而非一次性。）
+  4. 循环 keyframes `bio-whale-loop` / `bio-whale-loop-narrow`：**R273 起恢复为 R271 之前的原版**
+     （0–3% 淡入 → 14/24/30% 跃起、侧落 → 33% 淡出 → 100% 回到起点等待下一轮；3.6s `linear infinite`）。
+     R271 曾改成整周期可见的左右来回起伏，但实际观感「左右横跳不正常」，先生要求「达成动画中的鱼用原来那个」，
+     故只还原这两条 keyframes；lite 可见、loop 与一次性并行、wait/fail 鲸鱼均保留。详见 `docs/R273-WHALE-LOOP.md`。
   5. 循环的 wave/splash 动画保持原 3.6s 循环（无延迟）；一次性 burst 的其余层原样保留。
 
 ## ② wait：跃起后被暂停（悬停）

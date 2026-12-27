@@ -27,6 +27,10 @@ const SRC = fs.readFileSync(path.join(here, '..', 'client.js'), 'utf8')
 check('R218 doneFresh 判据从 fx===full 改为 fx!==off（lite 档也激发、off 档仍不激发）',
   SRC.includes("const doneFresh = eff === 'done' && row.waitMs <= 90000 && fx !== 'off'") &&
   !SRC.includes("const doneFresh = eff === 'done' && row.waitMs <= 90000 && fx === 'full'"))
+check('R273 达成鲸鱼循环用回 R271 之前的单向跃起关键帧（不是左右横跳）',
+  SRC.includes('@keyframes bio-whale-loop{0%{opacity:0;transform:translate(206px,11px) rotate(-20deg) scale(.78)} 3%{opacity:1}') &&
+  SRC.includes('@keyframes bio-whale-loop-narrow{0%{opacity:0;transform:translate(148px,8px) rotate(-18deg) scale(.74)} 3%{opacity:1}') &&
+  !SRC.includes('translate(224px,-6px)') && !SRC.includes('translate(166px,-6px)'))
 
 const now = Date.now()
 const ids = ['d0', 'd1', 'd2']

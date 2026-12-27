@@ -349,7 +349,7 @@ node tools\test-all.mjs            全量测试（条数以 test/last-run.json �
 | `compact-focus-r230` | 24 | ✅ | R230 窄版聚焦两层（先生）：A 类 run/wait/fail/done(原版未读) 完整行带副标题在前，B 类 1 小时内动态(含59分边界/不含61分)紧凑单行在后且满宽不误伤；隐藏 filter 不干扰、A空B有出B列表、两层皆空精简安静态≤175px、超视口封顶内滚、切回满宽不受影响 |
 | `perf-r216` | 15 | ✅ | R216 整页重算降本：摘掉误注入运行时的皮肤预览页 CSS（106 条，含 html,body / h2 / * 全局污染；1048→943 条规则）＋ box-sizing 只作用本插件节点/菜单；idle 类从 <html> 改挂 .dsh-pitwall-node（静置/唤醒不再触发整页重算） |
 | `perf-r217` | 10 | ✅ | R217 满宽列表紧凑行 content-visibility:auto（离屏跳过样式/布局）：fallback 用内容盒 15.6 / 18（带 kidbtn）精确对齐 19.6 / 22 行高；开/关 CV scrollHeight 一致、80 行仍在 DOM；实测活宿主整页重算 224.5→132ms |
-| `achieve-lite-r218` | 6 | ✅ | 达成动画在 lite 档也激发（先生反馈不激发）：doneFresh 判据 fx===full→fx!==off；刚完成会话渲染 ultra/burst 且动画 running>0，90 秒窗口正确，off 档仍不激发、无限循环动画仍关 |
+| `achieve-lite-r218` | 7 | ✅ | 达成动画在 lite 档也激发（先生反馈不激发）：doneFresh 判据 fx===full→fx!==off；刚完成会话渲染 ultra/burst 且动画 running>0，90 秒窗口正确，off 档仍不激发、无限循环动画仍关 |
 | `time-label-r219` | 12 | ✅ | R219 看板行补「默认会话列表那种时间」：token 后 .dsh-pitwall-time 相对时间（刚刚/5 分钟前/2 小时前/3 天前），悬停 title 给精确时间；紧凑行也有、不撑高行；aria-label 不重复喊 |
 | `idle-active-r220` | 11 | ✅ | R220 有活跃会话（在跑/等我/失败）时不做静置休眠：activeNow=chipCounts.run+wait+fail>0 时到点再等；活跃一出现立刻醒（依赖 activeNow 重跑 idle effect）；活跃结束照常 600ms 后休眠 |
 | `done-clear-r222` | 18 | ✅ | R222 一键已完成：已达成组头后 1 个原生 button（aria-label/title）→ 一次 ack 整个 done 组（doneAck+unread 清），3 条 done→idle、bio-burst-loop 3→0；4 秒可撤销；不触折叠；只 1 个 DOM 不多挂每行 |
@@ -391,7 +391,7 @@ node tools\test-all.mjs            全量测试（条数以 test/last-run.json �
 | `compact-anim-r265` | 16 | ✅ | R265/R266 窄版 CompactRow 补回状态动效层（先生：「窄版也需要达成动画，以及其他状态的动画」）：与满宽 Row 共用触发条件与 DOM——达成行 data-fresh + bio-clear/bio-ultra/bio-burst；未读 done 行 bio-burst-loop；在跑行 bio-rowbeam；wait pixel-fill 与 fail failflash 既有 CSS 保留；R266 起窄版结算文字只用既有 bio-settle-in 短时显示 2.4 秒后淡出、off 不显示，避免压住长标题；lite 默认档一次性达成仍演出、循环/光束按既有 display:none；off 不渲染不播放；0 新 CSS/0 新 hook，行高/0 溢出不变，独占端口 9517 |
 | `rail-tick-r267` | 7 | ✅ | R267 rail 折叠态不再每 30 秒重渲染隐藏卡片（性能复核：240 会话 rail 30s tick 实测约 147ms 长任务）：rail 只排本地午夜 tick（doneToday/今天圆点跨日），悬停/聚焦预览补一次 tick，非 rail 仍保留 30s tick；0 新 CSS/0 新 hook；R267 专项 7 条（端口 9547） |
 
-合计 **160 组 / 2470 条断言**，跑于 2026-12-27T13:59:10.110Z。
+合计 **160 组 / 2471 条断言**，跑于 2026-12-27T15:39:53.356Z。
 <!-- TESTTABLE:END -->
 
 ## 十、任务达成有几层（第 230 轮，先生问的）
