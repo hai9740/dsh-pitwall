@@ -246,8 +246,8 @@ const CASES = [
     // R274：完成态 = 静态 SVG（齿边印章 + 金✓），fresh 的印章光环只能播一次；
     // 若把它改成 infinite，就会变回「那台不重绘的机器上永远看不见/一直闪」的老问题。
     name: '完成态光环是一次性（不挂常驻循环）',
-    from: '${PREFIX}-ico-burst .72s cubic-bezier(.16,1,.3,1) 1 both;will-change:transform,opacity}',
-    to: '${PREFIX}-ico-burst .72s cubic-bezier(.16,1,.3,1) 1 infinite;will-change:transform,opacity}',
+    from: '${PREFIX}-ico-burst .74s cubic-bezier(.16,1,.3,1) 1 both;will-change:transform,opacity}',
+    to: '${PREFIX}-ico-burst .74s cubic-bezier(.16,1,.3,1) 1 infinite;will-change:transform,opacity}',
     test: SMOKE,
   },
   {
