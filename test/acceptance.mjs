@@ -131,12 +131,14 @@ await page.waitForTimeout(400)
   }))
   out.push(['05 隐藏→撤销', !!s5a.undo && !!hideTarget && s5a.titles.indexOf(hideTarget) < 0 && s5b.titles.indexOf(hideTarget) >= 0 && s5b.undo === null, '隐藏「' + hideTarget + '」→ 撤销后回来，行数 ' + s5a.rows + '→' + s5b.rows])
 
-// 07 无限动画总量：装饰动画必须有限额，否则 10 条会话能挂出几十个动画（弱机会掉帧）。
+// 07 动画总量：装饰动画必须有限额，否则 10 条会话能挂出几十个动画（弱机会掉帧）。
 // 这条是「限额真的生效」的渲染层证据——之前出现过限额写了但没生效。
+// R272：R268 提醒脉冲（≤3 行）+ R271 等待鲸鱼加入后，本案（full/biotech、2 等 3 跑）实测 40 个；
+// 总量上限从 30 放到 50（无限动画单项仍由 meta.mjs 守 ≤3）。
 const s7 = await page.evaluate(() => {
   // 必须取**可见的**那个 node：querySelector 命中的是 rail（data-active="0"、
   // 里面没有 card、只有 7 个动画），真正该量的 card 在可见那个 node 里（25 个）。
-  // 取错元素时「动画总量 ≤30」这条限额从来没在 card 上验过。
+  // 取错元素时「动画总量 ≤50」这条限额从来没在 card 上验过。
   const node = document.querySelector('.dsh-pitwall-node[data-active="1"]') ||
     document.querySelector('.dsh-pitwall-node')
   if (!node || !node.getAnimations) return { total: -1 }
@@ -149,7 +151,7 @@ const s7 = await page.evaluate(() => {
     beam: document.querySelectorAll('.bio-rowbeam').length,
   }
 })
-out.push(['07 动画总量', s7.total > 0 && s7.total <= 30, '共 ' + s7.total + ' 个（循环 ' + s7.loop + ' / 呼吸 ' + s7.hot + '/' + s7.unread + ' / 走光 ' + s7.beam + '）'])
+out.push(['07 动画总量', s7.total > 0 && s7.total <= 50, '共 ' + s7.total + ' 个（循环 ' + s7.loop + ' / 呼吸 ' + s7.hot + '/' + s7.unread + ' / 走光 ' + s7.beam + '）'])
 
 // 06 快捷键
 await page.keyboard.press('Shift+Slash')

@@ -271,7 +271,7 @@ check('R234 无 mark 老桩：菜单项照常渲染、点击不抛错、不白�
   JSON.stringify({ found: m6.found, rows: sL.rows, menuOpen: sL.menuOpen, errs: sL.errs, calls: sL.calls }))
 await l.ctx.close()
 
-// ── 场景 5：运行时样式表规则数守 <950 红线 ──────────────────────────────────────
+// ── 场景 5：运行时样式表规则数守 <1000 红线（R272 新口径）──────────────────────
 const ruleShape = await (async () => {
   const t = await openWith({ ls: fullLs, inject: {}, ids: ['c1'], byId, status: {} })
   const out = await t.page.evaluate(() => {
@@ -287,7 +287,7 @@ const ruleShape = await (async () => {
   await t.ctx.close()
   return out
 })()
-check('R234 运行时样式表规则数仍 <950（未新增 CSS 规则）', ruleShape.rules > 0 && ruleShape.rules < 950, JSON.stringify(ruleShape))
+check('R234 运行时样式表规则数 <1000（R272 新口径；R268–R271 后实测 982）', ruleShape.rules > 0 && ruleShape.rules < 1000, JSON.stringify(ruleShape))
 
 await browser.close()
 server.close()

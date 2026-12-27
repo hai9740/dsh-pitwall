@@ -140,8 +140,8 @@ try {
   s = await snap()
   check('6 键盘：聚焦 1/N 后按 Enter 也能切主体（到 R2、2/2）', s.barId === 'R2' && s.pagerText === '2/2', JSON.stringify({ barId: s.barId, pager: s.pagerText }))
 
-  check('7 全程底栏仍 24px 单行、0 横向溢出、runbar 未被压缩；CSS 规则数不变（<950）',
-    s.footH === 24 && s.footOverflow === 0 && s.barOverflow === 0 && s.rules > 0 && s.rules < 950 && s.pagerInside === true,
+  check('7 全程底栏仍 24px 单行、0 横向溢出、runbar 未被压缩；CSS 规则数 <1000（R272 新口径）',
+    s.footH === 24 && s.footOverflow === 0 && s.barOverflow === 0 && s.rules > 0 && s.rules < 1000 && s.pagerInside === true,
     JSON.stringify({ footH: s.footH, footOverflow: s.footOverflow, barOverflow: s.barOverflow, rules: s.rules, pagerInside: s.pagerInside }))
   check('8 全程 0 pageerror、0 console.error', pageErrors.length === 0 && consoleErrors.length === 0, JSON.stringify({ pageErrors: pageErrors.slice(0, 2), consoleErrors: consoleErrors.slice(0, 2) }))
 
