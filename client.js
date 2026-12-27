@@ -1056,31 +1056,27 @@ html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitw
 html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin]:not([data-skin="none"]) .dsh-pitwall-keys-row{color:var(--bio-ink-2)}
 html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitwall-node[data-skin]:not([data-skin="none"]) .dsh-pitwall-keys-k{background:rgba(31,95,208,.10);color:var(--bio-mint);border:1px solid rgba(31,95,208,.18);}
 
-/* 提醒层（R268）：达成未读 / 阻塞待处理——整卡描边呼吸 + 顶部计数徽标 + 行内徽标。
-   full/lite 都播（只动 transform/opacity：整卡 1 层 + 行内至多 3 层）；off 档保留静态描边/徽标；
-   点开该行（openRow）才算已确认；强闪约 3 秒后转低频呼吸，直到确认。 */
+/* 提醒层（R270 返工）：只让目标行亮起来——整卡不再发光/加环（用户：「哪一个对话完成了不是很清楚」）。
+   目标行：2px alert 色内圈（同心圆角 = 行内半径）+ 浅色底 + inset 光晕；徽标放大到 16px（新 / !）。
+   full/lite 都播（只动 transform/opacity）；off 保留静态高亮；行内呼吸最多 3 行（alertPulseIds）。
+   强闪 4×0.55s → 3s 低频呼吸；点开该行才算已确认。 */
 .${PREFIX}-node[data-alert="done"]{--pw-alert-c:rgb(var(--bio-celebrate,255,211,122))}
 .${PREFIX}-node[data-alert="wait"]{--pw-alert-c:var(--dsw-alias-state-warn-primary,#f5a524)}
 .${PREFIX}-node[data-alert="fail"]{--pw-alert-c:var(--dsw-alias-state-error-primary,#e5484d)}
-.${PREFIX}-cardalert{position:absolute;inset:0;border-radius:var(--bio-r-lg,8px);display:none;pointer-events:none;z-index:7;border:2px solid var(--pw-alert-c);box-shadow:0 0 0 1px color-mix(in srgb,var(--pw-alert-c) 42%,transparent),0 0 18px 3px color-mix(in srgb,var(--pw-alert-c) 58%,transparent),inset 0 0 16px color-mix(in srgb,var(--pw-alert-c) 30%,transparent);background:radial-gradient(120% 100% at 50% 0%,color-mix(in srgb,var(--pw-alert-c) 9%,transparent),transparent 62%);transform-origin:center center;opacity:1}
-.${PREFIX}-node[data-alert] .${PREFIX}-cardalert{display:block;animation:${PREFIX}-alert-strong .55s ease-in-out 0s 5 both,${PREFIX}-alert-breath 2.8s ease-in-out 3s infinite}
-.${PREFIX}-cardbadge{position:absolute;top:-10px;left:50%;transform:translateX(-50%);display:none;align-items:center;justify-content:center;height:20px;padding:0 10px;box-sizing:border-box;border-radius:999px;z-index:8;pointer-events:none;white-space:nowrap;font-size:10.5px;line-height:1;font-weight:800;letter-spacing:.02em;color:#2a1c00;background:var(--pw-alert-c);box-shadow:0 0 0 2px color-mix(in srgb,var(--pw-alert-c) 32%,transparent),0 3px 12px color-mix(in srgb,var(--pw-alert-c) 60%,transparent)}
+.${PREFIX}-cardbadge{position:absolute;top:-8px;left:50%;transform:translateX(-50%);display:none;align-items:center;justify-content:center;height:16px;padding:0 7px;box-sizing:border-box;border-radius:999px;z-index:8;pointer-events:none;white-space:nowrap;font-size:9.5px;line-height:1;font-weight:700;letter-spacing:.02em;color:#2a1c00;background:var(--pw-alert-c)}
 .${PREFIX}-node[data-alert="fail"] .${PREFIX}-cardbadge{color:#fff}
-.${PREFIX}-node[data-alert] .${PREFIX}-cardbadge{display:inline-flex;animation:${PREFIX}-alert-pop .5s var(--pw-ease-out) 0s 3 both}
+.${PREFIX}-node[data-alert] .${PREFIX}-cardbadge{display:inline-flex}
 .${PREFIX}-row[data-alert="done"]{--pw-row-alert-c:rgb(var(--bio-celebrate,255,211,122))}
 .${PREFIX}-row[data-alert="wait"]{--pw-row-alert-c:var(--dsw-alias-state-warn-primary,#f5a524)}
 .${PREFIX}-row[data-alert="fail"]{--pw-row-alert-c:var(--dsw-alias-state-error-primary,#e5484d)}
-.${PREFIX}-rowalert{position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:4;border:1.5px solid var(--pw-row-alert-c);background:linear-gradient(90deg,color-mix(in srgb,var(--pw-row-alert-c) 15%,transparent),color-mix(in srgb,var(--pw-row-alert-c) 4%,transparent) 62%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--pw-row-alert-c) 28%,transparent),inset 0 0 12px color-mix(in srgb,var(--pw-row-alert-c) 26%,transparent);opacity:1}
+.${PREFIX}-rowalert{position:absolute;inset:0;border-radius:calc(var(--bio-r-md,8px) - 1px);pointer-events:none;z-index:4;border:2px solid var(--pw-row-alert-c);background:linear-gradient(90deg,color-mix(in srgb,var(--pw-row-alert-c) 26%,transparent),color-mix(in srgb,var(--pw-row-alert-c) 10%,transparent) 65%,color-mix(in srgb,var(--pw-row-alert-c) 4%,transparent));box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--pw-row-alert-c) 45%,transparent),inset 0 0 14px color-mix(in srgb,var(--pw-row-alert-c) 45%,transparent);opacity:1}
 .${PREFIX}-row[data-alert-pulse="1"] .${PREFIX}-rowalert{animation:${PREFIX}-rowalert-strong .55s ease-in-out 0s 4 both,${PREFIX}-rowalert-breath 3s ease-in-out 2.2s infinite}
-.${PREFIX}-remind{flex:none;display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;min-width:14px;height:14px;padding:0 4px;border-radius:7px;font-size:9px;line-height:1;font-weight:800;letter-spacing:.02em;white-space:nowrap;color:#2a1c00;background:var(--pw-row-alert-c);box-shadow:0 0 0 1px color-mix(in srgb,var(--pw-row-alert-c) 46%,transparent),0 0 8px color-mix(in srgb,var(--pw-row-alert-c) 45%,transparent);pointer-events:none;user-select:none}
+.${PREFIX}-remind{flex:none;display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;min-width:18px;height:16px;padding:0 5px;border-radius:8px;font-size:10.5px;line-height:1;font-weight:800;letter-spacing:.02em;white-space:nowrap;color:#2a1c00;background:var(--pw-row-alert-c);box-shadow:0 0 0 1px color-mix(in srgb,var(--pw-row-alert-c) 55%,transparent);pointer-events:none;user-select:none}
 .${PREFIX}-row[data-alert="fail"] .${PREFIX}-remind{color:#fff}
 .${PREFIX}-row[data-alert-pulse="1"] .${PREFIX}-remind{animation:${PREFIX}-remind-pop .5s var(--pw-ease-out) 0s 1 both}
-@keyframes ${PREFIX}-alert-strong{0%{opacity:.85;transform:scale(.95)}14%{opacity:1;transform:scale(1.012)}34%{opacity:.3;transform:scale(1.022)}54%{opacity:1;transform:scale(1.008)}74%{opacity:.34;transform:scale(1.018)}100%{opacity:1;transform:scale(1)}}
-@keyframes ${PREFIX}-alert-breath{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.55;transform:scale(1.012)}}
-@keyframes ${PREFIX}-alert-pop{0%{opacity:0;transform:translateX(-50%) scale(.55)}55%{opacity:1;transform:translateX(-50%) scale(1.14)}100%{opacity:1;transform:translateX(-50%) scale(1)}}
-@keyframes ${PREFIX}-rowalert-strong{0%{opacity:.6}16%{opacity:1}36%{opacity:.32}58%{opacity:1}78%{opacity:.36}100%{opacity:1}}
-@keyframes ${PREFIX}-rowalert-breath{0%,100%{opacity:1}50%{opacity:.5}}
-@keyframes ${PREFIX}-remind-pop{0%{opacity:0;transform:scale(.5)}60%{opacity:1;transform:scale(1.2)}100%{opacity:1;transform:scale(1)}}
+@keyframes ${PREFIX}-rowalert-strong{0%{opacity:.55}16%{opacity:1}36%{opacity:.3}58%{opacity:1}78%{opacity:.34}100%{opacity:1}}
+@keyframes ${PREFIX}-rowalert-breath{0%,100%{opacity:1}50%{opacity:.42}}
+@keyframes ${PREFIX}-remind-pop{0%{opacity:0;transform:scale(.5)}60%{opacity:1;transform:scale(1.16)}100%{opacity:1;transform:scale(1)}}
 `
     const zh = DICT.zh
     const en = DICT.en
@@ -4093,10 +4089,10 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
         if (changed) { writePendingDone(next); setPendingDone(next) }
       }, [alertAckKey, currentId, alertAcks, readingReady, sessionsReady])
       const alertLabelText = alertInfo.kind === '' ? '' : t(alertInfo.kind === 'done' ? 'remindDone' : alertInfo.kind === 'wait' ? 'remindWait' : 'remindFail') + ' ' + String(alertInfo.count)
+      // R270 返工：不再渲染整卡环（.cardalert）——只保留克制的小计数徽标（16px 高、无光晕/无动画）；
+      // 提醒力量全部落在目标行的 .rowalert + 放大 .remind 上；rail 不做整卡提醒。
       const cardAlertNodes = alertInfo.kind === '' ? []
-        : [h('span', { className: PREFIX + '-cardalert', 'aria-hidden': 'true', key: 'sk-cardalert' }), h('span', { className: PREFIX + '-cardbadge', 'aria-hidden': 'true', key: 'sk-cardbadge' }, alertLabelText)]
-      const railAlertNodes = alertInfo.kind === '' ? []
-        : [h('span', { className: PREFIX + '-cardalert', 'aria-hidden': 'true', key: 'sk-cardalert' })]
+        : [h('span', { className: PREFIX + '-cardbadge', 'aria-hidden': 'true', key: 'sk-cardbadge' }, alertLabelText)]
       const runBadgeNode = h('span', { className: PREFIX + '-badge', style: { flexDirection: 'row', gap: 4 } }, h('i', { style: { background: DOT.run, marginBottom: 0 } }), h('b', { style: { fontWeight: 500 } }, String(chipCounts.run) + ' ' + t('running')))
       // R241：窄版状态带用紧凑短标取代全称计数（读屏仍给全称）。
       // R255：去掉独立圆点与「·」分隔符——语义色单字本身就是标签（跑/等/败），紧跟数字，三态合计省约 30px 给在跑指标。
@@ -5906,7 +5902,7 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
                   ? h('div', { className: PREFIX + '-pv-more ' + PREFIX + '-pv-today' }, t('todayDone') + ' ' + String(doneToday))
                   : null, tokenSum > 0
                   ? h('div', { className: PREFIX + '-pv-more ' + PREFIX + '-pv-tok', title: formatExact(tokenSum) + ' tokens' }, formatTokens(tokenSum) + ' ' + t('tokens'))
-                  : null, ), ), ), ), ...(cardVisible ? [] : railAlertNodes))
+                  : null, ), ), ), ), )
       // R241：窄版范围切换改「全/本」轻量微标，与状态带融为一体；保留「1 枚可见 + 2 枚隐藏兼容钮」结构
       const compactScopeColor = showAll ? 'var(--dsw-alias-brand-primary,#1476ff)' : 'var(--dsw-alias-label-secondary,#8a8f98)'
       // R255：范围钮 marginLeft 改 auto —— 指标在左、范围+状态贴右；指标短时中间留白，不再全部挤在左端。
