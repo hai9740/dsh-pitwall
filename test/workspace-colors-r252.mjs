@@ -1,7 +1,7 @@
-// R252 — 窄版每个工作区按多色色盘染色（独占端口 9457）
-// 先生原话：「用一个种类很多的色系，给窄版每个工作区染色。」
-// 360 色相 × 3 明度档 = 1080 种稳定颜色，按 workspaceId 哈希；A/B 行同色左条 + 极淡同色底，
-// A 层覆盖标签同色淡底 + 彩色文字；无工作区行保持原样。
+// R252 / V1a — 窄版每个工作区按多色色盘着色（独占端口 9457）
+// 360 色相 × 3 明度档 = 1080 种稳定颜色，按 workspaceId 哈希；V1a 起不再染行背景/左边框，
+// 改为标题用工作区色（深色 hsl(hue 70% 80%)，浅色压暗为 hsl(hue 70% 21%)）；
+// A 层保留工作区微标，B 层无标签；无工作区行保持原样。
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -126,11 +126,16 @@ try {
       const cs = getComputedStyle(el)
       const ws = el.querySelector('.dsh-pitwall-wslabel')
       const wcs = ws ? getComputedStyle(ws) : null
+      const ttl = el.querySelector('.dsh-pitwall-ttl')
+      const tcs = ttl ? getComputedStyle(ttl) : null
       const rect = el.getBoundingClientRect()
       return {
         id: el.getAttribute('data-rowid'), phase: el.getAttribute('data-phase'), compact: el.getAttribute('data-compact'),
         h: +rect.height.toFixed(1),
         wsColor: el.style.getPropertyValue('--ws-color').trim(),
+        wsTitle: el.style.getPropertyValue('--ws-title').trim(),
+        wsTitleLight: el.style.getPropertyValue('--ws-title-light').trim(),
+        titleColor: tcs ? tcs.color : null,
         borderLeftWidth: cs.borderLeftWidth, borderLeftColor: cs.borderLeftColor, paddingLeft: cs.paddingLeft,
         bg: cs.backgroundColor,
         ws: ws ? { text: ws.textContent, title: ws.getAttribute('title'), color: wcs.color, background: wcs.backgroundColor, width: +ws.getBoundingClientRect().width.toFixed(1) } : null,
@@ -161,19 +166,24 @@ try {
   check('4 同一工作区 A/B 同色：A1 与 B1 的 --ws-color 相同、A2 与 B2 相同，且两工作区互不相同',
     a1.wsColor !== '' && a1.wsColor === b1.wsColor && a2.wsColor !== '' && a2.wsColor === b2.wsColor && a1.wsColor !== a2.wsColor,
     JSON.stringify({ A1: a1.wsColor, B1: b1.wsColor, A2: a2.wsColor, B2: b2.wsColor }))
-  check('5 A/B 行都染色：1px 同色左边框 + 不改内边距；B 层无标签但同色、行高仍在 18–21px 且两行等高',
+  const transparentBorder = (c) => /rgba\(0, 0, 0, 0\)|transparent/.test(c)
+  check('5 A/B 行标题都用工作区色：1px 左边框透明（无工作区左条）+ 不改内边距；B 层无标签但同色标题、行高仍在 18–21px 且两行等高',
     a1.borderLeftWidth === '1px' && b1.borderLeftWidth === '1px' && a2.borderLeftWidth === '1px' && b2.borderLeftWidth === '1px'
-      && a1.paddingLeft === orphan.paddingLeft && b1.paddingLeft === orphan.paddingLeft && a1.borderLeftColor === b1.borderLeftColor
-      && a2.borderLeftColor === b2.borderLeftColor && a1.borderLeftColor !== a2.borderLeftColor
+      && transparentBorder(a1.borderLeftColor) && transparentBorder(b1.borderLeftColor)
+      && transparentBorder(a2.borderLeftColor) && transparentBorder(b2.borderLeftColor)
+      && a1.paddingLeft === orphan.paddingLeft && b1.paddingLeft === orphan.paddingLeft
+      && a1.wsTitle !== '' && a1.wsTitle === b1.wsTitle && a2.wsTitle === b2.wsTitle && a1.wsTitle !== a2.wsTitle
+      && a1.titleColor === b1.titleColor && a2.titleColor === b2.titleColor && a1.titleColor !== a2.titleColor
       && b1.ws === null && b2.ws === null && b1.h >= 18 && b1.h <= 21 && Math.abs(b1.h - b2.h) <= 0.2,
-    JSON.stringify({ A1: [a1.borderLeftWidth, a1.borderLeftColor, a1.paddingLeft], B1: [b1.borderLeftWidth, b1.borderLeftColor, b1.paddingLeft, b1.h, b1.ws], B2: [b2.borderLeftWidth, b2.borderLeftColor, b2.paddingLeft, b2.h, b2.ws] }))
-  check('6 B 层行背景按工作区极淡染色（B1/B2 背景不同）；A1/A2 行高仍在 40–46px 且两行等高、标签宽度 ≤64px',
-    b1.bg !== b2.bg && a1.h >= 40 && a1.h <= 46 && Math.abs(a1.h - a2.h) <= 0.2
+    JSON.stringify({ A1: [a1.borderLeftWidth, a1.borderLeftColor, a1.paddingLeft, a1.wsTitle, a1.titleColor], B1: [b1.wsTitle, b1.titleColor, b1.h, b1.ws], B2: [b2.wsTitle, b2.titleColor, b2.h, b2.ws] }))
+  check('6 行背景不再按工作区染色（B1/B2 背景相同 = 皮肤中性底）；A1/A2 行高仍在 40–46px 且两行等高、标签宽度 ≤64px',
+    b1.bg === b2.bg && a1.h >= 40 && a1.h <= 46 && Math.abs(a1.h - a2.h) <= 0.2
       && a1.ws.width <= 64.5 && a2.ws.width <= 64.5,
     JSON.stringify({ b1bg: b1.bg, b2bg: b2.bg, heights: [a1.h, a2.h, orphan.h], widths: [a1.ws.width, a2.ws.width] }))
-  check('7 无工作区行保持原样：无 --ws-color、无标签、默认 1px 左边框与内边距',
-    orphan.wsColor === '' && orphan.ws === null && orphan.borderLeftWidth === '1px' && orphan.paddingLeft === a1.paddingLeft,
-    JSON.stringify({ wsColor: orphan.wsColor, ws: orphan.ws, border: orphan.borderLeftWidth, pad: orphan.paddingLeft }))
+  check('7 无工作区行保持原样：无 --ws-color/--ws-title、无标签、默认 1px 透明左边框与内边距',
+    orphan.wsColor === '' && orphan.wsTitle === '' && orphan.wsTitleLight === '' && orphan.ws === null
+      && orphan.borderLeftWidth === '1px' && transparentBorder(orphan.borderLeftColor) && orphan.paddingLeft === a1.paddingLeft,
+    JSON.stringify({ wsColor: orphan.wsColor, wsTitle: orphan.wsTitle, ws: orphan.ws, border: orphan.borderLeftWidth, pad: orphan.paddingLeft }))
 
   const pure = await page.evaluate((arg) => {
     const T = window.__spec.factory((n) => (n === 'react' ? React : undefined)).__test
@@ -204,21 +214,26 @@ try {
 
   fs.mkdirSync(SHOT_DIR, { recursive: true })
   await page.screenshot({ path: path.join(SHOT_DIR, '01-compact-workspace-colors-dark.png') })
-  // 浅色主题：颜色派生自主题 label-primary/card-fill，标签仍染色、非透明
+  // 浅色主题：标签仍染色；标题改用压暗版工作区色（--ws-title-light），左条保持透明
   await page.evaluate(() => document.body.removeAttribute('data-ds-dark-theme'))
   await page.waitForTimeout(150)
   const light = await snap()
   const la1 = light.rows.find((r) => r.id === 'A1')
   const la2 = light.rows.find((r) => r.id === 'A2')
-  check('10 浅色主题：A1/A2 标签仍彩色、底色非透明且两工作区不同；B 层无标签、左条仍染色',
+  const lb1 = light.rows.find((r) => r.id === 'B1')
+  const lb2 = light.rows.find((r) => r.id === 'B2')
+  check('10 浅色主题：A1/A2 标签仍彩色、底色非透明且两工作区不同；B 层无标签、标题用压暗版工作区色、左条透明',
     la1 && la2 && la1.ws && la2.ws && la1.ws.color !== light.secondaryRgb && la2.ws.color !== light.secondaryRgb
       && la1.ws.color !== la2.ws.color && la1.ws.background !== 'rgba(0, 0, 0, 0)' && la1.ws.background !== 'transparent'
-      && light.rows.find((r) => r.id === 'B1').ws === null && light.rows.find((r) => r.id === 'B1').borderLeftWidth === '1px',
-    JSON.stringify({ A1: la1 && la1.ws, A2: la2 && la2.ws, B1: light.rows.find((r) => r.id === 'B1') }))
+      && lb1 && lb2 && lb1.ws === null && lb2.ws === null
+      && la1.wsTitleLight !== '' && la1.wsTitleLight === lb1.wsTitleLight && la2.wsTitleLight === lb2.wsTitleLight && la1.wsTitleLight !== la2.wsTitleLight
+      && la1.titleColor === lb1.titleColor && la2.titleColor === lb2.titleColor && la1.titleColor !== la2.titleColor
+      && lb1.borderLeftWidth === '1px' && transparentBorder(lb1.borderLeftColor),
+    JSON.stringify({ A1: la1 && la1.ws, A2: la2 && la2.ws, B1: lb1, B2: lb2 }))
   await page.screenshot({ path: path.join(SHOT_DIR, '02-compact-workspace-colors-light.png') })
 
-  check('11 CSS 规则数仍 949<950、0 额外 workspace 网络请求',
-    s.rules > 0 && s.rules < 950 && workspaceRequests.length === 0,
+  check('11 CSS 规则数仍 <990（实测 main 980 → V1a 982，只新增 2 条标题色规则）、0 额外 workspace 网络请求',
+    s.rules > 0 && s.rules < 990 && workspaceRequests.length === 0,
     JSON.stringify({ rules: s.rules, workspaceRequests }))
   check('12 全程 0 pageerror、0 hooks 报错', pageErrors.length === 0 && hooksErrors.length === 0, JSON.stringify({ pageErrors, hooksErrors }))
   console.log('\nR252 合计 ' + passed + ' / ' + (passed + failed) + ' 条通过，失败 ' + failed + ' 条；截图目录 ' + SHOT_DIR)
