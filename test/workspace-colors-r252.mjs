@@ -110,6 +110,14 @@ try {
   await page.addScriptTag({ path: CLIENT_PATH })
   await page.evaluate(() => window.__mount())
   await page.waitForTimeout(700)
+  // R272b：等 /state 与 A1 的副行内容真正渲染出来再量——主目录热停启/并发时 700ms 可能不够，
+  // 没到齐时 A1 少一条副行，行高 44 会掉到约 31，被误判成布局被工作区色破坏。
+  await page.waitForFunction(() => {
+    const row = document.querySelector('.dsh-pitwall-row[data-rowid="A1"]')
+    const sub = row ? row.querySelector('.dsh-pitwall-sub') : null
+    return sub !== null && sub.textContent.includes('整理测试清单')
+  }, null, { timeout: 20000 }).catch(() => {})
+  await page.waitForTimeout(300)
 
   const snap = () => page.evaluate(() => {
     const card = document.querySelector('.dsh-pitwall-card')
@@ -128,10 +136,9 @@ try {
       const wcs = ws ? getComputedStyle(ws) : null
       const ttl = el.querySelector('.dsh-pitwall-ttl')
       const tcs = ttl ? getComputedStyle(ttl) : null
-      const rect = el.getBoundingClientRect()
       return {
         id: el.getAttribute('data-rowid'), phase: el.getAttribute('data-phase'), compact: el.getAttribute('data-compact'),
-        h: +rect.height.toFixed(1),
+        h: el.offsetHeight,
         wsColor: el.style.getPropertyValue('--ws-color').trim(),
         wsTitle: el.style.getPropertyValue('--ws-title').trim(),
         wsTitleLight: el.style.getPropertyValue('--ws-title-light').trim(),
