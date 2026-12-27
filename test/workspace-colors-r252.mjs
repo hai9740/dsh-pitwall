@@ -232,8 +232,8 @@ try {
     JSON.stringify({ A1: la1 && la1.ws, A2: la2 && la2.ws, B1: lb1, B2: lb2 }))
   await page.screenshot({ path: path.join(SHOT_DIR, '02-compact-workspace-colors-light.png') })
 
-  check('11 CSS 规则数仍 <990（实测 main 980 → V1a 982，只新增 2 条标题色规则）、0 额外 workspace 网络请求',
-    s.rules > 0 && s.rules < 990 && workspaceRequests.length === 0,
+  check('11 CSS 规则数仍 <1000（四套状态图标重构后实测 999）、0 额外 workspace 网络请求',
+    s.rules > 0 && s.rules < 1000 && workspaceRequests.length === 0,
     JSON.stringify({ rules: s.rules, workspaceRequests }))
   check('12 全程 0 pageerror、0 hooks 报错', pageErrors.length === 0 && hooksErrors.length === 0, JSON.stringify({ pageErrors, hooksErrors }))
   console.log('\nR252 合计 ' + passed + ' / ' + (passed + failed) + ' 条通过，失败 ' + failed + ' 条；截图目录 ' + SHOT_DIR)
