@@ -174,20 +174,39 @@ check('状态色同源：五个 phase 都有 --pw-state，且状态带/状态图
   if (!railBlock.includes('var(--pw-state)')) {
     throw new Error('状态带没有引用 --pw-state')
   }
-  // R273：圆点视觉改成内联 SVG（StatusIcon · 棱光 PRISM）；取色链路 = .pwp-dot{color:var(--pw-state)} → svg{color:inherit} → currentColor。
+  // R275：四套风格（ENAMEL/GLASS/JELLY/NEON）共用 StatusIcon，静态 SVG 在 ICON_SVG；取色链路仍是 .pwp-dot{color:var(--pw-state)} -> .pwp-sico{color:inherit} -> currentColor。
   if (!/\.pwp-dot\{[^}]*color:var\(--pw-state\)/.test(CSS_SRC)) {
     throw new Error('状态图标容器没有用 color:var(--pw-state) 取色')
   }
   if (!/\.pwp-sico\{[^}]*color:inherit/.test(CSS_SRC)) {
-    throw new Error('状态图标 SVG 没有继承状态色（currentColor 链路断了）')
+    throw new Error('状态图标没有继承状态色（currentColor 链路断了）')
   }
   const iconFn = (CLIENT_SRC.match(/function StatusIcon\(props\) \{[\s\S]*?\n    \}/) || [''])[0]
   if (iconFn === '') throw new Error('找不到 StatusIcon（状态图标组件）')
-  for (const cls of ['-sico-spin', '-sico-core', '-sico-orbit', '-sico-ping', '-sico-x', '-sico-burst', '-sico-wait-l', '-sico-wait-r', '-sico-seam', '-sico-fail-r', '-sico-fail-frag', '-sico-done-in', '-sico-idle']) {
-    if (!iconFn.includes(cls)) throw new Error('StatusIcon 缺 ' + cls + ' 节点')
+  if (!iconFn.includes('props.iconStyle') || !iconFn.includes('ICON_SVG[style][eff]') || !iconFn.includes('dangerouslySetInnerHTML')) {
+    throw new Error('StatusIcon 没有按 iconStyle 选四套静态 SVG')
   }
-  const states = ["eff === 'run'", "eff === 'wait'", "eff === 'fail'", "eff === 'done'", "PREFIX + '-sico-idle'"]
-  for (const s of states) if (!iconFn.includes(s)) throw new Error('StatusIcon 缺状态分支：' + s)
+  const iconMap = (CLIENT_SRC.match(/const ICON_SVG = \{[\s\S]*?\n    \}/) || [''])[0]
+  if (iconMap === '') throw new Error('找不到 ICON_SVG（四套图标表）')
+  for (const style of ['enamel', 'glass', 'clay', 'neon']) {
+    if (!iconMap.includes('      ' + style + ': {')) throw new Error('ICON_SVG 缺风格：' + style)
+  }
+  if ((iconMap.match(/<svg /g) || []).length !== 20) throw new Error('ICON_SVG 应为 4 风格 × 5 态 = 20 个 SVG')
+  for (const cls of ['sico-run-spin', 'sico-gl-run-spin', 'sico-cl-run-orbit', 'sico-ne-run-spin', 'sico-wait-l', 'sico-gl-wait-l', 'sico-cl-wait-l', 'sico-ne-wait-l', 'sico-fail-body', 'sico-gl-fail-l', 'sico-cl-fail-a', 'sico-ne-fail-body', 'sico-done-in', 'sico-gl-done-in', 'sico-cl-done-in', 'sico-ne-done-in', 'sico-done-burst', 'sico-gl-done-burst', 'sico-cl-done-burst', 'sico-ne-done-burst']) {
+    if (!iconMap.includes(cls)) throw new Error('ICON_SVG 缺运动层：' + cls)
+  }
+  // 材质不是线稿：ENAMEL 必须有香槟金/釉面/镜面/内阴影/扫光五层，并且 run 的环用 evenodd 挖空。
+  for (const mat of ['-enamel-metal', '-enamel-fill', '-enamel-gloss', '-enamel-shade', '-enamel-sweep', 'evenodd']) {
+    if (!iconMap.includes(mat)) throw new Error('ICON_SVG 缺珐琅材质层：' + mat)
+  }
+  // 四选一的持久化：默认 ENAMEL；非法值回退；菜单至少两处（共享网格 + compactFoot 循环）。
+  for (const key of ['enamel', 'glass', 'clay', 'neon']) {
+    if (!new RegExp("key: '" + key + "'").test(CLIENT_SRC)) throw new Error('ICON_STYLE_LIST 缺选项：' + key)
+  }
+  for (const needle of ["ICON_STYLE_DEFAULT = 'enamel'", "ICON_STYLE_KEY = 'dsh-pitwall:icon-style'", 'function readIconStyle()', 'return ICON_STYLE_DEFAULT', 'writeIconStyle(']) {
+    if (!CLIENT_SRC.includes(needle)) throw new Error('图标风格持久化缺：' + needle)
+  }
+  if ((CLIENT_SRC.match(/data-icon-style-opt/g) || []).length < 2) throw new Error('图标风格菜单入口应至少两处（共享网格 + compactFoot）')
 })
 
 // ── 无限动画必须克制：列表里每行都挂就是合成器一直满转 ────────────
@@ -239,6 +258,9 @@ check('无限动画只给 wait / fail，不在跑的行不许常驻动', () => {
     // 但这是用户明确要的视觉标识，且只动 transform；原本「在跑不许动」的顾虑
     // 是怕 7 个会话同时呼吸成噪音，而旋转环语义清晰、不算噪音。
     if (selector.includes('pwp-dot[data-run') || selector.includes('dsh-pitwall-dot[data-run')) continue
+    // R275：四套图标在 full 档额外让 idle 的星芒/软胶枕/月牙低亮呼吸；选择器必须同时是 full + idle，
+    // lite/off 不跑（所以一屏空闲行在默认档仍是静止的）。这是新增的 full 附加层，故精确放行。
+    if (selector.includes('[data-fx="full"]') && selector.includes('data-phase="idle"') && /sico-(?:gl-idle-star|cl-idle-breathe|ne-idle-breathe)/.test(selector)) continue
     // 第 152 轮：在跑行的能量横扫（.row[data-phase="run"]::before）。
     // 为什么放行：它是「在跑」这一档唯一的整行级信号，先生明确要更夸张；
     // 成本上限明确 —— 同一时刻在跑的行最多 1 屏（面板高度封顶，实测最多 7~9 行），

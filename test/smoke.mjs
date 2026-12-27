@@ -1361,18 +1361,20 @@ const CSS_SRC = code.split('${PREFIX}').join('pwp')
 }
 
 // 9) 已达成要有**常驻**形状（不能只靠动画——那台机器动画不重绘）
-// R273：状态图标改成内联 SVG「棱光 PRISM」，完成态 = 四芒星 + 静态细环（静态可见）；
-// fresh 的扩散只是 .sico-burst 的一次性叠层（1 次、动效档可关），不承担辨识。
+// R275：状态图标四套风格（ENAMEL/GLASS/JELLY/NEON）共用同一张 ICON_SVG 表；完成态 = 齿边印章/滴+✓/软胶球+✓/灯管✓。
+// fresh 的光环只是各风格 done-burst 的一次性叠层（1 次、动效档可关），不承担辨识。
 {
   const iconFn = (code.match(/function StatusIcon\(props\) \{[\s\S]*?\n    \}/) || [''])[0]
-  const doneBranch = (iconFn.match(/if \(eff === 'done'\) return h\('svg'[\s\S]*?\n      \)/) || [''])[0]
-  if (doneBranch === '') throw new Error('StatusIcon 缺完成态分支')
-  if (!doneBranch.includes("M8 1.1C8.55 5.0 10.8 7.15 14.9 8")) throw new Error('完成态缺静态四芒星路径')
-  if (!doneBranch.includes("-sico-burst") || !/opacity: 0/.test(doneBranch)) throw new Error('完成态的扩散层默认应隐藏（只在 fresh 时播一次）')
-  const burst = (CSS_SRC.match(/\.pwp-dot\[data-done="1"\]\[data-fresh="1"\] \.pwp-sico-burst\{[^}]*\}/) || [''])[0]
-  if (burst === '' || !/\b1 both\b/.test(burst) || /infinite/.test(burst)) throw new Error('done fresh 的扩散应只播 1 次（不是常驻循环）')
-  if (/\.pwp-row\[data-phase="done"\] \.pwp-dot::before\{/.test(CSS_SRC)) throw new Error('旧的完成态像素星 ::before 还在（会和星芒叠层）')
-  console.log('✓ 已达成 = 四芒星 + 静态细环（静态 SVG，不依赖动画；旧像素星已移除）')
+  if (iconFn === '') throw new Error('找不到 StatusIcon（状态图标组件）')
+  if (!iconFn.includes('props.iconStyle') || !iconFn.includes('ICON_SVG[style][eff]')) throw new Error('StatusIcon 没有按 iconStyle 选四套 SVG')
+  const iconMap = (code.match(/const ICON_SVG = \{[\s\S]*?\n    \}/) || [''])[0]
+  if (iconMap === '') throw new Error('找不到 ICON_SVG（四套图标表）')
+  if (!iconMap.includes('M5.05 8.28L7.16 10.38L11.15 5.98')) throw new Error('完成态缺静态金✓路径')
+  if (!/done-burst\\?"[\s\S]{0,140}?opacity=\\?"0\\?"/.test(iconMap)) throw new Error('完成态光环层应默认隐藏（只在 fresh 时播一次）')
+  const burst = (CSS_SRC.match(/sico-(?:gl-|cl-|ne-)?done-burst[^{]*\{[^}]*animation:[^}]*1 both[^}]*\}/) || [''])[0]
+  if (burst === '' || /infinite/.test(burst)) throw new Error('done fresh 光环应只播 1 次（不是常驻循环）')
+  if (/\.pwp-row\[data-phase="done"\] \.pwp-dot::before\{/.test(CSS_SRC)) throw new Error('旧的完成态像素星 ::before 还在（会和印章叠层）')
+  console.log('✓ 已达成 = 齿边印章/滴+✓/软胶球+✓/灯管✓ + 静态形状（不依赖动画；旧像素星已移除）')
 }
 
 // 9b) 徽章必须真的从 DOM 里移除（用户定的：状态靠特效，不靠文字标签）
@@ -1430,27 +1432,35 @@ console.log('✓ 状态徽章已移除，等待时长并入副标题，且状态
 }
 
 // 10) 状态区分要有静态形状，不能只靠动画
-// R273：五态 = 五种切工（四叶旋钻 / 双晶悬停 / 裂晶 / 四芒星 / 眠石），剪影互不相同；
-// 动画只加在运动层（spin/core/ping/burst/x 等）上；动画全停时形状仍两两不同。
+// R275：四套材质各有五态不同剪影：ENAMEL 圆环/双柱/切角盾/齿边印章/眠月；GLASS 光弧/双滴/碎璃/水滴/星月；
+// JELLY 果冻环/双胶柱/交叉胶X/胶球/胶枕；NEON 灯弧/双竖管/交叉管/封套✓/月牙管。动画只加在运动层。
 {
-  const iconFn = (code.match(/function StatusIcon\(props\) \{[\s\S]*?\n    \}/) || [''])[0]
-  if (iconFn === '') throw new Error('找不到 StatusIcon（状态图标组件）')
+  const iconMap = (code.match(/const ICON_SVG = \{[\s\S]*?\n    \}/) || [''])[0]
+  if (iconMap === '') throw new Error('找不到 ICON_SVG（四套图标表）')
+  if ((iconMap.match(/<svg /g) || []).length !== 20) throw new Error('ICON_SVG 应为 4 风格 × 5 态 = 20 个 SVG')
   const shapes = [
-    ['run 四叶旋钻+中心星核', "M8.35 8.05C6.4 6.6 5.3 4.5 5.7 1.55", "-sico-core"],
-    ['wait 双晶悬停（两颗竖向晶柱）', "L3.2 11.95V3.35Z", "-sico-wait-l"],
-    ['fail 崩裂晶簇', "M2.0 5.3L5.4 1.9L7.2 6.2L5.3 9.0L6.2 13.35", "-sico-x"],
-    ['done 四芒星', "M8 1.1C8.55 5.0 10.8 7.15 14.9 8", "-sico-burst"],
-    ['idle 合眼眠石', "M1.8 8C3.1 6.2 4.8 5.0 6.0 5.0", "-sico-idle"],
+    ['ENAMEL run 圆环', 'M1.75 5.95A6.55 6.55 0 0 1 8 1.45', 'sico-run-spin'],
+    ['ENAMEL done 金✓', 'M5.05 8.28L7.16 10.38L11.15 5.98', 'sico-done-in'],
+    ['GLASS run 开口光弧', 'M11.42 5.3A4.38 4.38 0 1 0 11.42 10.7', 'sico-gl-run-spin'],
+    ['GLASS done 水滴', 'M8 1.2C9.65 3.8 12.65 6.5 12.65 9.55', 'sico-gl-done-in'],
+    ['JELLY run 果冻环', 'M8 1.25A6.75 6.75 0 1 0 8 14.75', 'sico-cl-run-jelly'],
+    ['JELLY idle 胶枕', 'sico-cl-idle-breathe', 'M4.3 4.55H11.7'],
+    ['NEON fail X 灯管', 'M5.15 5.15L10.85 10.85M10.85 5.15L5.15 10.85', 'sico-ne-fail-body'],
+    ['NEON idle 月牙管', 'M6.35 5.95A2.85 2.85 0 1 0 9.55 10.15', 'sico-ne-idle-breathe'],
   ]
   for (const [name, a, b] of shapes) {
-    if (!iconFn.includes(a) || !iconFn.includes(b)) throw new Error(name + ' 缺静态形状（动画不跑也认得出）')
+    if (!iconMap.includes(a) || !iconMap.includes(b)) throw new Error(name + ' 缺静态形状（动画不跑也认得出）')
   }
-  // 常驻几何不能挂在会无限动的层上：spin/core 只属于 run，且 ping/burst/x 都为一次性动画
-  for (const one of ['sico-ping{animation:', 'sico-burst{animation:', 'sico-x{animation:']) {
-    const block = (CSS_SRC.match(new RegExp('\\.pwp-dot[^{]*\\.pwp-' + one.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '[^}]*\\}')) || [''])[0]
-    if (block === '' || !/\b1 both\b/.test(block) || /infinite/.test(block)) throw new Error('叠加层动画应只播一次：' + one)
+  // 四套的 run / wait 在 lite 都有各自的动画；fail/done fresh/spark 全部一次性。
+  for (const name of ['sico-run-spin', 'sico-gl-run-spin', 'sico-cl-run-orbit', 'sico-cl-run-jelly', 'sico-ne-run-spin', 'sico-wait-l', 'sico-gl-wait-l', 'sico-cl-wait-l', 'sico-ne-wait-l']) {
+    const block = (CSS_SRC.match(new RegExp('\\.pwp-' + name + '\\{[^}]*\\}')) || [''])[0]
+    if (block === '' || !/\binfinite\b/.test(block)) throw new Error('run/wait 缺常驻动画：' + name)
   }
-  console.log('✓ 五态状态图标有静态形状（四叶旋钻/双晶/裂晶/四芒星/眠石），动画只加在运动层')
+  for (const name of ['sico-fail-body', 'sico-gl-fail-l', 'sico-gl-fail-r', 'sico-gl-fail-chip', 'sico-cl-fail-a', 'sico-cl-fail-b', 'sico-ne-fail-body', 'sico-ne-spark', 'sico-done-in', 'sico-gl-done-in', 'sico-cl-done-in', 'sico-ne-done-in']) {
+    const block = (CSS_SRC.match(new RegExp('\\.pwp-' + name + '\\{[^}]*\\}')) || [''])[0]
+    if (block === '' || !/\b1 both\b/.test(block) || /infinite/.test(block)) throw new Error('一次性动画应只播一次：' + name)
+  }
+  console.log('✓ 四套材质 × 五态有静态形状（圆环/光弧/果冻环/灯弧 等），run/wait 专属常驻、fail/done fresh 一次性')
 }
 
 // 11) 轮询要按活跃度自适应：全都安静时别每 8 秒去扫 240 个会话
