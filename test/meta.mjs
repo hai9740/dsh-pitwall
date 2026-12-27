@@ -174,7 +174,7 @@ check('状态色同源：五个 phase 都有 --pw-state，且状态带/状态图
   if (!railBlock.includes('var(--pw-state)')) {
     throw new Error('状态带没有引用 --pw-state')
   }
-  // R273：圆点视觉改成内联 SVG（StatusIcon · 棱光 PRISM）；取色链路 = .pwp-dot{color:var(--pw-state)} → svg{color:inherit} → currentColor。
+  // R274：圆点视觉是内联 SVG（StatusIcon · 鎏金珐琅 ENAMEL）；取色链路 = .pwp-dot{color:var(--pw-state)} → svg{color:inherit} → currentColor。
   if (!/\.pwp-dot\{[^}]*color:var\(--pw-state\)/.test(CSS_SRC)) {
     throw new Error('状态图标容器没有用 color:var(--pw-state) 取色')
   }
@@ -183,10 +183,14 @@ check('状态色同源：五个 phase 都有 --pw-state，且状态带/状态图
   }
   const iconFn = (CLIENT_SRC.match(/function StatusIcon\(props\) \{[\s\S]*?\n    \}/) || [''])[0]
   if (iconFn === '') throw new Error('找不到 StatusIcon（状态图标组件）')
-  for (const cls of ['-sico-spin', '-sico-core', '-sico-orbit', '-sico-ping', '-sico-x', '-sico-burst', '-sico-wait-l', '-sico-wait-r', '-sico-seam', '-sico-fail-r', '-sico-fail-frag', '-sico-done-in', '-sico-idle']) {
-    if (!iconFn.includes(cls)) throw new Error('StatusIcon 缺 ' + cls + ' 节点')
+  for (const cls of ["gg('run-spin'", "gg('wait-' + side", "gg('fail-body'", "gg('done-in'", "gg('done-burst'", "c('burst')"]) {
+    if (!iconFn.includes(cls)) throw new Error('StatusIcon 缺运动层：' + cls)
   }
-  const states = ["eff === 'run'", "eff === 'wait'", "eff === 'fail'", "eff === 'done'", "PREFIX + '-sico-idle'"]
+  // 材质不是线稿：香槟金倒角 + 实心珐琅渐变 + 斜向镜面 + 底部内阴影，run 的环必须用 evenodd 挖出中空。
+  for (const mat of ["lin('metal'", "lin('fill'", "lin('gloss'", "lin('shade'", "lin('sweep'", "fillRule: 'evenodd'"]) {
+    if (!iconFn.includes(mat)) throw new Error('StatusIcon 缺珐琅材质层：' + mat)
+  }
+  const states = ["eff === 'run'", "eff === 'wait'", "eff === 'fail'", "eff === 'done'", "gid('moon')"]
   for (const s of states) if (!iconFn.includes(s)) throw new Error('StatusIcon 缺状态分支：' + s)
 })
 
