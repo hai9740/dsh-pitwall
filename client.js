@@ -1076,10 +1076,10 @@ html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitw
 .${PREFIX}-row[data-alert="fail"] .${PREFIX}-remind{color:#fff}
 .${PREFIX}-row[data-alert-pulse="1"] .${PREFIX}-remind{animation:${PREFIX}-remind-pop .5s var(--pw-ease-out) 0s 1 both}
 @keyframes ${PREFIX}-alert-strong{0%{opacity:.85;transform:scale(.95)}14%{opacity:1;transform:scale(1.012)}34%{opacity:.3;transform:scale(1.022)}54%{opacity:1;transform:scale(1.008)}74%{opacity:.34;transform:scale(1.018)}100%{opacity:1;transform:scale(1)}}
-@keyframes ${PREFIX}-alert-breath{0%,100%{opacity:.55;transform:scale(1)}50%{opacity:1;transform:scale(1.012)}}
+@keyframes ${PREFIX}-alert-breath{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.55;transform:scale(1.012)}}
 @keyframes ${PREFIX}-alert-pop{0%{opacity:0;transform:translateX(-50%) scale(.55)}55%{opacity:1;transform:translateX(-50%) scale(1.14)}100%{opacity:1;transform:translateX(-50%) scale(1)}}
 @keyframes ${PREFIX}-rowalert-strong{0%{opacity:.6}16%{opacity:1}36%{opacity:.32}58%{opacity:1}78%{opacity:.36}100%{opacity:1}}
-@keyframes ${PREFIX}-rowalert-breath{0%,100%{opacity:.5}50%{opacity:1}}
+@keyframes ${PREFIX}-rowalert-breath{0%,100%{opacity:1}50%{opacity:.5}}
 @keyframes ${PREFIX}-remind-pop{0%{opacity:0;transform:scale(.5)}60%{opacity:1;transform:scale(1.2)}100%{opacity:1;transform:scale(1)}}
 `
     const zh = DICT.zh
@@ -3893,18 +3893,51 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
       })()
       const alertKindById = new Map()
       const alertSigById = new Map()
-      const alertPulseIds = new Set()
       ;['wait', 'fail', 'done'].forEach((k) => {
         for (let ai = 0; ai < alertInfo.list.length; ai += 1) { const a = alertInfo.list[ai]
           if (a.kind !== k) continue
           alertKindById.set(a.id, a.kind)
           alertSigById.set(a.id, a.sig)
-          if (alertPulseIds.size < 3) alertPulseIds.add(a.id)
         }
       })
+      // K3：ack 清理看「未过滤的全量相位表」，不看被 filter/search/showAll/hidden/折叠/limit 截过的 allRows。
+      // 否则点开→相位一变、行从 allRows 消失→旧 ack 残留→下次同类事件被吞。过滤只是暂时移出视野：
+      // 相位没变就保留 ack（不误清刚点过的确认），相位变了/会话不在了即使不在 allRows 也清。
+      // 口径与 buildRows 的 effectivePhaseOf 一致：自相位 + 子会话聚合优先级 wait > fail > run。
+      const livePhaseById = (() => {
+        const allIds = list !== null && list !== undefined && Array.isArray(list.ids) ? list.ids : []
+        const byId = list !== null && list !== undefined && list.byId ? list.byId : {}
+        const kidsWait = new Set()
+        const kidsFail = new Set()
+        const kidsRun = new Set()
+        for (let i = 0; i < allIds.length; i += 1) { const s = byId[allIds[i]]
+          if (s === null || s === undefined || s.origin !== 'subagent') continue
+          const pid = typeof s.parentId === 'string' ? s.parentId : ''
+          if (pid === '') continue
+          const kst = statusOf(statusMap, s.id)
+          if (kst !== undefined && kst !== null && kst.pendingInteraction !== undefined && kst.pendingInteraction !== null) { kidsWait.add(pid); continue }
+          const ks = stateMap !== null && stateMap !== undefined ? stateMap.get(s.id) : undefined
+          const kf = (ks !== undefined && ks !== null && ks.failed === true) || (kst !== undefined && kst !== null && kst.completionFailed === true)
+          if (kf) { kidsFail.add(pid); continue }
+          if (kst !== undefined && kst !== null && kst.running === true) kidsRun.add(pid)
+        }
+        const phases = new Map()
+        for (let i = 0; i < allIds.length; i += 1) { const s = byId[allIds[i]]
+          if (s === null || s === undefined || s.origin === 'subagent') continue
+          const st = statusOf(statusMap, s.id)
+          const sm = stateMap !== null && stateMap !== undefined ? stateMap.get(s.id) : undefined
+          let ph = phaseOf(s, st, sm)
+          if (ph === 'wait' || kidsWait.has(s.id)) ph = 'wait'
+          else if (ph === 'fail' || kidsFail.has(s.id)) ph = 'fail'
+          else if (ph === 'run' || kidsRun.has(s.id)) ph = 'run'
+          phases.set(s.id, ph)
+        }
+        return phases
+      })()
       const alertAckRef = React.useRef(null)
       alertAckRef.current = alertSigById
-      const alertAckKey = allRows.map((r) => r.id + ':' + (r.groupPhase !== undefined && r.groupPhase !== null ? r.groupPhase : r.phase)).join(',')
+      const alertAckKey = Array.from(livePhaseById.entries()).map((e) => e[0] + ':' + e[1]).join(',')
+      const demoAlertKind = demoFail === true ? 'fail' : (demoFail === 'wait' || demoFail === 'fail' || demoFail === 'done') ? demoFail : ''
       React.useEffect(() => { setAlertAcks((old) => {
           if (old.size === 0) return old
           let changed = false
@@ -3912,10 +3945,9 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
           old.forEach((sig) => { const cut = sig.indexOf('|')
             const kind = cut < 0 ? '' : sig.slice(0, cut)
             const id = cut < 0 ? sig : sig.slice(cut + 1)
-            const row = allRows.find((r) => r.id === id)
-            if (row === undefined) { next.add(sig); return }
-            const ep = row.groupPhase !== undefined && row.groupPhase !== null ? row.groupPhase : row.phase
-            if (ep !== kind) { changed = true; return }
+            const live = livePhaseById.get(id)
+            if (live === undefined) { changed = true; return }
+            if (live !== kind) { if (demoAlertKind === kind) { next.add(sig); return } changed = true; return }
             next.add(sig)
           })
           return changed ? next : old
@@ -4843,6 +4875,13 @@ if (item.row.phase === 'wait' && avatarCount < 3) { avatarIds.add(item.row.id)
             loopCount += 1
           }
       }
+      // N5：行内呼吸名额按「实际渲染行」取前 3（折叠组 / limit 截断 / 被筛掉的行不占名额），顺序即显示顺序。
+      const alertPulseIds = new Set()
+      for (const item of grouped) { if (item.kind !== 'row') continue
+        if (!alertKindById.has(item.row.id)) continue
+        if (alertPulseIds.size < 3) alertPulseIds.add(item.row.id)
+        else break
+      }
       const weekStart = (() => { const d = new Date()
         d.setHours(0, 0, 0, 0)
         const dow = (d.getDay() + 6) % 7
@@ -4989,13 +5028,7 @@ if (item.row.phase === 'wait' && avatarCount < 3) { avatarIds.add(item.row.id)
         if (flashTimer.current !== 0) window.clearTimeout(flashTimer.current)
         flashTimer.current = window.setTimeout(() => setFlash(''), 1600)
       }, [])
-      const openRow = React.useCallback((id) => { const alertSig = alertAckRef.current !== null && alertAckRef.current !== undefined ? alertAckRef.current.get(id) : undefined
-        if (alertSig !== undefined) setAlertAcks((old) => { if (old.has(alertSig)) return old
-          const next = new Set(old)
-          next.add(alertSig)
-          return next
-        })
-        const keep = keepCurrentDoneRef.current
+      const openRow = React.useCallback((id) => { const keep = keepCurrentDoneRef.current
         const rows = Array.isArray(keep.rows) ? keep.rows : []
         let wasDone = false
         for (let i = 0; i < rows.length; i += 1) { if (rows[i].id === id) { wasDone = rows[i].phase === 'done'; break } }
@@ -5005,7 +5038,15 @@ if (item.row.phase === 'wait' && avatarCount < 3) { avatarIds.add(item.row.id)
           if (id === keep.currentId) keep.activeId = ''
         }
         const ok = openSession(id)
-        if (ok === false) showFlash(t('cannotSwitch'))
+        if (ok === false) { showFlash(t('cannotSwitch')); return }
+        // N2：openSession（插件包装器）只在「宿主有 openSession 方法且调用未抛异常」时返回 true；
+        // 返回 false 时保留提醒，避免打不开会话却先把提醒清掉。
+        const alertSig = alertAckRef.current !== null && alertAckRef.current !== undefined ? alertAckRef.current.get(id) : undefined
+        if (alertSig !== undefined) setAlertAcks((old) => { if (old.has(alertSig)) return old
+          const next = new Set(old)
+          next.add(alertSig)
+          return next
+        })
       }, [openSession, showFlash, t])
       const RESIST = 0.25
       const MAGNET = 6

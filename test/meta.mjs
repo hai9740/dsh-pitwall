@@ -268,10 +268,10 @@ check('无限动画只给 wait / fail，不在跑的行不许常驻动', () => {
     // 皮肤的面板级装饰（.bio-*）全屏只有一份，与「每行一个」是两回事：放行。
     // 判据：属于皮肤装饰，且没有挂在行/圆点上——行级的一律不放行。
     if (/\.bio-[\w-]/.test(selector) && !/pwp-row|dsh-pitwall-row|pwp-dot|dsh-pitwall-dot/.test(selector)) continue
-    // R268 提醒层：整卡高亮环全屏只有 1 个（.cardalert）；行内亮框由 JS 侧 alertPulseIds 限额，
-    // 最多 3 行常驻呼吸（wait > fail > done 取前 3），其余提醒行只保留静态高亮。
-    // 默认 lite 档也要播（否则达成/阻塞看不见），但只动 transform/opacity。
-    if (selector.includes('pwp-cardalert') || selector.includes('pwp-rowalert')) continue
+    // R268 提醒层：只放行这两个精确选择器（整卡高亮环全屏 1 个；行内亮框由 JS 侧 alertPulseIds
+    // 按实际渲染行限 3 行，其余提醒行只保留静态高亮）。默认 lite 档也要播（否则达成/阻塞看不见），
+    // 但只动 transform/opacity。
+    if (/^\.pwp-node\[data-alert\][^{]*\.pwp-cardalert$/.test(selector) || /^\.pwp-row\[data-alert-pulse="1"\][^{]*\.pwp-rowalert$/.test(selector)) continue
     const allowed = /data-phase="wait"|data-phase="fail"/.test(selector)
     if (!allowed) {
       throw new Error('无限动画挂到了不该动的选择器上（每行都动会吃满合成器）: ' + selector.slice(0, 90))
@@ -394,7 +394,7 @@ check('无限动画必须限额（beam 4 / avatar 3 / unread 3 / loop 3 / alert 
     [/avatarCount < 3/, '等我头像上限 3'],
     [/unreadCount < 3/, '未读呼吸上限 3'],
     [/loopCount < 3/, '鲸鱼循环上限 3'],
-    [/alertPulseIds\.size < 3/, '行内提醒呼吸上限 3（整卡环全屏只有 1 层）'],
+    [/if \(alertPulseIds\.size < 3\) alertPulseIds\.add\(item\.row\.id\)/, '行内提醒呼吸上限 3（整卡环全屏只有 1 层，按实际渲染行取前 3）'],
   ]
   const bad = want.filter(([re]) => !re.test(CLIENT_SRC)).map(([, msg]) => msg)
   if (bad.length > 0) throw new Error('缺上限或值被改：' + bad.join('、'))
