@@ -1451,16 +1451,38 @@ console.log('✓ 状态徽章已移除，等待时长并入副标题，且状态
   for (const [name, a, b] of shapes) {
     if (!iconMap.includes(a) || !iconMap.includes(b)) throw new Error(name + ' 缺静态形状（动画不跑也认得出）')
   }
-  // 四套的 run / wait 在 lite 都有各自的动画；fail/done fresh/spark 全部一次性。
-  for (const name of ['sico-run-spin', 'sico-gl-run-spin', 'sico-cl-run-orbit', 'sico-cl-run-jelly', 'sico-ne-run-spin', 'sico-wait-l', 'sico-gl-wait-l', 'sico-cl-wait-l', 'sico-ne-wait-l']) {
+  // R273：run 是速度驱动常驻；wait/fail/done/idle 的常驻循环只给 data-iloop="1"（每类前 3 行）。
+  for (const name of ['sico-run-spin', 'sico-gl-run-spin', 'sico-cl-run-orbit', 'sico-cl-run-jelly', 'sico-ne-run-spin']) {
     const block = (CSS_SRC.match(new RegExp('\\.pwp-' + name + '\\{[^}]*\\}')) || [''])[0]
-    if (block === '' || !/\binfinite\b/.test(block)) throw new Error('run/wait 缺常驻动画：' + name)
+    if (block === '' || !/\binfinite\b/.test(block)) throw new Error('run 缺常驻动画：' + name)
   }
-  for (const name of ['sico-fail-body', 'sico-gl-fail-l', 'sico-gl-fail-r', 'sico-gl-fail-chip', 'sico-cl-fail-a', 'sico-cl-fail-b', 'sico-ne-fail-body', 'sico-ne-spark', 'sico-done-in', 'sico-gl-done-in', 'sico-cl-done-in', 'sico-ne-done-in']) {
+  for (const name of ['sico-wait-l', 'sico-wait-r', 'sico-gl-wait-l', 'sico-gl-wait-r', 'sico-cl-wait-l', 'sico-cl-wait-r', 'sico-ne-wait-l', 'sico-ne-wait-r']) {
     const block = (CSS_SRC.match(new RegExp('\\.pwp-' + name + '\\{[^}]*\\}')) || [''])[0]
-    if (block === '' || !/\b1 both\b/.test(block) || /infinite/.test(block)) throw new Error('一次性动画应只播一次：' + name)
+    if (block === '' || !/\binfinite\b/.test(block)) throw new Error('wait 缺常驻动画：' + name)
+    if (!new RegExp('\\[data-iloop="1"\\]\\[data-phase="wait"\\][^{}]*\\.pwp-' + name + '\\{').test(CSS_SRC)) throw new Error('wait 常驻动画未按 data-iloop 限额：' + name)
   }
-  console.log('✓ 四套材质 × 五态有静态形状（圆环/光弧/果冻环/灯弧 等），run/wait 专属常驻、fail/done fresh 一次性')
+  for (const name of ['sico-fail-body', 'sico-gl-fail-l', 'sico-gl-fail-r', 'sico-gl-fail-chip', 'sico-cl-fail-a', 'sico-cl-fail-b', 'sico-ne-fail-body', 'sico-ne-spark']) {
+    const block = (CSS_SRC.match(new RegExp('\\.pwp-' + name + '\\{[^}]*\\}')) || [''])[0]
+    if (block === '' || !/\binfinite\b/.test(block)) throw new Error('fail 缺周期常驻动画：' + name)
+    if (!new RegExp('\\[data-iloop="1"\\]\\[data-phase="fail"\\][^{}]*\\.pwp-' + name + '\\{').test(CSS_SRC)) throw new Error('fail 周期动画未按 data-iloop 限额：' + name)
+  }
+  const doneLoop = (CSS_SRC.match(/\.pwp-row\[data-iloop="1"\]\[data-phase="done"\] \.pwp-dot \.pwp-sico\{[^}]*\}/) || [''])[0]
+  if (doneLoop === '' || !/\binfinite\b/.test(doneLoop)) throw new Error('done 缺常驻余辉动画（data-iloop 限额）')
+  for (const name of ['sico-idle-drift', 'sico-gl-idle-star', 'sico-cl-idle-breathe', 'sico-ne-idle-breathe']) {
+    if (!new RegExp('\\[data-iloop="1"\\]\\[data-phase="idle"\\][^{}]*\\.pwp-' + name + '[,{]').test(CSS_SRC)) throw new Error('idle 缺常驻微动（data-iloop 限额）：' + name)
+  }
+  for (const name of ['sico-done-in', 'sico-gl-done-in', 'sico-cl-done-in', 'sico-ne-done-in']) {
+    const block = (CSS_SRC.match(new RegExp('\\.pwp-' + name + '\\{[^}]*\\}')) || [''])[0]
+    if (block === '' || !/\b1 both\b/.test(block) || /infinite/.test(block)) throw new Error('done fresh 一次性动画应只播一次：' + name)
+  }
+  // R273：速度驱动与限额逻辑必须真的在源码里（CSS 变量 + Board 桶计数 + Row/CompactRow 写入）。
+  for (const needle of ['function iconRunCycleMs(', 'ICON_RUN_STOPS', 'ICON_LOOP_LIMIT = 3', 'iconLoop: iconLoopIds.has(item.row.id)']) {
+    if (!code.includes(needle)) throw new Error('缺速度/限额代码：' + needle)
+  }
+  for (const needle of ["'--pw-icon-dur': iconDurMs + 'ms'", "'--pw-icon-boost': String(iconBoost)", "'data-iloop': iconLoop === true ? '1' : undefined"]) {
+    if (!code.includes(needle)) throw new Error('缺行内速度/限额变量：' + needle)
+  }
+  console.log('✓ 四套材质 × 五态有静态形状；run 速度驱动常驻；wait/fail/done/idle 常驻循环只给 data-iloop 前 3 行；done fresh 一次性')
 }
 
 // 11) 轮询要按活跃度自适应：全都安静时别每 8 秒去扫 240 个会话
