@@ -1194,6 +1194,72 @@ html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitw
         else window.localStorage.setItem(HIDDEN_KEY, list.join(','))
       } catch (_) {}
     }
+    // R269：跨 DSH 重启 / 页面刷新保留「待读达成」与本地已确认。
+    // 为什么必须由插件自己持久化：DSH 的 completionUnread 是宿主内存里的阅读记录，宿主启动前已有的历史
+    // 按已读处理 → 重启后旧会话 unread 全变 false，提醒会消失。这里只记「pitwall 曾亲眼看到 DSH 报未读
+    // 达成」的 sessionId（不是 R211 那种本地未读账本：显示仍以 DSH completionUnread 为第一来源，持久表
+    // 只负责把重启后 DSH 不再上报的未读达成补回来，读到/读过即删）。
+    // 存储源是 DSH 桌面窗口稳定的 dsh-app://app 源 localStorage（跨重启保留）；读写全部 try/catch，
+    // 不可用或内容损坏一律当空表，退回今天的行为（不会抛错）。上限：待读 200 条、已确认 400 条。
+    const PENDING_DONE_KEY = 'dsh-pitwall:pending-done'
+    const ALERT_ACK_KEY = 'dsh-pitwall:alert-ack'
+    const PENDING_DONE_MAX = 200
+    const ALERT_ACK_MAX = 400
+    function readPendingDone() { try { const raw = window.localStorage.getItem(PENDING_DONE_KEY)
+        if (typeof raw !== 'string' || raw === '') return {}
+        const obj = JSON.parse(raw)
+        const map = obj !== null && typeof obj === 'object' && obj.map !== null && typeof obj.map === 'object' && !Array.isArray(obj.map) ? obj.map : null
+        if (map === null) return {}
+        const out = {}
+        for (const id of Object.keys(map)) { if (typeof id !== 'string' || id === '') continue
+          const at = map[id]
+          if (typeof at !== 'number' || !isFinite(at)) continue
+          out[id] = at
+        }
+        return out
+      } catch (_) { return {}
+      }
+    }
+    function writePendingDone(map) { try { const ids = map !== null && map !== undefined ? Object.keys(map) : []
+        if (ids.length === 0) { if (window.localStorage.getItem(PENDING_DONE_KEY) !== null) window.localStorage.removeItem(PENDING_DONE_KEY)
+          return
+        }
+        ids.sort((a, b) => map[b] - map[a])
+        const out = {}
+        for (let i = 0; i < ids.length && i < PENDING_DONE_MAX; i += 1) out[ids[i]] = map[ids[i]]
+        const raw = JSON.stringify({ v: 1, map: out })
+        if (window.localStorage.getItem(PENDING_DONE_KEY) === raw) return
+        window.localStorage.setItem(PENDING_DONE_KEY, raw)
+      } catch (_) {}
+    }
+    function readAlertAcks() { try { const raw = window.localStorage.getItem(ALERT_ACK_KEY)
+        if (typeof raw !== 'string' || raw === '') return []
+        const obj = JSON.parse(raw)
+        const list = obj !== null && typeof obj === 'object' && Array.isArray(obj.list) ? obj.list : null
+        if (list === null) return []
+        const out = []
+        for (let i = 0; i < list.length; i += 1) { const sig = list[i]
+          if (typeof sig !== 'string') continue
+          const cut = sig.indexOf('|')
+          if (cut <= 0 || cut >= sig.length - 1) continue
+          const kind = sig.slice(0, cut)
+          if (kind !== 'done' && kind !== 'wait' && kind !== 'fail') continue
+          if (out.indexOf(sig) < 0) out.push(sig)
+          if (out.length >= ALERT_ACK_MAX) break
+        }
+        return out
+      } catch (_) { return []
+      }
+    }
+    function writeAlertAcks(list) { try { const arr = Array.isArray(list) ? list.filter((s) => typeof s === 'string' && s !== '').slice(0, ALERT_ACK_MAX) : []
+        if (arr.length === 0) { if (window.localStorage.getItem(ALERT_ACK_KEY) !== null) window.localStorage.removeItem(ALERT_ACK_KEY)
+          return
+        }
+        const raw = JSON.stringify({ v: 1, list: arr })
+        if (window.localStorage.getItem(ALERT_ACK_KEY) === raw) return
+        window.localStorage.setItem(ALERT_ACK_KEY, raw)
+      } catch (_) {}
+    }
     // R213：Board 只关心会话的这些字段（buildRows / phaseOf / titleOf / findCurrentId 用到的全集：
     // title cwd updatedAt blank origin running parentId + ids 顺序）。快照对象换了但内容没变时
     // 相等函数返回 true → useSessions 的 selector 结果没变 → 整块 Board 不重渲染（流式输出时
@@ -2224,7 +2290,7 @@ const PROVIDER_NAME = { opencode: 'OpenCode', workbuddy: 'WorkBuddy', opendesign
       }
       return best
     }
-    function buildRows(list, statusMap, showAll, currentId, t, stateMap, filter, demoFail, search, hidden, prevOrder, periodTagIds, workspaceScope) { const dayStart = (() => { const d = new Date()
+    function buildRows(list, statusMap, showAll, currentId, t, stateMap, filter, demoFail, search, hidden, prevOrder, periodTagIds, workspaceScope, pendingDone) { const dayStart = (() => { const d = new Date()
         d.setHours(0, 0, 0, 0)
         return d.getTime()
       })()
@@ -2294,6 +2360,12 @@ const PROVIDER_NAME = { opencode: 'OpenCode', workbuddy: 'WorkBuddy', opendesign
         const state = stateMap !== null && stateMap !== undefined ? stateMap.get(id) : undefined
         const basePhase = phaseOf(summary, status, state)
         const isCurrent = id === currentId
+        // R269：重启后 DSH 把历史按已读处理（unread=false / phase=idle），但 pitwall 持久表里还没读过的
+        // 达成行要继续当「待读达成」：这里把它恢复成 done + unread（进已达成组、排序、窄版 A 层、提醒层
+        // 全都按原口径走）。主视图当前打开的会话不算待读（isCurrent 交给清理逻辑移除）。
+        const restoredDone = basePhase === 'idle' && !isCurrent
+          && pendingDone !== undefined && pendingDone !== null && typeof pendingDone.has === 'function'
+          && pendingDone.has(id)
         if (summary.blank === true && basePhase === 'idle' && !isCurrent) continue
         if (!showAll && cwd !== undefined && cwd !== null && !inWorkspaceScope(summary, id, workspaceScope, cwd)) { const ep = effectivePhaseOf(id, basePhase)
           const hot = ep === 'wait' || ep === 'fail' || ep === 'run'
@@ -2335,7 +2407,7 @@ const PROVIDER_NAME = { opencode: 'OpenCode', workbuddy: 'WorkBuddy', opendesign
           && !isCurrent
           && basePhase !== demoPhase
         if (demo) demoAssigned = true
-        let phase = demo ? demoPhase : basePhase
+        let phase = demo ? demoPhase : (restoredDone ? 'done' : basePhase)
         let passFilter
         if (filter === undefined || filter === null || filter === 'all') passFilter = true
         else if (filter === 'today') passFilter = basePhase === 'done' && (typeof summary.updatedAt === 'number' ? summary.updatedAt : 0) >= dayStart
@@ -3306,7 +3378,30 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
         : standbyRef.current ? TOKEN_REFRESH_STANDBY_MS : pollMsRef.current)
       const loadRef = React.useRef(null)
       const [fx, setFx] = React.useState(readFx)
-      const [alertAcks, setAlertAcks] = React.useState(() => new Set())
+      // R269：已确认表从 localStorage 载入（重启/刷新后读过的不再提醒）；没有存过就是空 Set，行为同旧版。
+      const [alertAcks, setAlertAcks] = React.useState(() => new Set(readAlertAcks()))
+      // R269：持久「待读达成」表（sessionId → 记录时刻）。DSH 重启后报 idle 也继续提醒，直到读过/被清。
+      const [pendingDone, setPendingDone] = React.useState(readPendingDone)
+      const pendingDoneRef = React.useRef(pendingDone)
+      pendingDoneRef.current = pendingDone
+      const prevAlertLiveRef = React.useRef(null)
+      const sawSessionsRef = React.useRef(false)
+      const listIsLoaded = list !== null && list !== undefined && Array.isArray(list.ids)
+      if (listIsLoaded && list.ids.length > 0) sawSessionsRef.current = true
+      // 冷启动时 useSessions 可能先给空快照：只有真加载到过会话（或这次已经见过非空列表）才算列表就绪，
+      // 避免空快照把持久表里的待读/确认误清。真把最后一个会话删掉时（见过非空→空）仍按就绪处理。
+      const sessionsReady = listIsLoaded && (list.ids.length > 0 || sawSessionsRef.current)
+      const clearPendingDone = React.useCallback((ids) => { if (!Array.isArray(ids) || ids.length === 0) return
+        setPendingDone((old) => { let changed = false
+          const next = Object.assign({}, old)
+          for (let i = 0; i < ids.length; i += 1) { const id = ids[i]
+            if (Object.prototype.hasOwnProperty.call(next, id)) { delete next[id]; changed = true }
+          }
+          if (!changed) return old
+          writePendingDone(next)
+          return next
+        })
+      }, [])
       const [density, setDensity] = React.useState(readDensity)
       const [hinted, setHinted] = React.useState(() => readFlag(HINT_KEY, false))
       const [flash, setFlash] = React.useState('')
@@ -3361,8 +3456,11 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
         const svc = sessionStatusService
         if (svc === null || svc === undefined || typeof svc.mark !== 'function') return Promise.resolve(false)
         if (readReadingReady(svc) === false) return Promise.resolve(false)
-        try { return Promise.all(ids.map((id) => svc.mark(id, unread))).then(() => true, () => false) } catch (_) { return Promise.resolve(false) }
-      }, [sessionStatusService])
+        // R269：一键已完成 / 右键「标为已读」成功（unread=false）→ 同步清掉这些会话的持久待读标记。
+        try { return Promise.all(ids.map((id) => svc.mark(id, unread))).then(() => { if (unread === false) clearPendingDone(ids)
+            return true
+          }, () => false) } catch (_) { return Promise.resolve(false) }
+      }, [sessionStatusService, clearPendingDone])
       const [widthPref, setWidthPref] = React.useState(readWidthPref)
       const [dragW, setDragW] = React.useState(readDragW)
       const [dragH, setDragH] = React.useState(readDragH)
@@ -3827,7 +3925,9 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
       // 跨 2s 桶立即重渲染；午夜是 2000ms 整数倍，跨午夜必跨桶。相等函数引用保持稳定。
       // R230：窄版隐藏了筛选 chip（.filters display:none），不能让满宽留下的 fail/done/today 等隐藏 filter 暗中截断四类聚焦集合；
       // 窄版 buildRows 固定按 'all' 取（scope showAll 与 search 仍照常生效），满宽照旧传 filter。
-      const allRows = buildRows(list, statusMap, showAll, currentId, t, stateMap, mode === 'compact' ? 'all' : filter, demoFail, search, skipIds, orderIds.current, periodTagIds, workspaceScope)
+      // R269：持久待读表也喂给 buildRows——重启后 DSH 报 idle 的未读达成行由它恢复成 done+unread。
+      const pendingDoneIds = new Set(Object.keys(pendingDone))
+      const allRows = buildRows(list, statusMap, showAll, currentId, t, stateMap, mode === 'compact' ? 'all' : filter, demoFail, search, skipIds, orderIds.current, periodTagIds, workspaceScope, pendingDoneIds)
       for (let pi = 0; pi < allRows.length; pi += 1) { const tg = periodTags[allRows[pi].id]
         if (tg !== undefined && tg !== null && tg.key !== 'none') allRows[pi].periodTag = tg
       }
@@ -3938,7 +4038,13 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
       alertAckRef.current = alertSigById
       const alertAckKey = Array.from(livePhaseById.entries()).map((e) => e[0] + ':' + e[1]).join(',')
       const demoAlertKind = demoFail === true ? 'fail' : (demoFail === 'wait' || demoFail === 'fail' || demoFail === 'done') ? demoFail : ''
-      React.useEffect(() => { setAlertAcks((old) => {
+      // R269：openRow 记 ack 前要确认「DSH 当前相位（或演示态）确实处在这个提醒 kind」——
+      // 重启恢复出来的 done 行 DSH 侧其实是 idle，去掉持久待读就不再提醒，不该留一个会压住
+      // 下次「标为未读 / 再达成」的旧 ack。用 ref 取当帧最新值（openRow 是 useCallback，不挂这些依赖）。
+      const openerCtxRef = React.useRef({ live: null, demoKind: '' })
+      openerCtxRef.current = { live: livePhaseById, demoKind: demoAlertKind }
+      React.useEffect(() => { if (readingReady !== true || sessionsReady !== true) return
+        setAlertAcks((old) => {
           if (old.size === 0) return old
           let changed = false
           const next = new Set()
@@ -3952,7 +4058,40 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
           })
           return changed ? next : old
         })
-      }, [alertAckKey])
+      }, [alertAckKey, readingReady, sessionsReady])
+      // R269：已确认表持久化。K3 清理从 Set 里删掉旧确认后，这里同步写回 localStorage；
+      // 冷启动 readingReady/会话列表未就绪时上面的清理不跑，所以不会把持久确认误删。
+      React.useEffect(() => { writeAlertAcks(Array.from(alertAcks)) }, [alertAcks])
+      // R269：持久「待读达成」的记录与清理（一次 effect 里算完，只在真的变了才写盘 + setState）。
+      // 记录：本次运行里 DSH 报 done（completionUnread=true）且不在主视图当前会话、也没被确认过的 id。
+      // 清理：① openRow 成功 / markSessions(false) 成功时直接清（见 openRow / markSessions）；
+      //       ② 这里是状态驱动的兜底：当前会话(isCurrent)、不在会话列表、相位离开 done/idle、
+      //          同一运行期亲眼看到 DSH 的 unread 从 true→false（live done→idle）。
+      // 重启后 DSH 报 idle 不在清理条件里（旧历史按已读处理），所以持久表能继续提醒。
+      React.useEffect(() => { if (readingReady !== true || sessionsReady !== true) return
+        const prev = prevAlertLiveRef.current
+        const next = Object.assign({}, pendingDoneRef.current)
+        let changed = false
+        livePhaseById.forEach((ph, id) => { if (ph !== 'done') return
+          if (id === currentId) return
+          if (alertAcks.has('done|' + id)) return
+          if (Object.prototype.hasOwnProperty.call(next, id)) return
+          next[id] = Date.now()
+          changed = true
+        })
+        const keys = Object.keys(next)
+        for (let i = 0; i < keys.length; i += 1) { const id = keys[i]
+          const live = livePhaseById.get(id)
+          let drop = false
+          if (live === undefined) drop = true
+          else if (id === currentId) drop = true
+          else if (live !== 'done' && live !== 'idle') drop = true
+          else if (live === 'idle' && prev !== null && prev.get(id) === 'done') drop = true
+          if (drop) { delete next[id]; changed = true }
+        }
+        prevAlertLiveRef.current = new Map(livePhaseById)
+        if (changed) { writePendingDone(next); setPendingDone(next) }
+      }, [alertAckKey, currentId, alertAcks, readingReady, sessionsReady])
       const alertLabelText = alertInfo.kind === '' ? '' : t(alertInfo.kind === 'done' ? 'remindDone' : alertInfo.kind === 'wait' ? 'remindWait' : 'remindFail') + ' ' + String(alertInfo.count)
       const cardAlertNodes = alertInfo.kind === '' ? []
         : [h('span', { className: PREFIX + '-cardalert', 'aria-hidden': 'true', key: 'sk-cardalert' }), h('span', { className: PREFIX + '-cardbadge', 'aria-hidden': 'true', key: 'sk-cardbadge' }, alertLabelText)]
@@ -4653,6 +4792,8 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
           if (e.key === PIN_KEY) setPinned(readPinned())
           else if (e.key === HIDDEN_KEY) setHiddenIds(readHidden())
           else if (e.key === PERIOD_KEY) setPeriodTags(readPeriodTags())
+          else if (e.key === PENDING_DONE_KEY) setPendingDone(readPendingDone())
+          else if (e.key === ALERT_ACK_KEY) setAlertAcks(new Set(readAlertAcks()))
         }
         window.addEventListener('storage', onStorage)
         return () => window.removeEventListener('storage', onStorage)
@@ -5041,13 +5182,19 @@ if (item.row.phase === 'wait' && avatarCount < 3) { avatarIds.add(item.row.id)
         if (ok === false) { showFlash(t('cannotSwitch')); return }
         // N2：openSession（插件包装器）只在「宿主有 openSession 方法且调用未抛异常」时返回 true；
         // 返回 false 时保留提醒，避免打不开会话却先把提醒清掉。
+        // R269：成功点开这一行 = 读过了 → 从持久「待读达成」表里移除（跨刷新不再提醒）。
+        clearPendingDone([id])
         const alertSig = alertAckRef.current !== null && alertAckRef.current !== undefined ? alertAckRef.current.get(id) : undefined
-        if (alertSig !== undefined) setAlertAcks((old) => { if (old.has(alertSig)) return old
+        const openCtx = openerCtxRef.current
+        const liveKind = openCtx.live !== null && openCtx.live !== undefined ? openCtx.live.get(id) : undefined
+        const sigKind = alertSig !== undefined ? alertSig.slice(0, alertSig.indexOf('|')) : ''
+        const needAck = alertSig !== undefined && (liveKind === sigKind || openCtx.demoKind === sigKind)
+        if (needAck) setAlertAcks((old) => { if (old.has(alertSig)) return old
           const next = new Set(old)
           next.add(alertSig)
           return next
         })
-      }, [openSession, showFlash, t])
+      }, [openSession, showFlash, t, clearPendingDone])
       const RESIST = 0.25
       const MAGNET = 6
       const flush = () => { rafRef.current = 0
@@ -5313,9 +5460,9 @@ if (item.row.phase === 'wait' && avatarCount < 3) { avatarIds.add(item.row.id)
       }
       const exportCsv = (scope) => { closeMenu()
         const rowsForExport = scope === 'week' || scope === 'month'
-          ? buildRows(list, statusMap, true, currentId, t, stateMap, scope, '', '', skipIds, orderIds.current, workspaceScope)
+          ? buildRows(list, statusMap, true, currentId, t, stateMap, scope, '', '', skipIds, orderIds.current, workspaceScope, pendingDoneIds)
           : scope === 'all'
-          ? buildRows(list, statusMap, showAll, currentId, t, stateMap, 'all', '', '', skipIds, orderIds.current, workspaceScope)
+          ? buildRows(list, statusMap, showAll, currentId, t, stateMap, 'all', '', '', skipIds, orderIds.current, workspaceScope, pendingDoneIds)
           : rows
         const labels = { state: t('csvState'), title: t('csvTitle'), wait: t('csvWait'), tokens: t('csvTokens'), cwd: t('csvCwd'), id: t('csvId'), waitState: t('csvStateWait'), failState: t('csvStateFail'), runState: t('csvStateRun'), doneState: t('csvStateDone'), idleState: t('csvStateIdle'), }
         const csv = rowsToCsv(rowsForExport, labels)
@@ -6260,7 +6407,7 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
         return fallback[key] !== undefined ? fallback[key] : key
       }
     }
-    return { inject: ['slots', 'locale', 'sessions', 'uiSession', 'uiSession:sessionStatus'], __test: { shouldCompactRow, computeSidebarRight, cardWidthOf, PHASE_ORDER, makeLocalizer, DICT, waitLabel, firstTokenLabel, shouldRetryPrimary, ROUTE_RETRY_MS, buildRows, modeOf, COMPACT_W, COMPACT_ROWS, compactRowLimit, groupRows, activityOf, verdictOf, ctxRatio, readHidden, writeHidden, copyText, csvEscape, HIDDEN_KEY, Row, writeRouteUrl, postJson, getJson, sameIdSet, sameStateMap, ACTIVE_ARCHIVED, ARCHIVE_AVAILABLE, runSpeedLevel, speedRateOf, readStatePayload, SPEED_BOUNDS, SPEED_MULT, tokenTip, makeLocalizer, READING_RESERVE, migrateScopeDefaultV2, SCOPE_KEY, SCOPE_DEFAULT_V2_KEY, compactTierRows, sortCompactUrgent, readReadingReady, isCornerKey, normCorner, cornerSideOf, cornerPosOf, readDock, writeDock, normWorkspacePath, pathInsideWorkspace, sameWorkspaces, sameBoardList, sameBoardListStrict, sameBoardListNarrow, workspaceScopeOf, workspaceNameOf, workspaceColorOf, shortWorkspaceLabel, inWorkspaceScope, cornerRightLine, rightPanelLeftOf },
+    return { inject: ['slots', 'locale', 'sessions', 'uiSession', 'uiSession:sessionStatus'], __test: { shouldCompactRow, computeSidebarRight, cardWidthOf, PHASE_ORDER, makeLocalizer, DICT, waitLabel, firstTokenLabel, shouldRetryPrimary, ROUTE_RETRY_MS, buildRows, modeOf, COMPACT_W, COMPACT_ROWS, compactRowLimit, groupRows, activityOf, verdictOf, ctxRatio, readHidden, writeHidden, copyText, csvEscape, HIDDEN_KEY, Row, writeRouteUrl, postJson, getJson, sameIdSet, sameStateMap, ACTIVE_ARCHIVED, ARCHIVE_AVAILABLE, runSpeedLevel, speedRateOf, readStatePayload, SPEED_BOUNDS, SPEED_MULT, tokenTip, makeLocalizer, READING_RESERVE, migrateScopeDefaultV2, SCOPE_KEY, SCOPE_DEFAULT_V2_KEY, compactTierRows, sortCompactUrgent, readReadingReady, isCornerKey, normCorner, cornerSideOf, cornerPosOf, readDock, writeDock, normWorkspacePath, pathInsideWorkspace, sameWorkspaces, sameBoardList, sameBoardListStrict, sameBoardListNarrow, workspaceScopeOf, workspaceNameOf, workspaceColorOf, shortWorkspaceLabel, inWorkspaceScope, cornerRightLine, rightPanelLeftOf, PENDING_DONE_KEY, ALERT_ACK_KEY, PENDING_DONE_MAX, ALERT_ACK_MAX, readPendingDone, writePendingDone, readAlertAcks, writeAlertAcks },
       apply(ctx) { let fallback = zh
         try { if (typeof navigator !== 'undefined' && typeof navigator.language === 'string'
             && !/^zh/i.test(navigator.language)) fallback = en
