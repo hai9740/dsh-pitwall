@@ -630,7 +630,7 @@ const TL_BLOCK_W = 12 // 底边进度条：blocked=true 时阻塞段占整条宽
 [data-skin][data-glass="1"]:not([data-skin="none"]) .dsh-pitwall-card, [data-skin][data-glass="1"]:not([data-skin="none"]) .dsh-pitwall-rail{background: linear-gradient(180deg, rgba(46,62,54,.72) 0%, rgba(28,39,34,.70) 42%, rgba(18,26,22,.78) 100%);}
 @supports (backdrop-filter: blur(1px)) {[data-skin][data-glass="1"]:not([data-skin="none"]) .dsh-pitwall-card, [data-skin][data-glass="1"]:not([data-skin="none"]) .dsh-pitwall-rail{backdrop-filter: blur(14px) saturate(1.15); -webkit-backdrop-filter: blur(14px) saturate(1.15);}}
 [data-skin]:not([data-skin="none"]) .dsh-pitwall-card{overflow:hidden}
-.bio-rowbeam{position:absolute;inset:0;border-radius:inherit;pointer-events:none; border:1px solid transparent; -webkit-mask:linear-gradient(#000,#000) padding-box, linear-gradient(#000,#000) border-box; -webkit-mask-composite:xor; mask-composite:exclude; opacity:0;transition:opacity .4s var(--bio-ease); z-index:2;}
+.bio-rowbeam{position:absolute;inset:0;border-radius:calc(var(--bio-r-md,8px) - 1px);pointer-events:none; border:1px solid transparent; -webkit-mask:linear-gradient(#000,#000) padding-box, linear-gradient(#000,#000) border-box; -webkit-mask-composite:xor; mask-composite:exclude; opacity:0;transition:opacity .4s var(--bio-ease); z-index:2;}
 [data-phase="run"] > .bio-rowbeam{opacity:1}
 .bio-rowbeam i{position:absolute;width:60px;height:1px; background:linear-gradient(90deg, transparent, color-mix(in srgb, var(--pw-state, var(--bio-mint)) 65%, white), color-mix(in srgb, var(--pw-state, var(--bio-mint)) 65%, white), transparent); left:0; transform:translateX(-60px); animation:bio-rowslide 4.4s linear infinite;}
 [data-skin]:not([data-skin="none"]) .dsh-pitwall-card .bio-beam{position:absolute;inset:0;border-radius:inherit;pointer-events:none; border:1px solid transparent; -webkit-mask:linear-gradient(#000,#000) padding-box, linear-gradient(#000,#000) border-box; -webkit-mask-composite:xor; mask-composite:exclude; opacity:0;transition:opacity .5s var(--bio-ease);}
@@ -787,7 +787,7 @@ const TL_BLOCK_W = 12 // 底边进度条：blocked=true 时阻塞段占整条宽
 @keyframes bio-flap{0%{transform:rotateX(0)} 50%{transform:rotateX(-88deg);opacity:.45} 51%{transform:rotateX(88deg);opacity:.45} 100%{transform:rotateX(0)}}
 .bio-decode b{color:var(--bio-mint-2);font-weight:600;font-variant-numeric:tabular-nums}
 [data-skin]:not([data-skin="none"]) .dsh-pitwall-row[data-fresh="1"]::before, [data-skin]:not([data-skin="none"]) .dsh-pitwall-row[data-fresh="1"]::after, [data-skin]:not([data-skin="none"]) .dsh-pitwall-row[data-fresh="1"] .dsh-pitwall-txt::before, [data-skin]:not([data-skin="none"]) .dsh-pitwall-row[data-fresh="1"] .dsh-pitwall-txt::after, [data-skin]:not([data-skin="none"]) .dsh-pitwall-dot[data-done="1"][data-fresh="1"]::before{display:none !important}
-.bio-burst{position:absolute;inset:0;pointer-events:none;border-radius:inherit;overflow:hidden;z-index:3}
+.bio-burst{position:absolute;inset:0;pointer-events:none;border-radius:calc(var(--bio-r-md,8px) - 1px);overflow:hidden;z-index:3}
 .bio-burst i{position:absolute;display:block}
 .bio-burst .b-star{right:12px;top:2px;width:3px;height:3px; background:#EAFBFF; box-shadow: 0 -4px #BFEFFF, 0 4px #BFEFFF, -4px 0 #BFEFFF, 4px 0 #BFEFFF; opacity:0;transform:scale(.6);filter:drop-shadow(0 0 2px rgba(159,232,255,.75)); animation:bio-crystal-star 1.15s steps(3,end) 1 forwards; animation-delay:.43s;}
 .bio-burst .b-splash{left:58%;right:2px;bottom:4px;height:1px; background:linear-gradient(90deg, transparent, rgba(159,232,255,.9) 45%, rgba(143,185,201,.55) 80%, transparent); transform:scaleX(.1);opacity:0; animation:bio-whale-splash 1.1s var(--bio-ease-out) 1 forwards; animation-delay:.12s;}
@@ -821,7 +821,7 @@ const TL_BLOCK_W = 12 // 底边进度条：blocked=true 时阻塞段占整条宽
 @keyframes bio-whale-wave{0%{opacity:.7;transform:scale(.3)} 70%{opacity:.25} 100%{opacity:0;transform:scale(3.2)}}
 @keyframes bio-whale-splash{0%{opacity:0;transform:scaleX(.1)} 25%{opacity:.9} 100%{opacity:0;transform:scaleX(1)}}
 @keyframes bio-crystal-star{0%{opacity:0;transform:scale(.4) translateY(3px)} 30%{opacity:1;transform:scale(1.35) translateY(-2px)} 55%{transform:scale(1.1) translateY(-3px)} 80%{opacity:.9} 100%{opacity:0;transform:scale(.9) translateY(-5px)}}
-.bio-clear{position:absolute;inset:0;pointer-events:none;border-radius:inherit;overflow:hidden;z-index:2}
+.bio-clear{position:absolute;inset:0;pointer-events:none;border-radius:calc(var(--bio-r-md,8px) - 1px);overflow:hidden;z-index:2}
 .bio-clear i{position:absolute;top:-30%;bottom:-30%;left:-46%;width:42%; transform:skewX(-18deg); translate:0 0; background:linear-gradient(90deg, transparent 0%, rgba(var(--bio-celebrate),.10) 26%, rgba(var(--bio-celebrate),.40) 52%, rgba(var(--bio-celebrate),.78) 74%, rgba(255,255,255,.95) 88%, transparent 100%); animation:bio-clear-sweep .72s linear 1 forwards;}
 .bio-clear i::after{content:"";position:absolute;right:0;top:0;bottom:0;width:1px; background:linear-gradient(180deg, transparent, #FFFDF2 30%, #FFFDF2 70%, transparent); box-shadow:0 0 6px rgba(var(--bio-celebrate),.9);}
 .bio-clear::after{content:"";position:absolute;inset:0; background:linear-gradient(90deg, rgba(var(--bio-celebrate),.16), rgba(var(--bio-celebrate),.05) 60%, transparent); opacity:0;animation:bio-clear-wash .72s var(--bio-ease-out) 1 forwards;}
@@ -829,7 +829,7 @@ const TL_BLOCK_W = 12 // 底边进度条：blocked=true 时阻塞段占整条宽
 @keyframes bio-clear-wash{0%{opacity:0} 35%{opacity:1} 100%{opacity:0}}
 [data-skin]:not([data-skin="none"]) .dsh-pitwall-row[data-phase="done"] .dsh-pitwall-dot[data-done="1"]{background:var(--bio-cyan) !important; box-shadow:0 0 0 1px var(--bio-cyan-ring) !important;}
 [data-skin]:not([data-skin="none"]) .dsh-pitwall-row[data-phase="done"] .dsh-pitwall-dot[data-done="1"]::before{border-color:var(--bio-cyan-ring) !important;}
-.bio-ultra{position:absolute;inset:0;pointer-events:none;border-radius:inherit;overflow:hidden;z-index:4}
+.bio-ultra{position:absolute;inset:0;pointer-events:none;border-radius:calc(var(--bio-r-md,8px) - 1px);overflow:hidden;z-index:4}
 .bio-ultra i{position:absolute;display:block}
 .bio-ultra .u-flash{inset:0;background:#FFF7E2;opacity:0; animation:bio-u-flash .9s steps(3,end) 1 forwards;}
 .bio-ultra .u-ring{left:3px;top:50%;width:16px;height:16px;margin-top:-8px;border-radius:50%; border:1.5px solid rgba(var(--bio-celebrate),.95);opacity:0;transform:scale(.28); animation:bio-u-ring 1.05s var(--bio-ease-out) 1 forwards;}
@@ -957,8 +957,8 @@ const TL_BLOCK_W = 12 // 底边进度条：blocked=true 时阻塞段占整条宽
 [data-skin]:not([data-skin="none"]) .dsh-pitwall-h{display:flex;align-items:center}
 [data-skin]:not([data-skin="none"]) .dsh-pitwall-whale{flex:none;margin-right:6px;color:var(--bio-mint);opacity:.9}
 [data-skin]:not([data-skin="none"]) .dsh-pitwall-avatar{flex:none;margin-left:7px;color:var(--bio-amber);opacity:.85; display:flex;align-items:center;}
-.bio-unread{position:absolute;inset:0;border-radius:inherit;pointer-events:none; border:1px solid rgba(var(--bio-celebrate),.52); .bio-unread[data-hot="1"]{animation:bio-unread-rim 2.6s ease-in-out infinite} .bio-unread[data-hot="1"]::after{animation:bio-unread-star 2.6s steps(2,end) infinite}}
-.bio-unread::after{content:"";position:absolute;right:9px;top:5px;width:2px;height:2px; background:rgb(var(--bio-celebrate)); box-shadow:0 -3px rgb(var(--bio-celebrate)), 0 3px rgb(var(--bio-celebrate)), -3px 0 rgb(var(--bio-celebrate)), 3px 0 rgb(var(--bio-celebrate)), 0 0 5px rgba(var(--bio-celebrate),.75);}
+.bio-unread{position:absolute;inset:0;border-radius:calc(var(--bio-r-md,8px) - 1px);pointer-events:none; border:1px solid rgba(var(--bio-celebrate),.52); .bio-unread[data-hot="1"]{animation:bio-unread-rim 2.6s ease-in-out infinite} .bio-unread[data-hot="1"]::after{animation:bio-unread-star 2.6s steps(2,end) infinite}}
+.bio-unread::after{content:"";position:absolute;right:9px;top:5px;width:2px;height:2px; border-radius:50%; background:rgb(var(--bio-celebrate)); box-shadow:0 -3px rgb(var(--bio-celebrate)), 0 3px rgb(var(--bio-celebrate)), -3px 0 rgb(var(--bio-celebrate)), 3px 0 rgb(var(--bio-celebrate)), 0 0 5px rgba(var(--bio-celebrate),.75);}
 @keyframes bio-unread-rim{0%,100%{opacity:.42} 50%{opacity:1}}
 @keyframes bio-unread-star{0%,62%{opacity:1} 63%,100%{opacity:.32}}
 [data-skin]:not([data-skin="none"]) .dsh-pitwall-row:focus-visible, [data-skin]:not([data-skin="none"]) .dsh-pitwall-card:focus-visible, [data-skin]:not([data-skin="none"]) .dsh-pitwall-seg button:focus-visible, [data-skin]:not([data-skin="none"]) .dsh-pitwall-x:focus-visible, [data-skin]:not([data-skin="none"]) .dsh-pitwall-dock:focus-visible, [data-skin]:not([data-skin="none"]) .dsh-pitwall-rail:focus-visible{outline-color:var(--bio-mint)}
