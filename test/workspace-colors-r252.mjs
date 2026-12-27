@@ -110,6 +110,14 @@ try {
   await page.addScriptTag({ path: CLIENT_PATH })
   await page.evaluate(() => window.__mount())
   await page.waitForTimeout(700)
+  // R272b：等 /state 与 A1 的副行内容真正渲染出来再量——主目录热停启/并发时 700ms 可能不够，
+  // 没到齐时 A1 少一条副行，行高 44 会掉到约 31，被误判成布局被工作区色破坏。
+  await page.waitForFunction(() => {
+    const row = document.querySelector('.dsh-pitwall-row[data-rowid="A1"]')
+    const sub = row ? row.querySelector('.dsh-pitwall-sub') : null
+    return sub !== null && sub.textContent.includes('整理测试清单')
+  }, null, { timeout: 20000 }).catch(() => {})
+  await page.waitForTimeout(300)
 
   const snap = () => page.evaluate(() => {
     const card = document.querySelector('.dsh-pitwall-card')
@@ -128,10 +136,9 @@ try {
       const wcs = ws ? getComputedStyle(ws) : null
       const ttl = el.querySelector('.dsh-pitwall-ttl')
       const tcs = ttl ? getComputedStyle(ttl) : null
-      const rect = el.getBoundingClientRect()
       return {
         id: el.getAttribute('data-rowid'), phase: el.getAttribute('data-phase'), compact: el.getAttribute('data-compact'),
-        h: +rect.height.toFixed(1),
+        h: el.offsetHeight,
         wsColor: el.style.getPropertyValue('--ws-color').trim(),
         wsTitle: el.style.getPropertyValue('--ws-title').trim(),
         wsTitleLight: el.style.getPropertyValue('--ws-title-light').trim(),
@@ -167,10 +174,11 @@ try {
     a1.wsColor !== '' && a1.wsColor === b1.wsColor && a2.wsColor !== '' && a2.wsColor === b2.wsColor && a1.wsColor !== a2.wsColor,
     JSON.stringify({ A1: a1.wsColor, B1: b1.wsColor, A2: a2.wsColor, B2: b2.wsColor }))
   const transparentBorder = (c) => /rgba\(0, 0, 0, 0\)|transparent/.test(c)
-  check('5 A/B 行标题都用工作区色：1px 左边框透明（无工作区左条）+ 不改内边距；B 层无标签但同色标题、行高仍在 18–21px 且两行等高',
+  check('5 A/B 行标题都用工作区色：非当前行 1px 左边框透明（无工作区左条），当前行 A1 保留选中蓝边（V1a 不动它）+ 不改内边距；B 层无标签但同色标题、行高仍在 18–21px 且两行等高',
     a1.borderLeftWidth === '1px' && b1.borderLeftWidth === '1px' && a2.borderLeftWidth === '1px' && b2.borderLeftWidth === '1px'
-      && transparentBorder(a1.borderLeftColor) && transparentBorder(b1.borderLeftColor)
+      && transparentBorder(b1.borderLeftColor)
       && transparentBorder(a2.borderLeftColor) && transparentBorder(b2.borderLeftColor)
+      && a1.borderLeftColor !== a1.wsColor && a1.borderLeftColor !== a2.wsColor
       && a1.paddingLeft === orphan.paddingLeft && b1.paddingLeft === orphan.paddingLeft
       && a1.wsTitle !== '' && a1.wsTitle === b1.wsTitle && a2.wsTitle === b2.wsTitle && a1.wsTitle !== a2.wsTitle
       && a1.titleColor === b1.titleColor && a2.titleColor === b2.titleColor && a1.titleColor !== a2.titleColor

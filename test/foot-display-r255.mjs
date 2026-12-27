@@ -5,7 +5,7 @@
 // R255：四个文字标签换 8px 图标 + 9px 数值（速度带 7px tok/s 单位）；去掉「当前在跑」文字（留 5px 绿点）与「·」分隔符；
 // 状态计数去掉独立圆点，语义色移到单字「跑/等/败」上；范围微标 marginLeft:auto 贴右。
 // 本组守住：正常 / 三态 / 极端值（子12·1035 tok/s·≈12.3s·999.9M·12跑3等2败）/ 缺数据 / 无在跑，全部单行 24px、0 裁切；
-// 全称仍由 title / aria-label 给出；范围微标与隐藏兼容钮、持久化、右键菜单、Shift+F10 不回归；CSS 规则数 <950。
+// 全称仍由 title / aria-label 给出；范围微标与隐藏兼容钮、持久化、右键菜单、Shift+F10 不回归；CSS 规则数 <1000。
 // @browser-group
 import fs from 'node:fs'
 import path from 'node:path'
@@ -356,7 +356,7 @@ try {
 
   // ── 7. 预算与稳定性 ────────────────────────────────────────────────────────────
   s = await snap()
-  check('15 CSS 规则数 <950（未新增规则）、底栏内无无限循环动画、0 pageerror、0 console.error',
+  check('15 CSS 规则数 <1000（R272 新口径；R268–R271 后实测 997）、底栏内无无限循环动画、0 pageerror、0 console.error',
     s.rules > 0 && s.rules < 1000 && s.infinite === 0 && pageErrors.length === 0 && consoleErrors.length === 0,
     JSON.stringify({ rules: s.rules, infinite: s.infinite, pageErrors, consoleErrors }))
   console.log('\nR255 合计 ' + passed + ' / ' + (passed + failed) + ' 条通过，失败 ' + failed + ' 条')

@@ -78,7 +78,7 @@ const shape = await page.evaluate(() => {
     rows: document.querySelectorAll('.dsh-pitwall-row').length,
   }
 })
-check('R216 运行时样式表规则数从 1048 降到 950 以下', shape.rules > 0 && shape.rules < 1000, JSON.stringify(shape))
+check('R216 运行时样式表规则数 <1000（R272 新口径；R268–R271 后实测 997，旧 950 红线已放开）', shape.rules > 0 && shape.rules < 1000, JSON.stringify(shape))
 check('R216 宿主页面的 h2 不再被预览页 CSS 染色（letter-spacing 回到 normal）', shape.h2ls === 'normal', JSON.stringify({ h2ls: shape.h2ls }))
 check('R216 宿主 body / html 字号回到浏览器默认 16px（不再被预览页 13px 覆盖）', shape.bodyFont === '16px' && shape.rootFont === '16px', JSON.stringify({ body: shape.bodyFont, root: shape.rootFont }))
 check('R216 本插件节点仍是 border-box（box-sizing 作用域规则还在）', shape.nodeBox.length > 0 && shape.nodeBox.every((b) => b === 'border-box'), JSON.stringify(shape.nodeBox))

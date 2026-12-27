@@ -124,7 +124,7 @@ try {
   check('1c 右下角贴右栏左边界与视口底边（R236 避让仍生效）',
     s.cap !== null && Math.abs(s.cap.right - (RIGHT_PANEL_LEFT - EDGE)) <= 2 && Math.abs(s.cap.bottom - (VH - EDGE)) <= 2,
     JSON.stringify({ cap: s.cap, wantRight: RIGHT_PANEL_LEFT - EDGE, wantBottom: VH - EDGE }))
-  check('1d CSS 规则数 <950、0 pageerror、0 hooks 报错、胶囊无无限循环动画',
+  check('1d CSS 规则数 <1000（R272 新口径）、0 pageerror、0 hooks 报错、胶囊无无限循环动画',
     s.rules > 0 && s.rules < 1000 && pageErrors.length === 0 && s.infinite.length === 0,
     JSON.stringify({ rules: s.rules, pageErrors, infinite: s.infinite }))
 
@@ -255,7 +255,7 @@ try {
   check('7 满宽模式不进待机：仍是完整卡片、胶囊不渲染',
     s.cap === null && s.card !== null && s.mode === 'full', JSON.stringify({ mode: s.mode, card: s.card }))
 
-  check('8 全程 0 pageerror、0 hooks 报错、CSS 规则数 <950、胶囊无无限动画',
+  check('8 全程 0 pageerror、0 hooks 报错、CSS 规则数 <1000、胶囊无无限动画',
     pageErrors.length === 0 && s.rules > 0 && s.rules < 1000 && s.infinite.length === 0,
     JSON.stringify({ pageErrors, rules: s.rules, infinite: s.infinite }))
   console.log('\n结果：' + passed + ' / ' + (passed + failed) + ' 条通过，失败 ' + failed + ' 条')

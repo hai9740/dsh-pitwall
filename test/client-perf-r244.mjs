@@ -399,6 +399,14 @@ try {
     await page.setViewportSize({ width: w, height: h })
     await page.waitForTimeout(180)
   }
+  // R273：弱机全量并发时 180ms 内 React 位置状态可能还没落定，卡片会短暂停在旧视口的角落；
+  // 等它钉回视口内再量（最多 2 秒；2 秒后仍越界才算真回退）。
+  await page.waitForFunction(() => {
+    const card = document.querySelector('.dsh-pitwall-node[data-active="1"]')
+    if (!card) return false
+    const r = card.getBoundingClientRect()
+    return r.left >= 0 && r.top >= 0 && r.right <= innerWidth + 1 && r.bottom <= innerHeight + 1
+  }, null, { timeout: 2000 }).catch(() => {})
   const resized = await page.evaluate(() => {
     const card = document.querySelector('.dsh-pitwall-node[data-active="1"]')
     const r = card ? card.getBoundingClientRect() : null
@@ -439,7 +447,7 @@ try {
   metrics.standby = standby
   check('20 R242 不回退：待机 31s 内 30s tick = 0、/state ≤1',
     standby.cap && standby.tickCalls === 0 && standby.stateGets <= 1, JSON.stringify(standby))
-  check('21 R242 不回退：待机态 0 侧栏轮询定时器、backdropFilter=none、0 offsetWidth、CSS <950、0 无限动画',
+  check('21 R242 不回退：待机态 0 侧栏轮询定时器、backdropFilter=none、0 offsetWidth、CSS <1000、0 无限动画',
     standby.intervals.length === 0 && standby.backdropFilter === 'none' && standby.ow === 0
     && standby.rules > 0 && standby.rules < 1000 && standby.infinite === 0, JSON.stringify(standby))
 

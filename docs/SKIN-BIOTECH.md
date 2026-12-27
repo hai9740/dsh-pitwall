@@ -176,7 +176,7 @@ React 按 key 复用元素，`animation` 只在首次挂载时播 —— 已有�
 | 动效档位必须真能关 | 绕过 fx 判断加动画，让 lite/off 成摆设 |
 | 所有 @keyframes 只动 transform/opacity | 引入重绘型动画 |
 | 没有静默跳过的章节标题 | 正则不匹配就跳过（这个洞让 9 节从统计里消失过） |
-| 07 动画总量 ≤ 30 | 渲染层实际跑了多少动画（源码限额 ≠ 生效） |
+| 07 动画总量 ≤ 50（R272 起；R268/R271 新动效前为 ≤30） | 渲染层实际跑了多少动画（源码限额 ≠ 生效） |
 
 ### 「静默跳过」比「假测试」更危险
 
@@ -251,6 +251,7 @@ node tools\test-all.mjs            全量测试（条数以 test/last-run.json �
 | `host-trash` | 54 | ✅ | 回收站路由（宿主侧）：真搬不是重建（原字节逐字比）、两种会话目录命名都认、文件不在就不许报成功、还原回原位、坏 meta 不猜位置、越权 origin 拒绝、路径穿越拒绝、目标已存在不覆盖（第 151/183 轮） |
 | `host-archive` | 23 | ✅ | 归档路由（宿主侧）：真调到 workspaceRegistry、不带 stopActivity 会被拒、在跑不许归档、服务未挂要说清「不具备」而不是「失败」、error.code 要透出来（第 151 轮） |
 | `statemap-fields` | 20 | ✅ | stateMap 的每个字段要么进指纹、要么写明为什么不进：正则数 entry 字段与 sameStateMap 比对项、豁免表必须带理由且不许过期，再离线喂两份只差一个字段的载荷验证指纹真认得出（第 156 轮） |
+| `unread-persist-r269` | 9 | ✅ | R269 持久「待读达成 / 已确认」纯离线回归：localStorage key 与 {v:1} 结构、坏 JSON/坏结构/读写抛错一律当空表不崩、上限 200/400、buildRows 把持久表里的 idle 恢复成 done+unread（isCurrent 不恢复、旧 13 参调用不变）、持久化段无网络请求 |
 | `r177-hardening` | 13 | ✅ | 第 177 轮硬化：CSV 公式注入（= + - @ 前导单引号）、周期行 limit 预算、storage 多窗口同步、焦点用 navRows、零会话 keepAlive 六项离线/静态双验 |
 | `port-map` | 6 | ✅ | 没有两组测试抢同一个端口：从 startServer/shoot/listen/port:/常量+偏移/env 默认值五类写法里数出每个文件实际监听的端口，两两求交集；再反过来查「起服务器却数不出端口」「占端口却没进套件」（第 157 轮） |
 | `live-verdict` | 18 | ✅ | 活宿主探测的判定分成五种状态：只有「改了没 bump」会拦发版，「宿主还没重启」不报警，「探不到」说成没测；三个消费方（发版脚本 / 交付 README / 探测工具）共用一份实现（第 159 轮） |
@@ -348,7 +349,7 @@ node tools\test-all.mjs            全量测试（条数以 test/last-run.json �
 | `compact-focus-r230` | 24 | ✅ | R230 窄版聚焦两层（先生）：A 类 run/wait/fail/done(原版未读) 完整行带副标题在前，B 类 1 小时内动态(含59分边界/不含61分)紧凑单行在后且满宽不误伤；隐藏 filter 不干扰、A空B有出B列表、两层皆空精简安静态≤175px、超视口封顶内滚、切回满宽不受影响 |
 | `perf-r216` | 15 | ✅ | R216 整页重算降本：摘掉误注入运行时的皮肤预览页 CSS（106 条，含 html,body / h2 / * 全局污染；1048→943 条规则）＋ box-sizing 只作用本插件节点/菜单；idle 类从 <html> 改挂 .dsh-pitwall-node（静置/唤醒不再触发整页重算） |
 | `perf-r217` | 10 | ✅ | R217 满宽列表紧凑行 content-visibility:auto（离屏跳过样式/布局）：fallback 用内容盒 15.6 / 18（带 kidbtn）精确对齐 19.6 / 22 行高；开/关 CV scrollHeight 一致、80 行仍在 DOM；实测活宿主整页重算 224.5→132ms |
-| `achieve-lite-r218` | 6 | ✅ | 达成动画在 lite 档也激发（先生反馈不激发）：doneFresh 判据 fx===full→fx!==off；刚完成会话渲染 ultra/burst 且动画 running>0，90 秒窗口正确，off 档仍不激发、无限循环动画仍关 |
+| `achieve-lite-r218` | 7 | ✅ | 达成动画在 lite 档也激发（先生反馈不激发）：doneFresh 判据 fx===full→fx!==off；刚完成会话渲染 ultra/burst 且动画 running>0，90 秒窗口正确，off 档仍不激发、无限循环动画仍关 |
 | `time-label-r219` | 12 | ✅ | R219 看板行补「默认会话列表那种时间」：token 后 .dsh-pitwall-time 相对时间（刚刚/5 分钟前/2 小时前/3 天前），悬停 title 给精确时间；紧凑行也有、不撑高行；aria-label 不重复喊 |
 | `idle-active-r220` | 11 | ✅ | R220 有活跃会话（在跑/等我/失败）时不做静置休眠：activeNow=chipCounts.run+wait+fail>0 时到点再等；活跃一出现立刻醒（依赖 activeNow 重跑 idle effect）；活跃结束照常 600ms 后休眠 |
 | `done-clear-r222` | 18 | ✅ | R222 一键已完成：已达成组头后 1 个原生 button（aria-label/title）→ 一次 ack 整个 done 组（doneAck+unread 清），3 条 done→idle、bio-burst-loop 3→0；4 秒可撤销；不触折叠；只 1 个 DOM 不多挂每行 |
@@ -390,7 +391,7 @@ node tools\test-all.mjs            全量测试（条数以 test/last-run.json �
 | `compact-anim-r265` | 16 | ✅ | R265/R266 窄版 CompactRow 补回状态动效层（先生：「窄版也需要达成动画，以及其他状态的动画」）：与满宽 Row 共用触发条件与 DOM——达成行 data-fresh + bio-clear/bio-ultra/bio-burst；未读 done 行 bio-burst-loop；在跑行 bio-rowbeam；wait pixel-fill 与 fail failflash 既有 CSS 保留；R266 起窄版结算文字只用既有 bio-settle-in 短时显示 2.4 秒后淡出、off 不显示，避免压住长标题；lite 默认档一次性达成仍演出、循环/光束按既有 display:none；off 不渲染不播放；0 新 CSS/0 新 hook，行高/0 溢出不变，独占端口 9517 |
 | `rail-tick-r267` | 7 | ✅ | R267 rail 折叠态不再每 30 秒重渲染隐藏卡片（性能复核：240 会话 rail 30s tick 实测约 147ms 长任务）：rail 只排本地午夜 tick（doneToday/今天圆点跨日），悬停/聚焦预览补一次 tick，非 rail 仍保留 30s tick；0 新 CSS/0 新 hook；R267 专项 7 条（端口 9547） |
 
-合计 **159 组 / 2461 条断言**，跑于 2026-12-26T18:00:44.170Z。
+合计 **160 组 / 2471 条断言**，跑于 2026-12-27T15:39:53.356Z。
 <!-- TESTTABLE:END -->
 
 ## 十、任务达成有几层（第 230 轮，先生问的）

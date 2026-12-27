@@ -143,6 +143,9 @@ async function mountScenario(opts) {
       if (el.closest && el.closest('.dsh-pitwall-dot[data-run="1"]') !== null) return false
       // R265：窄版补回未读循环层后，lite 档由 CSS display:none 关闭；隐藏节点不产生实际动画，不计入。
       if (el.getClientRects().length === 0) return false
+      // R268/R271：提醒脉冲（≤3 行）与鲸鱼循环（≤3 条）是设计内的无限动画，由 meta.mjs 守上限；
+      // 这里只放过这两类，其他装饰/呼吸类仍禁止常驻。
+      if (el.closest && el.closest('.dsh-pitwall-rowalert, .bio-burst-loop') !== null) return false
       const a = getComputedStyle(el).animationName
       return a && a !== 'none' && /infinite/.test(getComputedStyle(el).animationIterationCount)
     }).map((el) => el.className)
@@ -323,7 +326,7 @@ try {
     JSON.stringify({ cap: s6.data.cap, mode: s6.data.mode, infinite: s6.data.infinite }))
   await s6.ctx.close()
 
-  check('20 CSS 规则数 <950（0 新增规则）、窄版 0 无限动画',
+  check('20 CSS 规则数 <1000（R272 新口径）、窄版无额外无限动画（提醒脉冲/鲸鱼循环除外）',
     d1.rules > 0 && d1.rules < 1000 && f.rules === d1.rules && d1.infinite.length === 0,
     JSON.stringify({ compactRules: d1.rules, fullRules: f.rules, compactInfinite: d1.infinite }))
   check('21 0 pageerror、0 hooks 报错',

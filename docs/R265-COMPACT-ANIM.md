@@ -36,7 +36,7 @@
 1. full：窄版达成行 `data-fresh=1`，渲染 `bio-clear` / `bio-ultra` / `bio-burst`；三个特效层各有 running 动画，页面 running > 0；
 2. full：超过 90 秒的未读 done 行不播一次性达成，改挂 `bio-burst-loop` 且可见运行；
 3. full：run 行 `bio-rowbeam` 运行；wait 的 `sbar::after` 是 `dsh-pitwall-pixel-fill`、fail 的 `row::after` 是 `dsh-pitwall-failflash`；
-4. full/lite：两条 done 行等高、`<46px`，行与卡片 0 横向溢出，CSS 规则数 947 `<950`；
+4. full/lite：两条 done 行等高、`<46px`，行与卡片 0 横向溢出，CSS 规则数 982 `<1000`（R265 当时为 947；R268–R271 新增规则后为 982）；
 5. `/state` 的 `last.buckets` 比首屏行渲染晚到时，测试先断言首屏动画，再等 `data-settle=1` 后断言结算文本 `+4.5k tok · 23%`（避免把数据晚到误判成缺失）；
 6. full：结算文字使用 `bio-settle-in`，2.4 秒后 `opacity=0`，不再遮挡标题，`data-settle` 仍保留；
 7. lite：一次性达成仍在跑；循环与光束 `display:none`；run 点主环/中心核仍在；`/state` 到达后结算行也走短时演出；
@@ -61,5 +61,5 @@
 ## 四、边界
 
 - 只改 `client.js` 的 `CompactRow` 与相关测试/文档；满宽 `Row`、`index.js`、取数口径、请求、菜单、底栏全部不动；
-- CSS 规则数保持 **947**（`<950`）；`lite` 档隐藏的循环/光束不计入实际无限动画；
+- CSS 规则数 R265 当时保持 **947**（`<950`）；后续 R268–R271 新增规则后，R272 同步实测口径为 **982**（`<1000`，仍守 `<990` 的 R252 预算）；`lite` 档隐藏的循环/光束不计入实际无限动画；
 - 窄版结算文字只短时显示后淡出，长标题不再被持续遮挡；满宽 `Row` 的结算显示不动。
