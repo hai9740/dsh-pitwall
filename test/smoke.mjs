@@ -487,8 +487,8 @@ const fxSrc = code
 if (!/data-done': eff === 'done'/.test(fxSrc)) throw new Error('行缺少 data-done 标记')
 if (!/data-fresh': eff === 'done' && doneFresh/.test(fxSrc)) throw new Error('行缺少 data-fresh 标记')
 if (!/'data-done': eff === 'done'/.test(fxSrc)) throw new Error('圆点缺少 data-done 标记')
-// ② 三段动画都要定义
-for (const kf of ['achieve', 'sweep', 'pixel-star', 'pixel-spark', 'burst']) {
+// ② 四段动画都要定义（v5 起旧的 ${PREFIX}-burst 是死关键帧，已删除；图标用 ico-burst）
+for (const kf of ['achieve', 'sweep', 'pixel-star', 'pixel-spark']) {
   if (!fxSrc.includes(`@keyframes \${PREFIX}-${kf}`)) throw new Error('缺少完成态动画: ' + kf)
 }
 // ③ 只有「刚完成」（90 秒内）才放，否则每次重渲染都在炸
@@ -1451,25 +1451,49 @@ console.log('✓ 状态徽章已移除，等待时长并入副标题，且状态
   for (const [name, a, b] of shapes) {
     if (!iconMap.includes(a) || !iconMap.includes(b)) throw new Error(name + ' 缺静态形状（动画不跑也认得出）')
   }
-  // R273：run 是速度驱动常驻；wait/fail/done/idle 的常驻循环只给 data-iloop="1"（每类前 3 行）。
+  // R273/v5：run 是速度驱动常驻（呼吸 + 旋转 + 拖尾 + 软胶挤压，全部 run 行）；
+  // wait/fail/done/idle 的常驻循环只给 data-iloop="1"（每类前 3 行）。
+  const ruleMatches = (name) => [...CSS_SRC.matchAll(new RegExp('\\.pwp-' + name + '(?=[,{])[^{}]*\\{[^}]*\\}', 'g'))].map((m) => m[0])
+  const hasInfiniteRule = (name) => ruleMatches(name).some((b) => /\binfinite\b/.test(b))
   for (const name of ['sico-run-spin', 'sico-gl-run-spin', 'sico-cl-run-orbit', 'sico-cl-run-jelly', 'sico-ne-run-spin']) {
-    const block = (CSS_SRC.match(new RegExp('\\.pwp-' + name + '\\{[^}]*\\}')) || [''])[0]
-    if (block === '' || !/\binfinite\b/.test(block)) throw new Error('run 缺常驻动画：' + name)
+    if (!hasInfiniteRule(name)) throw new Error('run 缺常驻动画：' + name)
+  }
+  // v5：run 整枚慢呼吸（.sico）与拖尾轻摆（4 个 trail 类），与旋转同属 run 活动信号（data-run，不受 iloop 限）。
+  const runBreath = (CSS_SRC.match(/\.pwp-dot\[data-run="1"\] \.pwp-sico\{[^}]*ico-run-breath[^}]*\}/) || [''])[0]
+  if (runBreath === '' || !/\binfinite\b/.test(runBreath)) throw new Error('run 缺整枚呼吸动画（ico-run-breath，data-run）')
+  for (const name of ['sico-run-trail', 'sico-gl-run-trail', 'sico-cl-run-trail', 'sico-ne-run-trail']) {
+    if (!ruleMatches(name).some((b) => /ico-trail-sway/.test(b) && /\binfinite\b/.test(b) && /--pw-icon-boost/.test(b))) {
+      throw new Error('run 拖尾缺轻摆动画（ico-trail-sway + opacity）：' + name)
+    }
+  }
+  for (const kf of ['ico-run-breath', 'ico-trail-sway', 'ico-done-halo', 'ico-idle-star', 'ico-idle-ne', 'ico-cl-wait', 'ico-ne-wait']) {
+    if (!code.includes('@keyframes ${PREFIX}-' + kf)) throw new Error('缺 v5 动画关键帧：' + kf)
   }
   for (const name of ['sico-wait-l', 'sico-wait-r', 'sico-gl-wait-l', 'sico-gl-wait-r', 'sico-cl-wait-l', 'sico-cl-wait-r', 'sico-ne-wait-l', 'sico-ne-wait-r']) {
-    const block = (CSS_SRC.match(new RegExp('\\.pwp-' + name + '\\{[^}]*\\}')) || [''])[0]
-    if (block === '' || !/\binfinite\b/.test(block)) throw new Error('wait 缺常驻动画：' + name)
+    if (!hasInfiniteRule(name)) throw new Error('wait 缺常驻动画：' + name)
     if (!new RegExp('\\[data-iloop="1"\\]\\[data-phase="wait"\\][^{}]*\\.pwp-' + name + '\\{').test(CSS_SRC)) throw new Error('wait 常驻动画未按 data-iloop 限额：' + name)
   }
   for (const name of ['sico-fail-body', 'sico-gl-fail-l', 'sico-gl-fail-r', 'sico-gl-fail-chip', 'sico-cl-fail-a', 'sico-cl-fail-b', 'sico-ne-fail-body', 'sico-ne-spark']) {
-    const block = (CSS_SRC.match(new RegExp('\\.pwp-' + name + '\\{[^}]*\\}')) || [''])[0]
-    if (block === '' || !/\binfinite\b/.test(block)) throw new Error('fail 缺周期常驻动画：' + name)
-    if (!new RegExp('\\[data-iloop="1"\\]\\[data-phase="fail"\\][^{}]*\\.pwp-' + name + '\\{').test(CSS_SRC)) throw new Error('fail 周期动画未按 data-iloop 限额：' + name)
+    if (!hasInfiniteRule(name)) throw new Error('fail 缺周期常驻动画：' + name)
+    if (!new RegExp('\\[data-iloop="1"\\]\\[data-phase="fail"\\][^{}]*\\.pwp-' + name + '[,{]').test(CSS_SRC)) throw new Error('fail 周期动画未按 data-iloop 限额：' + name)
   }
-  const doneLoop = (CSS_SRC.match(/\.pwp-row\[data-iloop="1"\]\[data-phase="done"\] \.pwp-dot \.pwp-sico\{[^}]*\}/) || [''])[0]
-  if (doneLoop === '' || !/\binfinite\b/.test(doneLoop)) throw new Error('done 缺常驻余辉动画（data-iloop 限额）')
+  // done 常驻（v5）：只动四套 done-burst 光环，fresh 行不叠；.sico 根不再有动画。
+  if (!ruleMatches('sico-done-burst').some((b) => /ico-done-halo/.test(b) && /\binfinite\b/.test(b) && /:not\(\[data-fresh="1"\]\)/.test(b) && /data-iloop="1"/.test(b))) {
+    throw new Error('done 缺常驻光环动画（data-iloop + :not([data-fresh]) + infinite）')
+  }
+  for (const name of ['sico-done-burst', 'sico-gl-done-burst', 'sico-cl-done-burst', 'sico-ne-done-burst']) {
+    if (!hasInfiniteRule(name)) throw new Error('done 缺常驻光环动画（data-iloop 限额）：' + name)
+  }
+  if (/\.pwp-row\[data-iloop="1"\]\[data-phase="done"\] \.pwp-dot \.pwp-sico\{/.test(CSS_SRC)) {
+    throw new Error('done 常驻不应再动 .sico 根（v5 只动光环）')
+  }
   for (const name of ['sico-idle-drift', 'sico-gl-idle-star', 'sico-cl-idle-breathe', 'sico-ne-idle-breathe']) {
     if (!new RegExp('\\[data-iloop="1"\\]\\[data-phase="idle"\\][^{}]*\\.pwp-' + name + '[,{]').test(CSS_SRC)) throw new Error('idle 缺常驻微动（data-iloop 限额）：' + name)
+  }
+  for (const [name, kf] of [['sico-idle-drift', 'ico-idle'], ['sico-gl-idle-star', 'ico-idle-star'], ['sico-cl-idle-breathe', 'ico-cl-jelly'], ['sico-ne-idle-breathe', 'ico-idle-ne']]) {
+    if (!ruleMatches(name).some((b) => new RegExp('animation:[^;}]*' + kf + ' ').test(b) && /\binfinite\b/.test(b))) {
+      throw new Error('idle 动画名与材质不符（应为 ' + kf + '）：' + name)
+    }
   }
   for (const name of ['sico-done-in', 'sico-gl-done-in', 'sico-cl-done-in', 'sico-ne-done-in']) {
     const block = (CSS_SRC.match(new RegExp('\\.pwp-' + name + '\\{[^}]*\\}')) || [''])[0]
@@ -1482,7 +1506,7 @@ console.log('✓ 状态徽章已移除，等待时长并入副标题，且状态
   for (const needle of ["'--pw-icon-dur': iconDurMs + 'ms'", "'--pw-icon-boost': String(iconBoost)", "'data-iloop': iconLoop === true ? '1' : undefined"]) {
     if (!code.includes(needle)) throw new Error('缺行内速度/限额变量：' + needle)
   }
-  console.log('✓ 四套材质 × 五态有静态形状；run 速度驱动常驻；wait/fail/done/idle 常驻循环只给 data-iloop 前 3 行；done fresh 一次性')
+  console.log('✓ 四套材质 × 五态有静态形状；run 速度驱动常驻（呼吸/旋转/拖尾/软胶）；wait/fail 常驻循环只给 data-iloop 前 3 行；done 常驻只动光环、fresh 一次性；idle 各素材专属')
 }
 
 // 11) 轮询要按活跃度自适应：全都安静时别每 8 秒去扫 240 个会话

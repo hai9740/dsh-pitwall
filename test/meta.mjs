@@ -328,10 +328,14 @@ check('R273 图标常驻循环限额：每类实际渲染行最多 3 行（data-
     if (selector.includes('data-run="1"')) continue
     throw new Error('状态图标常驻循环缺少 data-iloop 限额：' + selector.slice(0, 100))
   }
-  for (const needle of ['.pwp-row[data-iloop="1"][data-phase="wait"] .pwp-dot .pwp-sico-wait-l', '.pwp-row[data-iloop="1"][data-phase="fail"] .pwp-dot .pwp-sico-fail-body', '.pwp-row[data-iloop="1"][data-phase="done"] .pwp-dot .pwp-sico{', '.pwp-row[data-iloop="1"][data-phase="idle"] .pwp-dot .pwp-sico-idle-drift']) {
+  // v5：done 常驻只动四套光环（.sico-*-done-burst，fresh 行不叠），不再给 .sico 根挂呼吸。
+  if (/\.pwp-row\[data-iloop="1"\]\[data-phase="done"\] \.pwp-dot \.pwp-sico\{[^}]*animation:/.test(CSS_SRC)) {
+    throw new Error('done 常驻不再动 .sico 根（v5 只动光环）')
+  }
+  for (const needle of ['.pwp-row[data-iloop="1"][data-phase="wait"] .pwp-dot .pwp-sico-wait-l', '.pwp-row[data-iloop="1"][data-phase="fail"] .pwp-dot .pwp-sico-fail-body', '.pwp-row[data-iloop="1"][data-phase="done"] .pwp-dot:not([data-fresh="1"]) .pwp-sico-done-burst', '.pwp-row[data-iloop="1"][data-phase="idle"] .pwp-dot .pwp-sico-idle-drift']) {
     if (!CSS_SRC.includes(needle)) throw new Error('缺 data-iloop 绑定的状态循环：' + needle)
   }
-  console.log('    （图标常驻循环：每类实际渲染行前 3 行；wait/fail/done/idle 全带 data-iloop，run 主旋转是唯一例外）')
+  console.log('    （图标常驻循环：每类实际渲染行前 3 行；wait/fail/done/idle 全带 data-iloop，run 活动信号是例外）')
 })
 
 check('状态带只在 wait / fail 动（在跑静态）', () => {
