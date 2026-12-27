@@ -51,6 +51,7 @@ dsh plugin --profile desktop add github:hai9740/dsh-pitwall
 | `test/run-speed.mjs` | **在跑动画的速度跟着任务吞吐走**（第 152 轮后半）：tok/s 算法与五档边界、喂两帧 `/state` 看掉档、档位→CSS 变量→六层真实时长、赛博皮肤、换档不改布局 |
 | `docs/R152-RUN-LOADER.md` | 第 152 轮「在跑动画更夸张」的设计与实测：六层表、像素幅度、成本 A/B、踩坑 |
 | `test/statemap-fields.mjs` | **stateMap 的字段与指纹对不对得上**（第 156 轮）：数 entry 字段与 sameStateMap 比对项，没比的必须写进豁免表并给理由，再离线喂「只差一个字段」的载荷验证指纹真认得出 |
+| `test/unread-persist-r269.mjs` | **达成提醒跨重启持久化**（第 269 轮）：localStorage 两张表（`pending-done` 待读达成 / `alert-ack` 已确认）的 key 与 `{v:1}` 结构、坏数据/权限异常兜底、上限 200/400、`buildRows` 把持久表里的 idle 会话恢复成 done+unread（当前会话不恢复、旧 13 参调用不受影响） |
 | `docs/R156-STATEMAP-FIELDS.md` | 同一个坑摔两次（`spd`、`title`/`events`）之后，把「字段清单」交给机器数：豁免表要写理由、变异验证、以及那条偶发红的断言是怎么修好的 |
 | `test/port-map.mjs` | **没有两组测试抢同一个端口**（第 157 轮）：从五种写法里数出每个文件实际监听的端口、两两求交集；再反过来查「起服务器却数不出端口」和「占端口却没进套件」。这个坑摔过三次，每次都是「单跑全绿、全量偶发红」 |
 | `docs/R157-PORT-MAP.md` | 三次端口撞车的同一副面孔（一句无关的版本号）、为什么静态数比人记可靠、两份真撞车是怎么被这一组当场抓出来的 |

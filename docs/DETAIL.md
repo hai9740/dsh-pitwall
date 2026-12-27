@@ -278,7 +278,7 @@
 
 系统 `prefers-reduced-motion: reduce` 时直接按 `off` 走。**没有自动降档**：档位由用户手动选，避免弱机上动画被静默改掉、体感跳变；要省电就手动切 `lite` / `off`。
 
-**达成 / 阻塞的整卡提醒（R268）**：未读达成（`row.unread`，即 DSH `completionUnread`）或阻塞未确认（`wait` / `fail`）时，`.dsh-pitwall-node[data-alert]` 挂整卡 2px 描边呼吸环（强闪 5×0.55s → 低频 2.8s，直到确认）+ 顶部计数徽标（新达成 / 待处理 / 失败 N），行内有同色亮框与 `新` / `!` 徽标（实际渲染行中最多 3 行常驻呼吸，其余静态高亮）。默认 `lite` 档也播；`off` / `prefers-reduced-motion` 只保留静态描边与徽标、不播动画。点开该行且 `openSession` 未失败才记本地已确认（`kind|id`），`done` 同时跟随 DSH 读后清除；确认清理看未过滤的全量相位（filter/search/范围隐藏不会残留旧确认），相位变化即清、下次再发生重新强提醒。只动 transform / opacity，不新增网络请求或 host 字段。详见 `docs/R268-REMINDER.md`。
+**达成 / 阻塞的整卡提醒（R268）**：未读达成（`row.unread`，即 DSH `completionUnread`）或阻塞未确认（`wait` / `fail`）时，`.dsh-pitwall-node[data-alert]` 挂整卡 2px 描边呼吸环（强闪 5×0.55s → 低频 2.8s，直到确认）+ 顶部计数徽标（新达成 / 待处理 / 失败 N），行内有同色亮框与 `新` / `!` 徽标（实际渲染行中最多 3 行常驻呼吸，其余静态高亮）。默认 `lite` 档也播；`off` / `prefers-reduced-motion` 只保留静态描边与徽标、不播动画。点开该行且 `openSession` 未失败才记本地已确认（`kind|id`），`done` 同时跟随 DSH 读后清除；确认清理看未过滤的全量相位（filter/search/范围隐藏不会残留旧确认），相位变化即清、下次再发生重新强提醒。**R269 起持久化**：DSH 的 `completionUnread` 是宿主内存阅读记录、重启前已有的历史按已读处理，所以「待读达成」（`dsh-pitwall:pending-done`，最多 200 条）与「本地已确认」（`dsh-pitwall:alert-ack`，最多 400 条）写入 `dsh-app://app` 的 localStorage：看到 DSH 报未读达成就记下 id，重启后 DSH 报 idle 也由 `buildRows` 恢复成 done+unread 照常提醒；点开该行 / `isCurrent` / 同一运行期观察到 unread true→false / `markSessions(id,false)` 成功 / 会话不在列表 / 相位离开 done·idle 才移除；坏数据或 localStorage 不可用一律当空表不抛错。不新增网络请求或 host 字段。详见 `docs/R268-REMINDER.md`。
 
 **冷启动全屏加载态**（第 160 轮）：还没有第一份 `/state`（`tokenReady === false`）且**一行都还没有**（`allRows.length === 0`）时，整块面板换成 `.dsh-pitwall-boot`：三条 conic 轨道差速反转（3.4s / 2.2s / 1.35s）+ 3 颗扩散光环（2.8s）+ 中轨卫星 + 中心核呼吸 + 横向扫描线（2.6s）+ 底部跑马光带。
 
