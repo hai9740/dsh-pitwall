@@ -34,3 +34,11 @@
 抽查单项：`compact-anim-r265` 16/16、`workspace-colors-r252` 12/12、`compact-row-r239` 25/25、`no-head-r240` 22/22、`workspace-label-r243` 23/23、`foot-slim-r241` 21/21、`provider-icons-r245` 21/21、`acceptance` 9/9、`perf-r216` 15/15、`lite-spin-r257` 9/9。
 
 构建号：`2026-12-27.01 → 2026-12-27.02`（合并后 bump；本文件与测试断言为唯一改动，`client.js` 功能逻辑不动）。
+
+## 四、R272b — R252 偶发行高的稳定性修复（test-only）
+
+主目录单次复核时 `workspace-colors-r252` 的检查 6 偶发红（`A1` 29.6 / `A2` 42 / ORPHAN 29.6），重跑即绿。原因是它挂载后只等 700ms 就快照：`/state` 还没到时，在跑的 `A1` 少一条副行，行高从 44 掉到约 31。改为：
+
+- 快照前等 `A1` 的副行出现「整理测试清单」（`/state` 数据已渲染）再测量；
+- 行高改用布局高度 `offsetHeight`（不受卡片入场 `transform: scale(.955)` 影响）；
+- 连跑 3 次均为 44 / 44 / 31，12/12 通过。
