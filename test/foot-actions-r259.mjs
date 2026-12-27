@@ -212,8 +212,9 @@ try {
   await page.evaluate((arg) => { window.__current = 'R2'; window.__set(arg.ids, arg.byId, new Map(arg.status)); document.dispatchEvent(new Event('visibilitychange')) }, { ids, byId, status })
   await page.waitForTimeout(900)
   const z = await snap()
-  check('9 P0-2：当前在跑会话 R2 没有子智能体（0）→ runbar 不渲染子项（无 data-r253-k="sub"、3 枚图标、文本不含 0 占位），aria 也不再报「子智能体 0」',
-    z.barId === 'R2' && z.metrics.sub === undefined && z.barIcons === 3 && z.barText === '——0' && !z.barAria.includes('子智能体 0') && !/子智能体/.test(z.barAria)
+  check('9 P0-2/R264：当前在跑会话 R2 没有子智能体且尚无 token/首字 → 显示「等待首字…」，不渲染 3 枚空指标、不报「子智能体 0」',
+    z.barId === 'R2' && Object.keys(z.metrics).length === 0 && z.barIcons === 0 && z.barText === '等待首字…'
+      && z.barAria.includes('等待首字…') && !z.barAria.includes('子智能体 0') && !/子智能体/.test(z.barAria)
       && z.barOverflow === 0 && z.footH === 24,
     JSON.stringify({ barId: z.barId, metrics: z.metrics, icons: z.barIcons, text: z.barText, aria: z.barAria }))
   check('10 全程 0 pageerror、0 console.error', pageErrors.length === 0 && consoleErrors.length === 0,

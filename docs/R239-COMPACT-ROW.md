@@ -20,9 +20,9 @@
 | `dot` 状态点 | ✅ 显示 | 复用 `.dsh-pitwall-dot`，`DOT[eff]` 静态形状优先，无无限动画 |
 | `ttl` 会话标题 | ✅ 显示 | 单行省略，宽度优先，复用 `highlightTitle` |
 | `.sub` 窄版专属介入理由（只取 1 条） | ✅ 显示 | `wait` → 待批准/待回答/待选择 + `等了<waitAge>`（`waitLabel` + `waitAgeLabel` + `waitDetail`，详情放 hover/aria）；`fail` → 报错摘要（`verdictText` / `verdict.code` / 最近事件错误）；`run` → `activityLabel` + `state.todos.current`（如「跑工具 ×2 · 整理测试清单」）；`done` → 留空不撑高（30px 行高） |
-| `bio-unread` 静态未读星点 | ✅ 显示（done 未读） | 静态星点，不挂 `data-hot` 鲸鱼循环 |
+| `bio-unread` 静态未读星点 | ✅ 显示（done 未读） | 静态星点；R265 起旁边按条件挂状态动效层（见下） |
 | `ProviderIcon` / `tok` + FlipTok / `pxload` / `spk` / `ctx` / `avatar` / `kidbtn` / `ptag` / `time` 主行时间 / `ans` / `stop` / `.wage` / 周期·目录·分支·worktree 文本 | ❌ 不显示 | `CompactRow` 根本不渲染这些节点，不是 CSS 隐藏 |
-| `bio-ultra` / `bio-burst` / `bio-burst-loop` / `bio-clear` / `bio-rowbeam` / `bio-settle` / `bio-waite` | ❌ 不显示 | `CompactRow` 不挂任何满宽特效层，`fx=off` 下卡片 0 无限循环动画 |
+| `bio-ultra` / `bio-burst` / `bio-burst-loop` / `bio-clear` / `bio-rowbeam` / `bio-settle` | **R265 起按状态恢复** | 先生后续要求「窄版也需要达成动画，以及其他状态的动画」：与满宽 `Row` 共用同一套触发条件与 DOM；`lite` 档按既有 CSS 只保留一次性达成，循环/光束 `display:none`；`fx=off` 不渲染不播放。详见 `docs/R265-COMPACT-ANIM.md` |
 | 完整 hover `title` 与读屏 `aria-label` | ✅ 保留 | 目录、token、上下文%、模型、子会话数、周期标签、报错详情、待办、吞吐全部进这两处；视觉精简 ≠ 信息丢失 |
 
 ### B 层 1 小时内动态 —— 真·单行紧凑（`data-compact="1"`）
@@ -30,16 +30,20 @@
 | 元素 | 窄版 B 层 | 实现 |
 |---|---|---|
 | 低调状态点 `dot` + 标题 `ttl` + 右侧相对时间 `.time`（如 `12 分钟前`） | ✅ 显示 | 复用 `row.time`，行高实测 19.6px |
-| 副标题、周期标签、token、sparkline、子会话按钮、提供商图标、任何特效层 | ❌ 不显示 | `.sub` 渲染为空节点并由既有 `[data-compact="1"] .sub{display:none}` 隐藏，兼容老测试读取 computed display |
+| 副标题、周期标签、token、sparkline、子会话按钮、提供商图标、状态特效层 | ❌ 不显示 | `.sub` 渲染为空节点并由既有 `[data-compact="1"] .sub{display:none}` 隐藏，兼容老测试读取 computed display；B 层是空闲行，不会触发 R265 的 done/run 特效 |
 
 ## 3. A / B 两层 DOM 结构
 
-`CompactRow(props)` 位于 `client.js` 中 `Row` 之后、`Board` 之前；**只**在 `mode === 'compact'` 的 `grouped` 渲染分支通过 `h(mode === 'compact' ? CompactRow : Row, ...)` 调用。满宽与窄条（rail）仍走原 `Row`，一行不动。`CompactRow` 不引入任何新 React hook（守 R232 静态守卫），无常驻 rAF、无无限循环动画。
+`CompactRow(props)` 位于 `client.js` 中 `Row` 之后、`Board` 之前；**只**在 `mode === 'compact'` 的 `grouped` 渲染分支通过 `h(mode === 'compact' ? CompactRow : Row, ...)` 调用。满宽与窄条（rail）仍走原 `Row`，一行不动。`CompactRow` 不引入任何新 React hook（守 R232 静态守卫）、无常驻 rAF；R265 起在 `fx=full` 下按满宽口径挂未读循环与在跑光束，`lite` 档仍由既有 CSS 隐藏，不新增无限动画预算。
 
 ```text
 .dsh-pitwall-row[data-rowid][data-phase][data-narrow="1"][data-compact-w="1"]
   [data-compact="1" 仅 B 层] [data-kids="1" 若子会话>0] [role="listitem"] [tabindex] [title] [aria-label]
   ├── .bio-unread                         (仅 done 未读，静态星点)
+  ├── .bio-burst.bio-burst-loop           (R265：done 未读且不在 90s 达成窗口、loopFx)
+  ├── .bio-rowbeam                        (R265：run 且 beam)
+  ├── .bio-clear / .bio-ultra / .bio-burst (R265：done 且 90s 内达成)
+  ├── .bio-settle-lite                    (R265：settleFresh 且非 full；off 下仍保留静态数据，沿用满宽口径)
   ├── .dsh-pitwall-sbar                   (状态色条)
   ├── .dsh-pitwall-dot                    (状态点，run 内含 <i>)
   └── .dsh-pitwall-txt
@@ -49,7 +53,7 @@
       └── .dsh-pitwall-sub                (A 层一条介入理由 / B 层空且 display:none)
 ```
 
-外部契约保持一致：`registerRow`、`onClick: onOpen`、`onFocus`、`onContextMenu: onMenu`、`onKeyDown`（Enter/Space/ContextMenu/Shift+F10）、`aria-current`、`data-cur`、`data-fail`、`data-done`、`data-waited`、`data-stall`、`data-spd`、`--row-i`。
+外部契约保持一致：`registerRow`、`onClick: onOpen`、`onFocus`、`onContextMenu: onMenu`、`onKeyDown`（Enter/Space/ContextMenu/Shift+F10）、`aria-current`、`data-cur`、`data-fail`、`data-done`、`data-fresh`、`data-settle`、`data-waited`、`data-stall`、`data-spd`、`data-run`、`data-ping`、`--row-i`。
 
 ## 4. 行动按钮收进菜单的映射（窄版专用）
 

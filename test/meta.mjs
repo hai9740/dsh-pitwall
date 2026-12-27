@@ -417,8 +417,8 @@ check('列表行数常量未被动过（14 / 3 / 8 / 264）', () => {
 // （真机实测 393 个里 10 个没有标题，其余 383 个全靠这一条才拿到名字）。
 // 安全性已核：phaseOf 读的是 state.failed，只有 title 的 entry 不会让
 // 任何会话被误判成 fail / done，只是让它「有名字」。
-check('stateMap 只收有活动的会话（total>0 / failed / plan / ctx / todos / events / title）', () => {
-  const re = /if \(total > 0 \|\| entry\.failed \|\| entry\.plan \|\| entry\.ctx !== null \|\| entry\.todos !== null \|\| entry\.events !== null \|\| entry\.title !== ''\) map\.set\(id, entry\)/
+check('stateMap 只收有活动的会话（total>0 / failed / plan / ctx / todos / events / title / tl）', () => {
+  const re = /if \(total > 0 \|\| entry\.failed \|\| entry\.plan \|\| entry\.ctx !== null \|\| entry\.todos !== null \|\| entry\.events !== null \|\| entry\.title !== '' \|\| entry\.tl !== null\) map\.set\(id, entry\)/
   if (!re.test(CLIENT_SRC)) throw new Error('readStatePayload 的取舍条件变了（见文档 §一百一十六）')
 })
 

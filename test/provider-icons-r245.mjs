@@ -141,6 +141,8 @@ async function mountScenario(opts) {
       // R257：默认 lite 档保留在跑点主环（::before）+ 中心核（>i，dotcore 无限）——要的「还在动」信号；
       // 这里只数除在跑点之外的无限循环动画（装饰/呼吸类仍不许常驻）。
       if (el.closest && el.closest('.dsh-pitwall-dot[data-run="1"]') !== null) return false
+      // R265：窄版补回未读循环层后，lite 档由 CSS display:none 关闭；隐藏节点不产生实际动画，不计入。
+      if (el.getClientRects().length === 0) return false
       const a = getComputedStyle(el).animationName
       return a && a !== 'none' && /infinite/.test(getComputedStyle(el).animationIterationCount)
     }).map((el) => el.className)
