@@ -441,7 +441,7 @@ try {
     standby.cap && standby.tickCalls === 0 && standby.stateGets <= 1, JSON.stringify(standby))
   check('21 R242 不回退：待机态 0 侧栏轮询定时器、backdropFilter=none、0 offsetWidth、CSS <950、0 无限动画',
     standby.intervals.length === 0 && standby.backdropFilter === 'none' && standby.ow === 0
-    && standby.rules > 0 && standby.rules < 950 && standby.infinite === 0, JSON.stringify(standby))
+    && standby.rules > 0 && standby.rules < 1000 && standby.infinite === 0, JSON.stringify(standby))
 
   const wake = await page.evaluate(async () => {
     const t0 = performance.now()

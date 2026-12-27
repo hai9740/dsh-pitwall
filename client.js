@@ -338,12 +338,7 @@ const TL_BLOCK_W = 12 // 底边进度条：blocked=true 时阻塞段占整条宽
 .${PREFIX}-row[data-fresh="1"]::after{content:'';position:absolute;right:7px;top:0;width:14px;height:14px; background:var(--dsw-alias-brand-primary,#1476ff);pointer-events:none; clip-path:polygon(50% 0,62% 36%,100% 50%,62% 64%,50% 100%,38% 64%,0 50%,38% 36%); opacity:0;will-change:transform,opacity; animation:${PREFIX}-pixel-star 1s steps(5,end) .18s 1 both;}
 .${PREFIX}-txt{position:relative}
 .${PREFIX}-row[data-fresh="1"] .${PREFIX}-txt::after{content:'';position:absolute;left:-3px;top:7px;width:2px;height:2px; background:var(--dsw-alias-brand-primary,#1476ff);opacity:0;pointer-events:none; will-change:transform,opacity; animation:${PREFIX}-pixel-spark .6s steps(3,end) .08s 1 both;}
-.${PREFIX}-dot[data-done="1"]{position:relative;background:var(--dsw-alias-brand-primary,#1476ff)}
-.${PREFIX}-dot[data-done="1"]::before{content:'';position:absolute;inset:-1px;border-radius:0; border:1.5px solid var(--dsw-alias-brand-primary,#1476ff); opacity:0;pointer-events:none;}
-.${PREFIX}-dot[data-done="1"][data-fresh="1"]::before{will-change:transform,opacity; animation:${PREFIX}-burst .72s steps(4,end) .08s 1 both;}
-.${PREFIX}-dot[data-done="1"]::after{content:'';position:absolute;inset:2px;background:var(--dsw-alias-card-fill,#fff);}
-.${PREFIX}-dot[data-done="1"]{position:relative;overflow:visible}
-.${PREFIX}-row[data-phase="done"] .${PREFIX}-dot::before{content:'';position:absolute;left:-2px;top:-2px;width:9px;height:9px; background:var(--pw-state);opacity:.55;pointer-events:none; clip-path:polygon(50% 0,62% 36%,100% 50%,62% 64%,50% 100%,38% 64%,0 50%,38% 36%);}
+/* R272：状态图标的视觉全部交给 .pwp-dot > svg（.pwp-sico，见 CSS 末尾「状态图标」段）；旧的伪元素层/像素星/回字芯已移除 */
 .${PREFIX}-sub b[data-tone="warn"]{color:var(--dsw-alias-state-warn-primary,#b06a00)}
 .${PREFIX}-sub b[data-tone="bad"]{color:var(--dsw-alias-state-error-primary,#d33)}
 .${PREFIX}-sub b[data-tone="demo"]{color:var(--dsw-alias-label-tertiary,#9aa0a8);font-weight:500}
@@ -376,7 +371,7 @@ const TL_BLOCK_W = 12 // 底边进度条：blocked=true 时阻塞段占整条宽
 .${PREFIX}-card[data-mode="compact"] .${PREFIX}-wage{display:none}
 .${PREFIX}-row:hover{background:var(--pw-tint-soft);border-color:var(--pw-tint-line)}
 .${PREFIX}-row:active{transform:scale(.99)}
-.${PREFIX}-dot{width:5px;height:5px;border-radius:0;flex:none;background:var(--pw-state);opacity:.9}
+.${PREFIX}-dot{position:relative;width:5px;height:5px;border-radius:0;flex:none;background:transparent;opacity:1;color:var(--pw-state)}
 .${PREFIX}-pico{flex:none;width:12px;height:12px;margin-left:-4px;margin-right:-5px;object-fit:contain;border-radius:2px;opacity:.9;pointer-events:none;user-select:none}
 .${PREFIX}-row:hover .${PREFIX}-pico{opacity:1}
 .${PREFIX}-pico[data-inv="1"]{filter:invert(1) brightness(1.05)}
@@ -384,12 +379,7 @@ const TL_BLOCK_W = 12 // 底边进度条：blocked=true 时阻塞段占整条宽
 .${PREFIX}-pmono{flex:none;display:inline-flex;align-items:center;justify-content:center;width:12px;height:12px;margin-left:-4px;margin-right:-5px;border-radius:2px;font-size:6.5px;font-weight:800;letter-spacing:-.02em;line-height:1;color:var(--dsw-alias-label-secondary,#8a8f98);background:var(--pw-tint-soft);pointer-events:none;user-select:none}
 .${PREFIX}-row[data-compact="1"] .${PREFIX}-pico{width:10px;height:10px}
 .${PREFIX}-row[data-compact="1"] .${PREFIX}-pmono{width:10px;height:10px;font-size:5.5px}
-.${PREFIX}-dot[data-run="1"]{position:relative;isolation:isolate; width:10px;height:10px;border-radius:50%;background:transparent;opacity:1; box-shadow:0 0 3px .5px color-mix(in srgb, var(--pw-run-c) 60%, transparent), 0 0 9px 2px color-mix(in srgb, var(--pw-run-c) 26%, transparent); will-change:transform;}
-.${PREFIX}-dot[data-run="1"]::before{content:"";position:absolute;inset:0;border-radius:50%;pointer-events:none;will-change:transform; background:conic-gradient(from 0deg, color-mix(in srgb, #fff 78%, var(--pw-run-c)) 0deg, var(--pw-run-c) 16deg, color-mix(in srgb, var(--pw-run-c) 46%, transparent) 78deg, transparent 150deg 226deg, color-mix(in srgb, var(--pw-run-c) 34%, transparent) 292deg, color-mix(in srgb, var(--pw-run-c) 86%, transparent) 344deg, color-mix(in srgb, #fff 78%, var(--pw-run-c)) 360deg); -webkit-mask:radial-gradient(farthest-side,transparent 58%,#000 61%); mask:radial-gradient(farthest-side,transparent 58%,#000 61%); animation:${PREFIX}-spin .78s cubic-bezier(.42,0,.58,1) infinite;}
-.${PREFIX}-dot[data-run="1"]::after{content:"";position:absolute;inset:-5px;border-radius:50%;pointer-events:none;will-change:transform; background:conic-gradient(from 0deg, transparent 0deg 262deg, color-mix(in srgb, var(--pw-run-c) 34%, transparent) 300deg, color-mix(in srgb, #fff 46%, var(--pw-run-c)) 352deg, transparent 360deg); -webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 2.2px),#000 calc(100% - 1.6px)); mask:radial-gradient(farthest-side,transparent calc(100% - 2.2px),#000 calc(100% - 1.6px)); animation:${PREFIX}-dotorbit 1.15s linear infinite reverse;}
-.${PREFIX}-dot[data-run="1"] > i{position:absolute;left:50%;top:50%;width:3px;height:3px;margin:-1.5px 0 0 -1.5px; border-radius:50%;will-change:transform; background:color-mix(in srgb, #fff 86%, var(--pw-run-c)); box-shadow:0 0 2px 0 color-mix(in srgb, var(--pw-run-c) 72%, transparent); animation:${PREFIX}-dotcore 1.15s cubic-bezier(.4,0,.6,1) infinite;}
-.${PREFIX}-dot[data-run="1"] > i::before{content:"";position:absolute;left:50%;top:50%;width:11px;height:11px;margin:-5.5px 0 0 -5.5px; border-radius:50%;pointer-events:none;will-change:transform,opacity; border:1.5px solid color-mix(in srgb, var(--pw-run-c) 56%, transparent); animation:${PREFIX}-dotbreath 1.15s cubic-bezier(.15,.6,.35,1) infinite;}
-.${PREFIX}-dot[data-run="1"] > i::after{content:"";position:absolute;left:50%;top:50%;width:9px;height:9px;margin:-4.5px 0 0 -4.5px; border-radius:50%;pointer-events:none;will-change:transform; background:repeating-conic-gradient(from 0deg, color-mix(in srgb, var(--pw-run-c) 88%, transparent) 0deg 26deg, transparent 26deg 90deg); -webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 1.4px),#000 100%); mask:radial-gradient(farthest-side,transparent calc(100% - 1.4px),#000 100%); animation:${PREFIX}-spin .55s linear infinite reverse;}
+.${PREFIX}-dot[data-run="1"]{width:10px;height:10px;border-radius:0;background:transparent;opacity:1}
 .${PREFIX}-row[data-phase="run"][data-cur="1"]::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:0; background:linear-gradient(104deg,transparent 34%, color-mix(in srgb, var(--pw-run-c) 22%, transparent) 47%, color-mix(in srgb, #fff 20%, transparent) 50%, color-mix(in srgb, var(--pw-run-c) 22%, transparent) 53%, transparent 66%); transform:translate3d(-120%,0,0);opacity:0;will-change:transform,opacity; animation:${PREFIX}-runwake 2.4s cubic-bezier(.45,.05,.55,.95) infinite;}
 .${PREFIX}-row[data-phase="run"]{--pw-run-mult:1}
 .${PREFIX}-row[data-phase="run"][data-spd="0"]{--pw-run-mult:2.6}
@@ -397,17 +387,9 @@ const TL_BLOCK_W = 12 // 底边进度条：blocked=true 时阻塞段占整条宽
 .${PREFIX}-row[data-phase="run"][data-spd="2"]{--pw-run-mult:1}
 .${PREFIX}-row[data-phase="run"][data-spd="3"]{--pw-run-mult:.8}
 .${PREFIX}-row[data-phase="run"][data-spd="4"]{--pw-run-mult:.58}
-.${PREFIX}-dot[data-run="1"]::before{animation-duration:calc(.78s * var(--pw-run-mult,1))}
-.${PREFIX}-dot[data-run="1"]::after, .${PREFIX}-dot[data-run="1"] > i, .${PREFIX}-dot[data-run="1"] > i::before{animation-duration:calc(1.15s * var(--pw-run-mult,1))}
-.${PREFIX}-dot[data-run="1"] > i::after{animation-duration:calc(.55s * var(--pw-run-mult,1))}
 .${PREFIX}-row[data-phase="run"][data-cur="1"]::before{animation-duration:calc(2.4s * var(--pw-run-mult,1))}
-.${PREFIX}-row[data-stall="1"] .${PREFIX}-dot[data-run="1"]::before, .${PREFIX}-row[data-stall="1"] .${PREFIX}-dot[data-run="1"]::after, .${PREFIX}-row[data-stall="1"] .${PREFIX}-dot[data-run="1"] > i, .${PREFIX}-row[data-stall="1"] .${PREFIX}-dot[data-run="1"] > i::before, .${PREFIX}-row[data-stall="1"] .${PREFIX}-dot[data-run="1"] > i::after{animation:none!important;opacity:0!important}
 .${PREFIX}-row[data-stall="1"]::before{animation:none!important;opacity:0!important}
-.${PREFIX}-row[data-stall="1"] .${PREFIX}-dot[data-run="1"]{background:transparent}
-.${PREFIX}-node[data-fx="lite"] .${PREFIX}-dot[data-run="1"]::after, .${PREFIX}-node[data-fx="lite"] .${PREFIX}-dot[data-run="1"] > i::before, .${PREFIX}-node[data-fx="lite"] .${PREFIX}-dot[data-run="1"] > i::after, .${PREFIX}-node[data-fx="lite"] .${PREFIX}-row::before{animation:none!important;opacity:0!important}
-.${PREFIX}-dot[data-ping="1"]{background:linear-gradient(180deg,var(--pw-state) 0 2px,transparent 2px 3px,var(--pw-state) 3px 5px);}
-.${PREFIX}-dot[data-fail="1"]{background:transparent;box-shadow:inset 0 0 0 1.5px var(--pw-state);opacity:1}
-.${PREFIX}-dot[data-ping="1"]{animation:${PREFIX}-ping var(--pw-dur-3) var(--pw-ease-out) 1}
+.${PREFIX}-node[data-fx="lite"] .${PREFIX}-dot[data-run="1"] .${PREFIX}-sico-orbit, .${PREFIX}-node[data-fx="lite"] .${PREFIX}-row::before{animation:none!important;opacity:0!important}
 .${PREFIX}-txt{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
 .${PREFIX}-ttl{font-size:13px;line-height:18px;font-weight:600;letter-spacing:-.01em;color:var(--dsw-alias-label-primary,#222);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:color var(--pw-dur-1) linear}
 .${PREFIX}-ttlrow{display:flex;align-items:center;gap:4px;min-width:0}
@@ -582,14 +564,10 @@ const TL_BLOCK_W = 12 // 底边进度条：blocked=true 时阻塞段占整条宽
 @keyframes ${PREFIX}-burst{0%{transform:scale(.9);opacity:.85}100%{transform:scale(3.4);opacity:0}}
 .${PREFIX}-node.dsh-pitwall-idle, .${PREFIX}-node.dsh-pitwall-idle *, .${PREFIX}-node.dsh-pitwall-idle *::before, .${PREFIX}-node.dsh-pitwall-idle *::after{animation-play-state:paused!important;transition:none!important}
 .${PREFIX}-node[data-fx="off"] *, .${PREFIX}-node[data-fx="off"]{animation:none!important;transition:none!important;will-change:auto!important}
-[data-skin]:not([data-skin="none"]) .dsh-pitwall-dot[data-ping="1"]{background:var(--bio-amber)!important}
-[data-skin]:not([data-skin="none"]) .dsh-pitwall-dot[data-fail="1"]{background:var(--bio-rose)!important}
-[data-skin]:not([data-skin="none"]) .dsh-pitwall-dot[data-done="1"]{background:var(--bio-cyan)!important}
-[data-skin]:not([data-skin="none"]) .dsh-pitwall-dot:not([data-run]):not([data-ping]):not([data-fail]):not([data-done]){background:var(--bio-ink-3)!important}
-.${PREFIX}-node[data-fx="off"] .${PREFIX}-dot::before, .${PREFIX}-node[data-fx="off"] .${PREFIX}-dot::after, .${PREFIX}-node[data-fx="off"] .${PREFIX}-dot::before, .${PREFIX}-node[data-fx="off"] .${PREFIX}-dot::after, .${PREFIX}-node[data-fx="off"] .${PREFIX}-dot > i, .${PREFIX}-node[data-fx="off"] .${PREFIX}-dot > i::before, .${PREFIX}-node[data-fx="off"] .${PREFIX}-dot > i::after, .${PREFIX}-node[data-fx="off"] .${PREFIX}-railstat::after, .${PREFIX}-node[data-fx="off"] .${PREFIX}-pxload::before{animation:none!important;opacity:0!important}
+.${PREFIX}-node[data-fx="off"] .${PREFIX}-railstat::after, .${PREFIX}-node[data-fx="off"] .${PREFIX}-pxload::before{animation:none!important;opacity:0!important}
 .${PREFIX}-node[data-fx="off"] .${PREFIX}-row::after, .${PREFIX}-node[data-fx="off"] .${PREFIX}-row::before, .${PREFIX}-node[data-fx="off"] .${PREFIX}-search::after, .${PREFIX}-node[data-fx="off"] .${PREFIX}-sbar::after, .${PREFIX}-node[data-fx="off"] .${PREFIX}-pxload-par::before, .${PREFIX}-node[data-fx="off"] .${PREFIX}-pxload-par::after{animation:none!important;opacity:0!important}
 .${PREFIX}-node[data-fx="lite"] .${PREFIX}-ttl{animation:none!important}
-.${PREFIX}-node[data-fx="lite"] .${PREFIX}-row[data-fresh="1"]::before, .${PREFIX}-node[data-fx="lite"] .${PREFIX}-row[data-fresh="1"]::after, .${PREFIX}-node[data-fx="lite"] .${PREFIX}-dot[data-fresh="1"]::before, .${PREFIX}-node[data-fx="lite"] .${PREFIX}-txt[data-spark]::after{animation:none;opacity:0;will-change:auto}
+.${PREFIX}-node[data-fx="lite"] .${PREFIX}-row[data-fresh="1"]::before, .${PREFIX}-node[data-fx="lite"] .${PREFIX}-row[data-fresh="1"]::after, .${PREFIX}-node[data-fx="lite"] .${PREFIX}-txt[data-spark]::after{animation:none;opacity:0;will-change:auto}
 .${PREFIX}-node[data-fx="lite"] .${PREFIX}-sbar::after, .${PREFIX}-node[data-fx="lite"] .${PREFIX}-sbar{animation:none!important;will-change:auto}
 .${PREFIX}-node[data-fx="lite"] .${PREFIX}-row[data-fresh="1"]{animation:none;will-change:auto}
 .${PREFIX}-node[data-fx="lite"] .${PREFIX}-pxload::before{animation:none!important;opacity:0!important}
@@ -601,7 +579,6 @@ const TL_BLOCK_W = 12 // 底边进度条：blocked=true 时阻塞段占整条宽
 .${PREFIX}-node[data-fx="lite"] .${PREFIX}-pxring{animation-timing-function:linear}
 .${PREFIX}-node[data-fx="lite"]{--pw-dur-2:120ms;--pw-dur-3:160ms;--pw-dur-4:200ms}
 .${PREFIX}-node[data-fx="lite"] .bio-rowbeam, .${PREFIX}-node[data-fx="lite"] .bio-holo, .${PREFIX}-node[data-fx="lite"] .bio-gloss, .${PREFIX}-node[data-fx="lite"] .bio-aurora, .${PREFIX}-node[data-fx="lite"] .bio-wellgrid{display:none}
-.${PREFIX}-node[data-fx="lite"] .${PREFIX}-dot[data-run="1"]::after{animation:none!important;opacity:0!important}
 .${PREFIX}-node[data-fx="lite"] .${PREFIX}-dot{animation:none!important}
 .${PREFIX}-node[data-fx="lite"] .${PREFIX}-badge, .${PREFIX}-node[data-fx="lite"] .${PREFIX}-dna i{animation:none!important}
 .dsh-pitwall-row{border-radius:8px;border-color:transparent}
@@ -697,24 +674,12 @@ const TL_BLOCK_W = 12 // 底边进度条：blocked=true 时阻塞段占整条宽
 [data-skin]:not([data-skin="none"]) .dsh-pitwall-ctx{border-radius:999px;padding:0 5px;font-size:9.5px; background:rgba(201,168,124,.10);border:1px solid var(--bio-amber-ring);color:var(--bio-amber);}
 [data-skin]:not([data-skin="none"]) .dsh-pitwall-ctx[data-level="danger"]{background:rgba(201,138,143,.10);border-color:var(--bio-rose-ring);color:var(--bio-rose)}
 [data-skin]:not([data-skin="none"]) .dsh-pitwall-sbar{display:none !important}
-[data-skin]:not([data-skin="none"]) .dsh-pitwall-dot{position:relative;flex:none;width:9px;height:9px;border-radius:50%; background:var(--pw-state); box-shadow:0 0 0 1px rgba(255,255,255,.12), inset 0 1px 0 rgba(255,255,255,.3); -webkit-mask:none;mask:none;animation:none;}
-[data-skin]:not([data-skin="none"]) .dsh-pitwall-dot::before{content:"";position:absolute;inset:-4px;border-radius:50%;border:1px solid transparent;pointer-events:none;}
-[data-skin]:not([data-skin="none"]) .dsh-pitwall-row[data-phase="run"] .dsh-pitwall-dot[data-run="1"]{background:transparent; --pw-run-c:var(--bio-mint);}
-[data-skin]:not([data-skin="none"]) .dsh-pitwall-row[data-phase="run"] .dsh-pitwall-dot[data-run="1"] > i{background:color-mix(in srgb, #fff 78%, var(--bio-mint)); box-shadow:0 0 3px .5px color-mix(in srgb, var(--bio-mint) 70%, transparent);}
-[data-skin]:not([data-skin="none"]) .dsh-pitwall-row[data-stall="1"] .dsh-pitwall-dot[data-run="1"]::before, [data-skin]:not([data-skin="none"]) .dsh-pitwall-row[data-stall="1"] .dsh-pitwall-dot[data-run="1"]::after{animation:none!important;opacity:0!important;}
-[data-skin]:not([data-skin="none"]) .dsh-pitwall-row[data-stall="1"] .dsh-pitwall-dot[data-run="1"]{background:transparent; box-shadow:inset 0 0 0 1.5px var(--bio-amber); border-radius:2px;}
-[data-skin]:not([data-skin="none"]) .dsh-pitwall-row[data-stall="1"] .dsh-pitwall-dot[data-run="1"]::before, [data-skin]:not([data-skin="none"]) .dsh-pitwall-row[data-stall="1"] .dsh-pitwall-dot[data-run="1"]::after{animation:none;opacity:0;}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-dot{position:relative;flex:none;width:9px;height:9px;border-radius:0; background:transparent; box-shadow:none; -webkit-mask:none;mask:none;animation:none;}
 [data-skin]:not([data-skin="none"]) .dsh-pitwall-row[data-stall="1"] .bio-rowbeam{display:none}
 [data-skin]:not([data-skin="none"]) .dsh-pitwall-row[data-stall="1"] .dsh-pitwall-ttl{color:var(--bio-amber)}
-.${PREFIX}-row[data-stall="1"] .${PREFIX}-dot[data-run="1"]{border-radius:2px; background:transparent; box-shadow:inset 0 0 0 1.5px var(--bio-amber, var(--dsw-alias-state-warn-primary, #C9A87C)); animation:none!important;}
-.${PREFIX}-row[data-stall="1"] .${PREFIX}-dot[data-run="1"]::before, .${PREFIX}-row[data-stall="1"] .${PREFIX}-dot[data-run="1"]::after{animation:none!important;opacity:0!important;}
+/* R272：卡住（stall）时冻结在跑刻环、去掉彗尾并换成琥珀色，见 CSS 末尾 */
 .${PREFIX}-row[data-stall="1"] .${PREFIX}-ttl{color:var(--bio-amber, var(--dsw-alias-state-warn-primary, #C9A87C));}
-[data-skin]:not([data-skin="none"]) .dsh-pitwall-row[data-phase="wait"] .dsh-pitwall-dot{border-radius:50% 50% 46% 54%/48% 44% 56% 52%}
-[data-skin]:not([data-skin="none"]) .dsh-pitwall-row[data-phase="wait"] .dsh-pitwall-dot[data-ping="1"]::before{border-color:var(--bio-amber-ring);animation:bio-wave 2.8s ease-out infinite;}
-[data-skin]:not([data-skin="none"]) .dsh-pitwall-row[data-phase="fail"] .dsh-pitwall-dot[data-fail="1"]{background:transparent;box-shadow:inset 0 0 0 1.25px var(--bio-rose); clip-path:polygon(48% 0,100% 14%,86% 52%,100% 94%,50% 100%,10% 86%,16% 46%,0 12%); animation:bio-blink-soft 3.4s ease-in-out infinite;}
-[data-skin]:not([data-skin="none"]) .dsh-pitwall-row[data-phase="done"] .dsh-pitwall-dot[data-done="1"]{width:8px;height:8px;border-radius:2px;transform:rotate(45deg); background:var(--bio-cyan);box-shadow:0 0 0 1px var(--bio-cyan-ring);}
-[data-skin]:not([data-skin="none"]) .dsh-pitwall-row[data-phase="done"] .dsh-pitwall-dot::before{background:none;-webkit-mask:none;mask:none;border-color:var(--bio-cyan-ring)}
-[data-skin]:not([data-skin="none"]) .dsh-pitwall-row[data-phase="done"] .dsh-pitwall-dot[data-fresh="1"]::before{animation:bio-wave 1s var(--bio-ease-out) 1}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-row[data-phase="done"] .dsh-pitwall-dot[data-done="1"]{width:8px;height:8px}
 [data-skin]:not([data-skin="none"]) .dsh-pitwall-foot{border-top:1px solid var(--bio-hair);padding-top:7px;font-size:10.5px;color:var(--bio-ink-2,var(--bio-ink)); background:linear-gradient(180deg, transparent, rgba(0,0,0,.10));}
 [data-skin]:not([data-skin="none"]) .dsh-pitwall-foot b{color:var(--bio-ink-2);font-weight:500}
 [data-skin]:not([data-skin="none"]) .dsh-pitwall-more{color:var(--bio-ink-2);border-radius:6px;padding:1px 5px;border:1px solid transparent}
@@ -826,8 +791,6 @@ const TL_BLOCK_W = 12 // 底边进度条：blocked=true 时阻塞段占整条宽
 .bio-clear::after{content:"";position:absolute;inset:0; background:linear-gradient(90deg, rgba(var(--bio-celebrate),.16), rgba(var(--bio-celebrate),.05) 60%, transparent); opacity:0;animation:bio-clear-wash .72s var(--bio-ease-out) 1 forwards;}
 @keyframes bio-clear-sweep{0%{opacity:0;translate:0 0} 6%{opacity:1} 94%{opacity:1} 100%{opacity:0;translate:357% 0}}
 @keyframes bio-clear-wash{0%{opacity:0} 35%{opacity:1} 100%{opacity:0}}
-[data-skin]:not([data-skin="none"]) .dsh-pitwall-row[data-phase="done"] .dsh-pitwall-dot[data-done="1"]{background:var(--bio-cyan) !important; box-shadow:0 0 0 1px var(--bio-cyan-ring) !important;}
-[data-skin]:not([data-skin="none"]) .dsh-pitwall-row[data-phase="done"] .dsh-pitwall-dot[data-done="1"]::before{border-color:var(--bio-cyan-ring) !important;}
 .bio-ultra{position:absolute;inset:0;pointer-events:none;border-radius:calc(var(--bio-r-md,8px) - 1px);overflow:hidden;z-index:4}
 .bio-ultra i{position:absolute;display:block}
 .bio-ultra .u-flash{inset:0;background:#FFF7E2;opacity:0; animation:bio-u-flash .9s steps(3,end) 1 forwards;}
@@ -860,7 +823,6 @@ const TL_BLOCK_W = 12 // 底边进度条：blocked=true 时阻塞段占整条宽
 [data-skin]:not([data-skin="none"]) .dsh-pitwall-group[data-phase="fail"] u{background:var(--bio-rose) !important}
 [data-skin]:not([data-skin="none"]) .dsh-pitwall-group[data-phase="done"] u{background:var(--bio-cyan) !important}
 [data-skin="cyber"] .bio-ultra .u-stamp{background:#A7E8FF;filter:none; box-shadow:0 0 7px rgba(167,232,255,.85); clip-path:polygon(0 0,100% 0,100% 34%,84% 34%,84% 66%,100% 66%,100% 100%,0 100%,0 66%,16% 66%,16% 34%,0 34%);}
-[data-skin="cyber"]:not([data-skin="biotech"]) .dsh-pitwall-row[data-phase="fail"] .dsh-pitwall-dot[data-fail="1"]{border-radius:1px; background:transparent; clip-path:polygon(0 0, 70% 0, 100% 30%, 100% 100%, 30% 100%, 0 70%); box-shadow:inset 0 0 0 1.25px var(--bio-rose); animation:bio-cyber-fault 1.2s steps(5,end) infinite;}
 @keyframes bio-cyber-fault{0%{opacity:1} 18%{opacity:.22} 38%{opacity:1} 54%{opacity:.42} 76%{opacity:1} 88%{opacity:.5} 100%{opacity:1}}
 [data-skin="cyber"] .dsh-pitwall-row[data-phase="wait"]::before{content:"";position:absolute;inset:3px;pointer-events:none;border-radius:inherit; background: linear-gradient(90deg, rgba(111,211,242,.55) 0 6px, transparent 6px) left top / 6px 1px no-repeat, linear-gradient(180deg, rgba(111,211,242,.55) 0 6px, transparent 6px) left top / 1px 6px no-repeat, linear-gradient(270deg, rgba(111,211,242,.55) 0 6px, transparent 6px) right top / 6px 1px no-repeat, linear-gradient(180deg, rgba(111,211,242,.55) 0 6px, transparent 6px) right top / 1px 6px no-repeat, linear-gradient(90deg, rgba(111,211,242,.55) 0 6px, transparent 6px) left bottom / 6px 1px no-repeat, linear-gradient(0deg, rgba(111,211,242,.55) 0 6px, transparent 6px) left bottom / 1px 6px no-repeat, linear-gradient(270deg, rgba(111,211,242,.55) 0 6px, transparent 6px) right bottom / 6px 1px no-repeat, linear-gradient(0deg, rgba(111,211,242,.55) 0 6px, transparent 6px) right bottom / 1px 6px no-repeat;}
 [data-skin="cyber"] .dsh-pitwall-row[data-phase="wait"]::after{content:"";position:absolute;top:0;bottom:0;left:0;width:26%;pointer-events:none; background:linear-gradient(90deg, transparent, rgba(167,232,255,.16) 62%, rgba(167,232,255,.5) 96%, transparent); -webkit-mask:linear-gradient(90deg, transparent, #000 30%, #000 92%, transparent); mask:linear-gradient(90deg, transparent, #000 30%, #000 92%, transparent); animation:bio-cyber-sweep 3.2s steps(24,end) infinite; opacity:.9;}
@@ -878,18 +840,9 @@ const TL_BLOCK_W = 12 // 底边进度条：blocked=true 时阻塞段占整条宽
 [data-skin="cyber"] .bio-railscan{position:absolute;left:50%;top:6px;width:34px;height:34px;margin-left:-17px; pointer-events:none;z-index:1;opacity:.5; border:1px solid rgba(111,211,242,.28); background: linear-gradient(90deg, rgba(167,232,255,.55) 0 6px, transparent 6px calc(100% - 6px), rgba(167,232,255,.55) calc(100% - 6px)) top left / 100% 1px no-repeat, linear-gradient(90deg, rgba(167,232,255,.55) 0 6px, transparent 6px calc(100% - 6px), rgba(167,232,255,.55) calc(100% - 6px)) bottom left / 100% 1px no-repeat;}
 [data-skin="cyber"] .bio-railscan i{position:absolute;left:0;right:0;top:0;height:1px; background:linear-gradient(90deg, transparent, rgba(167,232,255,.95), transparent); animation:bio-railscan 2.4s linear infinite;}
 @keyframes bio-railscan{0%{transform:translateY(0);opacity:.2} 12%{opacity:1} 88%{opacity:1} 100%{transform:translateY(32px);opacity:.2}}
-[data-skin="cyber"]:not([data-skin="biotech"]) .dsh-pitwall-row[data-phase="run"] .dsh-pitwall-dot[data-run="1"]{border-radius:2px; box-shadow:none;}
-[data-skin="cyber"]:not([data-skin="biotech"]) .dsh-pitwall-row[data-phase="run"] .dsh-pitwall-dot[data-run="1"]::before{inset:0;border-radius:2px; background:none;-webkit-mask:none;mask:none; border:1.25px solid var(--bio-cyan); box-shadow:0 0 4px color-mix(in srgb, var(--bio-cyan) 50%, transparent); animation:bio-cyber-ring 1.8s steps(8,end) infinite;}
 @keyframes bio-cyber-ring{to{transform:rotate(360deg)}}
-[data-skin="cyber"]:not([data-skin="biotech"]) .dsh-pitwall-row[data-phase="run"] .dsh-pitwall-dot[data-run="1"]::after{inset:-3px;border-radius:2px; background:none;-webkit-mask:none;mask:none; border:1px solid rgba(111,211,242,.8); animation:bio-cyber-box 1.8s steps(4,end) infinite;}
-[data-skin="cyber"]:not([data-skin="biotech"]) .dsh-pitwall-row[data-phase="run"] .dsh-pitwall-dot[data-run="1"] > i{background:var(--bio-cyan); box-shadow:0 0 3px .5px color-mix(in srgb, var(--bio-cyan) 70%, transparent);}
-[data-skin="cyber"]:not([data-skin="biotech"]) .dsh-pitwall-row[data-phase="run"] .dsh-pitwall-dot[data-run="1"] > i::before{border-radius:1px; border-color:color-mix(in srgb, var(--bio-cyan) 60%, transparent);}
-[data-skin="cyber"]:not([data-skin="biotech"]) .dsh-pitwall-row[data-phase="run"] .dsh-pitwall-dot[data-run="1"] > i::after{border-radius:1px; background:none; -webkit-mask:none; mask:none; border:1px solid color-mix(in srgb, var(--bio-cyan) 62%, transparent); animation:bio-cyber-scan 1.35s steps(6,end) infinite;}
 @keyframes bio-cyber-box{0%{transform:scale(.72);opacity:.25} 30%{transform:scale(1);opacity:1} 70%{transform:scale(1.06);opacity:.6} 100%{transform:scale(.72);opacity:.25}}
 @keyframes bio-cyber-scan{0%{transform:scale(.45);opacity:.3} 45%{transform:scale(1.08);opacity:1} 100%{transform:scale(.45);opacity:.3}}
-[data-skin="cyber"]:not([data-skin="biotech"]) .dsh-pitwall-row[data-phase="run"] .dsh-pitwall-dot[data-run="1"]::before{animation-duration:calc(1.8s * var(--pw-run-mult,1));}
-[data-skin="cyber"]:not([data-skin="biotech"]) .dsh-pitwall-row[data-phase="run"] .dsh-pitwall-dot[data-run="1"]::after{animation-duration:calc(1.8s * var(--pw-run-mult,1));}
-[data-skin="cyber"]:not([data-skin="biotech"]) .dsh-pitwall-row[data-phase="run"] .dsh-pitwall-dot[data-run="1"] > i::after{animation-duration:calc(1.35s * var(--pw-run-mult,1));}
 [data-skin]:not([data-skin="none"]) .dsh-pitwall-railstat{cursor:pointer}
 [data-skin]:not([data-skin="none"]) .dsh-pitwall-railmode-dot{display:inline-block;width:5px;height:5px;margin-right:3px;border-radius:50%; background:var(--bio-mint);vertical-align:middle;}
 [data-skin]:not([data-skin="none"]) .dsh-pitwall-railmode-dot[data-mode="wait"]{background:var(--bio-amber)}
@@ -1094,6 +1047,38 @@ html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitw
 @keyframes bio-whale-fail{0%{opacity:0;transform:translate(0,10px) rotate(-16deg) scale(.78)}8%{opacity:1}24%{opacity:1;transform:translate(-2px,-11px) rotate(-15deg) scale(.94)}38%{opacity:1;transform:translate(-2px,-11px) rotate(-2deg) scale(.9)}52%{opacity:1;transform:translate(0,-2px) rotate(88deg) scale(.9)}66%{opacity:.95;transform:translate(2px,-1px) rotate(168deg) scale(.86)}76%{opacity:.9;transform:translate(2px,-4px) rotate(172deg) scale(.84)}100%{opacity:.85;transform:translate(2px,-4px) rotate(172deg) scale(.84)}}
 
 .${PREFIX}-row[data-loop="1"] .bio-burst:not(.bio-burst-loop) .b-whale{display:none}
+
+/* R272 状态图标 · 刻环 TACH（一套 16 格表盘，五态共用同一半径 r=5.5 的环）：
+   run=带彗头的开口环（.sico-spin 旋转）+ 中心核（.sico-core 呼吸）；wait=左右断开的“悬停环”+ 叹号；
+   fail=淡环 + 粗叉；done=右上留“解封口”的环 + 对勾（解封口正对对勾尖端）；idle=同一开口环降透明 + 横杠。
+   所有旧 .dot 伪元素层（回字芯/像素星/三条杠/空方框/皮肤贴图）在本段之前已被清掉，视觉只由内联 SVG 负责。
+   取色：.dot{color:var(--pw-state)}，SVG 全部 currentColor —— 与状态带/分组同源，随皮肤/主题联动。
+   动效：只动 transform/opacity。lite 保留主环+中心核（run 必转）、wait 一次声呐 ping、done fresh 一次封环扩散、fail 一次 snap；
+   full 额外加外轨弧（.sico-orbit）；off / prefers-reduced-motion 停全部动画但静态形状仍在。
+   尺寸：布局盒完全不动（仍是旧 .dot 的 5/8/9/10/2×12），13px 的图标绝对定位居中、不参与 flex —— 行高与列对齐不变；
+   B 层紧凑行用 12px、略左移 1px 给标题留 4px 间隙。 */
+.${PREFIX}-dot{overflow:visible}
+.${PREFIX}-dot::before, .${PREFIX}-dot::after, .${PREFIX}-dot > i, .${PREFIX}-dot > i::before, .${PREFIX}-dot > i::after{content:none!important;display:none!important}
+.${PREFIX}-sico{position:absolute;left:50%;top:50%;width:13px;height:13px;margin:-6.5px 0 0 -6.5px;display:block;overflow:visible;pointer-events:none;color:inherit;fill:none}
+.${PREFIX}-sico *{transform-box:view-box;transform-origin:8px 8px}
+.${PREFIX}-row[data-compact="1"] .${PREFIX}-dot{transform:none}
+.${PREFIX}-row[data-compact="1"] .${PREFIX}-sico{width:12px;height:12px;margin:-6px 0 0 -6px;left:calc(50% - 1px)}
+.${PREFIX}-sico-orbit{opacity:0}
+.${PREFIX}-dot[data-run="1"] .${PREFIX}-sico-spin{animation:${PREFIX}-spin .92s linear infinite;will-change:transform}
+.${PREFIX}-dot[data-run="1"] .${PREFIX}-sico-spin{animation-duration:calc(.92s * var(--pw-run-mult,1))}
+.${PREFIX}-dot[data-run="1"] .${PREFIX}-sico-core{animation:${PREFIX}-dotcore 1.15s cubic-bezier(.4,0,.6,1) infinite;will-change:transform}
+.${PREFIX}-dot[data-run="1"] .${PREFIX}-sico-core{animation-duration:calc(1.15s * var(--pw-run-mult,1))}
+.${PREFIX}-node[data-fx="full"] .${PREFIX}-dot[data-run="1"] .${PREFIX}-sico-orbit{opacity:.55;animation:${PREFIX}-dotorbit 1.7s linear infinite reverse;will-change:transform}
+.${PREFIX}-node[data-fx="full"] .${PREFIX}-dot[data-run="1"] .${PREFIX}-sico-orbit{animation-duration:calc(1.7s * var(--pw-run-mult,1))}
+.${PREFIX}-row[data-stall="1"] .${PREFIX}-dot[data-run="1"]{color:var(--bio-amber,var(--dsw-alias-state-warn-primary,#f5a524))}
+.${PREFIX}-row[data-stall="1"] .${PREFIX}-dot[data-run="1"] .${PREFIX}-sico-spin, .${PREFIX}-row[data-stall="1"] .${PREFIX}-dot[data-run="1"] .${PREFIX}-sico-core, .${PREFIX}-row[data-stall="1"] .${PREFIX}-dot[data-run="1"] .${PREFIX}-sico-orbit{animation:none!important}
+.${PREFIX}-row[data-stall="1"] .${PREFIX}-dot[data-run="1"] .${PREFIX}-sico-tail{opacity:0!important}
+.${PREFIX}-dot[data-ping="1"] .${PREFIX}-sico-ping{animation:${PREFIX}-ico-ping .72s cubic-bezier(.16,1,.3,1) 1 both;will-change:transform,opacity}
+@keyframes ${PREFIX}-ico-ping{0%{transform:scale(.62);opacity:.55}100%{transform:scale(1.08);opacity:0}}
+.${PREFIX}-dot[data-done="1"][data-fresh="1"] .${PREFIX}-sico-burst{animation:${PREFIX}-ico-burst .8s cubic-bezier(.16,1,.3,1) .06s 1 both;will-change:transform,opacity}
+@keyframes ${PREFIX}-ico-burst{0%{transform:scale(.7);opacity:.9}100%{transform:scale(1.55);opacity:0}}
+.${PREFIX}-dot[data-fail="1"] .${PREFIX}-sico-x{animation:${PREFIX}-ico-snap .32s cubic-bezier(.2,1.25,.4,1) 1 both}
+@keyframes ${PREFIX}-ico-snap{0%{transform:scale(1.5);opacity:.3}100%{transform:scale(1);opacity:1}}
 `
     const zh = DICT.zh
     const en = DICT.en
@@ -2632,6 +2617,40 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
           h('path', { className: 'w-fin', d: 'M13.2 13.1c1.2 1.6 3 2.4 4.9 2.3-1.2 1.2-3.2 1.4-4.6.4-.6-.4-.9-1-.9-1.7 0-.4.2-.7.6-1z' }),
           h('circle', { className: 'w-eye', cx: '19.2', cy: '8.2', r: '1.05' }))))
     }
+    // R272 状态图标：刻环 TACH —— 五态共用 16 格表盘（环 r=5.5），取色走 currentColor（.dot{color:var(--pw-state)}）。
+    // 纯装饰（aria-hidden），语义仍由行 aria-label 与状态分组承担；尺寸/列对齐由 .sico 的绝对定位保证。
+    function StatusIcon(props) { const eff = props.eff === 'wait' || props.eff === 'fail' || props.eff === 'done' || props.eff === 'idle' ? props.eff : 'run'
+      const box = { className: PREFIX + '-sico', viewBox: '0 0 16 16', width: 13, height: 13, fill: 'none', 'aria-hidden': 'true', focusable: 'false' }
+      if (eff === 'run') return h('svg', box,
+        h('path', { className: PREFIX + '-sico-orbit', d: 'M14.58 5.61A7 7 0 0 1 9.22 14.89', stroke: 'currentColor', strokeWidth: 1, strokeLinecap: 'round' }),
+        h('g', { className: PREFIX + '-sico-spin' },
+          h('path', { className: PREFIX + '-sico-tail', d: 'M11.68 3.91A5.5 5.5 0 0 1 7.05 13.42', stroke: 'currentColor', strokeWidth: 1.45, strokeLinecap: 'butt', opacity: 0.3 }),
+          h('path', { className: PREFIX + '-sico-head', d: 'M7.05 13.42A5.5 5.5 0 0 1 4.61 3.67', stroke: 'currentColor', strokeWidth: 1.45, strokeLinecap: 'butt' }),
+          h('circle', { className: PREFIX + '-sico-tip', cx: 4.61, cy: 3.67, r: 0.95, fill: 'currentColor' }),
+        ),
+        h('circle', { className: PREFIX + '-sico-core', cx: 8, cy: 8, r: 1.55, fill: 'currentColor' }),
+      )
+      if (eff === 'wait') return h('svg', box,
+        h('path', { d: 'M2.77 6.3A5.5 5.5 0 0 1 13.23 6.3', stroke: 'currentColor', strokeWidth: 1.4, strokeLinecap: 'round', opacity: 0.5 }),
+        h('path', { d: 'M13.23 9.7A5.5 5.5 0 0 1 2.77 9.7', stroke: 'currentColor', strokeWidth: 1.4, strokeLinecap: 'round', opacity: 0.5 }),
+        h('path', { d: 'M8 4.4V8.9', stroke: 'currentColor', strokeWidth: 1.9, strokeLinecap: 'round' }),
+        h('circle', { cx: 8, cy: 11.35, r: 1.05, fill: 'currentColor' }),
+        h('circle', { className: PREFIX + '-sico-ping', cx: 8, cy: 8, r: 7.1, stroke: 'currentColor', strokeWidth: 0.9, opacity: 0 }),
+      )
+      if (eff === 'fail') return h('svg', box,
+        h('circle', { cx: 8, cy: 8, r: 5.5, stroke: 'currentColor', strokeWidth: 1.35, opacity: 0.38 }),
+        h('g', { className: PREFIX + '-sico-x' }, h('path', { d: 'M5.35 5.35L10.65 10.65M10.65 5.35L5.35 10.65', stroke: 'currentColor', strokeWidth: 1.9, strokeLinecap: 'round' })),
+      )
+      if (eff === 'done') return h('svg', box,
+        h('path', { d: 'M12.86 5.42A5.5 5.5 0 1 1 10.58 3.14', stroke: 'currentColor', strokeWidth: 1.4, strokeLinecap: 'round', opacity: 0.8 }),
+        h('path', { d: 'M4.7 8.25L7.1 10.65L11.75 5.55', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round' }),
+        h('circle', { className: PREFIX + '-sico-burst', cx: 8, cy: 8, r: 6.1, stroke: 'currentColor', strokeWidth: 1.1, opacity: 0 }),
+      )
+      return h('svg', box,
+        h('path', { d: 'M11.68 3.91A5.5 5.5 0 1 1 4.61 3.67', stroke: 'currentColor', strokeWidth: 1.35, strokeLinecap: 'round', opacity: 0.32 }),
+        h('path', { d: 'M6 8H10', stroke: 'currentColor', strokeWidth: 1.75, strokeLinecap: 'round', opacity: 0.9 }),
+      )
+    }
     function EcgLine(props) { return h('svg', { className: PREFIX + '-ecg', 'data-on': props.active ? '1' : undefined, width: 34, height: 14, viewBox: '0 0 44 14', fill: 'none', stroke: 'currentColor', strokeWidth: 1.3, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': 'true', }, h('path', { pathLength: 100, d: 'M0 8h9l2.5-6 3 12 3-9 2 3h5' }))
     }
     function FlipTok(props) { const text = props.text || ''
@@ -3063,7 +3082,7 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
                   : null), h('span', { className: 'bio-burst', 'aria-hidden': 'true', key: 'sk-burst' }, h('i', { className: 'b-splash' }), h('i', { className: 'b-wave' }), h('i', { className: 'b-wave b-wave-2' }), h('i', { className: 'b-wave b-wave-3' }), h('i', { className: 'b-whale' }, h('svg', { viewBox: '0 0 26 17', width: '26', height: '17', 'aria-hidden': 'true' },  h('path', { className: 'w-body', d: 'M4.6 14.2C4.6 8.4 8.9 4.1 14.6 4.1c4.9 0 8.1 2.6 9.4 6.2.5 1.5-.3 2.6-1.8 2.6-5.1 0-12.4.5-16.2 1.5-.9.2-1.4-.1-1.4-1.2z' }),  h('path', { className: 'w-tail', d: 'M5.1 13.2 1.1 9.4l.9 5.5 3.1-1.7z' }),  h('path', { className: 'w-fin', d: 'M13.2 13.1c1.2 1.6 3 2.4 4.9 2.3-1.2 1.2-3.2 1.4-4.6.4-.6-.4-.9-1-.9-1.7 0-.4.2-.7.6-1z' }),  h('circle', { className: 'w-eye', cx: '19.2', cy: '8.2', r: '1.05' }))), h('i', { className: 'b-star' })), ]
           : []), settleFresh && fx !== 'full'
           ? h('span', { className: 'bio-settle bio-settle-lite' }, h('b', null, '+' + formatTokens(settleTokens)), h('i', null, t('tokens')), settleShare > 0 ? h('span', { className: 'bio-settle-s' }, '· ' + settleShare + '%') : null)
-          : null, h('span', { className: PREFIX + '-sbar', 'aria-hidden': 'true' }), h('span', { className: PREFIX + '-dot', style: eff === 'run' ? undefined : { background: DOT[eff] }, 'data-run': eff === 'run' ? '1' : undefined, 'data-ping': eff === 'wait' ? '1' : undefined, 'data-fail': eff === 'fail' ? '1' : undefined, 'data-done': eff === 'done' ? '1' : undefined, 'data-fresh': eff === 'done' && doneFresh ? '1' : undefined, }, eff === 'run' ? h('i', { 'aria-hidden': 'true' }) : null), h(ProviderIcon, { provider: prov }), h(RowTl, { key: 'sk-tlrow', tl: rowTlOf(row.state) }), h('span', { className: PREFIX + '-txt' }, h('span', { className: PREFIX + '-ttlrow' }, remindKind !== '' ? h('span', { className: PREFIX + '-remind', 'aria-hidden': 'true', title: remindTitle, key: 'sk-remind' }, remindShort) : null, h('span', { className: PREFIX + '-ttl' }, highlightTitle(row.title, row.hlKey, PREFIX)), row.periodTag !== null && row.periodTag !== undefined
+          : null, h('span', { className: PREFIX + '-sbar', 'aria-hidden': 'true' }), h('span', { className: PREFIX + '-dot', 'data-run': eff === 'run' ? '1' : undefined, 'data-ping': eff === 'wait' ? '1' : undefined, 'data-fail': eff === 'fail' ? '1' : undefined, 'data-done': eff === 'done' ? '1' : undefined, 'data-fresh': eff === 'done' && doneFresh ? '1' : undefined, }, h(StatusIcon, { eff: eff })), h(ProviderIcon, { provider: prov }), h(RowTl, { key: 'sk-tlrow', tl: rowTlOf(row.state) }), h('span', { className: PREFIX + '-txt' }, h('span', { className: PREFIX + '-ttlrow' }, remindKind !== '' ? h('span', { className: PREFIX + '-remind', 'aria-hidden': 'true', title: remindTitle, key: 'sk-remind' }, remindShort) : null, h('span', { className: PREFIX + '-ttl' }, highlightTitle(row.title, row.hlKey, PREFIX)), row.periodTag !== null && row.periodTag !== undefined
               ? h('span', { className: PREFIX + '-ptag', 'data-k': row.periodTag.key, 'data-src': row.periodTag.source === 'auto' ? 'auto' : 'manual', style: { '--pw-pc': PERIOD_COLOR[row.periodTag.key] || PERIOD_COLOR.custom }, title: periodName(row.periodTag, t)
                   + (row.periodTag.source === 'auto' ? ' · ' + t('periodAutoHint') : '')
                   + (row.periodTag.evidence !== '' ? '\n' + t('periodEvidence') + '：' + row.periodTag.evidence : ''), }, periodName(row.periodTag, t))
@@ -3310,7 +3329,7 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
           ? [h('span', { className: 'bio-clear', 'aria-hidden': 'true', key: 'sk-clear' }, h('i')), h('span', { className: 'bio-ultra', 'aria-hidden': 'true', key: 'sk-ultra' }, h('i', { className: 'u-flash' }), h('i', { className: 'u-rays' }), h('i', { className: 'u-ring' }), h('i', { className: 'u-ring r2' }), h('i', { className: 'u-bar' }), h('i', { className: 'u-neon' }), h('i', { className: 'u-stamp' })), h('span', { className: 'bio-burst', 'aria-hidden': 'true', key: 'sk-burst' }, h('i', { className: 'b-splash' }), h('i', { className: 'b-wave' }), h('i', { className: 'b-wave b-wave-2' }), h('i', { className: 'b-wave b-wave-3' }), h('i', { className: 'b-whale' }, h('svg', { viewBox: '0 0 26 17', width: '26', height: '17', 'aria-hidden': 'true' }, h('path', { className: 'w-body', d: 'M4.6 14.2C4.6 8.4 8.9 4.1 14.6 4.1c4.9 0 8.1 2.6 9.4 6.2.5 1.5-.3 2.6-1.8 2.6-5.1 0-12.4.5-16.2 1.5-.9.2-1.4-.1-1.4-1.2z' }), h('path', { className: 'w-tail', d: 'M5.1 13.2 1.1 9.4l.9 5.5 3.1-1.7z' }), h('path', { className: 'w-fin', d: 'M13.2 13.1c1.2 1.6 3 2.4 4.9 2.3-1.2 1.2-3.2 1.4-4.6.4-.6-.4-.9-1-.9-1.7 0-.4.2-.7.6-1z' }), h('circle', { className: 'w-eye', cx: '19.2', cy: '8.2', r: '1.05' }))), h('i', { className: 'b-star' })), ]
           : []), compactShowSettle
           ? h('span', { className: 'bio-settle bio-settle-lite', 'aria-hidden': 'true', key: 'sk-settle', style: { animation: 'bio-settle-in 2.4s var(--bio-ease-out) 1 forwards' } }, h('b', null, '+' + formatTokens(compactSettleTokens)), h('i', null, t('tokens')), compactSettleShare > 0 ? h('span', { className: 'bio-settle-s' }, '· ' + compactSettleShare + '%') : null)
-          : null, h('span', { className: PREFIX + '-sbar', 'aria-hidden': 'true' }), h('span', { className: PREFIX + '-dot', style: eff === 'run' ? undefined : { background: DOT[eff] }, 'data-run': eff === 'run' ? '1' : undefined, 'data-ping': eff === 'wait' ? '1' : undefined, 'data-fail': eff === 'fail' ? '1' : undefined, 'data-done': eff === 'done' ? '1' : undefined, 'data-fresh': compactDoneFresh ? '1' : undefined, }, eff === 'run' ? h('i', { 'aria-hidden': 'true' }) : null), h(ProviderIcon, { provider: prov, rail: false }), h(RowTl, { key: 'sk-tlrow', tl: rowTlOf(row.state) }), h('span', { className: PREFIX + '-txt' }, h('span', { className: PREFIX + '-ttlrow' }, remindKind !== '' ? h('span', { className: PREFIX + '-remind', 'aria-hidden': 'true', title: remindTitle, key: 'sk-remind' }, remindShort) : null, h('span', { className: PREFIX + '-ttl' }, highlightTitle(row.title, row.hlKey, PREFIX)), isB && row.time !== ''
+          : null, h('span', { className: PREFIX + '-sbar', 'aria-hidden': 'true' }), h('span', { className: PREFIX + '-dot', 'data-run': eff === 'run' ? '1' : undefined, 'data-ping': eff === 'wait' ? '1' : undefined, 'data-fail': eff === 'fail' ? '1' : undefined, 'data-done': eff === 'done' ? '1' : undefined, 'data-fresh': compactDoneFresh ? '1' : undefined, }, h(StatusIcon, { eff: eff })), h(ProviderIcon, { provider: prov, rail: false }), h(RowTl, { key: 'sk-tlrow', tl: rowTlOf(row.state) }), h('span', { className: PREFIX + '-txt' }, h('span', { className: PREFIX + '-ttlrow' }, remindKind !== '' ? h('span', { className: PREFIX + '-remind', 'aria-hidden': 'true', title: remindTitle, key: 'sk-remind' }, remindShort) : null, h('span', { className: PREFIX + '-ttl' }, highlightTitle(row.title, row.hlKey, PREFIX)), isB && row.time !== ''
             ? h('span', { className: PREFIX + '-time', key: 'sk-time', title: t('timeTip') + ' ' + new Date(row.at).toLocaleString('zh-CN', { hour12: false }) }, row.time)
             : null, !isB && wsShort !== ''
             ? h('span', { className: 'dsh-pitwall-wslabel', key: 'sk-wslabel', 'data-ws-tag': '1', title: wsName, style: { position: 'absolute', top: '2px', right: '0px', zIndex: '2', fontSize: '8px', lineHeight: '11px', fontWeight: '500', letterSpacing: '.02em', color: 'color-mix(in srgb, var(--dsw-alias-label-primary,#222) 46%, ' + wsAccent + ' 54%)', background: 'color-mix(in srgb, var(--dsw-alias-card-fill,#fff) 76%, ' + wsAccent + ' 24%)', opacity: '.92', border: '0', borderRadius: '4px', padding: '1px 4px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '64px', pointerEvents: 'none', boxShadow: 'inset 0 0 0 1px color-mix(in srgb, ' + wsAccent + ' 40%, transparent), 0 1px 2px rgba(0,0,0,.22)' } }, wsShort)

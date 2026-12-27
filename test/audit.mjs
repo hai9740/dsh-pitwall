@@ -243,11 +243,11 @@ const CASES = [
     test: SMOKE,
   },
   {
-    // 已达成星标若挂了动画，在那台不重绘的机器上就永远看不见
-    // 徽章移除后星挪到圆点 ::before；断言在 smoke 里也改成查那个选择器了
-    name: '已达成星标是常驻静态（不挂动画）',
-    from: '.${PREFIX}-row[data-phase="done"] .${PREFIX}-dot::before{',
-    to: '.${PREFIX}-row[data-phase="done"] .${PREFIX}-dot::before{animation:x 1s infinite;',
+    // R272：完成态 = 静态 SVG（解封刻环 + 对勾），fresh 的封环扩散只能播一次；
+    // 若把它改成 infinite，就会变回「那台不重绘的机器上永远看不见/一直闪」的老问题。
+    name: '完成态扩散是一次性（不挂常驻循环）',
+    from: '.06s 1 both;will-change:transform,opacity}',
+    to: '.06s 1 infinite;will-change:transform,opacity}',
     test: SMOKE,
   },
   {

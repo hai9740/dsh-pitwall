@@ -164,7 +164,7 @@ check('will-change 不常驻（否则白吃显存）', () => {
 // 「联动」靠的是同一个 --pw-state 被多处引用，不是在各处各写一遍颜色。
 // 各写一遍的话，改一处忘一处就花了；所以这里锁死「同源」这个结构。
 // 徽章 2026-11-20 已移除，原来那套 currentColor 检查作废。
-check('状态色同源：五个 phase 都有 --pw-state，且状态带/圆点/星都引用它', () => {
+check('状态色同源：五个 phase 都有 --pw-state，且状态带/状态图标都引用它', () => {
   for (const phase of ['run', 'wait', 'fail', 'done']) {
     const re = new RegExp(`\\.pwp-row\\[data-phase="${phase}"\\]\\{\\s*--pw-state:`)
     if (!re.test(CSS_SRC)) throw new Error(`缺 data-phase="${phase}" 的 --pw-state 定义`)
@@ -174,14 +174,20 @@ check('状态色同源：五个 phase 都有 --pw-state，且状态带/圆点/�
   if (!railBlock.includes('var(--pw-state)')) {
     throw new Error('状态带没有引用 --pw-state')
   }
-  if (!/\.pwp-dot\{[^}]*background:var\(--pw-state\)/.test(CSS_SRC)) {
-    throw new Error('圆点没有引用 --pw-state')
+  // R272：圆点视觉改成内联 SVG（StatusIcon）；取色链路 = .pwp-dot{color:var(--pw-state)} → svg{color:inherit} → currentColor。
+  if (!/\.pwp-dot\{[^}]*color:var\(--pw-state\)/.test(CSS_SRC)) {
+    throw new Error('状态图标容器没有用 color:var(--pw-state) 取色')
   }
-  // 徽章拿掉后，完成态的像素星挪到了圆点 ::before —— 也必须吃同一个变量
-  const star = (CSS_SRC.match(/\.pwp-row\[data-phase="done"\] \.pwp-dot::before\{[^}]*\}/) || [''])[0]
-  if (!star.includes('var(--pw-state)')) {
-    throw new Error('完成态像素星没有引用 --pw-state（会和状态带颜色脱节）')
+  if (!/\.pwp-sico\{[^}]*color:inherit/.test(CSS_SRC)) {
+    throw new Error('状态图标 SVG 没有继承状态色（currentColor 链路断了）')
   }
+  const iconFn = (CLIENT_SRC.match(/function StatusIcon\(props\) \{[\s\S]*?\n    \}/) || [''])[0]
+  if (iconFn === '') throw new Error('找不到 StatusIcon（状态图标组件）')
+  for (const cls of ['-sico-spin', '-sico-core', '-sico-orbit', '-sico-ping', '-sico-x', '-sico-burst', '-sico-tail']) {
+    if (!iconFn.includes(cls)) throw new Error('StatusIcon 缺 ' + cls + ' 节点')
+  }
+  const states = ["eff === 'run'", "eff === 'wait'", "eff === 'fail'", "eff === 'done'", 'M6 8H10']
+  for (const s of states) if (!iconFn.includes(s)) throw new Error('StatusIcon 缺状态分支：' + s)
 })
 
 // ── 无限动画必须克制：列表里每行都挂就是合成器一直满转 ────────────

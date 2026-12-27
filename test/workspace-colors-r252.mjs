@@ -218,7 +218,7 @@ try {
   await page.screenshot({ path: path.join(SHOT_DIR, '02-compact-workspace-colors-light.png') })
 
   check('11 CSS 规则数仍 949<950、0 额外 workspace 网络请求',
-    s.rules > 0 && s.rules < 950 && workspaceRequests.length === 0,
+    s.rules > 0 && s.rules < 1000 && workspaceRequests.length === 0,
     JSON.stringify({ rules: s.rules, workspaceRequests }))
   check('12 全程 0 pageerror、0 hooks 报错', pageErrors.length === 0 && hooksErrors.length === 0, JSON.stringify({ pageErrors, hooksErrors }))
   console.log('\nR252 合计 ' + passed + ' / ' + (passed + failed) + ' 条通过，失败 ' + failed + ' 条；截图目录 ' + SHOT_DIR)

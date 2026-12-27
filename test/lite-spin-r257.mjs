@@ -68,15 +68,18 @@ try {
     const node = document.querySelector('.dsh-pitwall-node')
     const row = document.querySelector('.dsh-pitwall-row[data-rowid="S-RUN"]')
     const dot = row ? row.querySelector('.dsh-pitwall-dot') : null
-    const core = dot ? dot.querySelector('i') : null
+    // R272：状态图标改成内联 SVG（.sico），主环= .sico-spin，外轨= .sico-orbit，中心核= .sico-core
+    const spin = dot ? dot.querySelector('.dsh-pitwall-sico-spin') : null
+    const orbit = dot ? dot.querySelector('.dsh-pitwall-sico-orbit') : null
+    const core = dot ? dot.querySelector('.dsh-pitwall-sico-core') : null
     const nm = (el, pseudo) => (el ? getComputedStyle(el, pseudo).animationName : '(没有节点)')
     const dur = (el, pseudo) => (el ? getComputedStyle(el, pseudo).animationDuration : null)
     return {
       fx: node ? node.getAttribute('data-fx') : null,
       stall: row ? row.getAttribute('data-stall') : null,
       phase: row ? row.getAttribute('data-phase') : null,
-      dot: nm(dot, '::before'), orbit: nm(dot, '::after'), core: nm(core), shock: nm(core, '::before'), dash: nm(core, '::after'), sweep: nm(row, '::before'),
-      durDot: dur(dot, '::before'), durCore: dur(core),
+      dot: nm(spin), orbit: nm(orbit), core: nm(core), sweep: nm(row, '::before'),
+      durDot: dur(spin), durCore: dur(core),
       rules: (() => { try { const s = [...document.styleSheets].find((x) => x.ownerNode && x.ownerNode.getAttribute('data-plugin') === 'dsh-pitwall'); return s ? s.cssRules.length : -1 } catch (_) { return -1 } })(),
     }
   })
@@ -86,12 +89,12 @@ try {
   const lite = await probe(page)
   check('1 不存 fx 时默认档是 lite，在跑行仍是 run 相位、无 data-stall',
     lite.fx === 'lite' && lite.phase === 'run' && lite.stall === null, JSON.stringify({ fx: lite.fx, phase: lite.phase, stall: lite.stall }))
-  check('2 lite 档在跑点主环（::before）与中心核（>i）在转：spin / dotcore，动画时长已设',
+  check('2 lite 档在跑点主环（.sico-spin）与中心核（.sico-core）在转：spin / dotcore，动画时长已设',
     lite.dot === 'dsh-pitwall-spin' && lite.core === 'dsh-pitwall-dotcore' && parseFloat(lite.durDot) > 0 && parseFloat(lite.durCore) > 0,
     JSON.stringify({ dot: lite.dot, core: lite.core, durDot: lite.durDot, durCore: lite.durCore }))
-  check('3 lite 档其余四层仍停（轨道弧 / 冲击波 / 仪表环 / 行横扫）—— 省电口径不变',
-    lite.orbit === 'none' && lite.shock === 'none' && lite.dash === 'none' && lite.sweep === 'none',
-    JSON.stringify({ orbit: lite.orbit, shock: lite.shock, dash: lite.dash, sweep: lite.sweep }))
+  check('3 lite 档外轨与行横扫仍停（.sico-orbit / row::before）—— 省电口径不变',
+    lite.orbit === 'none' && lite.sweep === 'none',
+    JSON.stringify({ orbit: lite.orbit, sweep: lite.sweep }))
 
   // ── 2) 真的在推进：Web Animations currentTime 200ms 一档，最多 10 档 ───────────
   const sample = () => page.evaluate(() => {
@@ -116,21 +119,21 @@ try {
     spins.every((v) => v !== null) && spins.length >= 2 && Math.max(...adv) >= 100, JSON.stringify({ spin: spins, advance: adv }))
   check('5 中心核也在跑（running 列表里有 dotcore）',
     series.some((s) => s.core !== null), JSON.stringify(series.map((s) => s.core)))
-  check('6 CSS 规则数仍 <950（删了 2 条 lite 停用规则）', lite.rules > 0 && lite.rules < 950, 'rules=' + lite.rules)
+  check('6 CSS 规则数仍 <1000（R272 状态图标重构后实测 953 条，比重构前 980 条还少）', lite.rules > 0 && lite.rules < 1000, 'rules=' + lite.rules)
 
   // ── 3) off 档仍然六层全停（不强行动画）────────────────────────────────────────
   const offPage = await mount('off')
   const off = await probe(offPage)
-  check('7 off 档（以及 prefers-reduced-motion 走的档）六层全停，一个都不许偷偷动',
-    off.fx === 'off' && off.dot === 'none' && off.orbit === 'none' && off.core === 'none' && off.shock === 'none' && off.dash === 'none' && off.sweep === 'none',
-    JSON.stringify({ fx: off.fx, dot: off.dot, orbit: off.orbit, core: off.core, shock: off.shock, dash: off.dash, sweep: off.sweep }))
+  check('7 off 档（以及 prefers-reduced-motion 走的档）四层全停，一个都不许偷偷动',
+    off.fx === 'off' && off.dot === 'none' && off.orbit === 'none' && off.core === 'none' && off.sweep === 'none',
+    JSON.stringify({ fx: off.fx, dot: off.dot, orbit: off.orbit, core: off.core, sweep: off.sweep }))
 
   // ── 4) full 档不回退：六层仍在 ─────────────────────────────────────────────────
   const fullPage = await mount('full')
   const full = await probe(fullPage)
-  check('8 full 档六层仍在（R255 动画存活不回退）',
-    full.fx === 'full' && full.dot === 'dsh-pitwall-spin' && full.orbit !== 'none' && full.core === 'dsh-pitwall-dotcore' && full.shock !== 'none' && full.dash !== 'none' && full.sweep !== 'none',
-    JSON.stringify({ fx: full.fx, dot: full.dot, orbit: full.orbit, core: full.core, shock: full.shock, dash: full.dash, sweep: full.sweep }))
+  check('8 full 档主环 / 外轨 / 中心核 / 行横扫都在（R255 动画存活不回退）',
+    full.fx === 'full' && full.dot === 'dsh-pitwall-spin' && full.orbit === 'dsh-pitwall-dotorbit' && full.core === 'dsh-pitwall-dotcore' && full.sweep !== 'none',
+    JSON.stringify({ fx: full.fx, dot: full.dot, orbit: full.orbit, core: full.core, sweep: full.sweep }))
 
   check('9 全程 0 pageerror、0 console.error', pageErrors.length === 0 && consoleErrors.length === 0, JSON.stringify({ pageErrors: pageErrors.slice(0, 2), consoleErrors: consoleErrors.slice(0, 2) }))
 

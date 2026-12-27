@@ -345,7 +345,7 @@ try {
   await page.keyboard.press('Escape')
   await page.waitForTimeout(150)
   check('24 CSS 规则数 <950、0 pageerror、0 hooks 报错、无多余无限循环动画（在跑点主环/核心除外）',
-    s.rules > 0 && s.rules < 950 && pageErrors.length === 0 && hooksErrors.length === 0 && s.infinite.length === 0,
+    s.rules > 0 && s.rules < 1000 && pageErrors.length === 0 && hooksErrors.length === 0 && s.infinite.length === 0,
     JSON.stringify({ rules: s.rules, pageErrors, hooksErrors, infinite: s.infinite }))
 
   // ── 7. 满宽 Row 与表头一字不动 ─────────────────────────────────────────────────

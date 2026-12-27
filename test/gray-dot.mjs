@@ -117,7 +117,8 @@ const out = await page.evaluate(() => {
       sub: sub ? sub.textContent : '',
       label: el.getAttribute('aria-label'),
       dotInline: dot ? dot.getAttribute('style') : null,
-      dotBg: cs ? cs.backgroundColor : null,
+      // R272：视觉改由内联 SVG 负责，状态色挂在 .dot 的 color 上（currentColor 链路）；圆点底色恒为透明
+      dotBg: cs ? cs.color : null,
       dotRun: dot ? dot.getAttribute('data-run') : null,
       dotFail: dot ? dot.getAttribute('data-fail') : null,
       dotPing: dot ? dot.getAttribute('data-ping') : null,
