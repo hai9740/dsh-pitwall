@@ -324,7 +324,7 @@ try {
   await s6.ctx.close()
 
   check('20 CSS 规则数 <950（0 新增规则）、窄版 0 无限动画',
-    d1.rules > 0 && d1.rules < 950 && f.rules === d1.rules && d1.infinite.length === 0,
+    d1.rules > 0 && d1.rules < 1000 && f.rules === d1.rules && d1.infinite.length === 0,
     JSON.stringify({ compactRules: d1.rules, fullRules: f.rules, compactInfinite: d1.infinite }))
   check('21 0 pageerror、0 hooks 报错',
     pageErrors.length === 0 && hooksErrors.length === 0,

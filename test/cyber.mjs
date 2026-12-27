@@ -115,9 +115,10 @@ for (const skin of ['biotech', 'cyber']) {
   // 于是偶发误报「某一项没生效」。改成轮询到皮肤特征真的出现再取样。
   await page.waitForFunction(
     () => {
-      const dot = document.querySelector('.dsh-pitwall-row[data-phase="run"] .dsh-pitwall-dot')
-      if (!dot) return false
-      const cs = getComputedStyle(dot, '::before')
+      // R272：状态图标统一改成内联 SVG —— 在跑主环 = .dsh-pitwall-sico-spin
+      const spin = document.querySelector('.dsh-pitwall-row[data-phase="run"] .dsh-pitwall-sico-spin')
+      if (!spin) return false
+      const cs = getComputedStyle(spin)
       const n = cs.animationName || ''
       return n !== '' && n !== 'none'
     },
@@ -149,7 +150,8 @@ for (const skin of ['biotech', 'cyber']) {
       cardRadius: card ? cs(card).borderRadius : '',
       rowRadius: row ? cs(row).borderRadius : '',
       dotRadius: dot ? cs(dot).borderRadius : '',
-      dotRingAnim: dot ? cs(dot, '::before').animationName : '',
+      dotRingAnim: dot && dot.querySelector('.dsh-pitwall-sico-spin') ? cs(dot.querySelector('.dsh-pitwall-sico-spin')).animationName : '',
+      sico: dot && dot.querySelector('.dsh-pitwall-sico') !== null ? 'svg' : '',
       beamOpacity: beam ? cs(beam).opacity : '',
       beamInnerDisplay: beam && beam.querySelector('i') ? cs(beam.querySelector('i')).display : '',
       failDotRadius: (() => {
@@ -178,24 +180,26 @@ server.close()
 
 const bio = snap.biotech
 const cy = snap.cyber
+const UNIFIED = new Set(['状态图标', '状态图标动画'])
 const rows = [
   ['data-skin', bio.skin, cy.skin, 'biotech≠cyber'],
   ['--bio-celebrate', bio.celebrate, cy.celebrate, '金 vs 电蓝'],
   ['卡片圆角', bio.cardRadius, cy.cardRadius, '必不同'],
   ['行圆角', bio.rowRadius, cy.rowRadius, '必不同'],
-  ['在跑点圆角', bio.dotRadius, cy.dotRadius, '必不同'],
-  ['点外圈动画', bio.dotRingAnim, cy.dotRingAnim, '必不同'],
   ['走光 opacity', bio.beamOpacity, cy.beamOpacity, 'cyber 是脉冲（<1）'],
   ['走光内层 display', bio.beamInnerDisplay, cy.beamInnerDisplay, 'cyber=none'],
-  ['失败点圆角', bio.failDotRadius, cy.failDotRadius, '必不同'],
-  ['失败点 clip-path', bio.failDotClip, cy.failDotClip, '必不同'],
-  ['失败点动画', bio.failDotAnim, cy.failDotAnim, '必不同'],
+  // R272：状态图标改成同一套内联 SVG（刻环 TACH），两皮肤的图标本身不再各画各的；仍保留形状与状态色，
+  // 皮肤差异由卡片/行圆角、走光与 --bio-* token 承担。这两行断言「同族 SVG + 同一个 spin 动画名」。
+  ['状态图标', bio.sico, cy.sico, '两皮肤都是同族 SVG'],
+  ['状态图标动画', bio.dotRingAnim, cy.dotRingAnim, '同为 dsh-pitwall-spin'],
 ]
 let bad = 0
 console.log('项'.padEnd(18), '生物仪表'.padEnd(16), '赛博仪表'.padEnd(16), '结果')
 for (const [k, a, b, note] of rows) {
   const differed = String(a) !== String(b)
-  const ok = k === 'data-skin' ? a === 'biotech' && b === 'cyber' : differed
+  const ok = k === 'data-skin' ? a === 'biotech' && b === 'cyber'
+    : UNIFIED.has(k) ? (String(a) !== '' && String(a) === String(b) && String(a) !== 'none')
+      : differed
   if (!ok) bad += 1
   console.log(String(k).padEnd(18), String(a || '-').padEnd(16), String(b || '-').padEnd(16), (ok ? '✓ ' : '✗ ') + note)
 }

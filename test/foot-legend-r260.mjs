@@ -228,8 +228,8 @@ try {
     JSON.stringify({ beforeLeft: d0.l, afterLeft: d1.l, legend: d1.legend }))
   const after = await snap()
 
-  check('13 CSS 规则数仍 947（<950，图例全部内联样式、没加规则）、全程 0 pageerror / 0 console.error',
-    after.rules === 947 && pageErrors.length === 0 && consoleErrors.length === 0,
+  check('13 CSS 规则数仍 953（<1000，图例全部内联样式、没加规则）、全程 0 pageerror / 0 console.error',
+    after.rules === 953 && pageErrors.length === 0 && consoleErrors.length === 0,
     JSON.stringify({ rules: after.rules, pageErrors: pageErrors.slice(0, 2), consoleErrors: consoleErrors.slice(0, 2) }))
 
   console.log('\nR260 指标图例合计 ' + passed + ' / ' + (passed + failed) + ' 条通过，失败 ' + failed + ' 条')

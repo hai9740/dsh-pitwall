@@ -1360,14 +1360,19 @@ const CSS_SRC = code.split('${PREFIX}').join('pwp')
   console.log('✓ 「需刷新」是可点按钮，点击触发 reload')
 }
 
-// 9) 已达成要有**常驻**星标（不能只靠 90 秒动画——那台机器动画不重绘）
-// 徽章移除后，星从 .tag::after 挪到了圆点 ::before，选择器跟着改
+// 9) 已达成要有**常驻**形状（不能只靠动画——那台机器动画不重绘）
+// R272：状态图标改成内联 SVG「刻环 TACH」，完成态 = 留解封口的环 + 对勾（静态可见）；
+// fresh 的扩散只是 .sico-burst 的一次性叠层（1 次、动效档可关），不承担辨识。
 {
-  const doneTag = (CSS_SRC.match(/\.pwp-row\[data-phase="done"\] \.pwp-dot::before\{[^}]*\}/) || [''])[0]
-  if (doneTag === '') throw new Error('已达成圆点缺常驻星标 ::before')
-  if (!/clip-path:polygon\(50% 0/.test(doneTag)) throw new Error('星标不是像素星（应为 8 点多边形）')
-  if (/animation:/.test(doneTag)) throw new Error('常驻星标不该挂动画（那台机器不会重绘）')
-  console.log('✓ 已达成有常驻像素星（挂在圆点上，静态，不依赖动画）')
+  const iconFn = (code.match(/function StatusIcon\(props\) \{[\s\S]*?\n    \}/) || [''])[0]
+  const doneBranch = (iconFn.match(/if \(eff === 'done'\) return h\('svg'[\s\S]*?\n      \)/) || [''])[0]
+  if (doneBranch === '') throw new Error('StatusIcon 缺完成态分支')
+  if (!doneBranch.includes("M4.7 8.25L7.1 10.65L11.75 5.55")) throw new Error('完成态缺静态对勾路径')
+  if (!doneBranch.includes("-sico-burst") || !/opacity: 0/.test(doneBranch)) throw new Error('完成态的扩散层默认应隐藏（只在 fresh 时播一次）')
+  const burst = (CSS_SRC.match(/\.pwp-dot\[data-done="1"\]\[data-fresh="1"\] \.pwp-sico-burst\{[^}]*\}/) || [''])[0]
+  if (burst === '' || !/\b1 both\b/.test(burst) || /infinite/.test(burst)) throw new Error('done fresh 的扩散应只播 1 次（不是常驻循环）')
+  if (/\.pwp-row\[data-phase="done"\] \.pwp-dot::before\{/.test(CSS_SRC)) throw new Error('旧的完成态像素星 ::before 还在（会和刻环对勾叠层）')
+  console.log('✓ 已达成 = 刻环 + 对勾（静态 SVG，不依赖动画；旧像素星已移除）')
 }
 
 // 9b) 徽章必须真的从 DOM 里移除（用户定的：状态靠特效，不靠文字标签）
@@ -1425,19 +1430,27 @@ console.log('✓ 状态徽章已移除，等待时长并入副标题，且状态
 }
 
 // 10) 状态区分要有静态形状，不能只靠动画
+// R272：五态 = 同一枚 16 格表盘上的五种静态记号（开口环+核 / 叹号 / 叉 / 对勾 / 横杠），
+// 动画只加在叠加层（spin/core/ping/burst/x 的一次快照）上；动画全停时形状仍两两不同。
 {
-  const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const iconFn = (code.match(/function StatusIcon\(props\) \{[\s\S]*?\n    \}/) || [''])[0]
+  if (iconFn === '') throw new Error('找不到 StatusIcon（状态图标组件）')
   const shapes = [
-    ['等我', 'dot[data-ping="1"]', 'linear-gradient'],
-    ['失败', 'dot[data-fail="1"]', 'box-shadow:inset'],
+    ['run 开口环+中心核', "d: 'M11.68 3.91A5.5 5.5 0 0 1 7.05 13.42'", "-sico-core"],
+    ['wait 叹号（竖杠+点）', "d: 'M8 4.4V8.9'", 'cy: 11.35'],
+    ['fail 叉', "d: 'M5.35 5.35L10.65 10.65M10.65 5.35L5.35 10.65'", "-sico-x"],
+    ['done 对勾', "d: 'M4.7 8.25L7.1 10.65L11.75 5.55'", "-sico-burst"],
+    ['idle 横杠', "d: 'M6 8H10'", 'opacity: 0.32'],
   ]
-  for (const [name, sel, needle] of shapes) {
-    const block = (CSS_SRC.match(new RegExp('\\.pwp-' + esc(sel) + '\\{[^}]*\\}')) || [''])[0]
-    if (block === '' || !block.includes(needle)) {
-      throw new Error(name + ' 圆点缺静态形状差异（只靠动画的话不重绘就分不出）')
-    }
+  for (const [name, a, b] of shapes) {
+    if (!iconFn.includes(a) || !iconFn.includes(b)) throw new Error(name + ' 缺静态形状（动画不跑也认得出）')
   }
-  console.log('✓ 等我/失败圆点有静态形状（动画不跑也认得出）')
+  // 常驻几何不能挂在会无限动的层上：spin/core 只属于 run，且 ping/burst/x 都为一次性动画
+  for (const one of ['sico-ping{animation:', 'sico-burst{animation:', 'sico-x{animation:']) {
+    const block = (CSS_SRC.match(new RegExp('\\.pwp-dot[^{]*\\.pwp-' + one.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '[^}]*\\}')) || [''])[0]
+    if (block === '' || !/\b1 both\b/.test(block) || /infinite/.test(block)) throw new Error('叠加层动画应只播一次：' + one)
+  }
+  console.log('✓ 五态状态图标有静态形状（开口环/叹号/叉/对勾/横杠），动画只加在叠加层')
 }
 
 // 11) 轮询要按活跃度自适应：全都安静时别每 8 秒去扫 240 个会话
