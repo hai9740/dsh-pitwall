@@ -243,7 +243,7 @@ const CASES = [
     test: SMOKE,
   },
   {
-    // R272：完成态 = 静态 SVG（解封刻环 + 对勾），fresh 的封环扩散只能播一次；
+    // R273：完成态 = 静态 SVG（四芒星 + 静态细环），fresh 的外环扩散只能播一次；
     // 若把它改成 infinite，就会变回「那台不重绘的机器上永远看不见/一直闪」的老问题。
     name: '完成态扩散是一次性（不挂常驻循环）',
     from: '.06s 1 both;will-change:transform,opacity}',

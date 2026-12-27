@@ -1361,18 +1361,18 @@ const CSS_SRC = code.split('${PREFIX}').join('pwp')
 }
 
 // 9) 已达成要有**常驻**形状（不能只靠动画——那台机器动画不重绘）
-// R272：状态图标改成内联 SVG「刻环 TACH」，完成态 = 留解封口的环 + 对勾（静态可见）；
+// R273：状态图标改成内联 SVG「棱光 PRISM」，完成态 = 四芒星 + 静态细环（静态可见）；
 // fresh 的扩散只是 .sico-burst 的一次性叠层（1 次、动效档可关），不承担辨识。
 {
   const iconFn = (code.match(/function StatusIcon\(props\) \{[\s\S]*?\n    \}/) || [''])[0]
   const doneBranch = (iconFn.match(/if \(eff === 'done'\) return h\('svg'[\s\S]*?\n      \)/) || [''])[0]
   if (doneBranch === '') throw new Error('StatusIcon 缺完成态分支')
-  if (!doneBranch.includes("M4.7 8.25L7.1 10.65L11.75 5.55")) throw new Error('完成态缺静态对勾路径')
+  if (!doneBranch.includes("M8 1.1C8.55 5.0 10.8 7.15 14.9 8")) throw new Error('完成态缺静态四芒星路径')
   if (!doneBranch.includes("-sico-burst") || !/opacity: 0/.test(doneBranch)) throw new Error('完成态的扩散层默认应隐藏（只在 fresh 时播一次）')
   const burst = (CSS_SRC.match(/\.pwp-dot\[data-done="1"\]\[data-fresh="1"\] \.pwp-sico-burst\{[^}]*\}/) || [''])[0]
   if (burst === '' || !/\b1 both\b/.test(burst) || /infinite/.test(burst)) throw new Error('done fresh 的扩散应只播 1 次（不是常驻循环）')
-  if (/\.pwp-row\[data-phase="done"\] \.pwp-dot::before\{/.test(CSS_SRC)) throw new Error('旧的完成态像素星 ::before 还在（会和刻环对勾叠层）')
-  console.log('✓ 已达成 = 刻环 + 对勾（静态 SVG，不依赖动画；旧像素星已移除）')
+  if (/\.pwp-row\[data-phase="done"\] \.pwp-dot::before\{/.test(CSS_SRC)) throw new Error('旧的完成态像素星 ::before 还在（会和星芒叠层）')
+  console.log('✓ 已达成 = 四芒星 + 静态细环（静态 SVG，不依赖动画；旧像素星已移除）')
 }
 
 // 9b) 徽章必须真的从 DOM 里移除（用户定的：状态靠特效，不靠文字标签）
@@ -1430,17 +1430,17 @@ console.log('✓ 状态徽章已移除，等待时长并入副标题，且状态
 }
 
 // 10) 状态区分要有静态形状，不能只靠动画
-// R272：五态 = 同一枚 16 格表盘上的五种静态记号（开口环+核 / 叹号 / 叉 / 对勾 / 横杠），
-// 动画只加在叠加层（spin/core/ping/burst/x 的一次快照）上；动画全停时形状仍两两不同。
+// R273：五态 = 五种切工（四叶旋钻 / 双晶悬停 / 裂晶 / 四芒星 / 眠石），剪影互不相同；
+// 动画只加在运动层（spin/core/ping/burst/x 等）上；动画全停时形状仍两两不同。
 {
   const iconFn = (code.match(/function StatusIcon\(props\) \{[\s\S]*?\n    \}/) || [''])[0]
   if (iconFn === '') throw new Error('找不到 StatusIcon（状态图标组件）')
   const shapes = [
-    ['run 开口环+中心核', "d: 'M11.68 3.91A5.5 5.5 0 0 1 7.05 13.42'", "-sico-core"],
-    ['wait 叹号（竖杠+点）', "d: 'M8 4.4V8.9'", 'cy: 11.35'],
-    ['fail 叉', "d: 'M5.35 5.35L10.65 10.65M10.65 5.35L5.35 10.65'", "-sico-x"],
-    ['done 对勾', "d: 'M4.7 8.25L7.1 10.65L11.75 5.55'", "-sico-burst"],
-    ['idle 横杠', "d: 'M6 8H10'", 'opacity: 0.32'],
+    ['run 四叶旋钻+中心星核', "M8.35 8.05C6.4 6.6 5.3 4.5 5.7 1.55", "-sico-core"],
+    ['wait 双晶悬停（两颗竖向晶柱）', "L3.2 11.95V3.35Z", "-sico-wait-l"],
+    ['fail 崩裂晶簇', "M2.0 5.3L5.4 1.9L7.2 6.2L5.3 9.0L6.2 13.35", "-sico-x"],
+    ['done 四芒星', "M8 1.1C8.55 5.0 10.8 7.15 14.9 8", "-sico-burst"],
+    ['idle 合眼眠石', "M1.8 8C3.1 6.2 4.8 5.0 6.0 5.0", "-sico-idle"],
   ]
   for (const [name, a, b] of shapes) {
     if (!iconFn.includes(a) || !iconFn.includes(b)) throw new Error(name + ' 缺静态形状（动画不跑也认得出）')
@@ -1450,7 +1450,7 @@ console.log('✓ 状态徽章已移除，等待时长并入副标题，且状态
     const block = (CSS_SRC.match(new RegExp('\\.pwp-dot[^{]*\\.pwp-' + one.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '[^}]*\\}')) || [''])[0]
     if (block === '' || !/\b1 both\b/.test(block) || /infinite/.test(block)) throw new Error('叠加层动画应只播一次：' + one)
   }
-  console.log('✓ 五态状态图标有静态形状（开口环/叹号/叉/对勾/横杠），动画只加在叠加层')
+  console.log('✓ 五态状态图标有静态形状（四叶旋钻/双晶/裂晶/四芒星/眠石），动画只加在运动层')
 }
 
 // 11) 轮询要按活跃度自适应：全都安静时别每 8 秒去扫 240 个会话
