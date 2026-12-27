@@ -1,10 +1,10 @@
-# R268 达成 / 阻塞的整卡提醒
+# R268 / R270 达成 / 阻塞提醒（R270 起只高亮目标行）
 
 ## 为什么做
 
 用户反馈：「新合并的完成动画效果我觉得不是很明显……如果有一个任务完成了，或者任务阻塞需要用户介入，它应该有比较醒目的提醒，就像微信有人发消息那样，让用户知道要过去点它。」
 
-原有动效都在 264px 窄卡的**行内一个小点/一个扫光**上（`bio-burst / bio-clear / bio-ultra` 在默认 `lite` 档多数被关掉），眼睛在屏幕中间时几乎看不见角落的变化。R268 把提醒提到**整张卡片**这一层，并持续到用户点开那一行。
+原有动效都在 264px 窄卡的**行内一个小点/一个扫光**上（`bio-burst / bio-clear / bio-ultra` 在默认 `lite` 档多数被关掉），眼睛在屏幕中间时几乎看不见角落的变化。R268 先把提醒提到整张卡片这一层；**R270 返工**：用户验收后指出「为什么你整个窗口都亮了？但是哪一个对话完成了不是很清楚啊。你要有区分」——整卡环/外发光/内发光让整张卡（像整个窗口）都亮了，行内的高亮被淹没。R270 撤掉整卡环与整卡发光，把提醒力量集中到**目标行本身**（2px 内圈 + 浅色底 + inset 光晕 + 放大徽标），顶部只保留一个 16px 高、无光晕/无动画的小计数徽标。
 
 ## 触发与「已确认」
 
@@ -20,25 +20,23 @@
 - 卡片层级：`wait > fail > done`；徽标显示当前最高优先级的标签与数量（「待处理 1」/「失败 1」/「新达成 2」），其余提醒行各自有行内徽标。
 - 持久性（R269 改）：**「待读达成」与「已确认」都跨 DSH 重启 / 页面刷新保留**。DSH 的 `completionUnread` 是宿主内存里的阅读记录、宿主启动前已有的历史按已读处理，重启后旧会话 unread 全是 false —— 所以必须由 pitwall 自己用 localStorage 记住「哪些达成还没被读过」。读写全部 try/catch，坏数据/不可用当空表；不写 `index.js`、不发网络请求、不加 host 字段。详见下节。
 
-## 视觉层
+## 视觉层（R270 返工：只高亮目标行）
 
-1. **整卡高亮环** `.dsh-pitwall-cardalert`（`.node` 的直接子元素，绝对定位 `inset:0`，不进 `.card` 的 `overflow:hidden`）：
-   - 2px 描边 + 外发光 + 内发光 + 顶部 9% 同色渐隐底；颜色按 kind：done = `--bio-celebrate`（跟随皮肤的 celebrate 色；默认 deepseek 皮肤下是蓝色 rgb(122,170,255)，jade 等皮肤各自随主题），wait = warn，fail = error。
-   - 动画：强闪 `alert-strong` 0.55s × 5（约 2.75s，透明度 1↔0.3、缩放 1↔1.022）→ 在 3s 起转低频 `alert-breath` 2.8s 无限（透明度 1↔.55、缩放 1↔1.012；0% 起点对齐强闪终点 1/1，接续无跳变）。
-   - 只动 `transform` / `opacity`，全屏只有 1 层。
-2. **顶部计数徽标** `.dsh-pitwall-cardbadge`：挂在卡片顶边中点外侧（`top:-10px; left:50%`，不占布局、不改宽高），实心胶囊（celebrate / 琥珀 / 红底 + 深色或白色字），`alert-pop` 0.5s × 3 后静止。
-3. **行内亮框** `.dsh-pitwall-rowalert`：绝对定位 `inset:0`、1.5px 同色描边 + 左浓右淡的同色底色 + 内发光，不占布局、不改行高、不抢点击（`pointer-events:none`）。
-   - 带 `data-alert-pulse="1"` 的行：`rowalert-strong` 0.55s × 4 → `rowalert-breath` 3s 无限（起点同样是 opacity 1）；**最多 3 行**（`if (alertPulseIds.size < 3) alertPulseIds.add(item.row.id)`），按**实际渲染行**的显示顺序取前 3 个提醒行（折叠组 / 被 limit 截断的行不占名额）。
-   - 其余提醒行：静态亮框，不常驻动画。
-4. **行内徽标** `.dsh-pitwall-remind`：标题**前** 14px 高小胶囊（达成「新」、wait/fail「!」），同色底，不撑高行；首帧 `remind-pop` 一次（只对 pulse 行）。
-5. 不改 `.dsh-pitwall-row` 的 border/border-radius 定义；不改既有 `data-fresh / bio-* / pixel-fill / failflash` 动画，新层叠加在其上。
+1. **整卡环已移除**：不再渲染 `.dsh-pitwall-cardalert`（无边框/外发光/内发光/渐变底，也无 `alert-strong / alert-breath / alert-pop` keyframes）。`node[data-alert]` 只作为状态属性和徽标取色用，不再产生整卡视觉。
+2. **顶部计数小徽标** `.dsh-pitwall-cardbadge`：挂在卡片顶边中点外侧（`top:-8px; left:50%`，不占布局、不改宽高），16px 高、9.5px 字、实心小胶囊，**无光晕/无描边扩散/无动画**；只汇总计数（如「新达成 2」「待处理 1」），不替代行标识。颜色：done = `--bio-celebrate`（跟随皮肤的 celebrate 色；默认 deepseek 皮肤下是蓝色 rgb(122,170,255)，jade 等皮肤各自随主题），wait = warn 橙，fail = error 红。
+3. **目标行高亮** `.dsh-pitwall-rowalert`（只有提醒行才渲染）：绝对定位 `inset:0`、**2px alert 色描边** + 左浓右淡的同色浅底（26%→10%→4%）+ inset 光晕；**圆角 = `calc(var(--bio-r-md, 8px) - 1px)`**（与行 1px 边框的内圆角同心，修掉上一轮 `border-radius:inherit` 的 10px 对 9px 不同心）。全部画在行的 border-box 内，不占布局、不改行高、不抢点击（`pointer-events:none`）。
+   - 带 `data-alert-pulse="1"` 的行：`rowalert-strong` 0.55s × 4（opacity 1↔.3）→ `rowalert-breath` 3s 无限（opacity 1↔.42）；**最多 3 行**（`if (alertPulseIds.size < 3) alertPulseIds.add(item.row.id)`），按**实际渲染行**的显示顺序取前 3 个提醒行（折叠组 / 被 limit 截断的行不占名额）。
+   - 其余提醒行：静态高亮（2px 描边 + 底 + inset 光晕），不常驻动画；off 档同样能看清是哪条。
+4. **行内徽标** `.dsh-pitwall-remind`：标题**前** 16px 高、10.5px 字、最小 18px 宽的实心小徽标（达成「新」、wait/fail「!」），同色底，不撑高行；首帧 `remind-pop` 一次（只对 pulse 行）。
+5. 不改 `.dsh-pitwall-row` 的 border/border-radius 定义；不改既有 `data-fresh / bio-* / pixel-fill / failflash` 动画，新层叠加在其上。非目标行没有任何新增元素/样式 → 像素 0 变化。
+6. 为什么能一眼看出哪条：颜色（蓝/橙/红）直接落在**那一行**的 2px 内圈 + 整行底色 + inset 光晕 + 标题前放大的「新 / !」上；多条提醒各自行内成立，互不借用整卡光晕；整卡除顶边 16px 小徽标外不发光。
 
 ## 三档 fx 与 reduced-motion
 
 | 档位 | 表现 |
 |---|---|
-| `full` | 与下列相同：整卡环强闪→呼吸、徽标、行内亮框/徽标全开 |
-| `lite`（默认） | **有意保留**提醒层（用户抱怨的正是 lite 下看不见）；只动 transform/opacity，1 个整卡层 + ≤3 个行内层；原有 `bio-burst-loop` / `bio-rowbeam` 的 lite 隐藏不变 |
+| `full` | 与下列相同：目标行 2px 内圈 / 浅色底 / inset 光晕强闪→呼吸、行内徽标、顶部小计数徽标 |
+| `lite`（默认） | **有意保留**提醒层（用户抱怨的正是 lite 下看不见）；只动 transform/opacity，≤3 个行内脉冲层（无整卡层）；原有 `bio-burst-loop` / `bio-rowbeam` 的 lite 隐藏不变 |
 | `off` | 全站 `animation:none` 兜底 → 只保留静态描边环、静态计数徽标、静态行内亮框/徽标，不播任何动画 |
 | `prefers-reduced-motion: reduce` | `readFx()` 直接返回 `off` → 同 `off`，保留静态高亮 |
 
@@ -47,12 +45,12 @@
 - 新层只动 `transform` / `opacity`（`test/meta.mjs` 全量校验 keyframes）。
 - 提醒聚合在 Board 渲染时 O(n) 一次（n = allRows）+ ack 清理用的全量相位表 O(n + 子会话)，只在轮询/状态变化时重算，与 60fps 轮询无关；不新增定时器、请求、订阅。
 - CSS 动画挂在稳定的 DOM 节点（`data-alert` / `data-alert-pulse` 属性不变）上；React 重渲染不改属性值就不会重启动画。
-- 无限动画上限：整卡环 1 层；行内呼吸 ≤3 行（按实际渲染行取前 3）；徽标只做有限次 pop。`test/meta.mjs` 的白名单收紧为两条精确选择器正则，并断言 `if (alertPulseIds.size < 3) alertPulseIds.add(item.row.id)` 上限保护存在。
-- 隐藏的另一个 node（rail 与 card 同时挂载）不渲染提醒层；rail 可见时提醒层改挂在 rail node 上，保证全屏仍只有一套。
+- 无限动画上限：行内呼吸 ≤3 行（按实际渲染行取前 3）；行内徽标只做有限次 pop；整卡无动画。`test/meta.mjs` 的白名单收紧为一条精确选择器正则（`rowalert`），并断言 `if (alertPulseIds.size < 3) alertPulseIds.add(item.row.id)` 上限保护存在。
+- rail（窄条）不做整卡提醒；card 与 rail 同时挂载时也只有可见卡片里的目标行高亮（rail 无额外提醒 DOM）。
 
 ## 取舍 / 已知边界
 
-- 强闪只在提醒**首次出现**（或从一种 kind 变为另一种、确认后再次出现）时播一次；同 kind 仍在提醒期间又来一条新事件，只更新计数与行内徽标，整卡不重新强闪——避免 60s 内反复闪。
+- 强闪只在提醒**首次出现**（或从一种 kind 变为另一种、确认后再次出现）时播一次；同 kind 仍在提醒期间又来一条新事件，只更新顶部小徽标计数与对应行的行内高亮，已在高亮的行不重新强闪——避免 60s 内反复闪。
 - 同一会话连续两次 `wait` 而中间未离开 `wait` 相位（例如连续审批）不会重新强提醒（`kind|id` 未变）；用户既已点开看过该会话，可接受。
 - 提醒的 done 也接受「点行即确认」：即使 DSH 暂未把 `completionUnread` 置 false，本地也已视为看过；DSH 标读后相位变化会清掉本地确认。
 - 卡片被筛选/搜索/本工作区范围暂时隐藏的行：只要相位没变就保留本地确认（切回来不重复提醒、也不误清刚点过的确认）；相位变了则即使行不在当前 `allRows` 也会清掉旧确认（K3）。R269 起确认与待读都持久化，刷新页面后不再重置；相位变化后重入仍会重新提醒。
@@ -74,7 +72,7 @@
 
 ### 重启后如何恢复
 
-- `buildRows` 多收一个可选参数 `pendingDone`（`Set<sessionId>`）：行本相是 `idle`、不是当前会话、`id` 在持久表里 → 该行 `phase='done'` 且 `unread=true`（进已达成组、排序、窄版 A 层、未读点、`data-alert`/「新」徽标/顶部「新达成 N」/整卡环全部按既有口径走）。
+- `buildRows` 多收一个可选参数 `pendingDone`（`Set<sessionId>`）：行本相是 `idle`、不是当前会话、`id` 在持久表里 → 该行 `phase='done'` 且 `unread=true`（进已达成组、排序、窄版 A 层、未读点、`data-alert`/「新」徽标/顶部「新达成 N」小徽标/行内高亮全部按既有口径走）。
 - 关键点：提醒不依赖「DSH 这次报 `unread=true`」；重启后 DSH 报 idle，持久表补回 done+unread。DSH 仍报 unread=true 的会话照旧（两套判定结果一致，不会重复计）。
 - 主视图当前打开的那条（`isCurrent`）不恢复成待读（读过了）。
 - `buildRows` 第 14 参可选：旧的 13 参调用（测试/导出等）行为不变。
