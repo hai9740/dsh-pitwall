@@ -36,7 +36,7 @@
 | 档位 | 表现 |
 |---|---|
 | `full` | 与下列相同：目标行 2px 内圈 / 浅色底 / inset 光晕强闪→呼吸、行内徽标、顶部小计数徽标 |
-| `lite`（默认） | **有意保留**提醒层（用户抱怨的正是 lite 下看不见）；只动 transform/opacity，≤3 个行内脉冲层（无整卡层）；原有 `bio-burst-loop` / `bio-rowbeam` 的 lite 隐藏不变 |
+| `lite`（默认） | **有意保留**提醒层（用户抱怨的正是 lite 下看不见）；只动 transform/opacity，≤3 个行内脉冲层（无整卡层）；`bio-rowbeam` 的 lite 隐藏不变；`bio-burst-loop`（达成循环鲸鱼）自 R271 起在 lite 可见（≤3 条） |
 | `off` | 全站 `animation:none` 兜底 → 只保留静态描边环、静态计数徽标、静态行内亮框/徽标，不播任何动画 |
 | `prefers-reduced-motion: reduce` | `readFx()` 直接返回 `off` → 同 `off`，保留静态高亮 |
 

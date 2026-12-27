@@ -7,7 +7,9 @@
 // 修：`fx === 'full'` → `fx !== 'off'`（off 档仍不激发，尊重用户关动画的意图）；
 // CSS 里 lite 档的 `animation:none` 只作用于 row 自身的伪元素扫光/星点，
 // `.bio-ultra` / `.bio-burst` 是独立子节点，不受影响，仍会跑一次性达成动画。
-// 无限循环动画（bio-burst-loop）在 lite 档依然 display:none，性能口径不变。
+// R218：一次性达成动画（ultra/burst/clear）在 lite 档也会跑（off 档仍不激发）。
+// R271 起：达成未读的鲸鱼循环（.bio-burst-loop）在默认 lite 档也可见并常驻运行（先生：「鱼的动画怎么不会一直循环放」）；
+// 上限仍是 Board 的 loopIds ≤3；off / prefers-reduced-motion 不渲染循环（fx !== 'off' 门控）。
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -61,7 +63,8 @@ const snap = () => page.evaluate(() => {
       anims: anims.length, running: anims.filter((a) => a.playState === 'running').length,
     }
   })
-  return { rows: info, loopHidden: getComputedStyle(document.querySelector('.bio-burst-loop') || document.body).display }
+  const loopEl = document.querySelector('.bio-burst-loop')
+  return { rows: info, loopHidden: getComputedStyle(loopEl || document.body).display, loopRunning: loopEl ? loopEl.getAnimations({ subtree: true }).filter((a) => a.playState === 'running').length : 0 }
 })
 await page.waitForTimeout(400)
 const r = await snap()
@@ -71,7 +74,7 @@ check('lite 档：刚完成的会话有 data-fresh=1', !!fresh, JSON.stringify(r
 check('lite 档：刚完成的会话渲染了 ultra + burst 特效', !!fresh && fresh.ultra && fresh.burst, JSON.stringify(fresh))
 check('lite 档：达成动画真的在跑（>0 running）', !!fresh && fresh.running > 0, JSON.stringify(fresh))
 check('lite 档：一小时前完成的会话不再激发（90 秒窗口正确）', old.length === 1 && old[0].fresh !== '1', JSON.stringify(old))
-check('lite 档：无限循环动画仍关闭（display:none，性能口径不变）', r.loopHidden === 'none', 'display=' + r.loopHidden)
+check('lite 档：达成未读鲸鱼循环可见并在跑（R271 起 loop 不再 display:none）', r.loopHidden !== 'none' && r.loopRunning > 0, 'display=' + r.loopHidden + ' running=' + r.loopRunning)
 
 await ctx.close()
 await browser.close()

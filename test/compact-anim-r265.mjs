@@ -171,10 +171,10 @@ try {
   const run = s.rows.find((r) => r.id === 'R1')
   const wait = s.rows.find((r) => r.id === 'W1')
   const fail = s.rows.find((r) => r.id === 'F1')
-  check('1 full 档：窄版达成行 data-fresh=1，渲染 clear/ultra/burst（结算数据另等 /state 到达）',
+  check('1 full 档：窄版达成行 data-fresh=1，渲染 clear/ultra/burst（结算数据另等 /state 到达）；R271 起同时挂连续循环鲸鱼',
     s.mode === 'compact' && s.fx === 'full' && fresh && fresh.fresh === '1'
       && fresh.clear && fresh.clear.display !== 'none' && fresh.ultra && fresh.ultra.display !== 'none'
-      && fresh.burst && fresh.burst.display !== 'none' && fresh.loop === null,
+      && fresh.burst && fresh.burst.display !== 'none' && fresh.loop && fresh.loop.display !== 'none',
     JSON.stringify({ mode: s.mode, fx: s.fx, fresh, old, run, wait, fail }))
   check('2 full 档：达成特效真的在跑（clear/ultra/burst 各有 running，页面 running > 0）',
     fresh && fresh.clear.running > 0 && fresh.ultra.running > 0 && fresh.burst.running > 0 && s.running > 0,
@@ -187,9 +187,9 @@ try {
       && wait && wait.dotPing === '1' && wait.sbarAfter === 'dsh-pitwall-pixel-fill'
       && fail && fail.rowAfter === 'dsh-pitwall-failflash',
     JSON.stringify({ run: run && run.beam, wait: wait && { ping: wait.dotPing, sbarAfter: wait.sbarAfter }, fail: fail && { rowAfter: fail.rowAfter } }))
-  check('5 full 档：动效层不改行高/布局——两条 done 行等高且 <46px，行与卡片 0 横向溢出，CSS 规则仍 947<950',
+  check('5 full 档：动效层不改行高/布局——两条 done 行等高且 <46px，行与卡片 0 横向溢出，CSS 规则 980<1000',
     fresh && old && fresh.h === old.h && fresh.h < 46 && fresh.overflow <= 0 && old.overflow <= 0
-      && s.cardOverflow <= 0 && s.rules === 947,
+      && s.cardOverflow <= 0 && s.rules === 980,
     JSON.stringify({ h: [fresh && fresh.h, old && old.h], overflow: [fresh && fresh.overflow, old && old.overflow], cardOverflow: s.cardOverflow, rules: s.rules }))
   await current.page.locator('.dsh-pitwall-card').screenshot({ path: path.join(SHOT_DIR, '01-full-fresh.png') })
   await waitForSettle('full')
@@ -222,12 +222,12 @@ try {
       && lf.ultra && lf.ultra.running > 0 && lf.burst && lf.burst.running > 0
       && s.running > 0,
     JSON.stringify({ fx: s.fx, running: s.running, fresh: lf }))
-  check('10 lite 档：未读循环与在跑光束 DOM 仍在但按既有性能口径 display:none；不产生可见无限动画',
-    lo && lo.loop && lo.loop.display === 'none' && lr && lr.beam && lr.beam.display === 'none'
+  check('10 lite 档：未读循环鲸鱼可见并在跑（R271）；在跑光束仍按既有性能口径 display:none',
+    lo && lo.loop && lo.loop.display !== 'none' && lo.loop.running > 0 && lr && lr.beam && lr.beam.display === 'none'
       && lr.dotSpin !== 'none' && lr.dotCore !== 'none',
     JSON.stringify({ loop: lo && lo.loop, beam: lr && lr.beam, dotSpin: lr && lr.dotSpin, dotCore: lr && lr.dotCore }))
-  check('11 lite 档：行高/布局与 full 一致、0 横向溢出；CSS 规则仍 947<950',
-    lf && lo && lf.h === lo.h && lf.h < 46 && lf.overflow <= 0 && lo.overflow <= 0 && s.cardOverflow <= 0 && s.rules === 947,
+  check('11 lite 档：行高/布局与 full 一致、0 横向溢出；CSS 规则 980<1000',
+    lf && lo && lf.h === lo.h && lf.h < 46 && lf.overflow <= 0 && lo.overflow <= 0 && s.cardOverflow <= 0 && s.rules === 980,
     JSON.stringify({ h: [lf && lf.h, lo && lo.h], overflow: [lf && lf.overflow, lo && lo.overflow], rules: s.rules }))
   await current.page.locator('.dsh-pitwall-card').screenshot({ path: path.join(SHOT_DIR, '03-lite-fresh.png') })
   await waitForSettle('lite')

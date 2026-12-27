@@ -24,7 +24,7 @@
 - `off` 档仍不激发（尊重用户主动关动画的意图）。
 - lite 档的 CSS 里 `animation:none` 只作用于行自身的扫光/星点伪元素；
   `.bio-ultra` / `.bio-burst` 是独立子节点，不受影响，仍会跑一次性达成动画。
-- **无限循环动画**（`bio-burst-loop`）在 lite 档依然 `display:none`，性能口径不变（一次性特效不常驻）。
+- **无限循环动画**（`bio-burst-loop`）：R218 时 lite 档仍 `display:none`；**R271 起改为在默认 lite 档也可见并常驻运行**（先生：「鱼的动画怎么不会一直循环放」），上限仍是 `loopIds` ≤3、只动 transform/opacity；`off` / 减少动态不渲染循环。
 
 ## 结果
 
