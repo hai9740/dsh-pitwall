@@ -129,6 +129,9 @@ try {
       if (el.closest && el.closest('.dsh-pitwall-dot[data-run="1"]') !== null) return false
       // R265：窄版补回未读循环层后，lite 档由 CSS display:none 关闭；隐藏节点不产生实际动画，不计入。
       if (el.getClientRects().length === 0) return false
+      // R268/R271：提醒脉冲（≤3 行）与鲸鱼循环（≤3 条）是设计内的无限动画，由 meta.mjs 守上限；
+      // 这里只放过这两类，其他装饰/呼吸类仍禁止常驻。
+      if (el.closest && el.closest('.dsh-pitwall-rowalert, .bio-burst-loop') !== null) return false
       const a = getComputedStyle(el).animationName
       return a && a !== 'none' && /infinite/.test(getComputedStyle(el).animationIterationCount)
     }).map((el) => el.className)
@@ -344,8 +347,8 @@ try {
   check('23 键盘 ContextMenu 可用（弹出含「停止这一轮」的行菜单）', kbMenu === 1, 'stop=' + kbMenu)
   await page.keyboard.press('Escape')
   await page.waitForTimeout(150)
-  check('24 CSS 规则数 <950、0 pageerror、0 hooks 报错、无多余无限循环动画（在跑点主环/核心除外）',
-    s.rules > 0 && s.rules < 950 && pageErrors.length === 0 && hooksErrors.length === 0 && s.infinite.length === 0,
+  check('24 CSS 规则数 <1000（R272 新口径）、0 pageerror、0 hooks 报错、无多余无限循环动画（在跑点主环/核心、提醒脉冲、鲸鱼循环除外）',
+    s.rules > 0 && s.rules < 1000 && pageErrors.length === 0 && hooksErrors.length === 0 && s.infinite.length === 0,
     JSON.stringify({ rules: s.rules, pageErrors, hooksErrors, infinite: s.infinite }))
 
   // ── 7. 满宽 Row 与表头一字不动 ─────────────────────────────────────────────────

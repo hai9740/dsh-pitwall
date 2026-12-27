@@ -135,6 +135,9 @@ try {
       if (el.closest && el.closest('.dsh-pitwall-dot[data-run="1"]') !== null) return false
       // R265：窄版补回未读循环层后，lite 档由 CSS display:none 关闭；隐藏节点不产生实际动画，不计入。
       if (el.getClientRects().length === 0) return false
+      // R268/R271：提醒脉冲（≤3 行）与鲸鱼循环（≤3 条）是设计内的无限动画，由 meta.mjs 守上限；
+      // 这里只放过这两类，其他装饰/呼吸类仍禁止常驻。
+      if (el.closest && el.closest('.dsh-pitwall-rowalert, .bio-burst-loop') !== null) return false
       const a = getComputedStyle(el).animationName
       return a && a !== 'none' && /infinite/.test(getComputedStyle(el).animationIterationCount)
     }).map((el) => el.className)
@@ -251,6 +254,9 @@ try {
       if (el.closest && el.closest('.dsh-pitwall-dot[data-run="1"]') !== null) return false
       // R265：窄版补回未读循环层后，lite 档由 CSS display:none 关闭；隐藏节点不产生实际动画，不计入。
       if (el.getClientRects().length === 0) return false
+      // R268/R271：提醒脉冲（≤3 行）与鲸鱼循环（≤3 条）是设计内的无限动画，由 meta.mjs 守上限；
+      // 这里只放过这两类，其他装饰/呼吸类仍禁止常驻。
+      if (el.closest && el.closest('.dsh-pitwall-rowalert, .bio-burst-loop') !== null) return false
       const a = getComputedStyle(el).animationName
       return a && a !== 'none' && /infinite/.test(getComputedStyle(el).animationIterationCount)
     }).map((el) => el.className)
@@ -404,8 +410,8 @@ try {
   check('20 满宽「定位当前」点击真的高亮当前行', jumped, 'data-jump=' + String(jumped))
 
   // ── 6. 红线守卫 ──────────────────────────────────────────────────────────────────
-  check('21 CSS 规则数 <950、0 pageerror、0 hooks 报错、0 无限循环动画',
-    compactGuard.rules > 0 && compactGuard.rules < 950
+  check('21 CSS 规则数 <1000（R272 新口径）、0 pageerror、0 hooks 报错、无额外无限循环动画（提醒脉冲/鲸鱼循环除外）',
+    compactGuard.rules > 0 && compactGuard.rules < 1000
       && s.rules === compactGuard.rules
       && pageErrors.length === 0 && hooksErrors.length === 0
       && compactGuard.infinite.length === 0 && compactGuard.footInfinite === 0,

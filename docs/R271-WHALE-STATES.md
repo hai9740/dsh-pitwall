@@ -62,3 +62,4 @@
 - 浏览器测试同步：`achieve-lite-r218` 的 lite 循环断言从「display:none」改为「可见并在跑」；
   `compact-anim-r265` 的 fresh 行由「无 loop」改为「有可见 loop」、lite 行由「loop display:none」改为「可见并在跑」，
   CSS 规则数改成本机实测 980（原 947 在 R269/R270 合并后已过期）。本机无 playwright，未实跑这两组。
+  后续 V1a 又新增 2 条标题色规则 → 实测 **982**，R272 已把本组与 R252 的断言按 982 同步并实跑通过。

@@ -187,9 +187,9 @@ try {
       && wait && wait.dotPing === '1' && wait.sbarAfter === 'dsh-pitwall-pixel-fill'
       && fail && fail.rowAfter === 'dsh-pitwall-failflash',
     JSON.stringify({ run: run && run.beam, wait: wait && { ping: wait.dotPing, sbarAfter: wait.sbarAfter }, fail: fail && { rowAfter: fail.rowAfter } }))
-  check('5 full 档：动效层不改行高/布局——两条 done 行等高且 <46px，行与卡片 0 横向溢出，CSS 规则 980<1000',
+  check('5 full 档：动效层不改行高/布局——两条 done 行等高且 <46px，行与卡片 0 横向溢出，CSS 规则 982<1000',
     fresh && old && fresh.h === old.h && fresh.h < 46 && fresh.overflow <= 0 && old.overflow <= 0
-      && s.cardOverflow <= 0 && s.rules === 980,
+      && s.cardOverflow <= 0 && s.rules === 982,
     JSON.stringify({ h: [fresh && fresh.h, old && old.h], overflow: [fresh && fresh.overflow, old && old.overflow], cardOverflow: s.cardOverflow, rules: s.rules }))
   await current.page.locator('.dsh-pitwall-card').screenshot({ path: path.join(SHOT_DIR, '01-full-fresh.png') })
   await waitForSettle('full')
@@ -226,8 +226,8 @@ try {
     lo && lo.loop && lo.loop.display !== 'none' && lo.loop.running > 0 && lr && lr.beam && lr.beam.display === 'none'
       && lr.dotSpin !== 'none' && lr.dotCore !== 'none',
     JSON.stringify({ loop: lo && lo.loop, beam: lr && lr.beam, dotSpin: lr && lr.dotSpin, dotCore: lr && lr.dotCore }))
-  check('11 lite 档：行高/布局与 full 一致、0 横向溢出；CSS 规则 980<1000',
-    lf && lo && lf.h === lo.h && lf.h < 46 && lf.overflow <= 0 && lo.overflow <= 0 && s.cardOverflow <= 0 && s.rules === 980,
+  check('11 lite 档：行高/布局与 full 一致、0 横向溢出；CSS 规则 982<1000',
+    lf && lo && lf.h === lo.h && lf.h < 46 && lf.overflow <= 0 && lo.overflow <= 0 && s.cardOverflow <= 0 && s.rules === 982,
     JSON.stringify({ h: [lf && lf.h, lo && lo.h], overflow: [lf && lf.overflow, lo && lo.overflow], rules: s.rules }))
   await current.page.locator('.dsh-pitwall-card').screenshot({ path: path.join(SHOT_DIR, '03-lite-fresh.png') })
   await waitForSettle('lite')
@@ -253,8 +253,8 @@ try {
       && of.settleAttr === null && of.settleLite === null
       && oo && oo.loop === null && or && or.beam === null,
     JSON.stringify({ fx: s.fx, fresh: of && of.fresh, settleAttr: of && of.settleAttr, settleLite: of && of.settleLiteText, clear: of && of.clear, loop: oo && oo.loop, beam: or && or.beam }))
-  check('15 off 档：无运行中动画；行高/布局不变；CSS 规则仍 947<950',
-    s.running === 0 && of && oo && of.h === oo.h && of.h < 46 && of.overflow <= 0 && s.cardOverflow <= 0 && s.rules === 947,
+  check('15 off 档：无运行中动画；行高/布局不变；CSS 规则 982<1000',
+    s.running === 0 && of && oo && of.h === oo.h && of.h < 46 && of.overflow <= 0 && s.cardOverflow <= 0 && s.rules === 982,
     JSON.stringify({ running: s.running, animNames: s.animNames, h: [of && of.h, oo && oo.h], rules: s.rules }))
   check('16 off 档：全程 0 pageerror、0 console.error', errorsOk(info), JSON.stringify({ pageErrors: info.pageErrors, consoleErrors: info.consoleErrors }))
   await current.page.locator('.dsh-pitwall-card').screenshot({ path: path.join(SHOT_DIR, '04-off.png') })
