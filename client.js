@@ -599,7 +599,6 @@ const TL_BLOCK_W = 12 // 底边进度条：blocked=true 时阻塞段占整条宽
 .${PREFIX}-node[data-fx="lite"] .${PREFIX}-boot-ring3, .${PREFIX}-node[data-fx="lite"] .${PREFIX}-boot-ring2, .${PREFIX}-node[data-fx="lite"] .${PREFIX}-boot-flare{opacity:.4}
 .${PREFIX}-node[data-fx="lite"] .${PREFIX}-boot-ring1{animation-timing-function:linear}
 .${PREFIX}-node[data-fx="lite"] .${PREFIX}-pxring{animation-timing-function:linear}
-.${PREFIX}-node[data-fx="lite"] .bio-burst-loop{display:none}
 .${PREFIX}-node[data-fx="lite"]{--pw-dur-2:120ms;--pw-dur-3:160ms;--pw-dur-4:200ms}
 .${PREFIX}-node[data-fx="lite"] .bio-rowbeam, .${PREFIX}-node[data-fx="lite"] .bio-holo, .${PREFIX}-node[data-fx="lite"] .bio-gloss, .${PREFIX}-node[data-fx="lite"] .bio-aurora, .${PREFIX}-node[data-fx="lite"] .bio-wellgrid{display:none}
 .${PREFIX}-node[data-fx="lite"] .${PREFIX}-dot[data-run="1"]::after{animation:none!important;opacity:0!important}
@@ -787,34 +786,34 @@ const TL_BLOCK_W = 12 // 底边进度条：blocked=true 时阻塞段占整条宽
 @keyframes bio-flap{0%{transform:rotateX(0)} 50%{transform:rotateX(-88deg);opacity:.45} 51%{transform:rotateX(88deg);opacity:.45} 100%{transform:rotateX(0)}}
 .bio-decode b{color:var(--bio-mint-2);font-weight:600;font-variant-numeric:tabular-nums}
 [data-skin]:not([data-skin="none"]) .dsh-pitwall-row[data-fresh="1"]::before, [data-skin]:not([data-skin="none"]) .dsh-pitwall-row[data-fresh="1"]::after, [data-skin]:not([data-skin="none"]) .dsh-pitwall-row[data-fresh="1"] .dsh-pitwall-txt::before, [data-skin]:not([data-skin="none"]) .dsh-pitwall-row[data-fresh="1"] .dsh-pitwall-txt::after, [data-skin]:not([data-skin="none"]) .dsh-pitwall-dot[data-done="1"][data-fresh="1"]::before{display:none !important}
-.bio-burst{position:absolute;inset:0;pointer-events:none;border-radius:calc(var(--bio-r-md,8px) - 1px);overflow:hidden;z-index:3}
-.bio-burst i{position:absolute;display:block}
+.bio-burst,.bio-whale-state{position:absolute;inset:0;pointer-events:none;border-radius:calc(var(--bio-r-md,8px) - 1px);overflow:hidden;z-index:3}
+.bio-burst i,.bio-whale-state i{position:absolute;display:block}
 .bio-burst .b-star{right:12px;top:2px;width:3px;height:3px; background:#EAFBFF; box-shadow: 0 -4px #BFEFFF, 0 4px #BFEFFF, -4px 0 #BFEFFF, 4px 0 #BFEFFF; opacity:0;transform:scale(.6);filter:drop-shadow(0 0 2px rgba(159,232,255,.75)); animation:bio-crystal-star 1.15s steps(3,end) 1 forwards; animation-delay:.43s;}
 .bio-burst .b-splash{left:58%;right:2px;bottom:4px;height:1px; background:linear-gradient(90deg, transparent, rgba(159,232,255,.9) 45%, rgba(143,185,201,.55) 80%, transparent); transform:scaleX(.1);opacity:0; animation:bio-whale-splash 1.1s var(--bio-ease-out) 1 forwards; animation-delay:.12s;}
 .bio-burst .b-wave{left:236px;bottom:4px;width:14px;height:3px;border-radius:50%; border:1px solid rgba(159,232,255,.75); transform:scale(.3);opacity:0; animation:bio-whale-wave 1s var(--bio-ease-out) 1 forwards; animation-delay:.16s;}
 .bio-burst .b-wave-2{animation-delay:.3s}
 .bio-burst .b-wave-3{animation-delay:.44s}
 .bio-burst .b-whale{left:2px;bottom:3px;width:26px;height:17px; opacity:0;transform:translate(0,4px) rotate(-12deg) scale(.9); animation:bio-whale-leap 1.15s cubic-bezier(.34,1.28,.64,1) 1 forwards; animation-delay:.1s; filter:drop-shadow(0 2px 3px rgba(0,0,0,.35));}
-.bio-burst .b-whale svg{display:block;width:26px;height:17px;overflow:visible}
-.bio-burst .b-whale .w-body{fill:#EAF7FF;stroke:rgba(96,164,190,.55);stroke-width:.5}
-.bio-burst .b-whale .w-tail{fill:#D3ECFA}
-.bio-burst .b-whale .w-fin{fill:#BFE2F4}
-.bio-burst .b-whale .w-eye{fill:#1D3A47}
+.bio-burst .b-whale svg,.bio-whale-state .b-whale svg{display:block;width:26px;height:17px;overflow:visible}
+.bio-burst .b-whale .w-body,.bio-whale-state .b-whale .w-body{fill:#EAF7FF;stroke:rgba(96,164,190,.55);stroke-width:.5}
+.bio-burst .b-whale .w-tail,.bio-whale-state .b-whale .w-tail{fill:#D3ECFA}
+.bio-burst .b-whale .w-fin,.bio-whale-state .b-whale .w-fin{fill:#BFE2F4}
+.bio-burst .b-whale .w-eye,.bio-whale-state .b-whale .w-eye{fill:#1D3A47}
 .bio-burst .b-whale{filter:drop-shadow(0 3px 5px rgba(0,0,0,.45)) drop-shadow(0 0 6px rgba(159,232,255,.35))}
 .bio-burst-loop .b-whale{animation:bio-whale-loop 3.6s linear infinite}
 .bio-burst-loop .b-wave{animation:bio-whale-wave-loop 3.6s linear infinite}
 .bio-burst-loop .b-wave-2{animation-delay:.18s}
 .bio-burst-loop .b-wave-3{animation-delay:.36s}
 .bio-burst-loop .b-splash{animation:bio-whale-splash-loop 3.6s linear infinite}
-@keyframes bio-whale-loop{0%{opacity:0;transform:translate(206px,11px) rotate(-20deg) scale(.78)} 3%{opacity:1} 14%{opacity:1;transform:translate(246px,-15px) rotate(-8deg) scale(1.02)} 24%{opacity:1;transform:translate(272px,-3px) rotate(8deg) scale(1)} 30%{opacity:.85;transform:translate(288px,8px) rotate(15deg) scale(.94)} 33%{opacity:0;transform:translate(296px,12px) rotate(19deg) scale(.88)} 100%{opacity:0;transform:translate(206px,11px) rotate(-20deg) scale(.78)}}
+@keyframes bio-whale-loop{0%{opacity:.6;transform:translate(206px,11px) rotate(-18deg) scale(.86)}10%{opacity:.85;transform:translate(224px,-6px) rotate(-14deg) scale(.95)}22%{opacity:1;transform:translate(246px,-15px) rotate(-8deg) scale(1.02)}34%{opacity:1;transform:translate(268px,-8px) rotate(4deg) scale(1)}46%{opacity:.95;transform:translate(282px,4px) rotate(13deg) scale(.95)}58%{opacity:.7;transform:translate(276px,10px) rotate(16deg) scale(.88)}70%{opacity:.85;transform:translate(256px,-4px) rotate(2deg) scale(.98)}84%{opacity:1;transform:translate(230px,-12px) rotate(-12deg) scale(1)}94%{opacity:.75;transform:translate(212px,0px) rotate(-18deg) scale(.9)}100%{opacity:.6;transform:translate(206px,11px) rotate(-18deg) scale(.86)}}
 @keyframes bio-whale-wave-loop{0%{opacity:.65;transform:scale(.3)} 8%{opacity:.3} 20%{opacity:0;transform:scale(3.2)} 100%{opacity:0;transform:scale(.3)}}
 @keyframes bio-whale-splash-loop{0%{opacity:0;transform:scaleX(.1)} 6%{opacity:.85} 22%{opacity:0;transform:scaleX(1)} 100%{opacity:0;transform:scaleX(.1)}}
 @keyframes bio-whale-leap{0%{opacity:0;transform:translate(206px,11px) rotate(-20deg) scale(.78)} 8%{opacity:1} 42%{opacity:1;transform:translate(246px,-15px) rotate(-8deg) scale(1.02)} 72%{opacity:1;transform:translate(272px,-3px) rotate(8deg) scale(1)} 90%{opacity:.85;transform:translate(288px,8px) rotate(15deg) scale(.94)} 100%{opacity:0;transform:translate(296px,12px) rotate(19deg) scale(.88)}}
 @keyframes bio-whale-leap-narrow{0%{opacity:0;transform:translate(148px,8px) rotate(-18deg) scale(.74)} 8%{opacity:1} 42%{opacity:1;transform:translate(186px,-13px) rotate(-7deg) scale(.96)} 72%{opacity:1;transform:translate(206px,-2px) rotate(7deg) scale(.94)} 90%{opacity:.8;transform:translate(220px,7px) rotate(15deg) scale(.88)} 100%{opacity:0;transform:translate(228px,11px) rotate(19deg) scale(.82)}}
-@keyframes bio-whale-loop-narrow{0%{opacity:0;transform:translate(148px,8px) rotate(-18deg) scale(.74)} 3%{opacity:1} 14%{opacity:1;transform:translate(186px,-13px) rotate(-7deg) scale(.96)} 24%{opacity:1;transform:translate(206px,-2px) rotate(7deg) scale(.94)} 30%{opacity:.85;transform:translate(220px,7px) rotate(15deg) scale(.88)} 33%{opacity:0;transform:translate(228px,11px) rotate(19deg) scale(.82)} 100%{opacity:0;transform:translate(148px,8px) rotate(-18deg) scale(.74)}}
+@keyframes bio-whale-loop-narrow{0%{opacity:.6;transform:translate(148px,8px) rotate(-18deg) scale(.8)}10%{opacity:.85;transform:translate(166px,-6px) rotate(-14deg) scale(.88)}22%{opacity:1;transform:translate(186px,-13px) rotate(-7deg) scale(.96)}34%{opacity:1;transform:translate(208px,-6px) rotate(4deg) scale(.94)}46%{opacity:.95;transform:translate(222px,5px) rotate(13deg) scale(.88)}58%{opacity:.7;transform:translate(216px,9px) rotate(16deg) scale(.84)}70%{opacity:.85;transform:translate(196px,-4px) rotate(2deg) scale(.92)}84%{opacity:1;transform:translate(170px,-11px) rotate(-12deg) scale(.96)}94%{opacity:.75;transform:translate(154px,0px) rotate(-18deg) scale(.84)}100%{opacity:.6;transform:translate(148px,8px) rotate(-18deg) scale(.8)}}
 [data-skin]:not([data-skin="none"]) .${PREFIX}-row[data-compact-w="1"] .bio-burst .b-whale{animation-name:bio-whale-leap-narrow}
-[data-skin]:not([data-skin="none"]) .${PREFIX}-row[data-compact-w="1"] .bio-burst .b-whale{width:22px;height:14px}
-[data-skin]:not([data-skin="none"]) .${PREFIX}-row[data-compact-w="1"] .bio-burst .b-whale svg{width:22px;height:14px}
+[data-skin]:not([data-skin="none"]) .${PREFIX}-row[data-compact-w="1"] .bio-burst .b-whale,[data-skin]:not([data-skin="none"]) .${PREFIX}-row[data-compact-w="1"] .bio-whale-state .b-whale{width:22px;height:14px}
+[data-skin]:not([data-skin="none"]) .${PREFIX}-row[data-compact-w="1"] .bio-burst .b-whale svg,[data-skin]:not([data-skin="none"]) .${PREFIX}-row[data-compact-w="1"] .bio-whale-state .b-whale svg{width:22px;height:14px}
 [data-skin]:not([data-skin="none"]) .${PREFIX}-row[data-compact-w="1"] .bio-burst-loop .b-whale{animation-name:bio-whale-loop-narrow}
 [data-skin]:not([data-skin="none"]) .${PREFIX}-row[data-compact-w="1"] .bio-burst .b-wave{left:160px;width:12px}
 [data-skin]:not([data-skin="none"]) .${PREFIX}-row[data-compact-w="1"] .bio-burst .b-splash{left:44%;right:2px}
@@ -1077,6 +1076,24 @@ html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitw
 @keyframes ${PREFIX}-rowalert-strong{0%{opacity:.55}16%{opacity:1}36%{opacity:.3}58%{opacity:1}78%{opacity:.34}100%{opacity:1}}
 @keyframes ${PREFIX}-rowalert-breath{0%,100%{opacity:1}50%{opacity:.42}}
 @keyframes ${PREFIX}-remind-pop{0%{opacity:0;transform:scale(.5)}60%{opacity:1;transform:scale(1.16)}100%{opacity:1;transform:scale(1)}}
+
+/* R271 鲸鱼状态动画：wait 跃起悬停 / fail 跳起落水（只装饰，不改行高；容器复用行内裁切）。
+   鲸鱼沿用既有白蓝配色（w-body #EAF7FF），wait 用琥珀色水花/光晕，fail 用玫瑰色水花/光晕 + 翻肚落水。 */
+.bio-whale-state{--pw-whale-c:159,232,255}
+.bio-whale-state[data-state="wait"]{--pw-whale-c:245,165,36}
+.bio-whale-state[data-state="fail"]{--pw-whale-c:229,72,77}
+.bio-whale-state .b-whale{position:absolute;left:auto;right:6px;bottom:3px;width:26px;height:17px;transform-origin:50% 80%;opacity:1;filter:drop-shadow(0 2px 3px rgba(0,0,0,.55)) drop-shadow(0 0 6px rgba(var(--pw-whale-c),.55))}
+.bio-whale-state .b-whale .w-body{stroke:rgba(52,92,118,.85);stroke-width:.8}
+.bio-whale-state[data-state="wait"] .b-whale{transform:translate(-4px,-13px) rotate(-8deg) scale(1);animation:bio-whale-wait .9s var(--bio-ease-out) 0s 1 forwards}
+.bio-whale-state[data-state="fail"] .b-whale{transform:translate(2px,-4px) rotate(172deg) scale(.84);opacity:.85;animation:bio-whale-fail .95s var(--bio-ease-out) 0s 1 forwards}
+.bio-whale-state .b-splash{left:auto;right:2px;bottom:4px;width:72px;height:2px;background:linear-gradient(90deg,transparent,rgba(var(--pw-whale-c),.9) 45%,rgba(var(--pw-whale-c),.5) 80%,transparent);transform:scaleX(.1);opacity:0;animation:bio-whale-splash 1s var(--bio-ease-out) .1s 1 forwards}
+.bio-whale-state .b-wave{left:auto;right:12px;bottom:4px;width:14px;height:3px;border-radius:50%;border:1px solid rgba(var(--pw-whale-c),.75);transform:scale(.3);opacity:0;animation:bio-whale-wave 1s var(--bio-ease-out) .16s 1 forwards}
+.bio-whale-state .b-wave-2{animation-delay:.3s}
+.bio-whale-state .b-wave-3{animation-delay:.44s}
+@keyframes bio-whale-wait{0%{opacity:0;transform:translate(0,10px) rotate(-18deg) scale(.78)}8%{opacity:1}40%{opacity:1;transform:translate(-3px,-10px) rotate(-11deg) scale(.95)}64%{opacity:1;transform:translate(-4px,-14px) rotate(-5deg) scale(1)}80%{opacity:1;transform:translate(-4px,-13px) rotate(-8deg) scale(1)}100%{opacity:1;transform:translate(-4px,-13px) rotate(-8deg) scale(1)}}
+@keyframes bio-whale-fail{0%{opacity:0;transform:translate(0,10px) rotate(-16deg) scale(.78)}8%{opacity:1}24%{opacity:1;transform:translate(-2px,-11px) rotate(-15deg) scale(.94)}38%{opacity:1;transform:translate(-2px,-11px) rotate(-2deg) scale(.9)}52%{opacity:1;transform:translate(0,-2px) rotate(88deg) scale(.9)}66%{opacity:.95;transform:translate(2px,-1px) rotate(168deg) scale(.86)}76%{opacity:.9;transform:translate(2px,-4px) rotate(172deg) scale(.84)}100%{opacity:.85;transform:translate(2px,-4px) rotate(172deg) scale(.84)}}
+
+.${PREFIX}-row[data-loop="1"] .bio-burst:not(.bio-burst-loop) .b-whale{display:none}
 `
     const zh = DICT.zh
     const en = DICT.en
@@ -2605,6 +2622,16 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
 }
     function WhaleGirlMark() { return h('svg', { className: PREFIX + '-whalegirl', width: 13, height: 10, viewBox: '0 0 24 18', fill: 'none', stroke: 'currentColor', strokeWidth: 1.7, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': 'true', }, h('ellipse', { cx: 10.6, cy: 13.4, rx: 7.4, ry: 4.9 }), h('path', { d: 'M17.4 13.4c2.3-.2 4.1-1.1 5.6-2.6v5.2c-1.5-1.5-3.3-2.4-5.6-2.6' }), h('circle', { cx: 7, cy: 11.8, r: 0.8, fill: 'currentColor', stroke: 'none' }))
     }
+    // R271：wait（跃起悬停）/ fail（跳起落水）的状态鲸鱼——复用既有鲸鱼 SVG，纯装饰。
+    function WhaleStateSprite(props) { const state = props.state === 'fail' ? 'fail' : 'wait'
+      return h('span', { className: 'bio-whale-state', 'data-state': state, 'aria-hidden': 'true' },
+        h('i', { className: 'b-splash' }), h('i', { className: 'b-wave' }), h('i', { className: 'b-wave b-wave-2' }), h('i', { className: 'b-wave b-wave-3' }),
+        h('i', { className: 'b-whale' }, h('svg', { viewBox: '0 0 26 17', width: '26', height: '17', 'aria-hidden': 'true' },
+          h('path', { className: 'w-body', d: 'M4.6 14.2C4.6 8.4 8.9 4.1 14.6 4.1c4.9 0 8.1 2.6 9.4 6.2.5 1.5-.3 2.6-1.8 2.6-5.1 0-12.4.5-16.2 1.5-.9.2-1.4-.1-1.4-1.2z' }),
+          h('path', { className: 'w-tail', d: 'M5.1 13.2 1.1 9.4l.9 5.5 3.1-1.7z' }),
+          h('path', { className: 'w-fin', d: 'M13.2 13.1c1.2 1.6 3 2.4 4.9 2.3-1.2 1.2-3.2 1.4-4.6.4-.6-.4-.9-1-.9-1.7 0-.4.2-.7.6-1z' }),
+          h('circle', { className: 'w-eye', cx: '19.2', cy: '8.2', r: '1.05' }))))
+    }
     function EcgLine(props) { return h('svg', { className: PREFIX + '-ecg', 'data-on': props.active ? '1' : undefined, width: 34, height: 14, viewBox: '0 0 44 14', fill: 'none', stroke: 'currentColor', strokeWidth: 1.3, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': 'true', }, h('path', { pathLength: 100, d: 'M0 8h9l2.5-6 3 12 3-9 2 3h5' }))
     }
     function FlipTok(props) { const text = props.text || ''
@@ -2641,7 +2668,7 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
         h('i', { key: 'tl-done', style: { width: tl.pct + '%', background: 'var(--bio-mint,var(--dsw-alias-brand-primary,#1476ff))' } }),
         blk > 0 ? h('i', { key: 'tl-blocked', style: { width: blk + '%', background: 'var(--bio-rose,var(--dsw-alias-state-error-primary,#e5484d))' } }) : null)
     }
-    function Row(props) { const { row, t, onOpen, tabIndex, registerRow, loading, onMenu, beam, unread, avatar, flip, fx , narrow, compactW, compactRow, loopFx, kidsOpen, onToggleKids, remind, remindPulse } = props
+    function Row(props) { const { row, t, onOpen, tabIndex, registerRow, loading, onMenu, beam, unread, avatar, flip, fx , narrow, compactW, compactRow, loopFx, kidsOpen, onToggleKids, remind, remindPulse, whaleState } = props
       const state = row.state !== undefined && row.state !== null ? row.state : null
       const prov = providerOf(state)
       const pi = (row.status !== undefined && row.status !== null) ? row.status.pendingInteraction : undefined
@@ -3013,7 +3040,7 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
       const detailText = (row.cwd === '' ? row.title : row.title + '\n' + row.cwd)
         + (state !== null && state !== undefined ? '\n' + tokenTip(state, t) : '')
       return h('div', { className: PREFIX + '-row', style: { '--row-i': String(typeof props.bootIndex === 'number' ? props.bootIndex : 0) }, ref: (el) => { if (typeof registerRow === 'function') registerRow(row.id, el)
-          }, 'data-cur': row.isCurrent ? '1' : undefined, 'data-rowid': row.id, 'data-phase': eff, 'data-spd': eff === 'run' ? String(spd) : undefined, 'data-fail': eff === 'fail' ? '1' : undefined, 'data-done': eff === 'done' ? '1' : undefined, 'data-fresh': eff === 'done' && doneFresh ? '1' : undefined, 'data-alert': remindKind === '' ? undefined : remindKind, 'data-alert-pulse': remindKind !== '' && remindPulse === true ? '1' : undefined, 'data-waited': waitedLong ? '1' : undefined, 'data-stall': activity.kind === 'stalled' ? '1' : undefined, 'data-compact': (compactRow === true || shouldCompactRow(row, narrow)) ? '1' : undefined, 'data-kids': (onToggleKids !== null && onToggleKids !== undefined && row.subCounts !== null && row.subCounts !== undefined && row.subCounts.total > 0) ? '1' : undefined, 'data-narrow': narrow === true ? '1' : undefined, 'data-compact-w': compactW === true ? '1' : undefined, 'data-settle': showSettle ? '1' : undefined, role: 'listitem', tabIndex: tabIndex, 'aria-label': label, 'aria-current': row.isCurrent ? 'true' : undefined, title: row.cwd === '' ? row.title : row.title + '\n' + row.cwd, onClick: () => onOpen(row.id), onFocus: () => { if (typeof props.onFocus === 'function') props.onFocus(row.id) }, onContextMenu: (event) => { event.preventDefault()
+          }, 'data-cur': row.isCurrent ? '1' : undefined, 'data-rowid': row.id, 'data-phase': eff, 'data-spd': eff === 'run' ? String(spd) : undefined, 'data-fail': eff === 'fail' ? '1' : undefined, 'data-done': eff === 'done' ? '1' : undefined, 'data-fresh': eff === 'done' && doneFresh ? '1' : undefined, 'data-alert': remindKind === '' ? undefined : remindKind, 'data-alert-pulse': remindKind !== '' && remindPulse === true ? '1' : undefined, 'data-loop': loopFx === true ? '1' : undefined, 'data-waited': waitedLong ? '1' : undefined, 'data-stall': activity.kind === 'stalled' ? '1' : undefined, 'data-compact': (compactRow === true || shouldCompactRow(row, narrow)) ? '1' : undefined, 'data-kids': (onToggleKids !== null && onToggleKids !== undefined && row.subCounts !== null && row.subCounts !== undefined && row.subCounts.total > 0) ? '1' : undefined, 'data-narrow': narrow === true ? '1' : undefined, 'data-compact-w': compactW === true ? '1' : undefined, 'data-settle': showSettle ? '1' : undefined, role: 'listitem', tabIndex: tabIndex, 'aria-label': label, 'aria-current': row.isCurrent ? 'true' : undefined, title: row.cwd === '' ? row.title : row.title + '\n' + row.cwd, onClick: () => onOpen(row.id), onFocus: () => { if (typeof props.onFocus === 'function') props.onFocus(row.id) }, onContextMenu: (event) => { event.preventDefault()
             event.stopPropagation()
             if (typeof onMenu === 'function') onMenu(row, event, detailText)
           }, onKeyDown: (event) => { if (event.target !== event.currentTarget) return
@@ -3024,9 +3051,9 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
               if (typeof onMenu === 'function') { onMenu(row, { clientX: 0, clientY: 0, currentTarget: event.currentTarget }, detailText)
               }
             }
-          }, }, ...(remindKind !== '' ? [h('span', { className: PREFIX + '-rowalert', 'aria-hidden': 'true', key: 'sk-rowalert' })] : []), ...(doneUnread
+          }, }, ...(remindKind !== '' ? [h('span', { className: PREFIX + '-rowalert', 'aria-hidden': 'true', key: 'sk-rowalert' })] : []), ...(whaleState === true && (eff === 'wait' || eff === 'fail') ? [h(WhaleStateSprite, { key: 'sk-whale-state', state: eff })] : []), ...(doneUnread
           ? [h('span', { className: 'bio-unread', 'data-hot': unread === true ? '1' : undefined, 'aria-hidden': 'true', key: 'sk-unread' })]
-          : []), ...(eff === 'done' && doneUnread && !doneFresh && loopFx === true
+          : []), ...(eff === 'done' && doneUnread && loopFx === true
             ? [h('span', { className: 'bio-burst bio-burst-loop', 'aria-hidden': 'true', key: 'sk-burst-loop' }, h('i', { className: 'b-splash' }), h('i', { className: 'b-wave' }), h('i', { className: 'b-wave b-wave-2' }), h('i', { className: 'b-wave b-wave-3' }), h('i', { className: 'b-whale' }, h('svg', { viewBox: '0 0 26 17', width: '26', height: '17', 'aria-hidden': 'true' }, h('path', { className: 'w-body', d: 'M4.6 14.2C4.6 8.4 8.9 4.1 14.6 4.1c4.9 0 8.1 2.6 9.4 6.2.5 1.5-.3 2.6-1.8 2.6-5.1 0-12.4.5-16.2 1.5-.9.2-1.4-.1-1.4-1.2z' }), h('path', { className: 'w-tail', d: 'M5.1 13.2 1.1 9.4l.9 5.5 3.1-1.7z' }), h('path', { className: 'w-fin', d: 'M13.2 13.1c1.2 1.6 3 2.4 4.9 2.3-1.2 1.2-3.2 1.4-4.6.4-.6-.4-.9-1-.9-1.7 0-.4.2-.7.6-1z' }), h('circle', { className: 'w-eye', cx: '19.2', cy: '8.2', r: '1.05' }))))]
             : []), ...(eff === 'run' && beam === true
           ? [h('span', { className: 'bio-rowbeam', 'aria-hidden': 'true', key: 'sk-beam' }, h('i'))]
@@ -3103,7 +3130,7 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
     // R265：窄版补回状态动效层（达成 / 未读循环 / 在跑光束 / 结算），复用满宽同一套
     // 触发条件与 DOM；fx=off 仍全停，lite 档按既有 CSS 只保留允许的动画，行高/布局不变。
     function CompactRow(props) {
-      const { row, t, onOpen, tabIndex, registerRow, narrow, compactW, compactRow, fx, beam, loopFx, remind, remindPulse } = props
+      const { row, t, onOpen, tabIndex, registerRow, narrow, compactW, compactRow, fx, beam, loopFx, remind, remindPulse, whaleState } = props
       const state = row.state !== undefined && row.state !== null ? row.state : null
       const prov = providerOf(state)
       const pi = row.status !== undefined && row.status !== null ? row.status.pendingInteraction : undefined
@@ -3262,7 +3289,7 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
         rowStyle.borderLeftColor = wsColor.color
       }
       return h('div', { className: PREFIX + '-row', style: rowStyle, ref: (el) => { if (typeof registerRow === 'function') registerRow(row.id, el)
-          }, 'data-cur': row.isCurrent ? '1' : undefined, 'data-rowid': row.id, 'data-phase': eff, 'data-spd': eff === 'run' ? String(spd) : undefined, 'data-fail': eff === 'fail' ? '1' : undefined, 'data-done': eff === 'done' ? '1' : undefined, 'data-fresh': compactDoneFresh ? '1' : undefined, 'data-alert': remindKind === '' ? undefined : remindKind, 'data-alert-pulse': remindKind !== '' && remindPulse === true ? '1' : undefined, 'data-waited': waitedLong ? '1' : undefined, 'data-stall': activity.kind === 'stalled' ? '1' : undefined, 'data-compact': isB ? '1' : undefined, 'data-kids': kidsTotal > 0 ? '1' : undefined, 'data-narrow': narrow === true ? '1' : undefined, 'data-compact-w': compactW === true ? '1' : undefined, 'data-settle': compactShowSettle ? '1' : undefined, role: 'listitem', tabIndex: tabIndex, 'aria-label': label, 'aria-current': row.isCurrent ? 'true' : undefined, title: detailText, onClick: () => onOpen(row.id), onFocus: () => { if (typeof props.onFocus === 'function') props.onFocus(row.id) }, onContextMenu: (event) => { event.preventDefault()
+          }, 'data-cur': row.isCurrent ? '1' : undefined, 'data-rowid': row.id, 'data-phase': eff, 'data-spd': eff === 'run' ? String(spd) : undefined, 'data-fail': eff === 'fail' ? '1' : undefined, 'data-done': eff === 'done' ? '1' : undefined, 'data-fresh': compactDoneFresh ? '1' : undefined, 'data-alert': remindKind === '' ? undefined : remindKind, 'data-alert-pulse': remindKind !== '' && remindPulse === true ? '1' : undefined, 'data-loop': loopFx === true ? '1' : undefined, 'data-waited': waitedLong ? '1' : undefined, 'data-stall': activity.kind === 'stalled' ? '1' : undefined, 'data-compact': isB ? '1' : undefined, 'data-kids': kidsTotal > 0 ? '1' : undefined, 'data-narrow': narrow === true ? '1' : undefined, 'data-compact-w': compactW === true ? '1' : undefined, 'data-settle': compactShowSettle ? '1' : undefined, role: 'listitem', tabIndex: tabIndex, 'aria-label': label, 'aria-current': row.isCurrent ? 'true' : undefined, title: detailText, onClick: () => onOpen(row.id), onFocus: () => { if (typeof props.onFocus === 'function') props.onFocus(row.id) }, onContextMenu: (event) => { event.preventDefault()
             event.stopPropagation()
             if (typeof props.onMenu === 'function') props.onMenu(row, event, detailText)
           }, onKeyDown: (event) => { if (event.target !== event.currentTarget) return
@@ -3273,9 +3300,9 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
               if (typeof props.onMenu === 'function') { props.onMenu(row, { clientX: 0, clientY: 0, currentTarget: event.currentTarget }, detailText)
               }
             }
-          }, }, ...(remindKind !== '' ? [h('span', { className: PREFIX + '-rowalert', 'aria-hidden': 'true', key: 'sk-rowalert' })] : []), ...(doneUnread
+          }, }, ...(remindKind !== '' ? [h('span', { className: PREFIX + '-rowalert', 'aria-hidden': 'true', key: 'sk-rowalert' })] : []), ...(whaleState === true && (eff === 'wait' || eff === 'fail') ? [h(WhaleStateSprite, { key: 'sk-whale-state', state: eff })] : []), ...(doneUnread
           ? [h('span', { className: 'bio-unread', 'data-hot': props.unread === true ? '1' : undefined, 'aria-hidden': 'true', key: 'sk-unread' })]
-          : []), ...(eff === 'done' && doneUnread && !compactDoneFresh && loopFx === true
+          : []), ...(eff === 'done' && doneUnread && loopFx === true
             ? [h('span', { className: 'bio-burst bio-burst-loop', 'aria-hidden': 'true', key: 'sk-burst-loop' }, h('i', { className: 'b-splash' }), h('i', { className: 'b-wave' }), h('i', { className: 'b-wave b-wave-2' }), h('i', { className: 'b-wave b-wave-3' }), h('i', { className: 'b-whale' }, h('svg', { viewBox: '0 0 26 17', width: '26', height: '17', 'aria-hidden': 'true' }, h('path', { className: 'w-body', d: 'M4.6 14.2C4.6 8.4 8.9 4.1 14.6 4.1c4.9 0 8.1 2.6 9.4 6.2.5 1.5-.3 2.6-1.8 2.6-5.1 0-12.4.5-16.2 1.5-.9.2-1.4-.1-1.4-1.2z' }), h('path', { className: 'w-tail', d: 'M5.1 13.2 1.1 9.4l.9 5.5 3.1-1.7z' }), h('path', { className: 'w-fin', d: 'M13.2 13.1c1.2 1.6 3 2.4 4.9 2.3-1.2 1.2-3.2 1.4-4.6.4-.6-.4-.9-1-.9-1.7 0-.4.2-.7.6-1z' }), h('circle', { className: 'w-eye', cx: '19.2', cy: '8.2', r: '1.05' }))))]
             : []), ...(eff === 'run' && beam === true
           ? [h('span', { className: 'bio-rowbeam', 'aria-hidden': 'true', key: 'sk-beam' }, h('i'))]
@@ -5019,6 +5046,14 @@ if (item.row.phase === 'wait' && avatarCount < 3) { avatarIds.add(item.row.id)
         if (alertPulseIds.size < 3) alertPulseIds.add(item.row.id)
         else break
       }
+      // R271：wait/fail 状态鲸鱼名额（最多 3 条，按实际渲染行顺序；不要求有提醒 ack）
+      const whaleStateIds = new Set()
+      for (const item of grouped) { if (item.kind !== 'row') continue
+        const ep = item.row.groupPhase !== undefined && item.row.groupPhase !== null ? item.row.groupPhase : item.row.phase
+        if (ep !== 'wait' && ep !== 'fail') continue
+        if (whaleStateIds.size < 3) whaleStateIds.add(item.row.id)
+        else break
+      }
       const weekStart = (() => { const d = new Date()
         d.setHours(0, 0, 0, 0)
         const dow = (d.getDay() + 6) % 7
@@ -6084,7 +6119,7 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
                             if (ids.length === 0) return
                             markSessions(ids, false).then((ok) => { if (ok === true) armUndo({ kind: 'ack', count: ids.length, restore: () => { markSessions(ids, true) } }) })
                           } }, t('ackAllDone'))
-                      : h(mode === 'compact' ? CompactRow : Row, { key: item.row.id, bootIndex: index, row: Object.assign({}, item.row, { hlKey: search }), narrow: mode !== 'rail', compactW: mode === 'compact', compactRow: item.compactRow === true, workspaceSnapshot, t, beam: skin !== 'none' && fx !== 'off' && beamIds.has(item.row.id), unread: skin !== 'none' && fx !== 'off' && unreadIds.has(item.row.id), loopFx: loopIds.has(item.row.id), remind: alertKindById.get(item.row.id), remindPulse: alertPulseIds.has(item.row.id), avatar: skin !== 'none' && avatarIds.has(item.row.id), flip: skin !== 'none' && fx === 'full', fx: fx, loading: !tokenReady, onOpen: openRow, onFocus: (id) => setFocusId(id), onMenu: onRowMenu, kidsOpen: openKids[item.row.id] === true, onToggleKids: mode === 'rail' ? null : toggleKids, tabIndex: focusIndex < 0
+                      : h(mode === 'compact' ? CompactRow : Row, { key: item.row.id, bootIndex: index, row: Object.assign({}, item.row, { hlKey: search }), narrow: mode !== 'rail', compactW: mode === 'compact', compactRow: item.compactRow === true, workspaceSnapshot, t, beam: skin !== 'none' && fx !== 'off' && beamIds.has(item.row.id), unread: skin !== 'none' && fx !== 'off' && unreadIds.has(item.row.id), loopFx: loopIds.has(item.row.id), whaleState: whaleStateIds.has(item.row.id), remind: alertKindById.get(item.row.id), remindPulse: alertPulseIds.has(item.row.id), avatar: skin !== 'none' && avatarIds.has(item.row.id), flip: skin !== 'none' && fx === 'full', fx: fx, loading: !tokenReady, onOpen: openRow, onFocus: (id) => setFocusId(id), onMenu: onRowMenu, kidsOpen: openKids[item.row.id] === true, onToggleKids: mode === 'rail' ? null : toggleKids, tabIndex: focusIndex < 0
                       ? (item.row.id === ((grouped.find((x) => x.kind === 'row') || {}).row || {}).id ? 0 : -1)
                       : (item.row.id === focusId ? 0 : -1), registerRow: (id, el) => { if (el === null || el === undefined) rowEls.current.delete(id)
                       else rowEls.current.set(id, el)

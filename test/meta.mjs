@@ -388,13 +388,14 @@ check('动效档位必须真的能关（lite 有规则 / off 全关）', () => {
   if (!offBlock) throw new Error('off 档没有 animation:none 兜底')
 })
 
-check('无限动画必须限额（beam 4 / avatar 3 / unread 3 / loop 3 / alert 3）', () => {
+check('无限动画必须限额（beam 4 / avatar 3 / unread 3 / loop 3 / alert 3 / whale 3）', () => {
   const want = [
     [/beamCount < 4/, '在跑走光上限 4'],
     [/avatarCount < 3/, '等我头像上限 3'],
     [/unreadCount < 3/, '未读呼吸上限 3'],
     [/loopCount < 3/, '鲸鱼循环上限 3'],
     [/if \(alertPulseIds\.size < 3\) alertPulseIds\.add\(item\.row\.id\)/, '行内提醒呼吸上限 3（按实际渲染行取前 3）'],
+    [/if \(whaleStateIds\.size < 3\) whaleStateIds\.add\(item\.row\.id\)/, 'wait/fail 状态鲸鱼上限 3（按实际渲染行取前 3）'],
   ]
   const bad = want.filter(([re]) => !re.test(CLIENT_SRC)).map(([, msg]) => msg)
   if (bad.length > 0) throw new Error('缺上限或值被改：' + bad.join('、'))

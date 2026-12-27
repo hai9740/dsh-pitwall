@@ -8,7 +8,7 @@
 
 - R239 把窄版 `CompactRow` 精简成「sbar + dot + ttl + 一条 .sub」，并明确不挂任何满宽特效层；R239 之后窄版达成行只剩静态 `bio-unread` 星点。
 - 满宽 `Row` 的动效仍在：达成（`bio-clear` / `bio-ultra` / `bio-burst` + 结算）、未读循环（`bio-burst-loop`）、在跑光束（`bio-rowbeam`）；wait 的 `pixel-fill`、fail 的 `failflash` 由行属性触发。
-- R218 起达成动画在默认 `lite` 档也激发；R257 起 `lite` 保留在跑点主环 + 中心核，隐藏循环鲸鱼与在跑光束；`off` / 减少动态全停。
+- R218 起达成动画在默认 `lite` 档也激发；R257 起 `lite` 保留在跑点主环 + 中心核，隐藏在跑光束；R271 起达成未读的循环鲸鱼在 `lite` 也可见（上限 3 条）；`off` / 减少动态全停。
 
 ## 二、实现（只改客户端 `CompactRow`）
 
@@ -17,14 +17,14 @@
 | 状态 | 触发条件 | 窄版新增 DOM / 属性 |
 |---|---|---|
 | 刚达成（90 秒内） | `doneFresh = eff === 'done' && row.waitMs <= 90000 && fx !== 'off'` | 行 `data-fresh="1"`、dot `data-fresh="1"`、`data-settle`；`bio-clear` + `bio-ultra` + `bio-burst`；`settleFresh` 时挂 `bio-settle-lite`，用 `bio-settle-in` 短时显示后淡出（R266） |
-| 已达成未读、超过 90 秒 | `doneUnread && !doneFresh && loopFx` | `bio-burst bio-burst-loop`（鲸鱼循环） |
+| 已达成未读 | `doneUnread && loopFx`（R271 起不再要求 `!doneFresh`；与一次性并行，循环从 0ms 起、整周期可见） | `bio-burst bio-burst-loop`（鲸鱼循环） |
 | 在跑 | `eff === 'run' && beam` | `bio-rowbeam` |
 | 等待 / 失败 | 既有 `data-phase="wait"` / `data-fail="1"` / `data-ping` | 沿用既有 CSS：`sbar::after` 的 `pixel-fill`、`row::after` 的 `failflash` |
 
 `fx` 档位沿用满宽口径，不改变既有性能预算：
 
 - **full**：达成、未读循环、在跑光束、wait/fail 全部生效；
-- **lite（默认）**：一次性达成 `bio-clear` / `bio-ultra` / `bio-burst` 仍演出，结算文字短时显示后淡出；`bio-burst-loop` 与 `bio-rowbeam` 由既有 CSS `display:none`；在跑点主环 + 中心核仍转（R257）；
+- **lite（默认）**：一次性达成 `bio-clear` / `bio-ultra` / `bio-burst` 仍演出，结算文字短时显示后淡出；`bio-burst-loop` 自 R271 起可见并常驻运行（≤3 条），`bio-rowbeam` 仍 `display:none`；在跑点主环 + 中心核仍转（R257）；
 - **off**：不渲染任何动效层、不激发动画（`data-fresh` / `data-settle` 不置位），结算文字也不显示。
 
 行高、A/B 分层、排序、`aria-label` / hover `title`、右键菜单全部不动；动效层是绝对定位子节点，不占布局高度。
@@ -45,7 +45,7 @@
 
 同步更新被 R265 改变口径的旧断言：
 
-- `compact-row-r239.mjs`、`workspace-label-r243.mjs`、`no-head-r240.mjs`：从「禁止满宽特效层」清单中移除 `bio-ultra` / `bio-burst` / `bio-rowbeam` / `bio-clear` / `bio-settle` / `bio-burst-loop`（保留 `.dsh-pitwall-wage`、`.bio-waite` 等真正不该出现的元素）；无限动画计数只数可见节点（lite 下隐藏的循环层不产生实际动画）。
+- `compact-row-r239.mjs`、`workspace-label-r243.mjs`、`no-head-r240.mjs`：从「禁止满宽特效层」清单中移除 `bio-ultra` / `bio-burst` / `bio-rowbeam` / `bio-clear` / `bio-settle` / `bio-burst-loop`（保留 `.dsh-pitwall-wage`、`.bio-waite` 等真正不该出现的元素）；无限动画计数只数可见节点（R271 起 lite 下循环鲸鱼可见并在跑）。
 - `foot-slim-r241.mjs`、`provider-icons-r245.mjs`：同一无限动画计数口径同步跳过隐藏节点。
 - 结果：R239 **25/25**、R243 **23/23**、R240 **22/22**、R218 **6/6**、R265 **16/16**。
 - 全量 `node tools/test-all.mjs`：**158 组 / 2454 条断言全绿**（R266 后）。
