@@ -554,7 +554,7 @@ const TL_BLOCK_W = 12 // 底边进度条：blocked=true 时阻塞段占整条宽
 @keyframes ${PREFIX}-dotweave{0%{transform:rotate(0) scale(1)} 50%{transform:rotate(-180deg) scale(1.06)} 100%{transform:rotate(-360deg) scale(1)}}
 @keyframes ${PREFIX}-dotorbit{to{transform:rotate(360deg)}}
 @keyframes ${PREFIX}-dotbreath{0%{transform:scale(.34);opacity:.95} 12%{transform:scale(.62);opacity:.9} 62%{transform:scale(1.9);opacity:.3} 100%{transform:scale(2.6);opacity:0}}
-@keyframes ${PREFIX}-dotcore{0%,100%{transform:scale(.78);opacity:.66} 35%{transform:scale(1.42);opacity:1} 62%{transform:scale(1.05);opacity:.9}}
+@keyframes ${PREFIX}-dotcore{0%,100%{transform:scale(.86);opacity:.84} 50%{transform:scale(1.08);opacity:1}}
 @keyframes ${PREFIX}-runwake{0%{transform:translate3d(-120%,0,0);opacity:0} 8%{opacity:.5} 52%{opacity:.5} 64%{opacity:0} 100%{transform:translate3d(220%,0,0);opacity:0}}
 @keyframes ${PREFIX}-pxbreathe{0%,100%{opacity:.55;transform:scale(.82)} 50%{opacity:1;transform:scale(1.18)}}
 @keyframes ${PREFIX}-dnaL{0%,100%{transform:translateX(-2px) scaleX(.65)}50%{transform:translateX(2px) scaleX(.65)}}
@@ -678,7 +678,7 @@ const TL_BLOCK_W = 12 // 底边进度条：blocked=true 时阻塞段占整条宽
 [data-skin]:not([data-skin="none"]) .dsh-pitwall-dot{position:relative;flex:none;width:9px;height:9px;border-radius:0; background:transparent; box-shadow:none; -webkit-mask:none;mask:none;animation:none;}
 [data-skin]:not([data-skin="none"]) .dsh-pitwall-row[data-stall="1"] .bio-rowbeam{display:none}
 [data-skin]:not([data-skin="none"]) .dsh-pitwall-row[data-stall="1"] .dsh-pitwall-ttl{color:var(--bio-amber)}
-/* R272：卡住（stall）时冻结在跑刻环、去掉彗尾并换成琥珀色，见 CSS 末尾 */
+/* R273：卡住（stall）时冻结在跑旋钻/星核/外轨并换成琥珀色，见 CSS 末尾 */
 .${PREFIX}-row[data-stall="1"] .${PREFIX}-ttl{color:var(--bio-amber, var(--dsw-alias-state-warn-primary, #C9A87C));}
 [data-skin]:not([data-skin="none"]) .dsh-pitwall-row[data-phase="done"] .dsh-pitwall-dot[data-done="1"]{width:8px;height:8px}
 [data-skin]:not([data-skin="none"]) .dsh-pitwall-foot{border-top:1px solid var(--bio-hair);padding-top:7px;font-size:10.5px;color:var(--bio-ink-2,var(--bio-ink)); background:linear-gradient(180deg, transparent, rgba(0,0,0,.10));}
@@ -1050,37 +1050,51 @@ html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitw
 
 .${PREFIX}-row[data-loop="1"] .bio-burst:not(.bio-burst-loop) .b-whale{display:none}
 
-/* R272 状态图标 · 刻环 TACH（一套 16 格表盘，五态共用同一半径 r=5.5 的环）：
-   run=带彗头的开口环（.sico-spin 旋转）+ 中心核（.sico-core 呼吸）；wait=左右断开的“悬停环”+ 叹号；
-   fail=淡环 + 粗叉；done=右上留“解封口”的环 + 对勾（解封口正对对勾尖端）；idle=同一开口环降透明 + 横杠。
-   所有旧 .dot 伪元素层（回字芯/像素星/三条杠/空方框/皮肤贴图）在本段之前已被清掉，视觉只由内联 SVG 负责。
-   取色：.dot{color:var(--pw-state)}，SVG 全部 currentColor —— 与状态带/分组同源，随皮肤/主题联动。
-   动效：只动 transform/opacity。lite 保留主环+中心核（run 必转）、wait 一次声呐 ping、done fresh 一次封环扩散、fail 一次 snap；
-   full 额外加外轨弧（.sico-orbit）；off / prefers-reduced-motion 停全部动画但静态形状仍在。
-   尺寸：布局盒完全不动（仍是旧 .dot 的 5/8/9/10/2×12），13px 的图标绝对定位居中、不参与 flex —— 行高与列对齐不变；
-   B 层紧凑行用 12px、略左移 1px 给标题留 4px 间隙。 */
+/* R273 状态图标 · 棱光 PRISM（五种切工的微型星钻，五态不共用轮廓）：
+   run=四叶旋钻（.sico-spin 旋转）+ 中心星核（.sico-core 呼吸）；wait=双晶悬停（两颗竖向晶柱 = 暂停）;
+   fail=崩裂晶簇（两片错位 + 碎屑）；done=收束星芒（四芒星，fresh 才有光环扩散）；idle=合眼眠石（横向晶石 + 凹槽）。
+   材质：currentColor 渐变 + 白色镜面高光 + 黑色暗部折面 + 弧形边光；渐变 id 由 row.id（props.uid）派生，避免跨行串色。
+   取色：.dot{color:var(--pw-state)} -> .sico{color:inherit} -> currentColor，状态带/分组同源。
+   动效：只动 transform/opacity。lite 保留旋钻+星核（run 必转）、wait 双晶呼吸+晶缝呼吸、一次 ping、fail 三拍错位、
+   done fresh 旋入 + 扩散；full 额外加虚线外轨（.sico-orbit）；off / prefers-reduced-motion 全停但静态形状仍在。
+   尺寸：布局盒不动（仍是 .dot 的 5/8/9/10/2×12）；15px 图标绝对定位居中、不参与 flex，行高/标题 x 不变；
+   B 层紧凑行用 14px、略左移 1px。⚠ 旋转组的中心用 50% 50%，但内部带 transform="rotate(90 8 8)" 的折面组
+   必须保持 origin 0 0 —— 上一版把所有子元素都设成 8px，13px 下旋转中心跑到左上，转起来会“炸开”。 */
 .${PREFIX}-dot{overflow:visible}
 .${PREFIX}-dot::before, .${PREFIX}-dot::after, .${PREFIX}-dot > i, .${PREFIX}-dot > i::before, .${PREFIX}-dot > i::after{content:none!important;display:none!important}
-.${PREFIX}-sico{position:absolute;left:50%;top:50%;width:13px;height:13px;margin:-6.5px 0 0 -6.5px;display:block;overflow:visible;pointer-events:none;color:inherit;fill:none}
-.${PREFIX}-sico *{transform-box:view-box;transform-origin:8px 8px}
+.${PREFIX}-sico{position:absolute;left:50%;top:50%;width:15px;height:15px;margin:-7.5px 0 0 -7.5px;display:block;overflow:visible;pointer-events:none;color:inherit;fill:none}
+.${PREFIX}-sico *{transform-box:view-box}
+.${PREFIX}-sico [transform]{transform-origin:0 0}
+.${PREFIX}-sico-spin,.${PREFIX}-sico-core,.${PREFIX}-sico-orbit,.${PREFIX}-sico-wait-l,.${PREFIX}-sico-wait-r,.${PREFIX}-sico-seam,.${PREFIX}-sico-ping,.${PREFIX}-sico-x,.${PREFIX}-sico-fail-r,.${PREFIX}-sico-fail-frag,.${PREFIX}-sico-done-in,.${PREFIX}-sico-burst{transform-origin:50% 50%}
 .${PREFIX}-row[data-compact="1"] .${PREFIX}-dot{transform:none}
-.${PREFIX}-row[data-compact="1"] .${PREFIX}-sico{width:12px;height:12px;margin:-6px 0 0 -6px;left:calc(50% - 1px)}
+.${PREFIX}-row[data-compact="1"] .${PREFIX}-sico{width:14px;height:14px;margin:-7px 0 0 -7px;left:calc(50% - 1px)}
 .${PREFIX}-sico-orbit{opacity:0}
-.${PREFIX}-dot[data-run="1"] .${PREFIX}-sico-spin{animation:${PREFIX}-spin .92s linear infinite;will-change:transform}
-.${PREFIX}-dot[data-run="1"] .${PREFIX}-sico-spin{animation-duration:calc(.92s * var(--pw-run-mult,1))}
-.${PREFIX}-dot[data-run="1"] .${PREFIX}-sico-core{animation:${PREFIX}-dotcore 1.15s cubic-bezier(.4,0,.6,1) infinite;will-change:transform}
-.${PREFIX}-dot[data-run="1"] .${PREFIX}-sico-core{animation-duration:calc(1.15s * var(--pw-run-mult,1))}
-.${PREFIX}-node[data-fx="full"] .${PREFIX}-dot[data-run="1"] .${PREFIX}-sico-orbit{opacity:.55;animation:${PREFIX}-dotorbit 1.7s linear infinite reverse;will-change:transform}
-.${PREFIX}-node[data-fx="full"] .${PREFIX}-dot[data-run="1"] .${PREFIX}-sico-orbit{animation-duration:calc(1.7s * var(--pw-run-mult,1))}
+.${PREFIX}-dot[data-run="1"] .${PREFIX}-sico-spin{animation:${PREFIX}-spin .94s linear infinite;will-change:transform}
+.${PREFIX}-dot[data-run="1"] .${PREFIX}-sico-spin{animation-duration:calc(.94s * var(--pw-run-mult,1))}
+.${PREFIX}-dot[data-run="1"] .${PREFIX}-sico-core{animation:${PREFIX}-dotcore 1.12s cubic-bezier(.4,0,.6,1) infinite;will-change:transform}
+.${PREFIX}-dot[data-run="1"] .${PREFIX}-sico-core{animation-duration:calc(1.12s * var(--pw-run-mult,1))}
+.${PREFIX}-node[data-fx="full"] .${PREFIX}-dot[data-run="1"] .${PREFIX}-sico-orbit{opacity:.5;animation:${PREFIX}-dotorbit 1.85s linear infinite reverse;will-change:transform}
+.${PREFIX}-node[data-fx="full"] .${PREFIX}-dot[data-run="1"] .${PREFIX}-sico-orbit{animation-duration:calc(1.85s * var(--pw-run-mult,1))}
 .${PREFIX}-row[data-stall="1"] .${PREFIX}-dot[data-run="1"]{color:var(--bio-amber,var(--dsw-alias-state-warn-primary,#f5a524))}
 .${PREFIX}-row[data-stall="1"] .${PREFIX}-dot[data-run="1"] .${PREFIX}-sico-spin, .${PREFIX}-row[data-stall="1"] .${PREFIX}-dot[data-run="1"] .${PREFIX}-sico-core, .${PREFIX}-row[data-stall="1"] .${PREFIX}-dot[data-run="1"] .${PREFIX}-sico-orbit{animation:none!important}
-.${PREFIX}-row[data-stall="1"] .${PREFIX}-dot[data-run="1"] .${PREFIX}-sico-tail{opacity:0!important}
+.${PREFIX}-row[data-phase="wait"] .${PREFIX}-dot .${PREFIX}-sico-wait-l{animation:${PREFIX}-ico-wait-l 2.35s cubic-bezier(.45,0,.55,1) infinite;will-change:transform}
+.${PREFIX}-row[data-phase="wait"] .${PREFIX}-dot .${PREFIX}-sico-wait-r{animation:${PREFIX}-ico-wait-r 2.35s cubic-bezier(.45,0,.55,1) infinite;will-change:transform}
+.${PREFIX}-row[data-phase="wait"] .${PREFIX}-dot .${PREFIX}-sico-seam{animation:${PREFIX}-ico-seam 2.35s cubic-bezier(.45,0,.55,1) infinite;will-change:opacity}
 .${PREFIX}-dot[data-ping="1"] .${PREFIX}-sico-ping{animation:${PREFIX}-ico-ping .72s cubic-bezier(.16,1,.3,1) 1 both;will-change:transform,opacity}
-@keyframes ${PREFIX}-ico-ping{0%{transform:scale(.62);opacity:.55}100%{transform:scale(1.08);opacity:0}}
-.${PREFIX}-dot[data-done="1"][data-fresh="1"] .${PREFIX}-sico-burst{animation:${PREFIX}-ico-burst .8s cubic-bezier(.16,1,.3,1) .06s 1 both;will-change:transform,opacity}
-@keyframes ${PREFIX}-ico-burst{0%{transform:scale(.7);opacity:.9}100%{transform:scale(1.55);opacity:0}}
-.${PREFIX}-dot[data-fail="1"] .${PREFIX}-sico-x{animation:${PREFIX}-ico-snap .32s cubic-bezier(.2,1.25,.4,1) 1 both}
-@keyframes ${PREFIX}-ico-snap{0%{transform:scale(1.5);opacity:.3}100%{transform:scale(1);opacity:1}}
+@keyframes ${PREFIX}-ico-ping{0%{transform:scale(.62);opacity:.6}100%{transform:scale(1.1);opacity:0}}
+@keyframes ${PREFIX}-ico-wait-l{0%,100%{transform:translate(0,0)}50%{transform:translate(-.7px,-.35px)}}
+@keyframes ${PREFIX}-ico-wait-r{0%,100%{transform:translate(0,0)}50%{transform:translate(.7px,.35px)}}
+@keyframes ${PREFIX}-ico-seam{0%,100%{opacity:.1}50%{opacity:.68}}
+.${PREFIX}-row[data-phase="fail"] .${PREFIX}-dot .${PREFIX}-sico-x{animation:${PREFIX}-ico-fail-l .38s cubic-bezier(.2,1.25,.4,1) 1 both;will-change:transform,opacity}
+.${PREFIX}-row[data-phase="fail"] .${PREFIX}-dot .${PREFIX}-sico-fail-r{animation:${PREFIX}-ico-fail-r .38s cubic-bezier(.2,1.25,.4,1) 1 both;will-change:transform,opacity}
+.${PREFIX}-row[data-phase="fail"] .${PREFIX}-dot .${PREFIX}-sico-fail-frag{animation:${PREFIX}-ico-fail-frag .42s cubic-bezier(.2,1.25,.4,1) 1 both;will-change:transform,opacity}
+@keyframes ${PREFIX}-ico-fail-l{0%{transform:translate(1px,-.3px) rotate(-7deg);opacity:.2}58%{transform:translate(-.22px,.1px) rotate(1.5deg);opacity:1}100%{transform:none;opacity:1}}
+@keyframes ${PREFIX}-ico-fail-r{0%{transform:translate(-1px,.35px) rotate(7deg);opacity:.2}58%{transform:translate(.22px,-.1px) rotate(-1.5deg);opacity:1}100%{transform:none;opacity:1}}
+@keyframes ${PREFIX}-ico-fail-frag{0%{transform:translate(-1.2px,-1.1px) rotate(-40deg);opacity:0}60%{opacity:.9}100%{transform:none;opacity:1}}
+.${PREFIX}-dot[data-done="1"][data-fresh="1"] .${PREFIX}-sico-done-in{animation:${PREFIX}-ico-done-in .64s cubic-bezier(.16,1,.3,1) 1 both;will-change:transform,opacity}
+@keyframes ${PREFIX}-ico-done-in{0%{transform:scale(.35) rotate(-28deg);opacity:0}55%{opacity:1}100%{transform:none;opacity:1}}
+.${PREFIX}-dot[data-done="1"][data-fresh="1"] .${PREFIX}-sico-burst{animation:${PREFIX}-ico-burst .74s cubic-bezier(.16,1,.3,1) .06s 1 both;will-change:transform,opacity}
+@keyframes ${PREFIX}-ico-burst{0%{transform:scale(.6);opacity:.85}100%{transform:scale(1.38);opacity:0}}
 `
     const zh = DICT.zh
     const en = DICT.en
@@ -2619,38 +2633,100 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
           h('path', { className: 'w-fin', d: 'M13.2 13.1c1.2 1.6 3 2.4 4.9 2.3-1.2 1.2-3.2 1.4-4.6.4-.6-.4-.9-1-.9-1.7 0-.4.2-.7.6-1z' }),
           h('circle', { className: 'w-eye', cx: '19.2', cy: '8.2', r: '1.05' }))))
     }
-    // R272 状态图标：刻环 TACH —— 五态共用 16 格表盘（环 r=5.5），取色走 currentColor（.dot{color:var(--pw-state)}）。
+    // R273 状态图标：棱光 PRISM —— 五种切工（四叶旋钻 / 双晶悬停 / 裂晶 / 四芒星 / 眠石），取色走 currentColor。
+    // 材质是 currentColor 渐变 + 镜面高光 + 暗部折面 + 弧形边光；渐变 id 用 row.id（props.uid）隔离，避免多行不同状态串色。
     // 纯装饰（aria-hidden），语义仍由行 aria-label 与状态分组承担；尺寸/列对齐由 .sico 的绝对定位保证。
     function StatusIcon(props) { const eff = props.eff === 'wait' || props.eff === 'fail' || props.eff === 'done' || props.eff === 'idle' ? props.eff : 'run'
-      const box = { className: PREFIX + '-sico', viewBox: '0 0 16 16', width: 13, height: 13, fill: 'none', 'aria-hidden': 'true', focusable: 'false' }
-      if (eff === 'run') return h('svg', box,
-        h('path', { className: PREFIX + '-sico-orbit', d: 'M14.58 5.61A7 7 0 0 1 9.22 14.89', stroke: 'currentColor', strokeWidth: 1, strokeLinecap: 'round' }),
-        h('g', { className: PREFIX + '-sico-spin' },
-          h('path', { className: PREFIX + '-sico-tail', d: 'M11.68 3.91A5.5 5.5 0 0 1 7.05 13.42', stroke: 'currentColor', strokeWidth: 1.45, strokeLinecap: 'butt', opacity: 0.3 }),
-          h('path', { className: PREFIX + '-sico-head', d: 'M7.05 13.42A5.5 5.5 0 0 1 4.61 3.67', stroke: 'currentColor', strokeWidth: 1.45, strokeLinecap: 'butt' }),
-          h('circle', { className: PREFIX + '-sico-tip', cx: 4.61, cy: 3.67, r: 0.95, fill: 'currentColor' }),
-        ),
-        h('circle', { className: PREFIX + '-sico-core', cx: 8, cy: 8, r: 1.55, fill: 'currentColor' }),
-      )
-      if (eff === 'wait') return h('svg', box,
-        h('path', { d: 'M2.77 6.3A5.5 5.5 0 0 1 13.23 6.3', stroke: 'currentColor', strokeWidth: 1.4, strokeLinecap: 'round', opacity: 0.5 }),
-        h('path', { d: 'M13.23 9.7A5.5 5.5 0 0 1 2.77 9.7', stroke: 'currentColor', strokeWidth: 1.4, strokeLinecap: 'round', opacity: 0.5 }),
-        h('path', { d: 'M8 4.4V8.9', stroke: 'currentColor', strokeWidth: 1.9, strokeLinecap: 'round' }),
-        h('circle', { cx: 8, cy: 11.35, r: 1.05, fill: 'currentColor' }),
-        h('circle', { className: PREFIX + '-sico-ping', cx: 8, cy: 8, r: 7.1, stroke: 'currentColor', strokeWidth: 0.9, opacity: 0 }),
-      )
+      const rawId = String(props.uid === undefined || props.uid === null ? eff : props.uid).replace(/[^a-zA-Z0-9_-]/g, '')
+      const gid = (tag) => 'pw-sico-' + rawId + '-' + eff + '-' + tag
+      const use = (tag) => 'url(#' + gid(tag) + ')'
+      const lin = (tag, stops, c) => h('linearGradient', { id: gid(tag), x1: c[0], y1: c[1], x2: c[2], y2: c[3], gradientUnits: 'userSpaceOnUse' },
+        stops.map((s, i) => h('stop', { key: i, offset: s[0], stopColor: s[1], stopOpacity: s[2] })))
+      const W = '#ffffff'
+      const K = '#000000'
+      const box = { className: PREFIX + '-sico', viewBox: '0 0 16 16', width: 15, height: 15, fill: 'none', 'aria-hidden': 'true', focusable: 'false' }
+      if (eff === 'run') { const g = use('r')
+        const blade = (deg, lead) => h('g', { key: 'blade' + deg, transform: 'rotate(' + deg + ' 8 8)' },
+          h('path', { d: 'M8.35 8.05C6.4 6.6 5.3 4.5 5.7 1.55C8.35 2.05 10.1 3.95 9.9 7.45Z', fill: g }),
+          h('path', { d: 'M8.35 8.05C7.3 6.4 6.8 4.4 6.9 2.2C7.6 2.4 8.2 2.9 8.7 3.4C8.6 5.3 8.55 6.7 8.35 8.05Z', fill: use('rh') }),
+          h('path', { d: 'M8.35 8.05C9.1 6.35 9.5 4.5 9.4 3.0C9.75 4.65 9.8 6.05 9.9 7.45Z', fill: K, opacity: 0.17 }),
+          h('path', { d: 'M5.9 2.05C5.72 3.9 6.5 6.05 8.1 7.7', fill: 'none', stroke: W, strokeWidth: 0.52, strokeLinecap: 'round', opacity: 0.5 }),
+          lead ? h('circle', { key: 'spark', cx: 5.92, cy: 2.04, r: 0.72, fill: W, opacity: 0.92 }) : null)
+        return h('svg', box,
+          h('defs', null,
+            lin('r', [[0, 'currentColor', 1], [0.42, 'currentColor', 0.84], [1, 'currentColor', 0.42]], [3.2, 1.6, 12.6, 14.2]),
+            lin('rh', [[0, W, 0.72], [1, W, 0]], [4.8, 2.0, 9.4, 7.4])),
+          h('circle', { className: PREFIX + '-sico-orbit', cx: 8, cy: 8, r: 7.02, fill: 'none', stroke: 'currentColor', strokeWidth: 0.72, strokeDasharray: '2.5 3.28', strokeLinecap: 'round', opacity: 0 }),
+          h('g', { className: PREFIX + '-sico-spin' }, [blade(0, true), blade(90, false), blade(180, false), blade(270, false)]),
+          h('g', { className: PREFIX + '-sico-core' },
+            h('path', { d: 'M8 5.15L8.95 7.05L10.85 8L8.95 8.95L8 10.85L7.05 8.95L5.15 8L7.05 7.05Z', fill: W, opacity: 0.9 }),
+            h('circle', { cx: 8, cy: 8, r: 0.82, fill: W }),
+          ),
+        )
+      }
+      if (eff === 'wait') {
+        const shard = (side) => {
+          return h('g', { className: PREFIX + (side === 'l' ? '-sico-wait-l' : '-sico-wait-r') },
+            h('path', { d: side === 'l' ? 'M5.1 1.65L7.0 3.35V11.95L5.1 13.45L3.2 11.95V3.35Z' : 'M10.9 1.65L12.8 3.35V11.95L10.9 13.45L9.0 11.95V3.35Z', fill: use('w') }),
+            h('path', { d: side === 'l' ? 'M5.1 1.65L7.0 3.35V11.95L5.1 13.45Z' : 'M10.9 1.65L12.8 3.35V11.95L10.9 13.45Z', fill: K, opacity: 0.2 }),
+            h('path', { d: side === 'l' ? 'M4.05 4.05L5.1 1.65L5.75 2.08L4.7 4.35Z' : 'M9.85 4.05L10.9 1.65L11.55 2.08L10.5 4.35Z', fill: use('wh') }),
+            h('path', { d: side === 'l' ? 'M4.02 4.15V10.9' : 'M9.82 4.15V10.9', fill: 'none', stroke: W, strokeWidth: 0.5, strokeLinecap: 'round', opacity: 0.28 }),
+          )
+        }
+        return h('svg', box,
+          h('defs', null,
+            lin('w', [[0, 'currentColor', 1], [0.5, 'currentColor', 0.86], [1, 'currentColor', 0.5]], [3.0, 1.5, 12.8, 14.0]),
+            lin('wh', [[0, W, 0.78], [1, W, 0]], [3.4, 1.8, 6.8, 7.2])),
+          shard('l'), shard('r'),
+          h('rect', { className: PREFIX + '-sico-seam', x: 7.52, y: 4.1, width: 0.96, height: 7.6, rx: 0.48, fill: W, opacity: 0.25 }),
+          h('circle', { className: PREFIX + '-sico-ping', cx: 8, cy: 8, r: 7.0, fill: 'none', stroke: 'currentColor', strokeWidth: 0.72, opacity: 0 }),
+        )
+      }
       if (eff === 'fail') return h('svg', box,
-        h('circle', { cx: 8, cy: 8, r: 5.5, stroke: 'currentColor', strokeWidth: 1.35, opacity: 0.38 }),
-        h('g', { className: PREFIX + '-sico-x' }, h('path', { d: 'M5.35 5.35L10.65 10.65M10.65 5.35L5.35 10.65', stroke: 'currentColor', strokeWidth: 1.9, strokeLinecap: 'round' })),
+        h('defs', null,
+          lin('f', [[0, 'currentColor', 1], [0.55, 'currentColor', 0.8], [1, 'currentColor', 0.42]], [2.0, 1.6, 13.8, 14.0]),
+          lin('fh', [[0, W, 0.72], [1, W, 0]], [2.4, 2.0, 6.4, 7.5])),
+        h('g', { className: PREFIX + '-sico-x' },
+          h('path', { d: 'M2.0 5.3L5.4 1.9L7.2 6.2L5.3 9.0L6.2 13.35L2.6 10.5L3.1 7.8Z', fill: use('f') }),
+          h('path', { d: 'M2.85 5.0L4.45 3.1L5.2 3.85L3.55 5.85Z', fill: use('fh') }),
+          h('path', { d: 'M5.4 1.9L7.2 6.2L5.3 9.0L6.2 13.35L5.1 10.25L6.0 8.9L5.9 6.45Z', fill: K, opacity: 0.2 }),
+          h('path', { d: 'M3.15 5.3L5.1 2.5', fill: 'none', stroke: W, strokeWidth: 0.5, strokeLinecap: 'round', opacity: 0.45 }),
+        ),
+        h('g', { className: PREFIX + '-sico-fail-frag' },
+          h('path', { d: 'M7.2 12.65L8.72 11.65L9.0 13.4Z', fill: 'currentColor', opacity: 0.76 }),
+          h('path', { d: 'M7.45 12.4L8.5 11.85', fill: 'none', stroke: W, strokeWidth: 0.42, strokeLinecap: 'round', opacity: 0.45 }),
+        ),
+        h('g', { className: PREFIX + '-sico-fail-r' },
+          h('path', { d: 'M10.4 3.0L13.9 5.6L12.3 8.8L13.2 13.7L9.5 11.0L8.9 6.1Z', fill: use('f') }),
+          h('path', { d: 'M10.95 4.1L12.6 5.6L11.6 7.3L10.45 6.0Z', fill: use('fh') }),
+          h('path', { d: 'M13.9 5.6L12.3 8.8L13.2 13.7L11.45 9.85L12.45 8.2Z', fill: K, opacity: 0.18 }),
+          h('path', { d: 'M10.8 3.5L13.1 5.3', fill: 'none', stroke: W, strokeWidth: 0.5, strokeLinecap: 'round', opacity: 0.38 }),
+        ),
       )
       if (eff === 'done') return h('svg', box,
-        h('path', { d: 'M12.86 5.42A5.5 5.5 0 1 1 10.58 3.14', stroke: 'currentColor', strokeWidth: 1.4, strokeLinecap: 'round', opacity: 0.8 }),
-        h('path', { d: 'M4.7 8.25L7.1 10.65L11.75 5.55', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round' }),
-        h('circle', { className: PREFIX + '-sico-burst', cx: 8, cy: 8, r: 6.1, stroke: 'currentColor', strokeWidth: 1.1, opacity: 0 }),
+        h('defs', null,
+          lin('d', [[0, 'currentColor', 1], [0.48, 'currentColor', 0.88], [1, 'currentColor', 0.52]], [3.0, 1.2, 13.0, 14.8]),
+          lin('dh', [[0, W, 0.85], [1, W, 0]], [4.2, 2.4, 8.4, 7.6])),
+        h('circle', { className: PREFIX + '-sico-halo', cx: 8, cy: 8, r: 7.0, fill: 'none', stroke: 'currentColor', strokeWidth: 0.62, opacity: 0.22 }),
+        h('g', { className: PREFIX + '-sico-done-in' },
+          h('path', { d: 'M8 1.1C8.55 5.0 10.8 7.15 14.9 8C10.8 8.85 8.55 11.0 8 14.9C7.45 11.0 5.2 8.85 1.1 8C5.2 7.15 7.45 5.0 8 1.1Z', fill: use('d') }),
+          h('path', { d: 'M8 1.1C8.55 5.0 10.8 7.15 14.9 8C10.8 8.85 8.55 11.0 8 14.9Z', fill: K, opacity: 0.15 }),
+          h('path', { d: 'M8 2.2C7.72 5.25 6.35 7.0 3.25 8C6.0 7.9 7.42 7.1 8 2.2Z', fill: use('dh') }),
+          h('path', { d: 'M8 1.2V14.8', fill: 'none', stroke: W, strokeWidth: 0.42, strokeLinecap: 'round', opacity: 0.28 }),
+          h('path', { d: 'M8 6.25C8.22 7.2 8.78 7.76 9.75 8C8.78 8.24 8.22 8.8 8 9.75C7.78 8.8 7.22 8.24 6.25 8C7.22 7.76 7.78 7.2 8 6.25Z', fill: W, opacity: 0.84 }),
+        ),
+        h('circle', { className: PREFIX + '-sico-burst', cx: 8, cy: 8, r: 6.1, fill: 'none', stroke: 'currentColor', strokeWidth: 1.0, opacity: 0 }),
       )
       return h('svg', box,
-        h('path', { d: 'M11.68 3.91A5.5 5.5 0 1 1 4.61 3.67', stroke: 'currentColor', strokeWidth: 1.35, strokeLinecap: 'round', opacity: 0.32 }),
-        h('path', { d: 'M6 8H10', stroke: 'currentColor', strokeWidth: 1.75, strokeLinecap: 'round', opacity: 0.9 }),
+        h('defs', null,
+          lin('i', [[0, 'currentColor', 0.9], [0.52, 'currentColor', 0.72], [1, 'currentColor', 0.36]], [2.0, 4.8, 14.2, 11.2])),
+        h('g', { className: PREFIX + '-sico-idle', opacity: 0.94 },
+          h('path', { d: 'M1.8 8C3.1 6.2 4.8 5.0 6.0 5.0H10.0C11.2 5.0 12.9 6.2 14.2 8C12.9 9.8 11.2 11.0 10.0 11.0H6.0C4.8 11.0 3.1 9.8 1.8 8Z', fill: use('i') }),
+          h('path', { d: 'M3.9 6.65C4.7 6.05 5.5 5.78 6.2 5.78H8.25C6.9 6.4 5.6 7.1 4.8 7.82Z', fill: W, opacity: 0.34 }),
+          h('path', { d: 'M4.2 9.55C6.1 10.25 10.0 10.25 11.8 9.55C10.65 10.45 9.55 10.9 8.1 10.9C6.65 10.9 5.2 10.4 4.2 9.55Z', fill: K, opacity: 0.18 }),
+          h('rect', { x: 5.35, y: 7.32, width: 5.3, height: 1.36, rx: 0.68, fill: '#06090f', opacity: 0.5 }),
+          h('path', { d: 'M5.95 7.18H10.0', fill: 'none', stroke: W, strokeWidth: 0.52, strokeLinecap: 'round', opacity: 0.42 }),
+        ),
       )
     }
     function EcgLine(props) { return h('svg', { className: PREFIX + '-ecg', 'data-on': props.active ? '1' : undefined, width: 34, height: 14, viewBox: '0 0 44 14', fill: 'none', stroke: 'currentColor', strokeWidth: 1.3, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': 'true', }, h('path', { pathLength: 100, d: 'M0 8h9l2.5-6 3 12 3-9 2 3h5' }))
@@ -3084,7 +3160,7 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
                   : null), h('span', { className: 'bio-burst', 'aria-hidden': 'true', key: 'sk-burst' }, h('i', { className: 'b-splash' }), h('i', { className: 'b-wave' }), h('i', { className: 'b-wave b-wave-2' }), h('i', { className: 'b-wave b-wave-3' }), h('i', { className: 'b-whale' }, h('svg', { viewBox: '0 0 26 17', width: '26', height: '17', 'aria-hidden': 'true' },  h('path', { className: 'w-body', d: 'M4.6 14.2C4.6 8.4 8.9 4.1 14.6 4.1c4.9 0 8.1 2.6 9.4 6.2.5 1.5-.3 2.6-1.8 2.6-5.1 0-12.4.5-16.2 1.5-.9.2-1.4-.1-1.4-1.2z' }),  h('path', { className: 'w-tail', d: 'M5.1 13.2 1.1 9.4l.9 5.5 3.1-1.7z' }),  h('path', { className: 'w-fin', d: 'M13.2 13.1c1.2 1.6 3 2.4 4.9 2.3-1.2 1.2-3.2 1.4-4.6.4-.6-.4-.9-1-.9-1.7 0-.4.2-.7.6-1z' }),  h('circle', { className: 'w-eye', cx: '19.2', cy: '8.2', r: '1.05' }))), h('i', { className: 'b-star' })), ]
           : []), settleFresh && fx !== 'full'
           ? h('span', { className: 'bio-settle bio-settle-lite' }, h('b', null, '+' + formatTokens(settleTokens)), h('i', null, t('tokens')), settleShare > 0 ? h('span', { className: 'bio-settle-s' }, '· ' + settleShare + '%') : null)
-          : null, h('span', { className: PREFIX + '-sbar', 'aria-hidden': 'true' }), h('span', { className: PREFIX + '-dot', 'data-run': eff === 'run' ? '1' : undefined, 'data-ping': eff === 'wait' ? '1' : undefined, 'data-fail': eff === 'fail' ? '1' : undefined, 'data-done': eff === 'done' ? '1' : undefined, 'data-fresh': eff === 'done' && doneFresh ? '1' : undefined, }, h(StatusIcon, { eff: eff })), h(ProviderIcon, { provider: prov }), h(RowTl, { key: 'sk-tlrow', tl: rowTlOf(row.state) }), h('span', { className: PREFIX + '-txt' }, h('span', { className: PREFIX + '-ttlrow' }, remindKind !== '' ? h('span', { className: PREFIX + '-remind', 'aria-hidden': 'true', title: remindTitle, key: 'sk-remind' }, remindShort) : null, h('span', { className: PREFIX + '-ttl' }, highlightTitle(row.title, row.hlKey, PREFIX)), row.periodTag !== null && row.periodTag !== undefined
+          : null, h('span', { className: PREFIX + '-sbar', 'aria-hidden': 'true' }), h('span', { className: PREFIX + '-dot', 'data-run': eff === 'run' ? '1' : undefined, 'data-ping': eff === 'wait' ? '1' : undefined, 'data-fail': eff === 'fail' ? '1' : undefined, 'data-done': eff === 'done' ? '1' : undefined, 'data-fresh': eff === 'done' && doneFresh ? '1' : undefined, }, h(StatusIcon, { eff: eff, uid: row.id })), h(ProviderIcon, { provider: prov }), h(RowTl, { key: 'sk-tlrow', tl: rowTlOf(row.state) }), h('span', { className: PREFIX + '-txt' }, h('span', { className: PREFIX + '-ttlrow' }, remindKind !== '' ? h('span', { className: PREFIX + '-remind', 'aria-hidden': 'true', title: remindTitle, key: 'sk-remind' }, remindShort) : null, h('span', { className: PREFIX + '-ttl' }, highlightTitle(row.title, row.hlKey, PREFIX)), row.periodTag !== null && row.periodTag !== undefined
               ? h('span', { className: PREFIX + '-ptag', 'data-k': row.periodTag.key, 'data-src': row.periodTag.source === 'auto' ? 'auto' : 'manual', style: { '--pw-pc': PERIOD_COLOR[row.periodTag.key] || PERIOD_COLOR.custom }, title: periodName(row.periodTag, t)
                   + (row.periodTag.source === 'auto' ? ' · ' + t('periodAutoHint') : '')
                   + (row.periodTag.evidence !== '' ? '\n' + t('periodEvidence') + '：' + row.periodTag.evidence : ''), }, periodName(row.periodTag, t))
@@ -3330,7 +3406,7 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
           ? [h('span', { className: 'bio-clear', 'aria-hidden': 'true', key: 'sk-clear' }, h('i')), h('span', { className: 'bio-ultra', 'aria-hidden': 'true', key: 'sk-ultra' }, h('i', { className: 'u-flash' }), h('i', { className: 'u-rays' }), h('i', { className: 'u-ring' }), h('i', { className: 'u-ring r2' }), h('i', { className: 'u-bar' }), h('i', { className: 'u-neon' }), h('i', { className: 'u-stamp' })), h('span', { className: 'bio-burst', 'aria-hidden': 'true', key: 'sk-burst' }, h('i', { className: 'b-splash' }), h('i', { className: 'b-wave' }), h('i', { className: 'b-wave b-wave-2' }), h('i', { className: 'b-wave b-wave-3' }), h('i', { className: 'b-whale' }, h('svg', { viewBox: '0 0 26 17', width: '26', height: '17', 'aria-hidden': 'true' }, h('path', { className: 'w-body', d: 'M4.6 14.2C4.6 8.4 8.9 4.1 14.6 4.1c4.9 0 8.1 2.6 9.4 6.2.5 1.5-.3 2.6-1.8 2.6-5.1 0-12.4.5-16.2 1.5-.9.2-1.4-.1-1.4-1.2z' }), h('path', { className: 'w-tail', d: 'M5.1 13.2 1.1 9.4l.9 5.5 3.1-1.7z' }), h('path', { className: 'w-fin', d: 'M13.2 13.1c1.2 1.6 3 2.4 4.9 2.3-1.2 1.2-3.2 1.4-4.6.4-.6-.4-.9-1-.9-1.7 0-.4.2-.7.6-1z' }), h('circle', { className: 'w-eye', cx: '19.2', cy: '8.2', r: '1.05' }))), h('i', { className: 'b-star' })), ]
           : []), compactShowSettle
           ? h('span', { className: 'bio-settle bio-settle-lite', 'aria-hidden': 'true', key: 'sk-settle', style: { animation: 'bio-settle-in 2.4s var(--bio-ease-out) 1 forwards' } }, h('b', null, '+' + formatTokens(compactSettleTokens)), h('i', null, t('tokens')), compactSettleShare > 0 ? h('span', { className: 'bio-settle-s' }, '· ' + compactSettleShare + '%') : null)
-          : null, h('span', { className: PREFIX + '-sbar', 'aria-hidden': 'true' }), h('span', { className: PREFIX + '-dot', 'data-run': eff === 'run' ? '1' : undefined, 'data-ping': eff === 'wait' ? '1' : undefined, 'data-fail': eff === 'fail' ? '1' : undefined, 'data-done': eff === 'done' ? '1' : undefined, 'data-fresh': compactDoneFresh ? '1' : undefined, }, h(StatusIcon, { eff: eff })), h(ProviderIcon, { provider: prov, rail: false }), h(RowTl, { key: 'sk-tlrow', tl: rowTlOf(row.state) }), h('span', { className: PREFIX + '-txt' }, h('span', { className: PREFIX + '-ttlrow' }, remindKind !== '' ? h('span', { className: PREFIX + '-remind', 'aria-hidden': 'true', title: remindTitle, key: 'sk-remind' }, remindShort) : null, h('span', { className: PREFIX + '-ttl' }, highlightTitle(row.title, row.hlKey, PREFIX)), isB && row.time !== ''
+          : null, h('span', { className: PREFIX + '-sbar', 'aria-hidden': 'true' }), h('span', { className: PREFIX + '-dot', 'data-run': eff === 'run' ? '1' : undefined, 'data-ping': eff === 'wait' ? '1' : undefined, 'data-fail': eff === 'fail' ? '1' : undefined, 'data-done': eff === 'done' ? '1' : undefined, 'data-fresh': compactDoneFresh ? '1' : undefined, }, h(StatusIcon, { eff: eff, uid: row.id })), h(ProviderIcon, { provider: prov, rail: false }), h(RowTl, { key: 'sk-tlrow', tl: rowTlOf(row.state) }), h('span', { className: PREFIX + '-txt' }, h('span', { className: PREFIX + '-ttlrow' }, remindKind !== '' ? h('span', { className: PREFIX + '-remind', 'aria-hidden': 'true', title: remindTitle, key: 'sk-remind' }, remindShort) : null, h('span', { className: PREFIX + '-ttl' }, highlightTitle(row.title, row.hlKey, PREFIX)), isB && row.time !== ''
             ? h('span', { className: PREFIX + '-time', key: 'sk-time', title: t('timeTip') + ' ' + new Date(row.at).toLocaleString('zh-CN', { hour12: false }) }, row.time)
             : null, !isB && wsShort !== ''
             ? h('span', { className: 'dsh-pitwall-wslabel', key: 'sk-wslabel', 'data-ws-tag': '1', title: wsName, style: { position: 'absolute', top: '2px', right: '0px', zIndex: '2', fontSize: '8px', lineHeight: '11px', fontWeight: '500', letterSpacing: '.02em', color: 'color-mix(in srgb, var(--dsw-alias-label-primary,#222) 46%, ' + wsAccent + ' 54%)', background: 'color-mix(in srgb, var(--dsw-alias-card-fill,#fff) 76%, ' + wsAccent + ' 24%)', opacity: '.92', border: '0', borderRadius: '4px', padding: '1px 4px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '64px', pointerEvents: 'none', boxShadow: 'inset 0 0 0 1px color-mix(in srgb, ' + wsAccent + ' 40%, transparent), 0 1px 2px rgba(0,0,0,.22)' } }, wsShort)

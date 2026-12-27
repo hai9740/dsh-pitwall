@@ -188,7 +188,7 @@ const rows = [
   ['行圆角', bio.rowRadius, cy.rowRadius, '必不同'],
   ['走光 opacity', bio.beamOpacity, cy.beamOpacity, 'cyber 是脉冲（<1）'],
   ['走光内层 display', bio.beamInnerDisplay, cy.beamInnerDisplay, 'cyber=none'],
-  // R272：状态图标改成同一套内联 SVG（刻环 TACH），两皮肤的图标本身不再各画各的；仍保留形状与状态色，
+  // R273：状态图标改成同一套内联 SVG（棱光 PRISM），两皮肤的图标本身不再各画各的；仍保留形状与状态色，
   // 皮肤差异由卡片/行圆角、走光与 --bio-* token 承担。这两行断言「同族 SVG + 同一个 spin 动画名」。
   ['状态图标', bio.sico, cy.sico, '两皮肤都是同族 SVG'],
   ['状态图标动画', bio.dotRingAnim, cy.dotRingAnim, '同为 dsh-pitwall-spin'],
