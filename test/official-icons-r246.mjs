@@ -7,10 +7,13 @@
 //   glm/hy4 = magpie packages/free-tokens/page/brand/zhipu-color.svg / hunyuan-color.svg
 //   kimi/claude/gpt = magpie packages/chat/chat/icons/models/{kimi,claude,openai}.svg
 //                     官方路径原样，仅将 currentColor 固定为可读色（否则 img 里默认黑色）
+// R279 追加：qwenwork = 千问办公官方图标（qwenwork.cn favicon 现成件
+//   dsh-model-sigil-src/icons-raster/qwenwork.png，180x180 PNG，13,406 B，原样内联）
 import fs from 'node:fs'
 import path from 'node:path'
 import crypto from 'node:crypto'
 import { fileURLToPath } from 'node:url'
+import vm from 'node:vm'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const SRC = fs.readFileSync(path.join(here, '..', 'client.js'), 'utf8')
@@ -42,8 +45,23 @@ const OFFICIAL = {
   gpt: { sourceHash: 'a595df6b423920c67a7f8f73c063e4bfb72d415948097b6cac063a2366bb5186', mime: 'data:image/svg+xml;base64', title: '<title>OpenAI</title>', color: '#10A37F' },
 }
 
-check('1 PROVIDER_IMG 仍为 16 枚、7 枚官方 key 齐全、data URI 两两不同', map.size === 16 && Object.keys(OFFICIAL).every((k) => map.has(k)) && new Set([...map.values()]).size === map.size, 'count=' + map.size)
+check('1 PROVIDER_IMG 为 17 枚（R246 的 16 + R279 qwenwork）、7 枚官方 key 齐全、data URI 两两不同', map.size === 17 && Object.keys(OFFICIAL).every((k) => map.has(k)) && new Set([...map.values()]).size === map.size, 'count=' + map.size)
 check('2 原有 9 枚老图标仍在（未被这次替换误删）', ['opencode', 'deepseek', 'opendesign', 'bailian', 'trae', 'qwen', 'magpie', 'workbuddy', 'qoder'].every((k) => map.has(k)))
+
+// R279 千问办公（qwenwork）：首选官方 PNG 原样内联，180x180、13,406 B
+const QWENWORK_SHA256 = '0287e8361985920e2cb0ac7d941c0f11e622b33bbbfe12a3d44aa56f08cf06de'
+{
+  const d = decode('qwenwork')
+  check('3 qwenwork 图标在 PROVIDER_IMG 中且是 PNG data URI', map.has('qwenwork') && d.mime === 'data:image/png;base64', d.mime)
+  const pngOk = d.buf.length >= 24
+  check('4 qwenwork 是 180×180、13,406 B 的官方 PNG，字节与源文件一致（SHA-256）',
+    pngOk && d.buf.slice(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))
+      && d.buf.readUInt32BE(16) === 180 && d.buf.readUInt32BE(20) === 180
+      && d.buf.length === 13406 && sha256(d.buf) === QWENWORK_SHA256,
+    pngOk ? d.buf.length + ' B, ' + d.buf.readUInt32BE(16) + 'x' + d.buf.readUInt32BE(20) + ', ' + sha256(d.buf) : 'missing / ' + d.buf.length + ' B')
+  check('5 qwenwork 与旧 qwen（通义千问）是两枚不同图标，qwen 老标未被替换',
+    map.has('qwen') && map.has('qwenwork') && map.get('qwen') !== map.get('qwenwork') && decode('qwen').mime === 'data:image/svg+xml;base64')
+}
 
 for (const [key, exp] of Object.entries(OFFICIAL)) {
   const d = decode(key)
@@ -73,6 +91,77 @@ check('R245 自绘蚂蚁（#38BDF8 / 自绘圆）已清除', !dt.includes('#38BD
 check('R245 自绘 GLM（#2F54EB 圆角方块）已清除', !glm.includes('#2F54EB') && !glm.includes('M16.4 8.2'))
 check('R245 自绘 Hy4（#1677FF 自绘圆）已清除', !hy.includes('M7.4 9.2c2.2-1.8'))
 check('R245 自绘 Kimi/Claude/GPT 的旧色（#A78BFA/#E07A5F/#10B981）已清除', !decode('kimi').buf.toString('utf8').includes('#A78BFA') && !decode('claude').buf.toString('utf8').includes('#E07A5F') && !decode('gpt').buf.toString('utf8').includes('#10B981'))
+
+// R279：从源码里抽出映射表与 providerOf / ProviderIcon，在内存里跑（不占端口、不碰网络）
+// 只执行这些纯函数定义，不执行 client.js 其余部分。
+const grab = (start) => {
+  const i = SRC.indexOf(start)
+  if (i < 0) return ''
+  let depth = 0
+  let j = i
+  for (; j < SRC.length; j += 1) {
+    if (SRC[j] === '{') depth += 1
+    else if (SRC[j] === '}') {
+      depth -= 1
+      if (depth === 0) { j += 1; break }
+    }
+  }
+  return SRC.slice(i, j)
+}
+const PARTS = [
+  grab('const PROVIDER_IMG = {'),
+  grab('const PROVIDER_BY_PREFIX = {'),
+  grab('const PROVIDER_BY_ID = {'),
+  grab('const PROVIDER_MONO = {'),
+  grab('const PROVIDER_NAME = {'),
+  grab('function providerOf(state) {'),
+  grab('function ProviderIcon(props) {'),
+]
+check('6 providerOf / ProviderIcon 及 5 张映射表都能从 client.js 抽出（源码结构未变）', PARTS.every((p) => p.length > 0) && PARTS.filter((p) => p.length > 0).length === 7, 'parts=' + PARTS.map((p) => p.length).join(','))
+const sandbox = { h: (type, props) => ({ type, props }), PREFIX: 'dsh-pitwall' }
+vm.createContext(sandbox)
+const api = vm.runInContext('(function(){' + PARTS.join('\n') + '\nreturn { providerOf, ProviderIcon, PROVIDER_BY_PREFIX, PROVIDER_BY_ID, PROVIDER_NAME } })()', sandbox)
+const qwImg = map.get('qwenwork')
+const qwResolve = (provider, model) => api.providerOf({ model: { provider, model } })
+const isQw = (p) => !!p && p.key === 'qwenwork' && p.name === '千问办公' && p.img === qwImg && p.mono === ''
+
+check('7 映射表补齐：PROVIDER_BY_PREFIX/PROVIDER_BY_ID 的 qwenwork → qwenwork，PROVIDER_NAME 为 千问办公',
+  api.PROVIDER_BY_PREFIX.qwenwork === 'qwenwork' && api.PROVIDER_BY_ID.qwenwork === 'qwenwork' && api.PROVIDER_NAME.qwenwork === '千问办公')
+const qwModels = ['qwenwork/deepseek-flash', 'qwenwork/kimi-k3.2-flash', 'qwenwork/flash']
+check('8 provider=magpie 时 qwenwork/* 按 model 前缀命中千问办公（不被 Magpie 图标抢走）',
+  qwModels.every((m) => isQw(qwResolve('magpie', m))), qwModels.map((m) => { const p = qwResolve('magpie', m); return m + ' → ' + (p ? p.key : 'null') }).join(' | '))
+check('9 provider 直接为 qwenwork 且 model 无斜杠时按 ID 命中千问办公',
+  isQw(qwResolve('qwenwork', 'deepseek-flash')) && isQw(qwResolve('qwenwork', 'qwen3-max')) && isQw(qwResolve('qwenwork', '')),
+  ['deepseek-flash', 'qwen3-max', ''].map((m) => { const p = qwResolve('qwenwork', m); return (p ? p.key : 'null') }).join(' | '))
+check('10 大小写不敏感：QWENWORK/deepseek-flash 与 provider=QwenWork 都命中千问办公',
+  isQw(qwResolve('magpie', 'QWENWORK/deepseek-flash')) && isQw(qwResolve('QwenWork', 'deepseek-flash')))
+const qwenOld = qwResolve('magpie', 'qwen/qwen3-max')
+check('11 qwen/* 仍走旧 qwen 图标（未被 qwenwork 抢走）',
+  !!qwenOld && qwenOld.key === 'qwen' && qwenOld.name === 'Qwen' && qwenOld.img === map.get('qwen') && qwenOld.img !== qwImg,
+  qwenOld ? qwenOld.key + '/' + qwenOld.name : 'null')
+const qwenTp = qwResolve('qwen-token-plan-cn', 'qwen-token-plan-cn/qwen3-max')
+const qwenTpId = qwResolve('qwen-token-plan-cn', 'qwen3-max')
+check('12 qwen-token-plan-cn（前缀与纯 provider ID 两种）仍走旧 qwen 图标',
+  !!qwenTp && qwenTp.key === 'qwen' && qwenTp.img === map.get('qwen') && qwenTp.img !== qwImg
+    && !!qwenTpId && qwenTpId.key === 'qwen' && qwenTpId.img === map.get('qwen') && qwenTpId.img !== qwImg,
+  JSON.stringify([qwenTp && qwenTp.key, qwenTpId && qwenTpId.key]))
+check('13 不加宽泛前缀：qwenwork-cn/x、qwenworkx/x 在 provider=magpie 时仍走 magpie，不被误命中',
+  qwResolve('magpie', 'qwenwork-cn/deepseek-flash').key === 'magpie' && qwResolve('magpie', 'qwenworkx/deepseek-flash').key === 'magpie',
+  JSON.stringify([qwResolve('magpie', 'qwenwork-cn/deepseek-flash').key, qwResolve('magpie', 'qwenworkx/deepseek-flash').key]))
+
+const el = api.ProviderIcon({ provider: qwResolve('magpie', 'qwenwork/deepseek-flash') })
+check('14 ProviderIcon 对 qwenwork 渲染出 img（不是灰底 ?）：src 以 data:image/png;base64 开头、title=千问办公',
+  !!el && el.type === 'img' && el.props.src === qwImg && String(el.props.src).startsWith('data:image/png;base64,')
+    && el.props.title === '千问办公' && el.props.alt === '' && el.props.draggable === false
+    && el.props['data-inv'] === undefined && el.props['data-bright'] === undefined,
+  el ? el.type + ' title=' + el.props.title + ' src=' + String(el.props.src).slice(0, 22) : 'null')
+const elRail = api.ProviderIcon({ provider: qwResolve('qwenwork', 'deepseek-flash'), rail: true })
+check('15 窄轨 ProviderIcon 沿用同一张图：className 带 -pico-rail（16px 由既有 CSS 决定）',
+  !!elRail && elRail.type === 'img' && elRail.props.className === 'dsh-pitwall-pico dsh-pitwall-pico-rail' && elRail.props.src === qwImg && elRail.props.title === '千问办公',
+  elRail ? elRail.props.className : 'null')
+const elQwen = api.ProviderIcon({ provider: qwenOld })
+check('16 旧 qwen 的 ProviderIcon 仍渲染旧标（img 且 src 不是 qwenwork）',
+  !!elQwen && elQwen.type === 'img' && elQwen.props.src === map.get('qwen') && elQwen.props.title === 'Qwen' && elQwen.props.src !== qwImg)
 
 console.log('')
 console.log(failed === 0 ? 'R246 官方图标校验全部通过 ✅' : '有 ' + failed + ' 项不对')
