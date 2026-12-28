@@ -16,23 +16,28 @@ const check = (name, ok, detail) => { if (!ok) failed += 1; console.log((ok ? '�
 const here = path.dirname(fileURLToPath(import.meta.url))
 const CLIENT_PATH = process.env.PITWALL_CLIENT || path.join(here, '..', 'client.js')
 const SRC = fs.readFileSync(CLIENT_PATH, 'utf8')
+// 说明：以下 3 条为 token 级静态守卫（不按行精确匹配、不按区间切片，代码重排不应误报）：
+// ① R228 守 phaseOf 仍把自身 completionFailed 排在 completionUnread 之前（行为由 f1/f2 用例覆盖）；
+// ② R228/R278 守 kidFailedOf 仍认 state.failed/completionFailed（只用于 subCounts 的「x 败」，行为由 R278-2/R278-5 覆盖）；
+// ③ R278 守 kidFailedOf 只在 subCounts 调用一次、livePhaseById 不聚合子失败且仍聚合子 wait/run——
+//    livePhaseById 只影响 ack 清理时机，DOM 上没有可直接断言的信号，故保留这一条标识符级守卫。
 check('R228 phaseOf 认 DSH 原版 completionFailed → fail', SRC.includes("status.completionFailed === true") && SRC.indexOf("status.completionFailed === true") < SRC.indexOf("status.completionUnread === true"))
 check('R228/R278 子会话失败计数仍认 completionFailed（只用于 subCounts，不上浮父行）', SRC.includes('kst.completionFailed === true'))
-check('R278 父行相位汇总不再含子失败：effectivePhaseOf 段内没有 kidFailedOf / return \'fail\'，子会话只贡献 wait/run',
-  (function () { const a = SRC.indexOf('const effectivePhaseOf'); const b = SRC.indexOf('for (let i = 0; i < ids.length; i += 1)', a)
-    const seg = a >= 0 && b > a ? SRC.slice(a, b) : ''
-    return seg !== '' && seg.indexOf('kidFailedOf') < 0 && seg.indexOf("return 'fail'") < 0 && seg.indexOf('kr = true') >= 0
-  })())
-check('R278 subCounts 与 livePhaseById 同口径：kidFailedOf 只进 subCounts；livePhaseById 无 kidsFail；子 running 先记 kidsRun',
-  SRC.includes('else if (kidFailedOf(kids[k].id)) failed += 1') && SRC.indexOf('kidsFail') < 0
-    && SRC.includes('if (kst !== undefined && kst !== null && kst.running === true) kidsRun.add(pid)'))
+const liveBlockStart = SRC.indexOf('const livePhaseById')
+const liveBlockEnd = liveBlockStart >= 0 ? SRC.indexOf('const alertAckRef', liveBlockStart) : -1
+const liveBlock = liveBlockEnd > liveBlockStart ? SRC.slice(liveBlockStart, liveBlockEnd) : ''
+check('R278 静态守卫：kidFailedOf 只在 subCounts 调用一次；livePhaseById 不聚合子失败（无 kidsFail/completionFailed），仍聚合子 wait/run',
+  (SRC.match(/kidFailedOf\(/g) || []).length === 1
+    && SRC.indexOf('kidsFail') < 0
+    && liveBlock !== '' && liveBlock.indexOf('completionFailed') < 0
+    && liveBlock.indexOf('kidsRun') >= 0 && liveBlock.indexOf('kidsWait') >= 0)
 
 const now = Date.now()
 const ids = ['f1', 'f2', 'w1', 'r1']
 const byId = {}
 for (const id of ids) byId[id] = { id, title: 'R228 ' + id, cwd: 'D:/x', updatedAt: now - 300000, origin: 'user' }
 const sessions = {}; for (const id of ids) sessions[id] = { total: 1000, ctx: null, todos: null, events: null, phase: 'idle' }
-sessions.K7 = { total: 100, ctx: null, todos: null, events: null, phase: 'idle', failed: true }   // R277：子会话已停且 state.failed=true → 父仍 fail
+sessions.K7 = { total: 100, ctx: null, todos: null, events: null, phase: 'idle', failed: true }   // R278：子会话已停且 state.failed=true → 不上浮父行 fail（父 idle，只在 subCounts 显示「1 败」）
 sessions.K10 = { total: 100, ctx: null, todos: null, events: null, phase: 'idle', failed: true }  // R277：子会话 running=true 时旧 state.failed 不得判失败
 const server = await startServer(PORT, { sessions })
 const browser = await launch()
@@ -110,10 +115,13 @@ const { ctx: ctx2, page: page2 } = await openBoard({
     }, { ids: pIds, byId: pById, status: pStatus })
   },
 })
-// 等 /state 载荷真正到齐（K7 的 state.failed 来自服务端 sessions 载荷）再读，避免把「还没拉到」误判成「不生效」
-await page2.waitForFunction(() => window.__stateMapDebug && window.__stateMapDebug.size >= 6
-  && Array.isArray(window.__stateMapDebug.keys) && window.__stateMapDebug.keys.indexOf('K7') >= 0, null, { timeout: 10000 }).catch(() => {})
-await page2.waitForTimeout(300)
+// 等 /state 载荷真正到齐再读：K7 的 state.failed 来自服务端 sessions 载荷，到齐的 UI 信号是 P7 的 sub 出现「1 败」。
+// 不依赖 __stateMapDebug.keys（client 只保留前 5 个 key，夹具调整就会等不到）；也不 catch —— 超时直接判红，不静默退化。
+await page2.waitForFunction(() => {
+  const el = document.querySelector('.dsh-pitwall-row[data-rowid="P7"] .dsh-pitwall-sub')
+  return el !== null && el.textContent.indexOf('1 败') >= 0
+}, null, { timeout: 15000 })
+await page2.waitForTimeout(200)
 const readP = () => page2.evaluate(() => {
   const out = {}
   for (const el of document.querySelectorAll('.dsh-pitwall-body .dsh-pitwall-row')) {
