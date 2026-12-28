@@ -1,4 +1,4 @@
-// R255 — 在跑动画不再被「误判卡住」停掉（浏览器回归，独占端口 9488）
+// R255 — 在跑动画不再被「误判卡住」停掉（浏览器回归，独占端口 9488，可用 R255_PORT 覆盖）
 //
 // 背景（根因见 docs/R255-FOOT-DISPLAY.md）：
 //   DSH 0.4 的 sessionStats.openStep.firstTokenTime 在正常步骤里全程是 null（只有失败重试/中断的
@@ -17,7 +17,7 @@
 // @browser-group
 import { startServer, launch, openBoard } from './harness.mjs'
 
-const PORT = 9488
+const PORT = Number(process.env.R255_PORT || 9488)
 const NOW = Date.now()
 const M = 60000
 const ids = ['run-long', 'run-tools', 'run-stream', 'idle']
@@ -63,7 +63,29 @@ try {
   })
   ctx = opened.ctx
   const page = opened.page
-  await page.waitForTimeout(800)
+  // 首轮 /state 未回来时 in-progress 行只有 phase、没有活动副文案；轮询等真实文案与状态落位（超时不抛出，由原 check 报红）。
+  const waitRowState = (fn, arg, timeout = 10000) => page.waitForFunction(fn, arg, { timeout, polling: 100 }).catch(() => {})
+  await waitRowState(() => {
+    const info = (id) => {
+      const row = document.querySelector('.dsh-pitwall-row[data-rowid="' + id + '"]')
+      if (!row) return null
+      const sub = row.querySelector('.dsh-pitwall-sub')
+      const dot = row.querySelector('.dsh-pitwall-dot')
+      return {
+        phase: row.getAttribute('data-phase'), stall: row.getAttribute('data-stall'),
+        sub: sub ? sub.textContent.trim() : '', text: row.textContent.replace(/\s+/g, ' ').trim(), aria: row.getAttribute('aria-label') || '',
+        hasDot: dot !== null, dotRun: dot ? dot.getAttribute('data-run') : null,
+        hasSpin: dot ? dot.querySelector('.dsh-pitwall-sico-run-spin') !== null : false,
+      }
+    }
+    const fx = document.querySelector('.dsh-pitwall-node') ? document.querySelector('.dsh-pitwall-node').getAttribute('data-fx') : null
+    const long = info('run-long'), stream = info('run-stream'), tools = info('run-tools')
+    return !!long && !!stream && !!tools && fx === 'full'
+      && long.stall === null && long.phase === 'run' && long.hasDot && long.dotRun === '1' && long.hasSpin
+      && /^进行中/.test(long.sub) && /5m/.test(long.sub) && !/卡住|久无响应/.test(long.text) && !/卡住|久无响应/.test(long.aria)
+      && /^输出中 ([5-9]|1[0-5])s/.test(stream.sub) && stream.stall === null
+      && /^跑工具/.test(tools.sub) && /10m/.test(tools.sub) && tools.stall === null
+  })
 
   // ── 1. 行级：无 data-stall、文案是「进行中」，另两种活动也各自正确 ────────────────
   const rows = await page.evaluate(() => {
@@ -168,6 +190,19 @@ try {
     JSON.stringify({ sweep: sweepVals, advance: sweepAdvance }))
 
   // ── 4. 所有在跑行都有转圈（不只当前行）────────────────────────────────────────────
+  await waitRowState(() => {
+    const all = Array.from(document.querySelectorAll('.dsh-pitwall-row[data-phase="run"]'))
+    if (all.length !== 3) return false
+    return all.every((row) => {
+      const dot = row.querySelector('.dsh-pitwall-dot')
+      const root = dot ? dot.querySelector('.dsh-pitwall-sico') : null
+      const spin = dot ? dot.querySelector('.dsh-pitwall-sico-run-spin') : null
+      const trail = dot ? dot.querySelector('.dsh-pitwall-sico-run-trail') : null
+      const nm = (el) => (el ? getComputedStyle(el).animationName : '')
+      return row.getAttribute('data-stall') === null && nm(root) !== 'none' && nm(root) !== ''
+        && nm(spin) !== 'none' && nm(spin) !== '' && nm(trail) !== 'none' && nm(trail) !== ''
+    })
+  })
   const allRun = await page.evaluate(() => Array.from(document.querySelectorAll('.dsh-pitwall-row[data-phase="run"]')).map((row) => {
     const dot = row.querySelector('.dsh-pitwall-dot')
     const root = dot ? dot.querySelector('.dsh-pitwall-sico') : null

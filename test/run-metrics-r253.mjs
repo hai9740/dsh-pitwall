@@ -67,8 +67,6 @@ try {
   page = opened.page
   page.on('pageerror', (err) => pageErrors.push(String(err && err.message ? err.message : err)))
   page.on('console', (msg) => { if (msg.type() === 'error') consoleErrors.push(String(msg.text())) })
-  await page.waitForTimeout(700)
-
   const snap = () => page.evaluate(() => {
     const card = document.querySelector('.dsh-pitwall-card')
     const foot = document.querySelector('.dsh-pitwall-foot')
@@ -100,13 +98,15 @@ try {
     }
   })
 
+  // 轮询等待真实 DOM/布局条件；超时不抛出，保留快照让下面的严格 check 原样报红。
+  const waitBar = (pred, timeout = 10000) => page.waitForFunction(pred, null, { timeout, polling: 100 }).catch(() => {})
   const setStatus = async (changes) => {
     await page.evaluate((arg) => {
       const next = new Map(window.__stubState.status)
       for (const [id, st] of Object.entries(arg.changes)) next.set(id, st)
       window.__set(arg.ids, arg.byId, next)
     }, { ids, byId, changes })
-    await page.waitForTimeout(500)
+    await page.waitForTimeout(150)
   }
   let tick = 0
   const switchCurrent = async (id) => {
@@ -117,9 +117,28 @@ try {
       next.set('__r253_tick_' + arg.tick, { completionUnread: false })
       window.__set(arg.ids, arg.byId, next)
     }, { id, ids, byId, tick })
-    await page.waitForTimeout(500)
+    await page.waitForTimeout(150)
   }
 
+  // 首轮 /state（A1 有 total=23400 与 800ms 首字）与卡片落位动画都完成后，再取检查 1–4 的快照。
+  await waitBar(() => {
+    const card = document.querySelector('.dsh-pitwall-card')
+    const foot = document.querySelector('.dsh-pitwall-foot')
+    const bar = document.querySelector('[data-r253-runbar]')
+    if (!card || !foot || !bar) return false
+    const rect = (el) => el.getBoundingClientRect()
+    const sameLine = Math.abs((rect(bar).top + rect(bar).bottom) / 2 - (rect(foot).top + rect(foot).bottom) / 2) <= 2
+    const m = Object.fromEntries(Array.from(bar.querySelectorAll('[data-r253-k]')).map((el) => [el.getAttribute('data-r253-k'), el.textContent.trim()]))
+    const aria = bar.getAttribute('aria-label') || ''
+    const rowH = (id) => { const r = card.querySelector('.dsh-pitwall-row[data-rowid="' + id + '"]'); return r ? +rect(r).height.toFixed(1) : -1 }
+    return card.getAttribute('data-mode') === 'compact' && bar.getAttribute('data-run-id') === 'A1' && foot.contains(bar) && sameLine
+      && bar.getAttribute('data-run-sub') === '2' && bar.getAttribute('data-run-speed') === '' && bar.getAttribute('data-run-ttft') === '800'
+      && bar.getAttribute('data-run-total') === '23400' && (m.sub || '').includes('2') && (m.speed || '').includes('—')
+      && (m.first || '').includes('800ms') && (m.total || '').includes('23.4k')
+      && aria.includes('R253 在跑主会话') && aria.includes('子智能体 2（1 在跑）') && aria.includes('速度 —') && aria.includes('首字耗时 800ms') && aria.includes('总 token 23.4k')
+      && rect(bar).height <= 24 && rect(bar).width <= 264 && bar.scrollWidth - bar.clientWidth <= 1 && +rect(foot).height.toFixed(1) === 24
+      && +rect(card).width.toFixed(1) === 264 && rowH('A1') === 44 && rowH('B1') === 19.6
+  })
   let s = await snap()
   check('1 当前在跑 A1 时出现指标：data-run-id=A1，与底栏同一行（指标在 .dsh-pitwall-foot 内）',
     s.mode === 'compact' && !!s.bar && s.bar.id === 'A1' && s.bar.inFoot === true && s.bar.sameLine === true,
@@ -143,7 +162,16 @@ try {
   // ── 第二次 /state：total 增加 2000 → 客户端用两次 total 差算出 token 速度 ──────
   stateSessions.A1.total += 2000
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
-  await page.waitForTimeout(1000)
+  await waitBar(() => {
+    const bar = document.querySelector('[data-r253-runbar]')
+    if (!bar) return false
+    const m = Object.fromEntries(Array.from(bar.querySelectorAll('[data-r253-k]')).map((el) => [el.getAttribute('data-r253-k'), el.textContent.trim()]))
+    const speed = Number(bar.getAttribute('data-run-speed'))
+    const aria = bar.getAttribute('aria-label') || ''
+    return speed > 0 && (m.speed || '').includes('tok/s') && bar.getAttribute('data-run-total') === '25400'
+      && (m.total || '').includes('25.4k') && bar.getAttribute('data-run-ttft') === '800' && bar.getAttribute('data-run-sub') === '2'
+      && aria.includes('速度 ' + bar.getAttribute('data-run-speed') + ' tok/s') && aria.includes('总 token 25.4k')
+  })
   s = await snap()
   const speedNum = s.bar ? Number(s.bar.speed) : 0
   check('4b 状态刷新后出现 token 速度：>0 tok/s、总量 23.4k→25.4k，首字/子数保持',
@@ -156,6 +184,17 @@ try {
   // ── 当前不在跑、另一行在跑：回退到第一枚在跑行（A2），缺数据用占位 ─────────────
   await switchCurrent('B1')
   await setStatus({ A1: { running: false }, A2: { running: true }, C1: { running: false } })
+  await waitBar(() => {
+    const bar = document.querySelector('[data-r253-runbar]')
+    if (!bar) return false
+    const m = Object.fromEntries(Array.from(bar.querySelectorAll('[data-r253-k]')).map((el) => [el.getAttribute('data-r253-k'), el.textContent.trim()]))
+    const text = bar.textContent.replace(/\s+/g, ' ').trim()
+    const aria = bar.getAttribute('aria-label') || ''
+    return bar.getAttribute('data-run-id') === 'A2' && bar.getAttribute('data-run-sub') === '0' && bar.getAttribute('data-run-speed') === ''
+      && bar.getAttribute('data-run-ttft') === '' && bar.getAttribute('data-run-total') === '0'
+      && bar.getAttribute('data-run-wait') === '1' && Object.keys(m).length === 0 && text === '等待首字…'
+      && aria.includes('等待首字…') && !text.includes('0 tok/s')
+  })
   s = await snap()
   check('5 当前 B1 不在跑：回退到第一枚在跑行 A2，不误用当前空闲行',
     s.bar && s.bar.id === 'A2' && s.bar.sub === '0' && s.bar.speed === '' && s.bar.ttft === '' && s.bar.total === '0',
@@ -168,6 +207,10 @@ try {
   // ── 当前 A2 也在跑：当前优先于第一枚在跑行 A1 ───────────────────────────────
   await setStatus({ A1: { running: true }, A2: { running: true } })
   await switchCurrent('A2')
+  await waitBar(() => {
+    const bar = document.querySelector('[data-r253-runbar]')
+    return !!bar && bar.getAttribute('data-run-id') === 'A2' && (bar.getAttribute('aria-label') || '').includes('R253 另一个在跑')
+  })
   s = await snap()
   check('7 A1/A2 都在跑且当前是 A2：指标带跟随当前 A2（不是第一枚 A1）',
     s.bar && s.bar.id === 'A2' && s.bar.aria.includes('R253 另一个在跑'),
@@ -177,6 +220,12 @@ try {
   const withBarH = s.cardH
   await switchCurrent('B1')
   await setStatus({ A1: { running: false }, A2: { running: false }, C1: { running: false } })
+  await page.waitForFunction((prevH) => {
+    const card = document.querySelector('.dsh-pitwall-card')
+    const foot = document.querySelector('.dsh-pitwall-foot')
+    if (!card || !foot || document.querySelector('[data-r253-runbar]') !== null) return false
+    return +foot.getBoundingClientRect().height.toFixed(1) === 24 && foot.textContent.includes('全') && card.getBoundingClientRect().height < prevH
+  }, withBarH, { timeout: 10000, polling: 100 }).catch(() => {})
   s = await snap()
   check('8 无在跑行：指标不渲染、底栏仍 24px 且回到范围钮；卡片高度回缩（有指标时多 20px 已由检查 4 验证）',
     s.bar === null && s.footH === 24 && s.footText.includes('全') && s.cardH < withBarH,

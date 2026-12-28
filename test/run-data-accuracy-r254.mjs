@@ -158,8 +158,6 @@ try {
   ctx = opened.ctx
   page = opened.page
   page.on('pageerror', (err) => pageErrors.push(String(err && err.message ? err.message : err)))
-  await page.waitForTimeout(700)
-
   const snap = () => page.evaluate(() => {
     const foot = document.querySelector('.dsh-pitwall-foot')
     const bar = document.querySelector('[data-r253-runbar]')
@@ -176,6 +174,19 @@ try {
       barText: bar ? bar.textContent.replace(/\s+/g, ' ').trim() : '',
     }
   })
+  // 首轮 /state 未落地时指标带先处于「等待首字…」；等真实指标与回退首字渲染完成再断言，超时不抛、由原 check 报出。
+  await page.waitForFunction(() => {
+    const foot = document.querySelector('.dsh-pitwall-foot')
+    const bar = document.querySelector('[data-r253-runbar]')
+    if (!foot || !bar || !foot.contains(bar)) return false
+    const m = Object.fromEntries(Array.from(bar.querySelectorAll('[data-r253-k]')).map((el) => [el.getAttribute('data-r253-k'), el.textContent.trim()]))
+    const firstEl = bar.querySelector('[data-r253-k="first"]')
+    const firstTitle = firstEl ? firstEl.getAttribute('title') || '' : ''
+    return bar.getAttribute('data-run-speed') === '268' && typeof m.speed === 'string' && m.speed.includes('268') && m.speed.includes('tok/s')
+      && /^≈8\.4s$/.test(m.first || '') && (bar.getAttribute('aria-label') || '').includes('平均首字')
+      && firstTitle.includes('平均首字') && firstTitle.includes('8.4s')
+      && bar.getAttribute('data-run-total') === '134680179' && typeof m.total === 'string' && /M/.test(m.total)
+  }, null, { timeout: 10000, polling: 100 }).catch(() => {})
   let s = await snap()
   check('C1 指标并入底栏一行（inFoot=true），速度用 decode ≈268 tok/s（不显示 total 差虚高）',
     s.inFoot === true && s.speed === '268' && s.metrics && s.metrics.speed.includes('268') && s.metrics.speed.includes('tok/s'),
