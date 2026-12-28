@@ -2457,29 +2457,30 @@ const PROVIDER_NAME = { opencode: 'OpenCode', workbuddy: 'WorkBuddy', opendesign
         if (!childrenOf.has(pid)) childrenOf.set(pid, [])
         childrenOf.get(pid).push(cs)
       }
-      // R277：子会话 running 时不得因旧 completionFailed（上一轮失败未读的历史标记）/state.failed 判失败；
-      // 官方对运行中的会话是 running 优先于 completionFailed。父行聚合优先级：wait > run > fail > done > idle。
+      // R277：子会话 running 时不得因旧 completionFailed（上一轮失败未读的历史标记）/state.failed 记成「败」；
+      // R278：kidFailedOf 不再参与父行相位汇总，只用于父行 subCounts 的「x 败」计数。
       const kidFailedOf = (kidId) => { const kst = statusOf(statusMap, kidId)
         if (kst !== undefined && kst !== null && kst.running === true) return false
         const st = stateMap !== null && stateMap !== undefined ? stateMap.get(kidId) : undefined
         if (st !== undefined && st !== null && st.failed === true) return true
         return kst !== undefined && kst !== null && kst.completionFailed === true
       }
+      // R278：父行的「失败」只按父会话自身判断（ownPhase 来自 phaseOf：自身 state.failed / status.completionFailed）。
+      // 子会话只贡献 wait 与 run，子失败不再上浮成父行 fail——官方默认列表只列主会话、点开父会话只清父自己的
+      // completionFailed，子会话的 completionFailed 永远读不掉，上浮会让父行一直挂「失败」。
+      // 子失败仍体现在子会话自己的行（展开可见）与父行 subCounts「x 败」里。
       const effectivePhaseOf = (pid, ownPhase) => { const kids = childrenOf.get(pid)
         let kw = false
-        let kf = false
         let kr = false
         if (kids !== undefined && kids !== null) { for (let ki = 0; ki < kids.length; ki += 1) { const ks = statusOf(statusMap, kids[ki].id)
             const kidWait = ks !== undefined && ks !== null
               && ks.pendingInteraction !== undefined && ks.pendingInteraction !== null
             if (kidWait) { kw = true; continue }
-            if (ks !== undefined && ks !== null && ks.running === true) { kr = true; continue }
-            if (kidFailedOf(kids[ki].id)) kf = true
+            if (ks !== undefined && ks !== null && ks.running === true) kr = true
           }
         }
         if (ownPhase === 'wait' || kw) return 'wait'
         if (ownPhase === 'run' || kr) return 'run'
-        if (ownPhase === 'fail' || kf) return 'fail'
         return ownPhase
       }
       for (let i = 0; i < ids.length; i += 1) { const id = ids[i]
@@ -4193,12 +4194,11 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
       // K3：ack 清理看「未过滤的全量相位表」，不看被 filter/search/showAll/hidden/折叠/limit 截过的 allRows。
       // 否则点开→相位一变、行从 allRows 消失→旧 ack 残留→下次同类事件被吞。过滤只是暂时移出视野：
       // 相位没变就保留 ack（不误清刚点过的确认），相位变了/会话不在了即使不在 allRows 也清。
-      // 口径与 buildRows 的 effectivePhaseOf 一致：自相位 + 子会话聚合优先级 wait > run > fail（R277）。
+      // 口径与 buildRows 的 effectivePhaseOf 一致：自相位 + 子会话只贡献 wait / run（R278：子失败不上浮）。
       const livePhaseById = (() => {
         const allIds = list !== null && list !== undefined && Array.isArray(list.ids) ? list.ids : []
         const byId = list !== null && list !== undefined && list.byId ? list.byId : {}
         const kidsWait = new Set()
-        const kidsFail = new Set()
         const kidsRun = new Set()
         for (let i = 0; i < allIds.length; i += 1) { const s = byId[allIds[i]]
           if (s === null || s === undefined || s.origin !== 'subagent') continue
@@ -4206,10 +4206,7 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
           if (pid === '') continue
           const kst = statusOf(statusMap, s.id)
           if (kst !== undefined && kst !== null && kst.pendingInteraction !== undefined && kst.pendingInteraction !== null) { kidsWait.add(pid); continue }
-          if (kst !== undefined && kst !== null && kst.running === true) { kidsRun.add(pid); continue }
-          const ks = stateMap !== null && stateMap !== undefined ? stateMap.get(s.id) : undefined
-          const kf = (ks !== undefined && ks !== null && ks.failed === true) || (kst !== undefined && kst !== null && kst.completionFailed === true)
-          if (kf) kidsFail.add(pid)
+          if (kst !== undefined && kst !== null && kst.running === true) kidsRun.add(pid)
         }
         const phases = new Map()
         for (let i = 0; i < allIds.length; i += 1) { const s = byId[allIds[i]]
@@ -4219,7 +4216,6 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
           let ph = phaseOf(s, st, sm)
           if (ph === 'wait' || kidsWait.has(s.id)) ph = 'wait'
           else if (ph === 'run' || kidsRun.has(s.id)) ph = 'run'
-          else if (ph === 'fail' || kidsFail.has(s.id)) ph = 'fail'
           phases.set(s.id, ph)
         }
         return phases

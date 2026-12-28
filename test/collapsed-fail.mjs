@@ -12,9 +12,11 @@
 // 修：收起态也拉一次（不轮询，省电初衷不变）。
 //
 // 这条测试守的就是那一件事：**收起态 + 无缓存冷启动，失败维必须在**。
+// R278：父行「失败」改为只看父会话自身（子失败不再上浮），夹具的失败方从「孩子挂了」改为「FA 自己挂了」，
+// 守的仍是同一个竞态：收起态冷启动无缓存也要把失败维标出来。
 import { startServer, launch, openBoard } from './harness.mjs'
 
-const PORT = 8902
+const PORT = Number(process.env.PITWALL_COLLAPSED_FAIL_PORT || 8902)
 const mk = (o) => Object.assign({
   total: 400, failed: false, turnOpen: false, lastStepKind: '', step: null, tools: null,
   verify: null, events: null, git: null, cwd: 'D:/x', plan: false, goal: null,
@@ -29,7 +31,7 @@ const check = (name, ok, detail) => {
 
 // ⚠ failed 必须写在 payload.sessions 里（readStatePayload 读的是 body.sessions[id]），
 // 不是 __set 的第三个参数（那个只影响 statusMap）。这一条我踩过一次。
-const payload = { sessions: { FA: mk(), kf: mk({ failed: true }) } }
+const payload = { sessions: { FA: mk({ failed: true }), kf: mk() } }
 const server = await startServer(PORT, payload)
 const browser = await launch()
 
@@ -47,7 +49,7 @@ const { ctx, page } = await openBoard({
       localStorage.setItem('dsh-pitwall:showall', '1')
       localStorage.setItem('dsh-pitwall:dock', JSON.stringify({ side: 'left', center: false, top: 8 }))
       const byId = {
-        FA: { id: 'FA', title: 'FA-孩子挂了', cwd: 'D:/x', updatedAt: n, blank: false, origin: 'user' },
+        FA: { id: 'FA', title: 'FA-自己挂了', cwd: 'D:/x', updatedAt: n, blank: false, origin: 'user' },
         kf: { id: 'kf', parentId: 'FA', title: 'kf', cwd: 'D:/x', updatedAt: n - 2000, blank: false, origin: 'subagent' },
       }
       window.__set(['FA', 'kf'], byId, new Map())
@@ -63,7 +65,7 @@ const r = await page.evaluate(() => ({
   seed: (function () { try { return localStorage.getItem('dsh-pitwall:state') !== null } catch (e) { return false } })(),
 }))
 
-console.log('=== 收起态冷启动（无缓存 + 孩子挂了）===')
+console.log('=== 收起态冷启动（无缓存 + 父会话自己失败）===')
 console.log('  方点 data-dot: ' + JSON.stringify(r.dots))
 console.log('  窄条文字: ' + JSON.stringify(r.railText))
 console.log('')
