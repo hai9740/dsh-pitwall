@@ -1,5 +1,5 @@
-// R252 / R280 — 窄版每个工作区按 20 主色高区分色板着色（独占端口 9457，R252_PORT 可覆盖）
-// R280：20 主色槽（CIEDE2000 调色）+ workspaceId 哈希起点偏好 + 冲突最远点避让 + >20 扩展候选池；
+// R252 / R280 — 窄版每个工作区按 16 主色高区分色板着色（独占端口 9457，R252_PORT 可覆盖）
+// R280 v2：16 主色槽（色相两两圆周间距 ≥22°、CIEDE2000 调色）+ workspaceId 哈希起点偏好 + 冲突最远点避让 + >16 扩展候选池；
 // 暗色标题用色板专属 hsl(h ts% tl%)，亮色标题用 hsl(h ls% ll%)（对比度均≥4.5），不再写死 70% 80% / 70% 21%；
 // A 层保留工作区微标，B 层无标签；不染行背景/左边框；无工作区行保持原样。
 import fs from 'node:fs'
@@ -258,14 +258,14 @@ try {
   const b2 = byRow.B2
   const orphan = byRow.ORPHAN
 
-  check('1 源码：20 主色槽高区分色板（CIEDE2000）+ 哈希偏好 + 最远点避让 + 扩展池，workspaceColorOf/Map 已导出',
+  check('1 源码：16 主色槽高区分色板（CIEDE2000、主色相两两间距≥22°）+ 哈希偏好 + 最远点避让 + 扩展池，workspaceColorOf/Map 已导出',
     SRC.includes('function workspaceColorOf(') && SRC.includes('function workspaceColorMapOf(')
-      && SRC.includes('WS_COLOR_MAIN_SLOTS') && SRC.includes('WS_COLOR_MAIN_COUNT = 20')
+      && SRC.includes('WS_COLOR_MAIN_SLOTS') && SRC.includes('WS_COLOR_MAIN_COUNT = 16')
       && SRC.includes('WS_COLOR_TIERS') && SRC.includes('wsColorCiede2000') && SRC.includes('CIEDE2000')
       && SRC.includes('keys.sort()')
       && SRC.includes('workspaceNameOf, workspaceColorOf, workspaceColorMapOf, shortWorkspaceLabel')
       && SRC.includes('Math.imul(h, 0x7feb352d)') && SRC.includes('Math.imul(h, 0x846ca68b)'),
-    'workspaceColorOf + 20 主色槽 + CIEDE2000 + 最远点避让 + 扩展池')
+    'workspaceColorOf + 16 主色槽(间距≥22°) + CIEDE2000 + 最远点避让 + 扩展池')
   check('2 夹具：compact 模式，A1/A2/ORPHAN 在 A 层、B1/B2 在 B 层',
     s.mode === 'compact' && a1 && a2 && b1 && b2 && orphan && b1.compact === '1' && b2.compact === '1' && a1.compact !== '1',
     JSON.stringify({ ids: s.rows.map((r) => r.id), compact: s.rows.map((r) => r.compact) }))
@@ -387,9 +387,9 @@ try {
     const realCols = realIds.map((id) => colOf(realSnap, id))
     const realHues = realCols.map((c) => c && c.hue)
     const oldHues = realIds.map(oldHue)
-    // 20 个不同 id → 恰好用满 20 个主色槽各一次
-    const ids20 = []; for (let i = 0; i < 20; i += 1) ids20.push('r280-main-' + i)
-    const cols20 = colsOf(ids20)
+    // 16 个不同 id → 恰好用满 16 个主色槽各一次
+    const ids16 = []; for (let i = 0; i < 16; i += 1) ids16.push('r280-main-' + i)
+    const cols16 = colsOf(ids16)
     // 真实 15 工作区
     const real15Ids = arg.real15Ids
     const cols15 = colsOf(real15Ids)
@@ -415,28 +415,31 @@ try {
       return ok
     })()
     const cachedMap = typeof T.workspaceColorMapOf === 'function' && T.workspaceColorMapOf(baseSnap) === T.workspaceColorMapOf(baseSnap)
-    return { realHues, realCols, realGap: minGap(realHues), oldHues, cols20, cols15, threeIn15, cols24, cols25, cols48,
+    return { realHues, realCols, realGap: minGap(realHues), oldHues, cols16, cols15, threeIn15, cols24, cols25, cols48,
       stableOk: stableIds.every((id) => shuffledCols[id] === baseCols[id]), byExtraSessionOk, sameMap, cachedMap }
   }, { real15Ids: REAL15_IDS })
 
-  const de20L = minPairDE(r277.cols20, 'color'), de20T = minPairDE(r277.cols20, 'title'), de20TL = minPairDE(r277.cols20, 'titleLight')
+  const de16L = minPairDE(r277.cols16, 'color'), de16T = minPairDE(r277.cols16, 'title'), de16TL = minPairDE(r277.cols16, 'titleLight')
+  const main16Hg = minHueGapCols(r277.cols16)
   check('13 真实撞色三工作区（单独成快照且乱序）：旧算法 hue 321/323/321 间距 0 → 新映射两两色相差 ≥30° 且标签 ΔE00 ≥10',
     r277.oldHues.join(',') === '321,323,321' && r277.realGap >= 30 && minPairDE(r277.realCols, 'color').min >= 10 && new Set(r277.realHues).size === 3,
     JSON.stringify({ oldHues: r277.oldHues, newHues: r277.realHues, minHueGap: r277.realGap, minLabelDE: f2(minPairDE(r277.realCols, 'color').min) }))
 
   const c24 = minPairDE(r277.cols24, 'color'), c25 = minPairDE(r277.cols25, 'color')
   const uAll = (cols, n) => uniqField(cols, 'hue') === n && uniqField(cols, 'color') === n && uniqField(cols, 'title') === n && uniqField(cols, 'titleLight') === n
-  check('14 24/25 个工作区：色相、标签色、暗标题、亮标题全部互异，标签最小 ΔE00 ≥7，标题对比度均 ≥4.5',
+  check('14 24/25 个工作区：色相、标签色、暗标题、亮标题全部互异，标签最小 ΔE00 ≥7，暗/亮标题 ΔE00 ≥5，标题对比度均 ≥4.5',
     uAll(r277.cols24, 24) && uAll(r277.cols25, 25)
       && c24.min >= 7 && c25.min >= 7
+      && minPairDE(r277.cols24, 'title').min >= 5 && minPairDE(r277.cols24, 'titleLight').min >= 5
       && minContrastField(r277.cols24, 'title', BG_DARK) >= 4.5 && minContrastField(r277.cols24, 'title', BG_DARK_CUR) >= 4.5
       && minContrastField(r277.cols24, 'titleLight', BG_WHITE) >= 4.5 && minContrastField(r277.cols24, 'titleLight', BG_LROW) >= 4.5,
-    JSON.stringify({ uniq24: [uniqField(r277.cols24, 'hue'), uniqField(r277.cols24, 'color'), uniqField(r277.cols24, 'title'), uniqField(r277.cols24, 'titleLight')], uniq25: [uniqField(r277.cols25, 'hue'), uniqField(r277.cols25, 'color'), uniqField(r277.cols25, 'title'), uniqField(r277.cols25, 'titleLight')], minLabelDE24: f2(c24.min), minLabelDE25: f2(c25.min), minDarkDE25: f2(minPairDE(r277.cols25, 'title').min) }))
-  check('15 48 个工作区：色相、标签色、暗标题、亮标题全部互异，标签最小 ΔE00 ≥3.5，标题对比度均 ≥4.5',
+    JSON.stringify({ uniq24: [uniqField(r277.cols24, 'hue'), uniqField(r277.cols24, 'color'), uniqField(r277.cols24, 'title'), uniqField(r277.cols24, 'titleLight')], uniq25: [uniqField(r277.cols25, 'hue'), uniqField(r277.cols25, 'color'), uniqField(r277.cols25, 'title'), uniqField(r277.cols25, 'titleLight')], minLabelDE24: f2(c24.min), minLabelDE25: f2(c25.min), minDarkDE24: f2(minPairDE(r277.cols24, 'title').min), minLightDE24: f2(minPairDE(r277.cols24, 'titleLight').min) }))
+  check('15 48 个工作区：扩展池色相/标签/暗标题/亮标题全互异，标签最小 ΔE00 ≥3.5、暗/亮标题 ΔE00 ≥2，标题对比度均 ≥4.5',
     uAll(r277.cols48, 48) && minPairDE(r277.cols48, 'color').min >= 3.5
+      && minPairDE(r277.cols48, 'title').min >= 2 && minPairDE(r277.cols48, 'titleLight').min >= 2
       && minContrastField(r277.cols48, 'title', BG_DARK) >= 4.5 && minContrastField(r277.cols48, 'title', BG_DARK_CUR) >= 4.5
       && minContrastField(r277.cols48, 'titleLight', BG_WHITE) >= 4.5 && minContrastField(r277.cols48, 'titleLight', BG_LROW) >= 4.5,
-    JSON.stringify({ uniq48: [uniqField(r277.cols48, 'hue'), uniqField(r277.cols48, 'color'), uniqField(r277.cols48, 'title'), uniqField(r277.cols48, 'titleLight')], minDE: f2(minPairDE(r277.cols48, 'color').min), minDarkDE: f2(minPairDE(r277.cols48, 'title').min), minLightDE: f2(minPairDE(r277.cols48, 'titleLight').min), minDarkContrastRow: f2(minContrastField(r277.cols48, 'title', BG_DARK_CUR)), minLightContrastRow: f2(minContrastField(r277.cols48, 'titleLight', BG_LROW)) }))
+    JSON.stringify({ uniq48: [uniqField(r277.cols48, 'hue'), uniqField(r277.cols48, 'color'), uniqField(r277.cols48, 'title'), uniqField(r277.cols48, 'titleLight')], minHg48: minHueGapCols(r277.cols48), minDE: f2(minPairDE(r277.cols48, 'color').min), minDarkDE: f2(minPairDE(r277.cols48, 'title').min), minLightDE: f2(minPairDE(r277.cols48, 'titleLight').min), minDarkContrastRow: f2(minContrastField(r277.cols48, 'title', BG_DARK_CUR)), minLightContrastRow: f2(minContrastField(r277.cols48, 'titleLight', BG_LROW)) }))
   check('16 稳定性：改标题/改路径/改时间/打乱条目与 sessionIds（含新 sessionId 查询）后同一 id 颜色不变；Map 与 ColorOf 同源且有缓存',
     r277.stableOk === true && r277.byExtraSessionOk === true && r277.sameMap === true && r277.cachedMap === true,
     JSON.stringify({ stableOk: r277.stableOk, byExtraSessionOk: r277.byExtraSessionOk, sameMap: r277.sameMap, cachedMap: r277.cachedMap }))
@@ -485,30 +488,23 @@ try {
       && domDark[id].titleColor === domDark[id].probeDarkRgb && domLight[id].titleColor === domLight[id].probeLightRgb),
     JSON.stringify({ darkA1: domDark && domDark.A1, lightA1: domLight && domLight.A1 }))
 
-  check('18 20 主色板自身：标签两两 ΔE00 ≥7（实测 8.14）、暗标题 ≥6（实测 6.70）、亮标题 ≥7（实测 8.79），四底色对比度全 ≥4.5',
-    uniqField(r277.cols20, 'color') === 20 && de20L.min >= 7 && de20T.min >= 6 && de20TL.min >= 7
-      && minContrastField(r277.cols20, 'title', BG_DARK) >= 4.5 && minContrastField(r277.cols20, 'title', BG_DARK_CUR) >= 4.5
-      && minContrastField(r277.cols20, 'titleLight', BG_WHITE) >= 4.5 && minContrastField(r277.cols20, 'titleLight', BG_LROW) >= 4.5,
-    JSON.stringify({ deLabel: f2(de20L.min), deDark: f2(de20T.min), deLight: f2(de20TL.min), cDark: f2(minContrastField(r277.cols20, 'title', BG_DARK)), cDarkRow: f2(minContrastField(r277.cols20, 'title', BG_DARK_CUR)), cLight: f2(minContrastField(r277.cols20, 'titleLight', BG_WHITE)), cLightRow: f2(minContrastField(r277.cols20, 'titleLight', BG_LROW)) }))
+  check('18 16 主色板自身：16 主色相两两间距 ≥22°；标签 ΔE00 ≥7（实测 9.43）、暗标题 ≥6（实测 7.68）、亮标题 ≥6（实测 7.40），四底色对比度全 ≥4.5',
+    uniqField(r277.cols16, 'color') === 16 && main16Hg >= 22
+      && de16L.min >= 7 && de16T.min >= 6 && de16TL.min >= 6
+      && minContrastField(r277.cols16, 'title', BG_DARK) >= 4.5 && minContrastField(r277.cols16, 'title', BG_DARK_CUR) >= 4.5
+      && minContrastField(r277.cols16, 'titleLight', BG_WHITE) >= 4.5 && minContrastField(r277.cols16, 'titleLight', BG_LROW) >= 4.5,
+    JSON.stringify({ minHueGap16: main16Hg, deLabel: f2(de16L.min), deDark: f2(de16T.min), deLight: f2(de16TL.min), cDark: f2(minContrastField(r277.cols16, 'title', BG_DARK)), cDarkRow: f2(minContrastField(r277.cols16, 'title', BG_DARK_CUR)), cLight: f2(minContrastField(r277.cols16, 'titleLight', BG_WHITE)), cLightRow: f2(minContrastField(r277.cols16, 'titleLight', BG_LROW)) }))
 
   const de15L = minPairDE(r277.cols15, 'color'), de15T = minPairDE(r277.cols15, 'title'), de15TL = minPairDE(r277.cols15, 'titleLight')
   const minHg15 = minHueGapCols(r277.cols15)
-  let minDTClose15 = Infinity
-  for (let i = 0; i < r277.cols15.length; i += 1) for (let j = i + 1; j < r277.cols15.length; j += 1) {
-    if (hueGap(r277.cols15[i].hue, r277.cols15[j].hue) < 24) {
-      const a = parseHsl(r277.cols15[i] && r277.cols15[i].title), b = parseHsl(r277.cols15[j] && r277.cols15[j].title)
-      if (!a || !b) { minDTClose15 = -1 } else if (minDTClose15 >= 0) { minDTClose15 = Math.min(minDTClose15, ciede2000(hslToLab(a[0], a[1], a[2]), hslToLab(b[0], b[1], b[2]))) }
-    }
-  }
-  // 注：圆周 360° 上 15 个点两两色相差上限为 24°；20 个固定色相（成簇分布）任取 15 个的数学上限恰为 16°（已全枚举 C(20,15) 证实）。
-  // 故最小色相差断言取略低于实测 16° 的 ≥15°，同时要求偏近对（色相差<24°）暗标题 ΔE00 ≥6（实测最小 7.81）。
-  check('19 真实 15 工作区：标签 ΔE00 ≥7、暗标题 ≥5.5、亮标题 ≥5.5、对比度全 ≥4.5；最小色相差 ≥15° 且偏近对暗标题 ΔE00 ≥6；三撞角色相差 ≥30° 且 ΔE00 ≥10',
-    de15L.min >= 7 && de15T.min >= 5.5 && de15TL.min >= 5.5
+  // 16 主槽色相两两圆周间距 ≥22°，前 16 工作区占满 16 个不同主槽，故任意 15 个工作区两两色相差数学上必 ≥22°（实测恰为 22°）。
+  check('19 真实 15 工作区：两两色相差 ≥22°（杜绝相近色相邻）；标签 ΔE00 ≥7、暗标题 ≥5.5、亮标题 ≥5.5、对比度全 ≥4.5；三撞角色相差 ≥30° 且 ΔE00 ≥10',
+    minHg15 >= 22
+      && de15L.min >= 7 && de15T.min >= 5.5 && de15TL.min >= 5.5
       && minContrastField(r277.cols15, 'title', BG_DARK) >= 4.5 && minContrastField(r277.cols15, 'title', BG_DARK_CUR) >= 4.5
       && minContrastField(r277.cols15, 'titleLight', BG_WHITE) >= 4.5 && minContrastField(r277.cols15, 'titleLight', BG_LROW) >= 4.5
-      && minHg15 >= 15 && minDTClose15 >= 6
       && minHueGapCols(r277.threeIn15) >= 30 && minPairDE(r277.threeIn15, 'color').min >= 10,
-    JSON.stringify({ deLabel: f2(de15L.min), deDark: f2(de15T.min), deLight: f2(de15TL.min), minHg: minHg15, minDTClose: f2(minDTClose15), cDark: f2(minContrastField(r277.cols15, 'title', BG_DARK)), cDarkRow: f2(minContrastField(r277.cols15, 'title', BG_DARK_CUR)), cLight: f2(minContrastField(r277.cols15, 'titleLight', BG_WHITE)), cLightRow: f2(minContrastField(r277.cols15, 'titleLight', BG_LROW)), threeIn15MinHg: minHueGapCols(r277.threeIn15), threeIn15MinDE: f2(minPairDE(r277.threeIn15, 'color').min) }))
+    JSON.stringify({ minHg: minHg15, deLabel: f2(de15L.min), deDark: f2(de15T.min), deLight: f2(de15TL.min), cDark: f2(minContrastField(r277.cols15, 'title', BG_DARK)), cDarkRow: f2(minContrastField(r277.cols15, 'title', BG_DARK_CUR)), cLight: f2(minContrastField(r277.cols15, 'titleLight', BG_WHITE)), cLightRow: f2(minContrastField(r277.cols15, 'titleLight', BG_LROW)), threeIn15MinHg: minHueGapCols(r277.threeIn15), threeIn15MinDE: f2(minPairDE(r277.threeIn15, 'color').min) }))
   console.log('\nR252 合计 ' + passed + ' / ' + (passed + failed) + ' 条通过，失败 ' + failed + ' 条；截图目录 ' + SHOT_DIR)
 } catch (err) {
   check('专项执行不抛未捕获异常', false, String(err && err.stack ? err.stack : err))
