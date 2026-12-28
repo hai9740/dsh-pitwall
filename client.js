@@ -1540,9 +1540,68 @@ html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitw
       }
       return null
     }
-    // R252：窄版工作区染色。360 色相 × 3 明度档 = 1080 种稳定颜色，按 workspaceId 哈希；
-    // 同一工作区的 A/B 行与标签同色；不同工作区尽量错开，不依赖列表顺序/改名（只认 id，id 缺失才回退 path/title）。
-    function workspaceColorOf(snapshot, sessionId, cwd) {
+    // R252/V2：窄版工作区染色。旧版 hue=h%360 无避让，实测「车辆管理工作」321° 与「甘韵明」321° 完全同色、
+    // 「dsh-magpie-monitor」323° 只差 2°。现在按 workspaceId 稳定哈希 + 最小色相间距避让：
+    // 先把当前快照的所有工作区 key 排序（与条目/会话顺序、改名无关），再落到 24 个 15° 槽位
+    // （基础色相=旧哈希色相向下取整到 15°，尽量沿用旧色）；槽位被占用就线性探测下一个空槽。
+    // 24 槽用满后逐级细分 48/96/… 槽（仍保证当前级最小间距），不会出现同色或肉眼难分的近似色。
+    const WS_COLOR_BASE_SLOTS = 24
+    const WS_COLOR_BASE_STEP = 15
+    const WS_COLOR_MAX_LEVEL = 10
+    function workspaceColorKeyOf(item) {
+      return typeof item.workspaceId === 'string' && item.workspaceId !== '' ? item.workspaceId
+        : (typeof item.path === 'string' && normWorkspacePath(item.path) !== '' ? normWorkspacePath(item.path)
+          : (typeof item.title === 'string' ? item.title.trim() : ''))
+    }
+    function workspaceColorHash(rawKey) {
+      let h = 2166136261
+      for (let i = 0; i < rawKey.length; i += 1) { h ^= rawKey.charCodeAt(i); h = Math.imul(h, 16777619) }
+      h = h >>> 0
+      h ^= h >>> 16; h = Math.imul(h, 0x7feb352d)
+      h ^= h >>> 15; h = Math.imul(h, 0x846ca68b)
+      h ^= h >>> 16; h = h >>> 0
+      return h
+    }
+    const WS_COLOR_MAP_CACHE = new WeakMap()
+    // 一次算出当前快照的 workspaceId → 颜色映射；Board 每帧取同一份（按快照对象缓存），所有行/标签/标题同源。
+    function workspaceColorMapOf(snapshot) {
+      if (snapshot === null || snapshot === undefined || typeof snapshot !== 'object') return new Map()
+      const cached = WS_COLOR_MAP_CACHE.get(snapshot)
+      if (cached !== undefined) return cached
+      const items = Array.isArray(snapshot.items) ? snapshot.items : []
+      const keys = []
+      const seen = new Set()
+      for (let i = 0; i < items.length; i += 1) { const it = items[i]
+        if (it === null || it === undefined || typeof it !== 'object' || typeof it.workspaceId !== 'string') continue
+        const key = workspaceColorKeyOf(it)
+        if (key !== '' && !seen.has(key)) { seen.add(key); keys.push(key) }
+      }
+      keys.sort()
+      const usedHues = new Set()
+      const map = new Map()
+      for (let i = 0; i < keys.length; i += 1) { const key = keys[i]
+        const h = workspaceColorHash(key)
+        const base = Math.floor((h % 360) / WS_COLOR_BASE_STEP)
+        let hue = -1
+        for (let level = 0; level <= WS_COLOR_MAX_LEVEL && hue < 0; level += 1) {
+          const count = WS_COLOR_BASE_SLOTS << level
+          const step = 360 / count
+          const sub = level === 0 ? 0 : ((h >>> (12 + level)) & ((1 << level) - 1))
+          const start = ((base << level) + sub) % count
+          for (let k = 0; k < count; k += 1) { const cand = ((start + k) % count) * step
+            if (!usedHues.has(cand)) { hue = cand; usedHues.add(hue); break }
+          }
+        }
+        if (hue < 0) hue = h % 360
+        const tone = (h >>> 16) % 3
+        const sat = tone === 0 ? 82 : tone === 1 ? 72 : 64
+        const light = tone === 0 ? 54 : tone === 1 ? 60 : 66
+        map.set(key, { key, hue, tone, color: 'hsl(' + hue + ' ' + sat + '% ' + light + '%)' })
+      }
+      WS_COLOR_MAP_CACHE.set(snapshot, map)
+      return map
+    }
+    function workspaceColorOf(snapshot, sessionId, cwd, colorMap) {
       if (snapshot === null || snapshot === undefined || typeof snapshot !== 'object') return null
       const items = Array.isArray(snapshot.items) ? snapshot.items : []
       const rows = items.filter((it) => it !== null && it !== undefined && typeof it === 'object' && typeof it.workspaceId === 'string')
@@ -1562,21 +1621,10 @@ html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitw
         if (best >= 0) item = rows[best]
       }
       if (item === null) return null
-      const rawKey = typeof item.workspaceId === 'string' && item.workspaceId !== '' ? item.workspaceId
-        : (typeof item.path === 'string' && normWorkspacePath(item.path) !== '' ? normWorkspacePath(item.path)
-          : (typeof item.title === 'string' ? item.title.trim() : ''))
+      const rawKey = workspaceColorKeyOf(item)
       if (rawKey === '') return null
-      let h = 2166136261
-      for (let i = 0; i < rawKey.length; i += 1) { h ^= rawKey.charCodeAt(i); h = Math.imul(h, 16777619) }
-      h = h >>> 0
-      h ^= h >>> 16; h = Math.imul(h, 0x7feb352d)
-      h ^= h >>> 15; h = Math.imul(h, 0x846ca68b)
-      h ^= h >>> 16; h = h >>> 0
-      const hue = h % 360
-      const tone = (h >>> 16) % 3
-      const sat = tone === 0 ? 82 : tone === 1 ? 72 : 64
-      const light = tone === 0 ? 54 : tone === 1 ? 60 : 66
-      return { key: rawKey, hue, tone, color: 'hsl(' + hue + ' ' + sat + '% ' + light + '%)' }
+      const map = colorMap !== undefined && colorMap !== null ? colorMap : workspaceColorMapOf(snapshot)
+      return map.get(rawKey) || null
     }
     function shortWorkspaceLabel(name) {
       if (typeof name !== 'string') return ''
@@ -2409,26 +2457,29 @@ const PROVIDER_NAME = { opencode: 'OpenCode', workbuddy: 'WorkBuddy', opendesign
         if (!childrenOf.has(pid)) childrenOf.set(pid, [])
         childrenOf.get(pid).push(cs)
       }
-      const kidFailedOf = (kidId) => { const st = stateMap !== null && stateMap !== undefined ? stateMap.get(kidId) : undefined
+      // R277：子会话 running 时不得因旧 completionFailed（上一轮失败未读的历史标记）/state.failed 记成「败」；
+      // R278：kidFailedOf 不再参与父行相位汇总，只用于父行 subCounts 的「x 败」计数。
+      const kidFailedOf = (kidId) => { const kst = statusOf(statusMap, kidId)
+        if (kst !== undefined && kst !== null && kst.running === true) return false
+        const st = stateMap !== null && stateMap !== undefined ? stateMap.get(kidId) : undefined
         if (st !== undefined && st !== null && st.failed === true) return true
-        const kst = statusOf(statusMap, kidId)
         return kst !== undefined && kst !== null && kst.completionFailed === true
       }
+      // R278：父行的「失败」只按父会话自身判断（ownPhase 来自 phaseOf：自身 state.failed / status.completionFailed）。
+      // 子会话只贡献 wait 与 run，子失败不再上浮成父行 fail——官方默认列表只列主会话、点开父会话只清父自己的
+      // completionFailed，子会话的 completionFailed 永远读不掉，上浮会让父行一直挂「失败」。
+      // 子失败仍体现在子会话自己的行（展开可见）与父行 subCounts「x 败」里。
       const effectivePhaseOf = (pid, ownPhase) => { const kids = childrenOf.get(pid)
         let kw = false
-        let kf = false
         let kr = false
         if (kids !== undefined && kids !== null) { for (let ki = 0; ki < kids.length; ki += 1) { const ks = statusOf(statusMap, kids[ki].id)
             const kidWait = ks !== undefined && ks !== null
               && ks.pendingInteraction !== undefined && ks.pendingInteraction !== null
             if (kidWait) { kw = true; continue }
-            if (kidFailedOf(kids[ki].id)) { kf = true; continue }
-            if (ks === undefined || ks === null) continue
-            if (ks.running === true) kr = true
+            if (ks !== undefined && ks !== null && ks.running === true) kr = true
           }
         }
         if (ownPhase === 'wait' || kw) return 'wait'
-        if (ownPhase === 'fail' || kf) return 'fail'
         if (ownPhase === 'run' || kr) return 'run'
         return ownPhase
       }
@@ -2527,8 +2578,8 @@ const PROVIDER_NAME = { opencode: 'OpenCode', workbuddy: 'WorkBuddy', opendesign
               for (let k = 0; k < kids.length; k += 1) { const ks = statusOf(statusMap, kids[k].id)
                 const pending = ks !== undefined && ks !== null && ks.pendingInteraction !== undefined && ks.pendingInteraction !== null
                 if (pending) waiting += 1
-                else if (kidFailedOf(kids[k].id)) failed += 1
                 else if (ks !== undefined && ks !== null && ks.running === true) running += 1
+                else if (kidFailedOf(kids[k].id)) failed += 1
                 else if (ks !== undefined && ks !== null) done += 1
                 else unknown += 1
                 if (pending) { const kAt = typeof kids[k].updatedAt === 'number' ? kids[k].updatedAt : 0
@@ -3371,7 +3422,7 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
       const wsName = isB ? null : workspaceNameOf(props.workspaceSnapshot, row.id, row.cwd)
       const wsShort = wsName === null ? '' : shortWorkspaceLabel(wsName)
       // R252/V1a：A/B 行都按工作区着色标题（--ws-color 只留给微标等装饰）；不再染行背景/左边框。查不到工作区的行保持原样。
-      const wsColor = workspaceColorOf(props.workspaceSnapshot, row.id, row.cwd)
+      const wsColor = workspaceColorOf(props.workspaceSnapshot, row.id, row.cwd, props.workspaceColorMap)
       const wsAccent = wsColor !== null ? wsColor.color : 'var(--dsw-alias-brand-primary,#1476ff)'
       const label = [row.title, remindTitle, prov !== null ? prov.name : '', baseTag,
         row.periodTag !== null && row.periodTag !== undefined ? periodName(row.periodTag, t) : '',
@@ -3486,6 +3537,8 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
       const curSummary = currentId !== undefined && currentId !== null && list !== null && list !== undefined && list.byId ? list.byId[currentId] : undefined
       const workspaceScope = workspaceScopeOf(workspaceSnapshot, currentId,
         curSummary !== undefined && curSummary !== null ? curSummary.cwd : undefined, props.workspaceEnvironments)
+      // R277：按当前快照的工作区集合生成一次 id→颜色映射（快照不变则缓存命中），所有行/标签/标题共用这一份。
+      const workspaceColors = workspaceColorMapOf(workspaceSnapshot)
 
       const [rightbarLeft, setRightbarLeft] = React.useState(() => measureRightbarLeft())
       const __pitwallHarness = typeof window !== 'undefined' && !window.__PITWALL_NO_COLLAPSE
@@ -4141,12 +4194,11 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
       // K3：ack 清理看「未过滤的全量相位表」，不看被 filter/search/showAll/hidden/折叠/limit 截过的 allRows。
       // 否则点开→相位一变、行从 allRows 消失→旧 ack 残留→下次同类事件被吞。过滤只是暂时移出视野：
       // 相位没变就保留 ack（不误清刚点过的确认），相位变了/会话不在了即使不在 allRows 也清。
-      // 口径与 buildRows 的 effectivePhaseOf 一致：自相位 + 子会话聚合优先级 wait > fail > run。
+      // 口径与 buildRows 的 effectivePhaseOf 一致：自相位 + 子会话只贡献 wait / run（R278：子失败不上浮）。
       const livePhaseById = (() => {
         const allIds = list !== null && list !== undefined && Array.isArray(list.ids) ? list.ids : []
         const byId = list !== null && list !== undefined && list.byId ? list.byId : {}
         const kidsWait = new Set()
-        const kidsFail = new Set()
         const kidsRun = new Set()
         for (let i = 0; i < allIds.length; i += 1) { const s = byId[allIds[i]]
           if (s === null || s === undefined || s.origin !== 'subagent') continue
@@ -4154,9 +4206,6 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
           if (pid === '') continue
           const kst = statusOf(statusMap, s.id)
           if (kst !== undefined && kst !== null && kst.pendingInteraction !== undefined && kst.pendingInteraction !== null) { kidsWait.add(pid); continue }
-          const ks = stateMap !== null && stateMap !== undefined ? stateMap.get(s.id) : undefined
-          const kf = (ks !== undefined && ks !== null && ks.failed === true) || (kst !== undefined && kst !== null && kst.completionFailed === true)
-          if (kf) { kidsFail.add(pid); continue }
           if (kst !== undefined && kst !== null && kst.running === true) kidsRun.add(pid)
         }
         const phases = new Map()
@@ -4166,7 +4215,6 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
           const sm = stateMap !== null && stateMap !== undefined ? stateMap.get(s.id) : undefined
           let ph = phaseOf(s, st, sm)
           if (ph === 'wait' || kidsWait.has(s.id)) ph = 'wait'
-          else if (ph === 'fail' || kidsFail.has(s.id)) ph = 'fail'
           else if (ph === 'run' || kidsRun.has(s.id)) ph = 'run'
           phases.set(s.id, ph)
         }
@@ -6245,7 +6293,7 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
                             if (ids.length === 0) return
                             markSessions(ids, false).then((ok) => { if (ok === true) armUndo({ kind: 'ack', count: ids.length, restore: () => { markSessions(ids, true) } }) })
                           } }, t('ackAllDone'))
-                      : h(mode === 'compact' ? CompactRow : Row, { key: item.row.id, bootIndex: index, row: Object.assign({}, item.row, { hlKey: search }), narrow: mode !== 'rail', compactW: mode === 'compact', compactRow: item.compactRow === true, workspaceSnapshot, t, iconStyle: iconStyle, iconLoop: iconLoopIds.has(item.row.id), beam: skin !== 'none' && fx !== 'off' && beamIds.has(item.row.id), unread: skin !== 'none' && fx !== 'off' && unreadIds.has(item.row.id), loopFx: loopIds.has(item.row.id), whaleState: whaleStateIds.has(item.row.id), remind: alertKindById.get(item.row.id), remindPulse: alertPulseIds.has(item.row.id), avatar: skin !== 'none' && avatarIds.has(item.row.id), flip: skin !== 'none' && fx === 'full', fx: fx, loading: !tokenReady, onOpen: openRow, onFocus: (id) => setFocusId(id), onMenu: onRowMenu, kidsOpen: openKids[item.row.id] === true, onToggleKids: mode === 'rail' ? null : toggleKids, tabIndex: focusIndex < 0
+                      : h(mode === 'compact' ? CompactRow : Row, { key: item.row.id, bootIndex: index, row: Object.assign({}, item.row, { hlKey: search }), narrow: mode !== 'rail', compactW: mode === 'compact', compactRow: item.compactRow === true, workspaceSnapshot, workspaceColorMap: workspaceColors, t, iconStyle: iconStyle, iconLoop: iconLoopIds.has(item.row.id), beam: skin !== 'none' && fx !== 'off' && beamIds.has(item.row.id), unread: skin !== 'none' && fx !== 'off' && unreadIds.has(item.row.id), loopFx: loopIds.has(item.row.id), whaleState: whaleStateIds.has(item.row.id), remind: alertKindById.get(item.row.id), remindPulse: alertPulseIds.has(item.row.id), avatar: skin !== 'none' && avatarIds.has(item.row.id), flip: skin !== 'none' && fx === 'full', fx: fx, loading: !tokenReady, onOpen: openRow, onFocus: (id) => setFocusId(id), onMenu: onRowMenu, kidsOpen: openKids[item.row.id] === true, onToggleKids: mode === 'rail' ? null : toggleKids, tabIndex: focusIndex < 0
                       ? (item.row.id === ((grouped.find((x) => x.kind === 'row') || {}).row || {}).id ? 0 : -1)
                       : (item.row.id === focusId ? 0 : -1), registerRow: (id, el) => { if (el === null || el === undefined) rowEls.current.delete(id)
                       else rowEls.current.set(id, el)
@@ -6576,7 +6624,7 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
         return fallback[key] !== undefined ? fallback[key] : key
       }
     }
-    return { inject: ['slots', 'locale', 'sessions', 'uiSession', 'uiSession:sessionStatus'], __test: { shouldCompactRow, computeSidebarRight, cardWidthOf, PHASE_ORDER, makeLocalizer, DICT, waitLabel, firstTokenLabel, shouldRetryPrimary, ROUTE_RETRY_MS, buildRows, modeOf, COMPACT_W, COMPACT_ROWS, compactRowLimit, groupRows, activityOf, verdictOf, ctxRatio, readHidden, writeHidden, copyText, csvEscape, HIDDEN_KEY, Row, writeRouteUrl, postJson, getJson, sameIdSet, sameStateMap, ACTIVE_ARCHIVED, ARCHIVE_AVAILABLE, runSpeedLevel, speedRateOf, readStatePayload, SPEED_BOUNDS, SPEED_MULT, tokenTip, makeLocalizer, READING_RESERVE, migrateScopeDefaultV2, SCOPE_KEY, SCOPE_DEFAULT_V2_KEY, compactTierRows, sortCompactUrgent, readReadingReady, isCornerKey, normCorner, cornerSideOf, cornerPosOf, readDock, writeDock, normWorkspacePath, pathInsideWorkspace, sameWorkspaces, sameBoardList, sameBoardListStrict, sameBoardListNarrow, workspaceScopeOf, workspaceNameOf, workspaceColorOf, shortWorkspaceLabel, inWorkspaceScope, cornerRightLine, rightPanelLeftOf, PENDING_DONE_KEY, ALERT_ACK_KEY, PENDING_DONE_MAX, ALERT_ACK_MAX, readPendingDone, writePendingDone, readAlertAcks, writeAlertAcks, readIconStyle, writeIconStyle, ICON_STYLE_KEY, ICON_STYLE_LIST, iconRunCycleMs, iconRunBoost, ICON_LOOP_LIMIT, ICON_RUN_STOPS, ICON_RUN_DEFAULT_MS },
+    return { inject: ['slots', 'locale', 'sessions', 'uiSession', 'uiSession:sessionStatus'], __test: { shouldCompactRow, computeSidebarRight, cardWidthOf, PHASE_ORDER, makeLocalizer, DICT, waitLabel, firstTokenLabel, shouldRetryPrimary, ROUTE_RETRY_MS, buildRows, modeOf, COMPACT_W, COMPACT_ROWS, compactRowLimit, groupRows, activityOf, verdictOf, ctxRatio, readHidden, writeHidden, copyText, csvEscape, HIDDEN_KEY, Row, writeRouteUrl, postJson, getJson, sameIdSet, sameStateMap, ACTIVE_ARCHIVED, ARCHIVE_AVAILABLE, runSpeedLevel, speedRateOf, readStatePayload, SPEED_BOUNDS, SPEED_MULT, tokenTip, makeLocalizer, READING_RESERVE, migrateScopeDefaultV2, SCOPE_KEY, SCOPE_DEFAULT_V2_KEY, compactTierRows, sortCompactUrgent, readReadingReady, isCornerKey, normCorner, cornerSideOf, cornerPosOf, readDock, writeDock, normWorkspacePath, pathInsideWorkspace, sameWorkspaces, sameBoardList, sameBoardListStrict, sameBoardListNarrow, workspaceScopeOf, workspaceNameOf, workspaceColorOf, workspaceColorMapOf, shortWorkspaceLabel, inWorkspaceScope, cornerRightLine, rightPanelLeftOf, PENDING_DONE_KEY, ALERT_ACK_KEY, PENDING_DONE_MAX, ALERT_ACK_MAX, readPendingDone, writePendingDone, readAlertAcks, writeAlertAcks, readIconStyle, writeIconStyle, ICON_STYLE_KEY, ICON_STYLE_LIST, iconRunCycleMs, iconRunBoost, ICON_LOOP_LIMIT, ICON_RUN_STOPS, ICON_RUN_DEFAULT_MS },
       apply(ctx) { let fallback = zh
         try { if (typeof navigator !== 'undefined' && typeof navigator.language === 'string'
             && !/^zh/i.test(navigator.language)) fallback = en

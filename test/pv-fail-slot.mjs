@@ -14,7 +14,7 @@
 //   有的话把**最后一条不是 fail 的**替换成它。顺序合规，且失败永远有位置。
 import { startServer, launch, openBoard } from './harness.mjs'
 
-const PORT = 8972
+const PORT = Number(process.env.PITWALL_PVFAIL_PORT || 8972)
 const mk = (o) => Object.assign({
   total: 400, failed: false, turnOpen: false, lastStepKind: '', step: null, tools: null,
   verify: null, events: null, git: null, cwd: 'D:/x', plan: false, goal: null,
@@ -27,11 +27,11 @@ const check = (name, ok, detail) => {
   console.log((ok ? '✓' : '✗') + ' ' + name + (detail ? ' — ' + detail : ''))
 }
 
-// 1 个孩子挂了 + 2 个孩子在等 + 1 个自己在等 → needCount = 4，而列表只有 3 格
+// R278：父行「失败」只看父会话自身 → 1 个自己挂了（BF）+ 2 个孩子在等 + 1 个自己在等 → needCount = 4，而列表只有 3 格
 const payload = {
   sessions: {
-    BF: mk(), W1: mk(), W2: mk(), W3: mk(),
-    kf: mk({ failed: true }), kw1: mk(), kw2: mk(),
+    BF: mk({ failed: true }), W1: mk(), W2: mk(), W3: mk(),
+    kf: mk(), kw1: mk(), kw2: mk(),
   },
 }
 const server = await startServer(PORT, payload)
@@ -48,7 +48,7 @@ const { ctx, page } = await openBoard({
       })) localStorage.setItem('dsh-pitwall:' + k, v)
       localStorage.setItem('dsh-pitwall:dock', JSON.stringify({ side: 'left', center: false, top: 8 }))
       const byId = {
-        BF: { id: 'BF', title: 'BF-孩子挂了', cwd: 'D:/x', updatedAt: n - 10000, blank: false, origin: 'user' },
+        BF: { id: 'BF', title: 'BF-自己挂了', cwd: 'D:/x', updatedAt: n - 10000, blank: false, origin: 'user' },
         W1: { id: 'W1', title: 'W1-自己在等', cwd: 'D:/x', updatedAt: n - 20000, blank: false, origin: 'user' },
         W2: { id: 'W2', title: 'W2-孩子在等', cwd: 'D:/x', updatedAt: n - 30000, blank: false, origin: 'user' },
         W3: { id: 'W3', title: 'W3-孩子在等', cwd: 'D:/x', updatedAt: n - 40000, blank: false, origin: 'user' },
@@ -90,8 +90,8 @@ console.log('')
 check('标题写的是「要你管的 4」',
   typeof r.cardText === 'string' && r.cardText.indexOf('要你管的 4') >= 0, String(r.cardText))
 
-// 核心：孩子挂了的那一行必须进得去（原来被 3 个 wait 挤掉）
-check('**孩子挂了的行进到了预览列表里**（原来被 wait 挤掉）',
+// 核心：失败（BF 自身失败）的那一行必须进得去（原来被 3 个 wait 挤掉）
+check('**失败行（BF 自身失败）进到了预览列表里**（原来被 wait 挤掉）',
   r.rows.some((x) => x && x.indexOf('BF') >= 0), JSON.stringify(r.rows))
 
 // 顺序合规：fail 仍然排在 wait 之后（smoke 那条断言守的就是这个）

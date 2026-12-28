@@ -1,18 +1,17 @@
-// 灰圆点回归：孩子挂了但 statusMap 里没有条目时，父行的圆点必须是玫红、不是灰的。
+// 灰圆点/相位同源回归（第 94 轮；R278 按新口径重写）
 //
-// 为什么单独一组（第 94 轮，可观测十审）：
-//   第 88 轮我把九处 data-* 从 row.phase 换成 eff（= groupPhase ?? phase），
-//   修好了「甲（孩子挂了）的圆点是灰的」。但可观测十审实测：
-//     「groupPhase 在 28 组 457 条里一次都没被断言过，也没有任何夹具造过
-//      『孩子挂了』的父行。你今天修对了，明天谁把 eff 改回 row.phase，套件照样全绿。」
-//   这组就是他留的探针（rev10-a-graydot.mjs），直接搬过来当回归。
+// R277/R278 口径：父行相位 = 自身相位 + 子会话只贡献 wait/run；子失败不再上浮成父行 fail，
+// 只在父行 subCounts「x 败」与自己展开的子会话行里体现。所以本组现在守三件事：
+//   A 父自身失败（state.failed）→ data-phase=fail / data-fail=1 / 圆点 data-fail=1 / 进「失败」组 / 能被「失败」筛选选中；
+//   B 子会话失败（statusMap 没有条目，或只有空条目 {}）→ 父行不 fail（idle），但 subCounts 仍显示「1 败」；
+//   C 孩子在等 / 在跑 → 父行 wait / run（eff 仍来自 groupPhase），与圆点属性同源。
 //
 // 只用宿主真的会发的字段：stateMap.failed（宿主 state），
 // statusMap 只有 {running, pendingInteraction, completionUnread} —— **没有 failed**。
-// 所以「孩子挂了」必须走 stateMap；夹具里 statusMap 故意不给 kF 条目。
+// 夹具里 kF 故意不给 status 条目，kF2 给空条目 {}。
 import { startServer, launch, openBoard } from './harness.mjs'
 
-const PORT = 8988
+const PORT = Number(process.env.PITWALL_GRAYDOT_PORT || 8988)
 const now = Date.now()
 
 // 宿主 payload：收拾会话 state（failed 只在这里）
@@ -158,18 +157,21 @@ function check(name, cond, detail) {
 
 const a = get('甲-孩子挂了')
 const b = get('乙-自己挂了')
-check('甲(孩子挂了) data-phase=fail', a && a.phase === 'fail', a ? 'data-phase=' + a.phase : '缺行')
-check('甲 data-fail=1', a && a.fail === '1', a ? 'data-fail=' + a.fail : '缺行')
-check('甲 圆点 data-fail=1', a && a.dotFail === '1', a ? 'dot data-fail=' + a.dotFail : '缺行')
-check('甲 圆点底色 = 乙 圆点底色', !!a && !!b && a.dotBg === b.dotBg, (a ? a.dotBg : '?') + ' vs ' + (b ? b.dotBg : '?'))
-check('甲 圆点不是灰的（≠ 戊纯空闲）', !!a && !!get('戊-纯空闲') && a.dotBg !== get('戊-纯空闲').dotBg, (a ? a.dotBg : '?') + ' vs ' + (get('戊-纯空闲') ? get('戊-纯空闲').dotBg : '?'))
-check('甲 状态带底色 = 乙 状态带底色', !!a && !!b && a.pwState === b.pwState, (a ? a.pwState : '?') + ' vs ' + (b ? b.pwState : '?'))
-check('甲 落在「失败」组里', !!a && /失败/.test(a.group), a ? a.group : '缺行')
-check('己(孩子挂了+status条目) data-fail=1', !!get('己-孩子挂了有status') && get('己-孩子挂了有status').fail === '1', get('己-孩子挂了有status') ? 'data-fail=' + get('己-孩子挂了有status').fail : '缺行')
-check('丙(孩子在等) data-phase=wait', !!get('丙-孩子在等') && get('丙-孩子在等').phase === 'wait', get('丙-孩子在等') ? get('丙-孩子在等').phase : '缺行')
-check('丁(孩子在跑) data-phase=run', !!get('丁-孩子在跑') && get('丁-孩子在跑').phase === 'run', get('丁-孩子在跑') ? get('丁-孩子在跑').phase : '缺行')
-check('副标题里甲有「1 败」', !!a && /1\s*败/.test(a.sub), a ? a.sub : '缺行')
-check('读屏串里甲说的是「失败」而不是「刚刚」', !!a && /失败/.test(a.label || ''), a ? a.label : '缺行')
+const f = get('己-孩子挂了有status')
+const idle = get('戊-纯空闲')
+const w = get('丙-孩子在等')
+const run = get('丁-孩子在跑')
+check('R278 甲(孩子挂了自己空闲) data-phase=idle、data-fail 为空（子失败不再上浮）', a && a.phase === 'idle' && a.fail === null, a ? 'data-phase=' + a.phase + ' data-fail=' + a.fail : '缺行')
+check('R278 甲 圆点 data-fail 为空（不再被标成玫红失败）', a && a.dotFail === null, a ? 'dot data-fail=' + a.dotFail : '缺行')
+check('R278 乙(自己挂了) 仍 fail：data-phase=fail、data-fail=1、圆点 data-fail=1', b && b.phase === 'fail' && b.fail === '1' && b.dotFail === '1', b ? 'phase=' + b.phase + ' fail=' + b.fail + ' dotFail=' + b.dotFail : '缺行')
+check('R278 乙 圆点不是灰的（≠ 戊纯空闲）', !!b && !!idle && b.dotBg !== idle.dotBg, (b ? b.dotBg : '?') + ' vs ' + (idle ? idle.dotBg : '?'))
+check('R278 乙 有状态带底色（--pw-state 非空）', !!b && b.pwState !== '', b ? b.pwState : '缺行')
+check('R278 甲 不在「失败」组里（落在非失败组）', !!a && !/失败/.test(a.group), a ? a.group : '缺行')
+check('R278 己(孩子挂了+status空条目) data-phase=idle、data-fail 为空（不上浮）', f && f.phase === 'idle' && f.fail === null, f ? 'data-phase=' + f.phase + ' data-fail=' + f.fail : '缺行')
+check('R278 丙(孩子在等) data-phase=wait、圆点 data-ping=1', w && w.phase === 'wait' && w.dotPing === '1', w ? 'phase=' + w.phase + ' ping=' + w.dotPing : '缺行')
+check('R278 丁(孩子在跑) data-phase=run、圆点 data-run=1', run && run.phase === 'run' && run.dotRun === '1', run ? 'phase=' + run.phase + ' run=' + run.dotRun : '缺行')
+check('R278 副标题里甲与己都仍有「1 败」（子失败仍进 subCounts）', !!a && /1\s*败/.test(a.sub) && !!f && /1\s*败/.test(f.sub), (a ? a.sub : '缺行') + ' || ' + (f ? f.sub : '缺行'))
+check('R278 读屏串里乙说的是「失败」、甲不再说「失败」', !!b && /失败/.test(b.label || '') && !!a && !/失败/.test(a.label || ''), (b ? b.label : '缺行') + ' || ' + (a ? a.label : '缺行'))
 
 console.log('')
 for (const s of ok) console.log('  ✓ ' + s)
@@ -197,8 +199,13 @@ if (clicked.ok) {
   })
   console.log('')
   console.log('点「失败」后剩下的行：' + JSON.stringify(after))
-  const hit = Array.isArray(after) && after.indexOf('甲-孩子挂了') >= 0
-  console.log(hit ? '  ✓ 甲（孩子挂了）能被「失败」筛出来' : '  ✗ 甲筛不出来 —— chip 说失败，点进去没有它')
+  const hitB = Array.isArray(after) && after.indexOf('乙-自己挂了') >= 0
+  const hitA = Array.isArray(after) && after.indexOf('甲-孩子挂了') >= 0
+  if (hitB && !hitA) {
+    ok.push('R278 点「失败」筛出父自身失败的乙，不含子失败的甲')
+  } else {
+    fails.push('R278 点「失败」应筛出乙且不含甲 | after=' + JSON.stringify(after))
+  }
 }
 
 await ctx.close()

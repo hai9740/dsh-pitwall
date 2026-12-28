@@ -158,11 +158,14 @@ try {
   const b2 = byRow.B2
   const orphan = byRow.ORPHAN
 
-  check('1 源码：1080 色盘（360 色相 × 3 明度档）按 workspaceId 哈希，workspaceColorOf 已导出',
-    SRC.includes('function workspaceColorOf(') && SRC.includes('hue = h % 360') && SRC.includes('tone = (h >>> 16) % 3')
-      && SRC.includes('workspaceNameOf, workspaceColorOf, shortWorkspaceLabel')
+  // R277：旧口径是 360 色相直接取模、无避让（两工作区可同色）→ 改为 24 槽 × 15° 稳定映射 + 线性探测避让 + 用满后逐级细分。
+  check('1 源码：24 槽 × 15° 最小间距避让色盘（workspaceId 稳定哈希 + 排序分配 + 逐级扩展），workspaceColorOf/Map 已导出',
+    SRC.includes('function workspaceColorOf(') && SRC.includes('function workspaceColorMapOf(')
+      && SRC.includes('WS_COLOR_BASE_SLOTS = 24') && SRC.includes('WS_COLOR_BASE_STEP = 15')
+      && SRC.includes('WS_COLOR_MAX_LEVEL = 10') && SRC.includes('keys.sort()')
+      && SRC.includes('workspaceNameOf, workspaceColorOf, workspaceColorMapOf, shortWorkspaceLabel')
       && SRC.includes('Math.imul(h, 0x7feb352d)') && SRC.includes('Math.imul(h, 0x846ca68b)'),
-    'workspaceColorOf + 360 hue + 3 tone')
+    'workspaceColorOf + 24 slots × 15° + 排序避让 + 逐级扩展')
   check('2 夹具：compact 模式，A1/A2/ORPHAN 在 A 层、B1/B2 在 B 层',
     s.mode === 'compact' && a1 && a2 && b1 && b2 && orphan && b1.compact === '1' && b2.compact === '1' && a1.compact !== '1',
     JSON.stringify({ ids: s.rows.map((r) => r.id), compact: s.rows.map((r) => r.compact) }))
@@ -244,6 +247,87 @@ try {
     s.rules > 0 && s.rules < 1000 && workspaceRequests.length === 0,
     JSON.stringify({ rules: s.rules, workspaceRequests }))
   check('12 全程 0 pageerror、0 hooks 报错', pageErrors.length === 0 && hooksErrors.length === 0, JSON.stringify({ pageErrors, hooksErrors }))
+
+  // ── R277：撞色回归（旧算法 321° / 323° / 321°，三工作区里两个完全同色、第三个只差 2°）──
+  const r277 = await page.evaluate(() => {
+    const T = window.__spec.factory((n) => (n === 'react' ? React : undefined)).__test
+    const gap = (a, b) => { const d = Math.abs(a - b) % 360; return Math.min(d, 360 - d) }
+    const minGap = (hues) => { let m = 360
+      for (let i = 0; i < hues.length; i += 1) for (let j = i + 1; j < hues.length; j += 1) m = Math.min(m, gap(hues[i], hues[j]))
+      return m
+    }
+    const mk = (ids) => ({ items: ids.map((id, i) => ({ workspaceId: id, defaultEnvironmentId: 'e', path: 'D:/r277/w' + i, title: '工作区' + i, sessionIds: ['S' + id], createdAt: '', updatedAt: '' })), archivedSessionIds: [], pinnedSessionIds: [], state: 'idle', phase: 'ready', error: null })
+    const oldHue = (key) => { let h = 2166136261
+      for (let i = 0; i < key.length; i += 1) { h ^= key.charCodeAt(i); h = Math.imul(h, 16777619) }
+      h = h >>> 0
+      h ^= h >>> 16; h = Math.imul(h, 0x7feb352d)
+      h ^= h >>> 15; h = Math.imul(h, 0x846ca68b)
+      h ^= h >>> 16
+      return (h >>> 0) % 360
+    }
+    // 真实撞色三 id：车辆管理工作 / dsh-magpie-monitor / 甘韵明；快照条目顺序故意打乱
+    const realIds = ['7488a3cc-07c0-4cee-85cd-284456ab7ac9', '984153aa-45cb-4867-85fd-084ed7e0fdee', 'd2ff2908-6d93-4e1a-a6fc-ab84c1d9f3e2']
+    const realOrder = [realIds[1], realIds[2], realIds[0]]
+    const realSnap = mk(realOrder)
+    const realCols = realIds.map((id) => T.workspaceColorOf(realSnap, 'S' + id, ''))
+    const realHues = realCols.map((c) => c && c.hue)
+    const oldHues = realIds.map(oldHue)
+    // 24 个 → 24 色互不相同、最小间距 15°；25 个 → 自动扩到 7.5° 网格
+    const ids24 = []; for (let i = 0; i < 25; i += 1) ids24.push('r277-id-' + i)
+    const snap24 = mk(ids24.slice(0, 24)); const snap25 = mk(ids24)
+    const hues24 = ids24.slice(0, 24).map((id) => { const c = T.workspaceColorOf(snap24, 'S' + id, ''); return c && c.hue })
+    const hues25 = ids24.map((id) => { const c = T.workspaceColorOf(snap25, 'S' + id, ''); return c && c.hue })
+    // 48 个 → 用满 24 槽后扩到 7.5° 网格，48 色仍互不相同
+    const ids48 = []; for (let i = 0; i < 48; i += 1) ids48.push('r277-q-' + i)
+    const snap48 = mk(ids48)
+    const hues48 = ids48.map((id) => { const c = T.workspaceColorOf(snap48, 'S' + id, ''); return c && c.hue })
+    // 稳定性：同一组 8 个 id，改标题、改时间、打乱条目顺序与 sessionIds 顺序 → 每个 id 颜色不变
+    const stableIds = []; for (let i = 0; i < 8; i += 1) stableIds.push('r277-s-' + i)
+    const baseSnap = mk(stableIds)
+    const baseCols = {}; for (const id of stableIds) baseCols[id] = T.workspaceColorOf(baseSnap, 'S' + id, '').color
+    const shuffled = { items: stableIds.slice().reverse().map((id, i) => ({ workspaceId: id, defaultEnvironmentId: 'e2', path: 'D:/r277/moved/' + i, title: '改过名的' + id, sessionIds: ['S' + id + '-extra', 'S' + id], createdAt: 'changed', updatedAt: 'changed' })), archivedSessionIds: [], pinnedSessionIds: [], state: 'idle', phase: 'ready', error: null }
+    const shuffledCols = {}; for (const id of stableIds) shuffledCols[id] = T.workspaceColorOf(shuffled, 'S' + id, '').color
+    const sameMap = (() => { if (typeof T.workspaceColorMapOf !== 'function') return false
+      const m = T.workspaceColorMapOf(shuffled)
+      if (typeof m === 'undefined' || m === null || typeof m.get !== 'function') return false
+      let ok = true
+      for (const id of stableIds) { const hit = m.get(id); if (!hit || hit.color !== T.workspaceColorOf(shuffled, 'S' + id, '').color) ok = false }
+      return ok
+    })()
+    // 同一快照返回同一份映射（Board 每帧共用一份）
+    const cachedMap = typeof T.workspaceColorMapOf === 'function' && T.workspaceColorMapOf(baseSnap) === T.workspaceColorMapOf(baseSnap)
+    return { realHues, realColors: realCols.map((c) => c && c.color), oldHues, realGap: minGap(realHues),
+      hues24, gap24: minGap(hues24), uniq24: new Set(hues24).size,
+      hues25, gap25: minGap(hues25), uniq25: new Set(hues25).size,
+      hues48, gap48: minGap(hues48), uniq48: new Set(hues48).size,
+      stableOk: stableIds.every((id) => shuffledCols[id] === baseCols[id]), sameMap, cachedMap }
+  })
+  check('13 真实撞色三工作区（乱序快照）：旧算法 hue 321/323/321 间距 0 → 新映射 3 色互不相同、两两色相圆周间距 ≥15°',
+    r277.oldHues.join(',') === '321,323,321' && r277.realGap >= 15 && new Set(r277.realHues).size === 3,
+    JSON.stringify({ oldHues: r277.oldHues, newHues: r277.realHues, colors: r277.realColors, minGap: r277.realGap }))
+  check('14 24 个工作区：24 色互不相同、最小间距 15°；第 25 个自动扩到 7.5° 网格，25 色仍互不相同',
+    r277.uniq24 === 24 && r277.gap24 >= 15 && r277.uniq25 === 25 && r277.gap25 >= 7.5,
+    JSON.stringify({ uniq24: r277.uniq24, gap24: r277.gap24, uniq25: r277.uniq25, gap25: r277.gap25 }))
+  check('15 48 个工作区：24 槽用满后逐级扩展，48 色互不相同、最小间距 7.5°',
+    r277.uniq48 === 48 && r277.gap48 >= 7.5,
+    JSON.stringify({ uniq48: r277.uniq48, gap48: r277.gap48 }))
+  check('16 稳定性：改标题/改时间/打乱条目与 sessionIds 顺序后同一 id 颜色不变；Map 与 ColorOf 同源且快照映射有缓存',
+    r277.stableOk === true && r277.sameMap === true && r277.cachedMap === true,
+    JSON.stringify({ stableOk: r277.stableOk, sameMap: r277.sameMap, cachedMap: r277.cachedMap }))
+  const domSource = await page.evaluate((snap) => {
+    const T = window.__spec.factory((n) => (n === 'react' ? React : undefined)).__test
+    if (typeof T.workspaceColorMapOf !== 'function') return null
+    const m = T.workspaceColorMapOf(snap)
+    const get = (rowId, key) => { const el = document.querySelector('.dsh-pitwall-row[data-rowid="' + rowId + '"]')
+      return el ? { color: el.style.getPropertyValue('--ws-color').trim(), title: el.style.getPropertyValue('--ws-title').trim(), key, expect: m.get(key) } : null
+    }
+    return { A1: get('A1', 'w1'), B1: get('B1', 'w1'), A2: get('A2', 'w2'), B2: get('B2', 'w2') }
+  }, SNAP)
+  check('17 DOM 同源：A1/B1、A2/B2 的 --ws-color 与 --ws-title 都来自同一份 workspaceId→颜色映射（标题 hsl(hue 70% 80%)）',
+    domSource !== null && ['A1', 'B1', 'A2', 'B2'].every((id) => domSource[id] && domSource[id].expect
+      && domSource[id].color === domSource[id].expect.color
+      && domSource[id].title === 'hsl(' + domSource[id].expect.hue + ' 70% 80%)'),
+    JSON.stringify(domSource))
   console.log('\nR252 合计 ' + passed + ' / ' + (passed + failed) + ' 条通过，失败 ' + failed + ' 条；截图目录 ' + SHOT_DIR)
 } catch (err) {
   check('专项执行不抛未捕获异常', false, String(err && err.stack ? err.stack : err))
