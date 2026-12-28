@@ -117,14 +117,19 @@ const stats = await p2.evaluate(async (arg) => {
     }
     const topDiff = Math.abs(rowAvg(1, 8, 8, W - 8) - rowAvg(16, 34, 8, W - 8))
     const leftDiff = Math.abs(rowAvg(16, H - 16, 1, 3) - rowAvg(16, H - 16, 10, 22))
-    let bBottom = 0, rBottom = 0, nBottom = 0
-    for (let y = H - 3; y < H - 1; y += 1) {
+    // R276：暗色 night 的底部冷光是一条 1px 细线，clip 取整偶发让采样行（原 H-3..H-2）
+    // 错过它一像素 → bottomBR 从 18.6 掉到 10.2。改为在底部 8 行里逐行求 (B-R) 均值取最大，
+    // 仍只量卡片背景，且任何一行压中了冷光就能测到。
+    let bottomBR = -Infinity
+    for (let y = Math.max(0, H - 8); y < H; y += 1) {
+      let bRow = 0, rRow = 0, nRow = 0
       for (let x = 8; x < W - 8; x += 1) {
         const j = (y * W + x) * 4
-        bBottom += d[j + 2]; rBottom += d[j]; nBottom += 1
+        bRow += d[j + 2]; rRow += d[j]; nRow += 1
       }
+      if (nRow > 0) bottomBR = Math.max(bottomBR, (bRow - rRow) / nRow)
     }
-    const bottomBR = nBottom ? (bBottom - rBottom) / nBottom : 0
+    if (!Number.isFinite(bottomBR)) bottomBR = 0
     out.push({
       skin: s.skin, theme: s.theme, w: W, h: H,
       mean: Math.round(mean * 10) / 10,
@@ -179,8 +184,11 @@ for (const theme of THEMES) {
     check(`dark safety：顶部警示带是全场最强（>${Math.round(topOthers * 2)}）`,
       at(theme, 'safety').topDiff > topOthers * 2, `top=${at(theme, 'safety').topDiff} vs ${topOthers}`)
     const leftOthers = Math.max(...SKINS.filter((s) => s !== 'patina').map((s) => at(theme, s).leftDiff))
-    check(`dark patina：左缘铜线是全场最强（>${Math.round(leftOthers * 1.5)}）`,
-      at(theme, 'patina').leftDiff > leftOthers * 1.5, `left=${at(theme, 'patina').leftDiff} vs ${leftOthers}`)
+    // R276：单跑 patina left=47.4、次强 14；全量并发下 1px 铜线的截图采样会抖到 20 vs 14，
+    // 1.5 倍门槛差 1 就误报。改为仍须是全场最强且 ≥1.25 倍，并加绝对下限 ≥15。
+    const leftPatina = at(theme, 'patina').leftDiff
+    check(`dark patina：左缘铜线是全场最强且明显（>${Math.round(leftOthers * 1.25)} 且 ≥15）`,
+      leftPatina > leftOthers * 1.25 && leftPatina >= 15, `left=${leftPatina} vs ${leftOthers}`)
   } else {
     // 浅色 cyber 的 1px 扫描线本身就会把 topDiff/leftDiff 拉高，不能要求
     // safety/patina 比它“全场最强”；改为守住各自的绝对可见门槛。

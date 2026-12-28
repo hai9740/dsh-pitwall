@@ -81,16 +81,16 @@ try {
         aria: row.getAttribute('aria-label') || '',
         hasDot: dot !== null,
         dotRun: dot ? dot.getAttribute('data-run') : null,
-        hasCore: dot ? dot.querySelector('.dsh-pitwall-sico-core') !== null : false,
+        hasSpin: dot ? dot.querySelector('.dsh-pitwall-sico-run-spin') !== null : false,
       }
     }
     return { rows: out, fx: document.querySelector('.dsh-pitwall-node') ? document.querySelector('.dsh-pitwall-node').getAttribute('data-fx') : null }
   })
   const R = rows.rows
   const long = R['run-long']
-  check('1 跑了 5 分钟、首字时间缺失的在跑行不再被判卡住：data-stall 不存在、仍是 run 相位、带在跑状态点',
+  check('1 跑了 5 分钟、首字时间缺失的在跑行不再被判卡住：data-stall 不存在、仍是 run 相位、带在跑图标主环',
     long !== undefined && long.stall === null && long.phase === 'run' && long.hasDot === true && long.dotRun === '1'
-      && long.hasCore === true && rows.fx === 'full',
+      && long.hasSpin === true && rows.fx === 'full',
     JSON.stringify({ stall: long ? long.stall : '(无此行)', phase: long ? long.phase : null, dotRun: long ? long.dotRun : null, fx: rows.fx }))
   check('2 行文案是「进行中 5m…」而不是「卡住了」；aria 里不再出现卡住/久无响应',
     long !== undefined && /^进行中/.test(long.sub) && /5m/.test(long.sub) && !/卡住|久无响应/.test(long.text) && !/卡住|久无响应/.test(long.aria),
@@ -105,21 +105,21 @@ try {
   const css = await page.evaluate(() => {
     const row = document.querySelector('.dsh-pitwall-row[data-rowid="run-long"]')
     const dot = row ? row.querySelector('.dsh-pitwall-dot') : null
-    const spin = dot ? dot.querySelector('.dsh-pitwall-sico-spin') : null
-    const orbit = dot ? dot.querySelector('.dsh-pitwall-sico-orbit') : null
-    const core = dot ? dot.querySelector('.dsh-pitwall-sico-core') : null
+    const root = dot ? dot.querySelector('.dsh-pitwall-sico') : null
+    const spin = dot ? dot.querySelector('.dsh-pitwall-sico-run-spin') : null
+    const trail = dot ? dot.querySelector('.dsh-pitwall-sico-run-trail') : null
     const cs = (el, p) => (el ? getComputedStyle(el, p) : null)
     const nm = (el, p) => (el ? cs(el, p).animationName : null)
     const it = (el, p) => (el ? cs(el, p).animationIterationCount : null)
     const du = (el, p) => (el ? cs(el, p).animationDuration : null)
     return {
-      slots: { spin: nm(spin), orbit: nm(orbit), core: nm(core), sweep: nm(row, '::before') },
-      iters: { spin: it(spin), orbit: it(orbit), sweep: it(row, '::before') },
-      durs: { spin: du(spin), orbit: du(orbit), sweep: du(row, '::before') },
+      slots: { root: nm(root), spin: nm(spin), trail: nm(trail), sweep: nm(row, '::before') },
+      iters: { spin: it(spin), trail: it(trail), sweep: it(row, '::before') },
+      durs: { spin: du(spin), trail: du(trail), sweep: du(row, '::before') },
     }
   })
   const slotsOk = Object.values(css.slots).every((n) => typeof n === 'string' && n !== '' && n !== 'none')
-  check('4 四层动画名全部生效（主环 .sico-spin / 外轨 .sico-orbit / 中心核 .sico-core / 当前行横扫 row::before）',
+  check('4 四层动画名全部生效（图标呼吸 .sico / 主环 .sico-run-spin / 拖尾 .sico-run-trail / 当前行横扫 row::before）',
     slotsOk && css.iters.spin === 'infinite', JSON.stringify(css))
 
   // ── 3. 真的在动：Web Animations API 读 currentTime，200ms 一档采样，最多 10 档 ───────
@@ -131,7 +131,9 @@ try {
     if (row === null) return { spin: null, sweep: null }
     const pick = (name) => document.getAnimations().filter((a) => a.playState === 'running' && a.effect && a.effect.target
       && (a.effect.target === row || row.contains(a.effect.target)) && String(a.animationName || '').indexOf(name) >= 0)
-    const spinName = getComputedStyle(row.querySelector('.dsh-pitwall-sico-spin')).animationName
+    const spinEl = row.querySelector('.dsh-pitwall-sico-run-spin')
+    if (spinEl === null) return { spin: null, sweep: null, spinName: '', sweepName: '' }
+    const spinName = getComputedStyle(spinEl).animationName
     const sweepName = getComputedStyle(row, '::before').animationName
     const first = (name) => { const a = pick(name)[0]; return a ? +(Number(a.currentTime) || 0).toFixed(1) : null }
     return {
@@ -168,19 +170,19 @@ try {
   // ── 4. 所有在跑行都有转圈（不只当前行）────────────────────────────────────────────
   const allRun = await page.evaluate(() => Array.from(document.querySelectorAll('.dsh-pitwall-row[data-phase="run"]')).map((row) => {
     const dot = row.querySelector('.dsh-pitwall-dot')
-    const spin = dot ? dot.querySelector('.dsh-pitwall-sico-spin') : null
-    const orbit = dot ? dot.querySelector('.dsh-pitwall-sico-orbit') : null
-    const core = dot ? dot.querySelector('.dsh-pitwall-sico-core') : null
+    const root = dot ? dot.querySelector('.dsh-pitwall-sico') : null
+    const spin = dot ? dot.querySelector('.dsh-pitwall-sico-run-spin') : null
+    const trail = dot ? dot.querySelector('.dsh-pitwall-sico-run-trail') : null
     const cs = (el, p) => (el ? getComputedStyle(el, p).animationName : null)
     return {
       id: row.getAttribute('data-rowid'), stall: row.getAttribute('data-stall'),
-      dotBefore: cs(spin), orbit: cs(orbit), core: cs(core),
+      root: cs(root), dotBefore: cs(spin), trail: cs(trail),
       sub: row.querySelector('.dsh-pitwall-sub') ? row.querySelector('.dsh-pitwall-sub').textContent.trim() : '',
     }
   }))
-  const everyAlive = allRun.length === 3 && allRun.every((r) => r.stall === null && r.dotBefore !== 'none' && r.dotBefore !== '' && r.orbit !== 'none' && r.core !== 'none')
+  const everyAlive = allRun.length === 3 && allRun.every((r) => r.stall === null && r.root !== 'none' && r.dotBefore !== 'none' && r.dotBefore !== '' && r.trail !== 'none')
   check('7 三条在跑行（长步骤 / 长工具 / 输出中）每个都有完整转圈动画、无 data-stall（非当前行也不该静止）',
-    everyAlive, JSON.stringify(allRun.map((r) => ({ id: r.id, stall: r.stall, sub: r.sub, dotBefore: r.dotBefore, orbit: r.orbit, core: r.core }))))
+    everyAlive, JSON.stringify(allRun.map((r) => ({ id: r.id, stall: r.stall, sub: r.sub, root: r.root, dotBefore: r.dotBefore, trail: r.trail }))))
 
   console.log('\nR255 动画存活合计 ' + passed + ' / ' + (passed + failed) + ' 条通过，失败 ' + failed + ' 条')
 } catch (err) {

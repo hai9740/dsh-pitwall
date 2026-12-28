@@ -186,6 +186,13 @@ check('状态色同源：五个 phase 都有 --pw-state，且状态带/状态图
   if (!iconFn.includes('props.iconStyle') || !iconFn.includes('ICON_SVG[style][eff]') || !iconFn.includes('dangerouslySetInnerHTML')) {
     throw new Error('StatusIcon 没有按 iconStyle 选四套静态 SVG')
   }
+  // R276：SVG 内 id 必须按原 id 唯一生成；旧的删字符清洗会让 a.b 与 ab 撞成同一套 defs id。
+  if (!CLIENT_SRC.includes('function iconUid(raw)') || !CLIENT_SRC.includes('2166136261')) {
+    throw new Error('StatusIcon 缺稳定 iconUid（a.b 与 ab 会撞 SVG defs id）')
+  }
+  if (CLIENT_SRC.includes('const rawId = String(props.uid === undefined || props.uid === null ? eff : props.uid).replace(')) {
+    throw new Error('StatusIcon 仍用删字符清洗 uid（a.b 与 ab 会撞 SVG defs id）')
+  }
   const iconMap = (CLIENT_SRC.match(/const ICON_SVG = \{[\s\S]*?\n    \}/) || [''])[0]
   if (iconMap === '') throw new Error('找不到 ICON_SVG（四套图标表）')
   for (const style of ['enamel', 'glass', 'clay', 'neon']) {

@@ -109,9 +109,9 @@ const snap = () => current.page.evaluate(() => {
     const q = (sel) => row.querySelector(sel)
     const sbar = q('.dsh-pitwall-sbar')
     const dot = q('.dsh-pitwall-dot')
-    // R272：状态图标改为内联 SVG —— 在跑主环=.sico-spin、中心核=.sico-core
-    const spin = dot ? dot.querySelector('.dsh-pitwall-sico-spin') : null
-    const core = dot ? dot.querySelector('.dsh-pitwall-sico-core') : null
+    // R276：状态图标是内联 SVG —— 在跑主环=.sico-run-spin、拖尾=.sico-run-trail（不再有旧伪元素层）
+    const spin = dot ? dot.querySelector('.dsh-pitwall-sico-run-spin') : null
+    const trail = dot ? dot.querySelector('.dsh-pitwall-sico-run-trail') : null
     const ultra = q('.bio-ultra')
     const burst = q('.bio-burst:not(.bio-burst-loop)')
     const loop = q('.bio-burst-loop')
@@ -138,7 +138,7 @@ const snap = () => current.page.evaluate(() => {
       dotPing: dot ? dot.getAttribute('data-ping') : null,
       dotRun: dot ? dot.getAttribute('data-run') : null,
       dotSpin: spin ? getComputedStyle(spin).animationName : null,
-      dotCore: core ? getComputedStyle(core).animationName : null,
+      dotTrail: trail ? getComputedStyle(trail).animationName : null,
     }
   })
   const all = document.getAnimations()
@@ -224,10 +224,10 @@ try {
       && lf.ultra && lf.ultra.running > 0 && lf.burst && lf.burst.running > 0
       && s.running > 0,
     JSON.stringify({ fx: s.fx, running: s.running, fresh: lf }))
-  check('10 lite 档：未读循环鲸鱼可见并在跑（R271）；在跑光束仍按既有性能口径 display:none',
+  check('10 lite 档：未读循环鲸鱼可见并在跑（R271）；在跑光束仍按既有性能口径 display:none；图标主环/拖尾在转',
     lo && lo.loop && lo.loop.display !== 'none' && lo.loop.running > 0 && lr && lr.beam && lr.beam.display === 'none'
-      && lr.dotSpin !== 'none' && lr.dotCore !== 'none',
-    JSON.stringify({ loop: lo && lo.loop, beam: lr && lr.beam, dotSpin: lr && lr.dotSpin, dotCore: lr && lr.dotCore }))
+      && lr.dotSpin === 'dsh-pitwall-ico-run-pulse' && lr.dotTrail === 'dsh-pitwall-ico-trail-sway',
+    JSON.stringify({ loop: lo && lo.loop, beam: lr && lr.beam, dotSpin: lr && lr.dotSpin, dotTrail: lr && lr.dotTrail }))
   check('11 lite 档：行高/布局与 full 一致、0 横向溢出；CSS 规则 997<1000（R272 状态图标重构后）',
     lf && lo && lf.h === lo.h && lf.h < 46 && lf.overflow <= 0 && lo.overflow <= 0 && s.cardOverflow <= 0 && s.rules === 997,
     JSON.stringify({ h: [lf && lf.h, lo && lo.h], overflow: [lf && lf.overflow, lo && lo.overflow], rules: s.rules }))

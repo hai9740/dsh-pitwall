@@ -76,10 +76,19 @@ check('43 行超一屏 → 列表区可滚动（scrollHeight > clientHeight）',
 
 // 滚到底能看到最后一个周期会话（列表没有偷偷截断）
 await page.evaluate(() => { const b = document.querySelector('.dsh-pitwall-body'); b.scrollTop = b.scrollHeight })
-await page.waitForTimeout(250)
-// 滚到底后底栏多出「↑ 回顶」按钮 → 底栏换行高 16px → 再补滚一次到底
+// R276：滚到底后底栏多出「↑ 回顶」按钮 → 底栏换行高 16px → 再补滚一次到底。
+// 并发全量下固定 250ms 不够，改为等按钮真的出现、补滚后再等末行进入视口（与 show-all-r204 同法）。
+await page.waitForSelector('.dsh-pitwall-top', { state: 'visible', timeout: 5000 }).catch(() => {})
+await page.waitForTimeout(120)
 await page.evaluate(() => { const b = document.querySelector('.dsh-pitwall-body'); b.scrollTop = b.scrollHeight })
-await page.waitForTimeout(200)
+await page.waitForFunction(() => {
+  const box = document.querySelector('.dsh-pitwall-body')
+  const rows = [...document.querySelectorAll('.dsh-pitwall-row')]
+  if (!box || rows.length === 0) return false
+  const b = box.getBoundingClientRect()
+  const r = rows[rows.length - 1].getBoundingClientRect()
+  return r.bottom <= b.bottom + 2 && r.top >= b.top - 2
+}, null, { timeout: 4000 }).catch(() => {})
 const bottomSeen = await page.evaluate(() => {
   const b = document.querySelector('.dsh-pitwall-body').getBoundingClientRect()
   const rows = [...document.querySelectorAll('.dsh-pitwall-row')]

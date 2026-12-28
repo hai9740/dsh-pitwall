@@ -1,7 +1,7 @@
 {
-  "at": "2026-12-27T15:39:53.356Z",
+  "at": "2026-12-28T10:46:57.260Z",
   "groups": 160,
-  "pass": 2471,
+  "pass": 2465,
   "perGroup": [
     {
       "name": "toc-halfbroken",
@@ -35,7 +35,7 @@
     },
     {
       "name": "meta",
-      "pass": 23,
+      "pass": 24,
       "ok": true
     },
     {
@@ -45,7 +45,7 @@
     },
     {
       "name": "smoke",
-      "pass": 58,
+      "pass": 61,
       "ok": true
     },
     {
@@ -235,7 +235,7 @@
     },
     {
       "name": "cyber",
-      "pass": 11,
+      "pass": 8,
       "ok": true
     },
     {
@@ -345,12 +345,12 @@
     },
     {
       "name": "run-loader",
-      "pass": 23,
+      "pass": 21,
       "ok": true
     },
     {
       "name": "run-speed",
-      "pass": 65,
+      "pass": 60,
       "ok": true
     },
     {

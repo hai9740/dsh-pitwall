@@ -236,9 +236,9 @@ node tools\test-all.mjs            全量测试（条数以 test/last-run.json �
 | `port-discovery` | 13 | ✅ | 端口发现**真的能找到宿主**：不再暴力扫 50000-65535（冷启动 /state 实测 59142ms，每口 120ms 必然全 miss），改成问进程表 + netstat；找不到时不许说成「一切正常」（第 141 轮） |
 | `press-feedback` | 11 | ✅ | 按压/回弹/焦点环三件套（参考 ui-moments）：45ms 按压 + 1.16 过冲回弹 + 3px 焦点环兜底，且位置过渡仍不过冲（第 138 轮） |
 | `doc-health` | 12 | ✅ | 文档/编号/目录/断言数自查 |
-| `meta` | 23 | ✅ | 元数据、CSS 规范、皮肤特异性、阈值钉死 |
+| `meta` | 24 | ✅ | 元数据、CSS 规范、皮肤特异性、阈值钉死 |
 | `dock` | 73 | ✅ | 贴边计算、卡住两级判定（边界两侧） |
-| `smoke` | 58 | ✅ | DOM 渲染、分组、结算行、等待标签、搜索高亮 |
+| `smoke` | 61 | ✅ | DOM 渲染、分组、结算行、等待标签、搜索高亮 |
 | `host` | 12 | ✅ | 宿主半边：路由、权限、缺 hook 兜底 |
 | `robust` | 13 | ✅ | 异常输入不崩、文案回落 |
 | `preview` | 1 | ✅ | 预览页产物内容（五档/三宽/皮肤块/浮层样式） |
@@ -276,7 +276,7 @@ node tools\test-all.mjs            全量测试（条数以 test/last-run.json �
 | `title-fallback` | 9 | ✅ | 会话标题兜底：DSH useSessions 给 null 时必须吃宿主 title 投影（否则整板「新会话」）+ summary 优先 + 零 token 会话不许被丢掉 + 搜索同一判据（第 139 轮） |
 | `focus-offset` | 8 | ✅ | 焦点环偏移只有两档且都来自变量：Tab 走查读 computed style，证明兜底规则真的生效（第 138 轮写死 3px 时实测全是 2px，而静态正则照样全绿）（第 139 轮） |
 | `rename` | 22 | ✅ | 右键改名：走 sessions.using(id,{source},ref=>ref.binding.session.rename(t))，不是 sessions.rename(id,t)；四条分支（成功/宿主拒绝/回调抛错/无 using）都要看行标题真的变没变（第 139 轮） |
-| `cyber` | 11 | ✅ | 赛博皮肤逐项生效 |
+| `cyber` | 8 | ✅ | 赛博皮肤逐项生效 |
 | `regression` | 10 | ✅ | 10 项功能（筛选/周期/置顶/撤销/确认/定位/滚动/导出/收起） |
 | `visual-skins` | 7 | ✅ | 三套皮肤独有标识互不串 |
 | `acceptance` | 9 | ✅ | 六步日常用法 |
@@ -298,8 +298,8 @@ node tools\test-all.mjs            全量测试（条数以 test/last-run.json �
 | `chevron-ink` | 5 | ✅ | 「N ▾」那个三角形**量屏幕像素**：同一夹具渲两遍，唯一变量是三角画不画，量它纵向墨迹必须 ≥6px（评审线 5px + 1px 余量；12px 盒子恰好 5px 压在线上必红、10px 实测 4px 必红、当前 13px 实测 7px）+ 数字仍在文本里 + 可访问名带数字 + aria-expanded（第 141 轮） |
 | `provider-icon` | 30 | ✅ | 会话行上的提供商图标：先认 model 前缀再认 provider（303/411 行 provider 是网关 magpie，只看 provider 会全画成同一个 Magpie）；<img> 必须真的解码出来（naturalWidth > 0，缺 xmlns 时 12x12 破图框照样绿）；位置在圆点与标题之间、不许进 -ttl/-sub（会污染 9 个测试读的 textContent）；认不出的不编假 logo；代价每行 11px 已量（第 143 轮） |
 | `archive-trash` | 43 | ✅ | 右键删除和归档（客户端）：归档/取消归档只发一次 POST 不乐观更新、被拒时行还在且说清为什么、移入回收站两步确认、底栏两个入口可点、404 与拒绝各有各的提示（第 151 轮） |
-| `run-loader` | 23 | ✅ | 在跑加载动画：六层都在动（主环/轨道弧/中心核/冲击波/仪表环/当前行横扫）、没被皮肤各写一套几何、像素实测够夸张（半径与墨迹）、stall 六层全停、lite 只留环+核、off 零动画（第 152 轮） |
-| `run-speed` | 65 | ✅ | 在跑动画的速度跟着任务吞吐走：tok/s 怎么算（EMA 涨落不对称、不算负速度）、五档边界两侧逐条对、喂两帧 /state 看档位掉下来、档位→CSS 变量→六层真实 animation-duration、赛博皮肤也生效、换档不改布局、重开面板首屏不被 localStorage 旧快照污染、几小时的间隔不算一窗（第 152 轮后半 / 第 155·156 轮） |
+| `run-loader` | 21 | ✅ | 在跑加载动画：六层都在动（主环/轨道弧/中心核/冲击波/仪表环/当前行横扫）、没被皮肤各写一套几何、像素实测够夸张（半径与墨迹）、stall 六层全停、lite 只留环+核、off 零动画（第 152 轮） |
+| `run-speed` | 60 | ✅ | 在跑动画的速度跟着任务吞吐走：tok/s 怎么算（EMA 涨落不对称、不算负速度）、五档边界两侧逐条对、喂两帧 /state 看档位掉下来、档位→CSS 变量→六层真实 animation-duration、赛博皮肤也生效、换档不改布局、重开面板首屏不被 localStorage 旧快照污染、几小时的间隔不算一窗（第 152 轮后半 / 第 155·156 轮） |
 | `scroll-body` | 28 | ✅ | 列表可滚动（第 161 轮）：满宽渲染 MAX_ROWS=14 行而不是一屏 6 行、body 真溢出、overflow-y:auto、flex:1 1 auto + min-height:0、滑条 ::-webkit-scrollbar 规则与主题变量、隐藏原生滑条时改查规则、设 scrollTop 与真滚轮都能滚、滚到底最后一行进视口、点「展开」追加后仍能滚到新底部、head/foot 不被挤缩、窄档仍按高度收 |
 | `pin-visible` | 18 | ✅ | 置顶显示（第 162 轮）：历史置顶的老会话必须被画进 ★置顶 组（不能因为排在第 14 行之外就消失）、置顶行不重复、展开只追加非置顶行、「另有 N」与非置顶行同口径、失效置顶不画空组、窄档不被置顶撑高、满 8 条再置顶要说出来（不许悄悄顶掉最早一条） |
 | `scroll-reset` | 12 | ✅ | 滚动位置复位（第 163 轮）：滚到半截再搜索/换筛选/切范围必须回到顶部（否则新结果少于一屏时停在尾巴上，看着像搜不到）、清空搜索也回顶部、轮询重渲染与点「展开」加载更多绝不许把人弹回顶部（只做前半句会写成每次重渲染都归零、更糟） |
@@ -391,7 +391,7 @@ node tools\test-all.mjs            全量测试（条数以 test/last-run.json �
 | `compact-anim-r265` | 16 | ✅ | R265/R266 窄版 CompactRow 补回状态动效层（先生：「窄版也需要达成动画，以及其他状态的动画」）：与满宽 Row 共用触发条件与 DOM——达成行 data-fresh + bio-clear/bio-ultra/bio-burst；未读 done 行 bio-burst-loop；在跑行 bio-rowbeam；wait pixel-fill 与 fail failflash 既有 CSS 保留；R266 起窄版结算文字只用既有 bio-settle-in 短时显示 2.4 秒后淡出、off 不显示，避免压住长标题；lite 默认档一次性达成仍演出、循环/光束按既有 display:none；off 不渲染不播放；0 新 CSS/0 新 hook，行高/0 溢出不变，独占端口 9517 |
 | `rail-tick-r267` | 7 | ✅ | R267 rail 折叠态不再每 30 秒重渲染隐藏卡片（性能复核：240 会话 rail 30s tick 实测约 147ms 长任务）：rail 只排本地午夜 tick（doneToday/今天圆点跨日），悬停/聚焦预览补一次 tick，非 rail 仍保留 30s tick；0 新 CSS/0 新 hook；R267 专项 7 条（端口 9547） |
 
-合计 **160 组 / 2471 条断言**，跑于 2026-12-27T15:39:53.356Z。
+合计 **160 组 / 2465 条断言**，跑于 2026-12-28T10:46:57.260Z。
 <!-- TESTTABLE:END -->
 
 ## 十、任务达成有几层（第 230 轮，先生问的）

@@ -410,7 +410,7 @@ const TL_BLOCK_W = 12 // 底边进度条：blocked=true 时阻塞段占整条宽
 .${PREFIX}-row[data-phase="run"][data-spd="4"]{--pw-run-mult:.58}
 .${PREFIX}-row[data-phase="run"][data-cur="1"]::before{animation-duration:calc(2.4s * var(--pw-run-mult,1))}
 .${PREFIX}-row[data-stall="1"]::before{animation:none!important;opacity:0!important}
-.${PREFIX}-node[data-fx="lite"] .${PREFIX}-dot[data-run="1"] .${PREFIX}-sico-orbit, .${PREFIX}-node[data-fx="lite"] .${PREFIX}-row::before{animation:none!important;opacity:0!important}
+.${PREFIX}-node[data-fx="lite"] .${PREFIX}-row::before{animation:none!important;opacity:0!important}
 .${PREFIX}-txt{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
 .${PREFIX}-ttl{font-size:13px;line-height:18px;font-weight:600;letter-spacing:-.01em;color:var(--dsw-alias-label-primary,#222);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:color var(--pw-dur-1) linear}
 .${PREFIX}-ttlrow{display:flex;align-items:center;gap:4px;min-width:0}
@@ -2733,12 +2733,26 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
         idle: "<svg class=\"dsh-pitwall-sico-svg\" viewBox=\"0 0 16 16\" fill=\"none\" aria-hidden=\"true\" focusable=\"false\" data-uid=\"__UID__\" width=\"100%\" height=\"100%\" style=\"display:block;overflow:visible\"><defs><linearGradient id=\"pw-sico-__UID__-neon-base\" x1=\"2\" y1=\"1.2\" x2=\"13.4\" y2=\"14.8\" gradientUnits=\"userSpaceOnUse\"><stop offset=\"0\" stop-color=\"#1d2432\" stop-opacity=\"0.99\"/><stop offset=\"0.46\" stop-color=\"#0d131e\" stop-opacity=\"0.99\"/><stop offset=\"1\" stop-color=\"#05070c\" stop-opacity=\"0.99\"/></linearGradient><linearGradient id=\"pw-sico-__UID__-neon-hi\" x1=\"2.2\" y1=\"1.2\" x2=\"8\" y2=\"9\" gradientUnits=\"userSpaceOnUse\"><stop offset=\"0\" stop-color=\"#ffffff\" stop-opacity=\"0.26\"/><stop offset=\"0.35\" stop-color=\"#ffffff\" stop-opacity=\"0.06\"/><stop offset=\"1\" stop-color=\"#ffffff\" stop-opacity=\"0\"/></linearGradient><radialGradient id=\"pw-sico-__UID__-neon-halo\" cx=\"8\" cy=\"8\" r=\"7.2\" gradientUnits=\"userSpaceOnUse\"><stop offset=\"0\" stop-color=\"currentColor\" stop-opacity=\"0.34\"/><stop offset=\"0.55\" stop-color=\"currentColor\" stop-opacity=\"0.12\"/><stop offset=\"1\" stop-color=\"currentColor\" stop-opacity=\"0\"/></radialGradient><linearGradient id=\"pw-sico-__UID__-neon-rim\" x1=\"2\" y1=\"1.2\" x2=\"14\" y2=\"14.6\" gradientUnits=\"userSpaceOnUse\"><stop offset=\"0\" stop-color=\"#ffffff\" stop-opacity=\"0.3\"/><stop offset=\"0.4\" stop-color=\"#ffffff\" stop-opacity=\"0.06\"/><stop offset=\"1\" stop-color=\"currentColor\" stop-opacity=\"0.2\"/></linearGradient></defs><defs><clipPath id=\"pw-sico-__UID__-neon-clip\"><path d=\"M4.5 4.55H11.5C13.5 4.55 14.55 5.75 14.55 8C14.55 10.25 13.5 11.45 11.5 11.45H4.5C2.5 11.45 1.45 10.25 1.45 8C1.45 5.75 2.5 4.55 4.5 4.55Z\" fill=\"#ffffff\" opacity=\"1\"/></clipPath></defs><g class=\"dsh-pitwall-sico-ne-idle-breathe\"><path d=\"M4.5 4.55H11.5C13.5 4.55 14.55 5.75 14.55 8C14.55 10.25 13.5 11.45 11.5 11.45H4.5C2.5 11.45 1.45 10.25 1.45 8C1.45 5.75 2.5 4.55 4.5 4.55Z\" fill=\"url(#pw-sico-__UID__-neon-base)\" opacity=\"1\" stroke=\"url(#pw-sico-__UID__-neon-rim)\" stroke-width=\"0.5\"/><g clip-path=\"url(#pw-sico-__UID__-neon-clip)\"><path d=\"M4.5 4.55H11.5C13.5 4.55 14.55 5.75 14.55 8C14.55 10.25 13.5 11.45 11.5 11.45H4.5C2.5 11.45 1.45 10.25 1.45 8C1.45 5.75 2.5 4.55 4.5 4.55Z\" fill=\"url(#pw-sico-__UID__-neon-halo)\" opacity=\"1\"/><path d=\"M4.5 4.55H11.5C13.5 4.55 14.55 5.75 14.55 8C14.55 10.25 13.5 11.45 11.5 11.45H4.5C2.5 11.45 1.45 10.25 1.45 8C1.45 5.75 2.5 4.55 4.5 4.55Z\" fill=\"url(#pw-sico-__UID__-neon-hi)\" opacity=\"1\"/><path d=\"M3.15 3.1Q4.0 2.1 5.5 1.7\" fill=\"none\" stroke=\"#ffffff\" stroke-width=\"0.42\" stroke-linecap=\"round\" stroke-linejoin=\"round\" opacity=\"0.5\"/></g><g class=\"dsh-pitwall-sico-ne-idle-star\"><path d=\"M6.35 5.95A2.85 2.85 0 1 0 9.55 10.15A2.3 2.3 0 1 1 6.35 5.95Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"3.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\" opacity=\"0.13\"/><path d=\"M6.35 5.95A2.85 2.85 0 1 0 9.55 10.15A2.3 2.3 0 1 1 6.35 5.95Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.35\" stroke-linecap=\"round\" stroke-linejoin=\"round\" opacity=\"0.28\"/><path d=\"M6.35 5.95A2.85 2.85 0 1 0 9.55 10.15A2.3 2.3 0 1 1 6.35 5.95Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.3\" stroke-linecap=\"round\" stroke-linejoin=\"round\" opacity=\"0.96\"/><path d=\"M6.35 5.95A2.85 2.85 0 1 0 9.55 10.15A2.3 2.3 0 1 1 6.35 5.95Z\" fill=\"none\" stroke=\"#ffffff\" stroke-width=\"0.49400000000000005\" stroke-linecap=\"round\" stroke-linejoin=\"round\" opacity=\"0.94\"/><circle cx=\"11.25\" cy=\"6.6\" r=\"1.6199999999999999\" fill=\"currentColor\" opacity=\"0.16\"/><circle cx=\"11.25\" cy=\"6.6\" r=\"0.97\" fill=\"#ffffff\" opacity=\"0.25\"/><circle cx=\"11.25\" cy=\"6.6\" r=\"0.42\" fill=\"#ffffff\" opacity=\"0.98\"/></g></g></svg>",
       },
     }
+    const ICON_HTML_CACHE = new Map()
+    // R276：SVG 内 id 必须唯一但原 id 可能含 . / : / Unicode；清洗会碰撞（a.b 与 ab → 同 id）。
+    // 用稳定哈希代替直接删字符；同一 icon 的 HTML 只替换一次。
+    function iconUid(raw) { const s = String(raw)
+      let h = 2166136261
+      for (let i = 0; i < s.length; i += 1) { h ^= s.charCodeAt(i)
+        h = Math.imul(h, 16777619)
+      }
+      return 'u' + (h >>> 0).toString(36) + '-' + s.length.toString(36)
+    }
     function StatusIcon(props) { const style = props.iconStyle === 'glass' || props.iconStyle === 'clay' || props.iconStyle === 'neon' ? props.iconStyle : 'enamel'
       const eff = props.eff === 'wait' || props.eff === 'fail' || props.eff === 'done' || props.eff === 'idle' ? props.eff : 'run'
-      const rawId = String(props.uid === undefined || props.uid === null ? eff : props.uid).replace(/[^a-zA-Z0-9_-]/g, '')
+      const rawId = iconUid(props.uid === undefined || props.uid === null ? eff : props.uid)
       const size = style === 'glass' ? 18 : style === 'clay' ? 18 : 17
       const csize = 15
-      const html = ICON_SVG[style][eff].replace(/__UID__/g, rawId)
+      const memoKey = style + '|' + eff + '|' + rawId
+      let html = ICON_HTML_CACHE.get(memoKey)
+      if (html === undefined) { html = ICON_SVG[style][eff].replace(/__UID__/g, rawId)
+        ICON_HTML_CACHE.set(memoKey, html)
+      }
       return h('span', { className: PREFIX + '-sico ' + PREFIX + '-sico-' + style, 'data-icon-style': style, 'aria-hidden': 'true', style: { '--pw-ico': size + 'px', '--pw-ico-m': (-size / 2) + 'px', '--pw-ico-c': csize + 'px', '--pw-ico-cm': (-csize / 2) + 'px' }, dangerouslySetInnerHTML: { __html: html } })
     }
     function EcgLine(props) { return h('svg', { className: PREFIX + '-ecg', 'data-on': props.active ? '1' : undefined, width: 34, height: 14, viewBox: '0 0 44 14', fill: 'none', stroke: 'currentColor', strokeWidth: 1.3, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': 'true', }, h('path', { pathLength: 100, d: 'M0 8h9l2.5-6 3 12 3-9 2 3h5' }))
