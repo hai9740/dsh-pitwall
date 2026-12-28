@@ -1,7 +1,7 @@
-// R252 / V1a — 窄版每个工作区按多色色盘着色（独占端口 9457）
-// 360 色相 × 3 明度档 = 1080 种稳定颜色，按 workspaceId 哈希；V1a 起不再染行背景/左边框，
-// 改为标题用工作区色（深色 hsl(hue 70% 80%)，浅色压暗为 hsl(hue 70% 21%)）；
-// A 层保留工作区微标，B 层无标签；无工作区行保持原样。
+// R252 / R280 — 窄版每个工作区按 20 主色高区分色板着色（独占端口 9457，R252_PORT 可覆盖）
+// R280：20 主色槽（CIEDE2000 调色）+ workspaceId 哈希起点偏好 + 冲突最远点避让 + >20 扩展候选池；
+// 暗色标题用色板专属 hsl(h ts% tl%)，亮色标题用 hsl(h ls% ll%)（对比度均≥4.5），不再写死 70% 80% / 70% 21%；
+// A 层保留工作区微标，B 层无标签；不染行背景/左边框；无工作区行保持原样。
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -20,6 +20,101 @@ const check = (name, ok, detail) => {
   if (ok) { passed += 1; console.log('✓ ' + name + (detail ? '  — ' + detail : '')) }
   else { failed += 1; console.log('✗ ' + name + (detail ? '  — ' + detail : '')) }
 }
+
+// ── CIE sRGB → Lab → CIEDE2000 与 WCAG 对比度（与 client.js / 调色脚本同公式，用于独立断言）──
+function hslToRgb(h, s, l) {
+  h = ((h % 360) + 360) % 360; s = s / 100; l = l / 100
+  const c = (1 - Math.abs(2 * l - 1)) * s
+  const x = c * (1 - Math.abs(((h / 60) % 2) - 1))
+  const m = l - c / 2
+  let r = 0, g = 0, b = 0
+  if (h < 60) { r = c; g = x } else if (h < 120) { r = x; g = c } else if (h < 180) { g = c; b = x }
+  else if (h < 240) { g = x; b = c } else if (h < 300) { r = x; b = c } else { r = c; b = x }
+  return [Math.round((r + m) * 255), Math.round((g + m) * 255), Math.round((b + m) * 255)]
+}
+const srgbLin = (c) => { c /= 255; return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4) }
+function hslToLab(h, s, l) {
+  const rgb = hslToRgb(h, s, l)
+  const r = srgbLin(rgb[0]), g = srgbLin(rgb[1]), b = srgbLin(rgb[2])
+  const x = (0.4124564 * r + 0.3575761 * g + 0.1804375 * b) / 0.95047
+  const y = 0.2126729 * r + 0.7151522 * g + 0.0721750 * b
+  const z = (0.0193339 * r + 0.1191920 * g + 0.9503041 * b) / 1.08883
+  const ff = (t) => (t > 216 / 24389 ? Math.cbrt(t) : ((1 / 3) * Math.pow(29 / 6, 2) * t + 4 / 29))
+  const fx = ff(x), fy = ff(y), fz = ff(z)
+  return [116 * fy - 16, 500 * (fx - fy), 200 * (fy - fz)]
+}
+function ciede2000(lab1, lab2) {
+  const rad = Math.PI / 180
+  const L1 = lab1[0], a1 = lab1[1], b1 = lab1[2]
+  const L2 = lab2[0], a2 = lab2[1], b2 = lab2[2]
+  const C1 = Math.sqrt(a1 * a1 + b1 * b1), C2 = Math.sqrt(a2 * a2 + b2 * b2)
+  const Cbar = (C1 + C2) / 2, Cbar7 = Math.pow(Cbar, 7)
+  const G = 0.5 * (1 - Math.sqrt(Cbar7 / (Cbar7 + Math.pow(25, 7))))
+  const a1p = (1 + G) * a1, a2p = (1 + G) * a2
+  const C1p = Math.sqrt(a1p * a1p + b1 * b1), C2p = Math.sqrt(a2p * a2p + b2 * b2)
+  const h1p = C1p === 0 ? 0 : (Math.atan2(b1, a1p) / rad + 360) % 360
+  const h2p = C2p === 0 ? 0 : (Math.atan2(b2, a2p) / rad + 360) % 360
+  const dLp = L2 - L1, dCp = C2p - C1p
+  let dhp = 0
+  if (C1p * C2p !== 0) { dhp = h2p - h1p; if (dhp > 180) dhp -= 360; else if (dhp < -180) dhp += 360 }
+  const dHp = 2 * Math.sqrt(C1p * C2p) * Math.sin((dhp / 2) * rad)
+  const Lbarp = (L1 + L2) / 2, Cbarp = (C1p + C2p) / 2
+  let hbarp = h1p + h2p
+  if (C1p * C2p !== 0) {
+    if (Math.abs(h1p - h2p) <= 180) hbarp = (h1p + h2p) / 2
+    else if (h1p + h2p < 360) hbarp = (h1p + h2p + 360) / 2
+    else hbarp = (h1p + h2p - 360) / 2
+  }
+  const T = 1 - 0.17 * Math.cos((hbarp - 30) * rad) + 0.24 * Math.cos(2 * hbarp * rad)
+    + 0.32 * Math.cos((3 * hbarp + 6) * rad) - 0.2 * Math.cos((4 * hbarp - 63) * rad)
+  const dTheta = 30 * Math.exp(-Math.pow((hbarp - 275) / 25, 2))
+  const Cbarp7 = Math.pow(Cbarp, 7)
+  const RC = 2 * Math.sqrt(Cbarp7 / (Cbarp7 + Math.pow(25, 7)))
+  const Lbarp50 = Math.pow(Lbarp - 50, 2)
+  const SL = 1 + (0.015 * Lbarp50) / Math.sqrt(20 + Lbarp50)
+  const SC = 1 + 0.045 * Cbarp, SH = 1 + 0.015 * Cbarp * T
+  const RT = -Math.sin(2 * dTheta * rad) * RC
+  const t1 = dLp / SL, t2 = dCp / SC, t3 = dHp / SH
+  return Math.sqrt(t1 * t1 + t2 * t2 + t3 * t3 + RT * t2 * t3)
+}
+const relLum = (rgb) => 0.2126 * srgbLin(rgb[0]) + 0.7152 * srgbLin(rgb[1]) + 0.0722 * srgbLin(rgb[2])
+function contrastHsl(h, s, l, bgRgb) {
+  const l1 = relLum(hslToRgb(h, s, l)), l2 = relLum(bgRgb)
+  return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05)
+}
+const hueGap = (a, b) => { const d = Math.abs(a - b) % 360; return Math.min(d, 360 - d) }
+const parseHsl = (str) => { const m = /^hsl\(\s*([\d.]+)\s+([\d.]+)%\s+([\d.]+)%\s*\)$/.exec(String(str || '')); return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null }
+const f2 = (x) => (Number.isFinite(x) ? +x.toFixed(3) : x)
+function minPairDE(cols, field) {
+  if (!Array.isArray(cols) || cols.length < 2 || cols.some((c) => !parseHsl(c && c[field]))) return { min: -1, pair: [-1, -1] }
+  const labs = cols.map((c) => { const p = parseHsl(c[field]); return hslToLab(p[0], p[1], p[2]) })
+  let m = Infinity, pair = null
+  for (let i = 0; i < labs.length; i += 1) for (let j = i + 1; j < labs.length; j += 1) { const d = ciede2000(labs[i], labs[j]); if (d < m) { m = d; pair = [i, j] } }
+  return { min: m, pair }
+}
+function minHueGapCols(cols) {
+  if (!Array.isArray(cols) || cols.length < 2 || cols.some((c) => typeof c.hue !== 'number')) return -1
+  let m = 360
+  for (let i = 0; i < cols.length; i += 1) for (let j = i + 1; j < cols.length; j += 1) m = Math.min(m, hueGap(cols[i].hue, cols[j].hue))
+  return m
+}
+function minContrastField(cols, field, bgRgb) {
+  if (!Array.isArray(cols) || cols.length === 0 || cols.some((c) => !parseHsl(c && c[field]))) return -1
+  let m = Infinity
+  for (const c of cols) { const p = parseHsl(c[field]); m = Math.min(m, contrastHsl(p[0], p[1], p[2], bgRgb)) }
+  return m
+}
+const uniqField = (cols, field) => (Array.isArray(cols) ? new Set(cols.map((c) => c && c[field])).size : -1)
+const BG_DARK = [0x1b, 0x1d, 0x21], BG_DARK_CUR = [0x2f, 0x36, 0x43], BG_WHITE = [0xff, 0xff, 0xff], BG_LROW = [0xe5, 0xea, 0xf7]
+
+// 先生机器真实 15 个工作区 workspaceId（只读自 workspace.json；顺序无关，映射内部按 key 排序）
+const REAL15_IDS = [
+  'a4de3d68-465f-470d-834d-2827f1085941', '0aba2e3c-b4c2-465d-8128-1ade3a0dd498', 'c42ddcd6-e0e9-417c-b241-8228566d04de',
+  '984153aa-45cb-4867-85fd-084ed7e0fdee', '2f90ca1d-b04c-41d7-a385-b6ae548dac01', '93b09dd0-3006-4485-84d7-f1f819076960',
+  '7488a3cc-07c0-4cee-85cd-284456ab7ac9', '68d88441-7be9-4441-8e70-f004b576d0b8', '616b33a8-6b02-404e-a4af-1d1548398153',
+  '1aaeae9e-76e3-45f4-9748-d547926d0508', '83c20c00-29be-4be4-87ba-34913a15d11e', '8f03a7fb-f362-4f5c-8bd6-3dda5b2db69f',
+  '4c44a537-45ce-4819-94a5-728ca3a27e9b', '9693a952-9666-45a7-8c07-11eae09ed36b', 'd2ff2908-6d93-4e1a-a6fc-ab84c1d9f3e2',
+]
 
 const ids = ['A1', 'A2', 'B1', 'B2', 'ORPHAN']
 const byId = {
@@ -130,18 +225,23 @@ try {
     const secondaryRgb = getComputedStyle(probe).color
     probe.remove()
     const rows = card ? Array.from(card.querySelectorAll('.dsh-pitwall-body .dsh-pitwall-row')) : []
+    const probeRgb = (hslStr) => { if (!hslStr) return null; const p = document.createElement('span'); p.style.color = hslStr; document.body.appendChild(p); const c = getComputedStyle(p).color; p.remove(); return c }
     const rowOf = (el) => {
       const cs = getComputedStyle(el)
       const ws = el.querySelector('.dsh-pitwall-wslabel')
       const wcs = ws ? getComputedStyle(ws) : null
       const ttl = el.querySelector('.dsh-pitwall-ttl')
       const tcs = ttl ? getComputedStyle(ttl) : null
+      const wt = el.style.getPropertyValue('--ws-title').trim()
+      const wtl = el.style.getPropertyValue('--ws-title-light').trim()
       return {
         id: el.getAttribute('data-rowid'), phase: el.getAttribute('data-phase'), compact: el.getAttribute('data-compact'),
         h: el.offsetHeight,
         wsColor: el.style.getPropertyValue('--ws-color').trim(),
-        wsTitle: el.style.getPropertyValue('--ws-title').trim(),
-        wsTitleLight: el.style.getPropertyValue('--ws-title-light').trim(),
+        wsTitle: wt,
+        wsTitleLight: wtl,
+        titleAsDarkRgb: probeRgb(wt),
+        titleAsLightRgb: probeRgb(wtl),
         titleColor: tcs ? tcs.color : null,
         borderLeftWidth: cs.borderLeftWidth, borderLeftColor: cs.borderLeftColor, paddingLeft: cs.paddingLeft,
         bg: cs.backgroundColor,
@@ -158,14 +258,14 @@ try {
   const b2 = byRow.B2
   const orphan = byRow.ORPHAN
 
-  // R277：旧口径是 360 色相直接取模、无避让（两工作区可同色）→ 改为 24 槽 × 15° 稳定映射 + 线性探测避让 + 用满后逐级细分。
-  check('1 源码：24 槽 × 15° 最小间距避让色盘（workspaceId 稳定哈希 + 排序分配 + 逐级扩展），workspaceColorOf/Map 已导出',
+  check('1 源码：20 主色槽高区分色板（CIEDE2000）+ 哈希偏好 + 最远点避让 + 扩展池，workspaceColorOf/Map 已导出',
     SRC.includes('function workspaceColorOf(') && SRC.includes('function workspaceColorMapOf(')
-      && SRC.includes('WS_COLOR_BASE_SLOTS = 24') && SRC.includes('WS_COLOR_BASE_STEP = 15')
-      && SRC.includes('WS_COLOR_MAX_LEVEL = 10') && SRC.includes('keys.sort()')
+      && SRC.includes('WS_COLOR_MAIN_SLOTS') && SRC.includes('WS_COLOR_MAIN_COUNT = 20')
+      && SRC.includes('WS_COLOR_TIERS') && SRC.includes('wsColorCiede2000') && SRC.includes('CIEDE2000')
+      && SRC.includes('keys.sort()')
       && SRC.includes('workspaceNameOf, workspaceColorOf, workspaceColorMapOf, shortWorkspaceLabel')
       && SRC.includes('Math.imul(h, 0x7feb352d)') && SRC.includes('Math.imul(h, 0x846ca68b)'),
-    'workspaceColorOf + 24 slots × 15° + 排序避让 + 逐级扩展')
+    'workspaceColorOf + 20 主色槽 + CIEDE2000 + 最远点避让 + 扩展池')
   check('2 夹具：compact 模式，A1/A2/ORPHAN 在 A 层、B1/B2 在 B 层',
     s.mode === 'compact' && a1 && a2 && b1 && b2 && orphan && b1.compact === '1' && b2.compact === '1' && a1.compact !== '1',
     JSON.stringify({ ids: s.rows.map((r) => r.id), compact: s.rows.map((r) => r.compact) }))
@@ -184,6 +284,8 @@ try {
       && a1.borderLeftColor !== a1.wsColor && a1.borderLeftColor !== a2.wsColor
       && a1.paddingLeft === orphan.paddingLeft && b1.paddingLeft === orphan.paddingLeft
       && a1.wsTitle !== '' && a1.wsTitle === b1.wsTitle && a2.wsTitle === b2.wsTitle && a1.wsTitle !== a2.wsTitle
+      && a1.wsTitle !== 'hsl(' + parseHsl(a1.wsColor)[0] + ' 70% 80%)' && a2.wsTitle !== 'hsl(' + parseHsl(a2.wsColor)[0] + ' 70% 80%)'
+      && a1.titleColor === a1.titleAsDarkRgb && b1.titleColor === b1.titleAsDarkRgb
       && a1.titleColor === b1.titleColor && a2.titleColor === b2.titleColor && a1.titleColor !== a2.titleColor
       && b1.ws === null && b2.ws === null && b1.h >= 18 && b1.h <= 21 && Math.abs(b1.h - b2.h) <= 0.2,
     JSON.stringify({ A1: [a1.borderLeftWidth, a1.borderLeftColor, a1.paddingLeft, a1.wsTitle, a1.titleColor], B1: [b1.wsTitle, b1.titleColor, b1.h, b1.ws], B2: [b2.wsTitle, b2.titleColor, b2.h, b2.ws] }))
@@ -208,14 +310,17 @@ try {
     const sameId = T.workspaceColorOf(renamed, 'S1', '')
     return {
       colors: cols.map((c) => c && c.color), hues: cols.map((c) => c && c.hue), tones: cols.map((c) => c && c.tone),
+      titles: cols.map((c) => c && c.title), titlesLight: cols.map((c) => c && c.titleLight),
       sameId: sameId && sameId.color,
       missing: T.workspaceColorOf(snap, 'NOPE', 'D:/nowhere'),
       nullSnap: T.workspaceColorOf(null, 'S1', ''),
       fallback: T.workspaceColorOf({ items: [{ workspaceId: 'w-path', path: 'D:/fallback', title: 'x', sessionIds: [] }] }, 'X', 'D:/fallback/sub'),
     }
   }, {})
-  check('8 纯函数：8 个工作区 8 种不同颜色，色相 0..359、明度档 0..2，确定性且改名不变色',
+  check('8 纯函数：8 个工作区标签/暗标题/亮标题各自 8 色互异，色相 0..359、明度档 0..2，确定性且改名不变色',
     new Set(pure.colors).size === 8 && pure.colors.every((c) => /^hsl\(/.test(c))
+      && new Set(pure.titles).size === 8 && pure.titles.every((c) => /^hsl\(/.test(c))
+      && new Set(pure.titlesLight).size === 8 && pure.titlesLight.every((c) => /^hsl\(/.test(c))
       && pure.hues.every((h) => h >= 0 && h <= 359) && pure.tones.every((t) => t >= 0 && t <= 2)
       && pure.sameId === pure.colors[0],
     JSON.stringify(pure))
@@ -227,7 +332,15 @@ try {
   await page.screenshot({ path: path.join(SHOT_DIR, '01-compact-workspace-colors-dark.png') })
   // 浅色主题：标签仍染色；标题改用压暗版工作区色（--ws-title-light），左条保持透明
   await page.evaluate(() => document.body.removeAttribute('data-ds-dark-theme'))
-  await page.waitForTimeout(150)
+  await page.waitForFunction(() => {
+    const row = document.querySelector('.dsh-pitwall-row[data-rowid="B1"]')
+    const ttl = row ? row.querySelector('.dsh-pitwall-ttl') : null
+    if (!ttl) return false
+    const wt = row.style.getPropertyValue('--ws-title-light').trim()
+    const p = document.createElement('span'); p.style.color = wt; document.body.appendChild(p); const target = getComputedStyle(p).color; p.remove()
+    return getComputedStyle(ttl).color === target
+  }, null, { timeout: 4000 }).catch(() => {})
+  await page.waitForTimeout(100)
   const light = await snap()
   const la1 = light.rows.find((r) => r.id === 'A1')
   const la2 = light.rows.find((r) => r.id === 'A2')
@@ -238,25 +351,28 @@ try {
       && la1.ws.color !== la2.ws.color && la1.ws.background !== 'rgba(0, 0, 0, 0)' && la1.ws.background !== 'transparent'
       && lb1 && lb2 && lb1.ws === null && lb2.ws === null
       && la1.wsTitleLight !== '' && la1.wsTitleLight === lb1.wsTitleLight && la2.wsTitleLight === lb2.wsTitleLight && la1.wsTitleLight !== la2.wsTitleLight
+      && la1.wsTitleLight !== 'hsl(' + parseHsl(la1.wsColor)[0] + ' 70% 21%)' && la2.wsTitleLight !== 'hsl(' + parseHsl(la2.wsColor)[0] + ' 70% 21%)'
+      && la1.titleColor === la1.titleAsLightRgb && lb1.titleColor === lb1.titleAsLightRgb
       && la1.titleColor === lb1.titleColor && la2.titleColor === lb2.titleColor && la1.titleColor !== la2.titleColor
       && lb1.borderLeftWidth === '1px' && transparentBorder(lb1.borderLeftColor),
     JSON.stringify({ A1: la1 && la1.ws, A2: la2 && la2.ws, B1: lb1, B2: lb2 }))
   await page.screenshot({ path: path.join(SHOT_DIR, '02-compact-workspace-colors-light.png') })
 
-  check('11 CSS 规则数仍 <1000（四套状态图标重构后实测 999）、0 额外 workspace 网络请求',
-    s.rules > 0 && s.rules < 1000 && workspaceRequests.length === 0,
+  check('11 CSS 规则数严格保持 997（不加删 CSS 规则，样式全走行内变量）、0 额外 workspace 网络请求',
+    s.rules === 997 && workspaceRequests.length === 0,
     JSON.stringify({ rules: s.rules, workspaceRequests }))
   check('12 全程 0 pageerror、0 hooks 报错', pageErrors.length === 0 && hooksErrors.length === 0, JSON.stringify({ pageErrors, hooksErrors }))
 
-  // ── R277：撞色回归（旧算法 321° / 323° / 321°，三工作区里两个完全同色、第三个只差 2°）──
-  const r277 = await page.evaluate(() => {
+  // ── R280：真实撞色三 id + 24/25/48 互异与 ΔE00/对比度 + 真实 15 指标 + 20 主色板自洽 ──
+  const r277 = await page.evaluate((arg) => {
     const T = window.__spec.factory((n) => (n === 'react' ? React : undefined)).__test
-    const gap = (a, b) => { const d = Math.abs(a - b) % 360; return Math.min(d, 360 - d) }
     const minGap = (hues) => { let m = 360
-      for (let i = 0; i < hues.length; i += 1) for (let j = i + 1; j < hues.length; j += 1) m = Math.min(m, gap(hues[i], hues[j]))
+      for (let i = 0; i < hues.length; i += 1) for (let j = i + 1; j < hues.length; j += 1) { const d = Math.abs(hues[i] - hues[j]) % 360; m = Math.min(m, Math.min(d, 360 - d)) }
       return m
     }
     const mk = (ids) => ({ items: ids.map((id, i) => ({ workspaceId: id, defaultEnvironmentId: 'e', path: 'D:/r277/w' + i, title: '工作区' + i, sessionIds: ['S' + id], createdAt: '', updatedAt: '' })), archivedSessionIds: [], pinnedSessionIds: [], state: 'idle', phase: 'ready', error: null })
+    const colOf = (snap, id, sid) => { const c = T.workspaceColorOf(snap, sid || ('S' + id), ''); return c ? { hue: c.hue, color: c.color, title: c.title, titleLight: c.titleLight } : null }
+    const colsOf = (ids) => { const snap = mk(ids); return ids.map((id) => colOf(snap, id)) }
     const oldHue = (key) => { let h = 2166136261
       for (let i = 0; i < key.length; i += 1) { h ^= key.charCodeAt(i); h = Math.imul(h, 16777619) }
       h = h >>> 0
@@ -267,26 +383,30 @@ try {
     }
     // 真实撞色三 id：车辆管理工作 / dsh-magpie-monitor / 甘韵明；快照条目顺序故意打乱
     const realIds = ['7488a3cc-07c0-4cee-85cd-284456ab7ac9', '984153aa-45cb-4867-85fd-084ed7e0fdee', 'd2ff2908-6d93-4e1a-a6fc-ab84c1d9f3e2']
-    const realOrder = [realIds[1], realIds[2], realIds[0]]
-    const realSnap = mk(realOrder)
-    const realCols = realIds.map((id) => T.workspaceColorOf(realSnap, 'S' + id, ''))
+    const realSnap = mk([realIds[1], realIds[2], realIds[0]])
+    const realCols = realIds.map((id) => colOf(realSnap, id))
     const realHues = realCols.map((c) => c && c.hue)
     const oldHues = realIds.map(oldHue)
-    // 24 个 → 24 色互不相同、最小间距 15°；25 个 → 自动扩到 7.5° 网格
-    const ids24 = []; for (let i = 0; i < 25; i += 1) ids24.push('r277-id-' + i)
-    const snap24 = mk(ids24.slice(0, 24)); const snap25 = mk(ids24)
-    const hues24 = ids24.slice(0, 24).map((id) => { const c = T.workspaceColorOf(snap24, 'S' + id, ''); return c && c.hue })
-    const hues25 = ids24.map((id) => { const c = T.workspaceColorOf(snap25, 'S' + id, ''); return c && c.hue })
-    // 48 个 → 用满 24 槽后扩到 7.5° 网格，48 色仍互不相同
+    // 20 个不同 id → 恰好用满 20 个主色槽各一次
+    const ids20 = []; for (let i = 0; i < 20; i += 1) ids20.push('r280-main-' + i)
+    const cols20 = colsOf(ids20)
+    // 真实 15 工作区
+    const real15Ids = arg.real15Ids
+    const cols15 = colsOf(real15Ids)
+    const threeIn15 = realIds.map((id) => cols15[real15Ids.indexOf(id)])
+    // 24 / 25 / 48 工作区
+    const ids25 = []; for (let i = 0; i < 25; i += 1) ids25.push('r277-id-' + i)
+    const cols24 = colsOf(ids25.slice(0, 24))
+    const cols25 = colsOf(ids25)
     const ids48 = []; for (let i = 0; i < 48; i += 1) ids48.push('r277-q-' + i)
-    const snap48 = mk(ids48)
-    const hues48 = ids48.map((id) => { const c = T.workspaceColorOf(snap48, 'S' + id, ''); return c && c.hue })
-    // 稳定性：同一组 8 个 id，改标题、改时间、打乱条目顺序与 sessionIds 顺序 → 每个 id 颜色不变
+    const cols48 = colsOf(ids48)
+    // 稳定性：同一组 8 个 id，改标题、改路径、改时间、打乱条目顺序、改 sessionIds 内容与顺序 → 每个 id 颜色不变
     const stableIds = []; for (let i = 0; i < 8; i += 1) stableIds.push('r277-s-' + i)
     const baseSnap = mk(stableIds)
     const baseCols = {}; for (const id of stableIds) baseCols[id] = T.workspaceColorOf(baseSnap, 'S' + id, '').color
     const shuffled = { items: stableIds.slice().reverse().map((id, i) => ({ workspaceId: id, defaultEnvironmentId: 'e2', path: 'D:/r277/moved/' + i, title: '改过名的' + id, sessionIds: ['S' + id + '-extra', 'S' + id], createdAt: 'changed', updatedAt: 'changed' })), archivedSessionIds: [], pinnedSessionIds: [], state: 'idle', phase: 'ready', error: null }
     const shuffledCols = {}; for (const id of stableIds) shuffledCols[id] = T.workspaceColorOf(shuffled, 'S' + id, '').color
+    const byExtraSessionOk = stableIds.every((id) => { const c = T.workspaceColorOf(shuffled, 'S' + id + '-extra', ''); return c && c.color === baseCols[id] })
     const sameMap = (() => { if (typeof T.workspaceColorMapOf !== 'function') return false
       const m = T.workspaceColorMapOf(shuffled)
       if (typeof m === 'undefined' || m === null || typeof m.get !== 'function') return false
@@ -294,40 +414,101 @@ try {
       for (const id of stableIds) { const hit = m.get(id); if (!hit || hit.color !== T.workspaceColorOf(shuffled, 'S' + id, '').color) ok = false }
       return ok
     })()
-    // 同一快照返回同一份映射（Board 每帧共用一份）
     const cachedMap = typeof T.workspaceColorMapOf === 'function' && T.workspaceColorMapOf(baseSnap) === T.workspaceColorMapOf(baseSnap)
-    return { realHues, realColors: realCols.map((c) => c && c.color), oldHues, realGap: minGap(realHues),
-      hues24, gap24: minGap(hues24), uniq24: new Set(hues24).size,
-      hues25, gap25: minGap(hues25), uniq25: new Set(hues25).size,
-      hues48, gap48: minGap(hues48), uniq48: new Set(hues48).size,
-      stableOk: stableIds.every((id) => shuffledCols[id] === baseCols[id]), sameMap, cachedMap }
-  })
-  check('13 真实撞色三工作区（乱序快照）：旧算法 hue 321/323/321 间距 0 → 新映射 3 色互不相同、两两色相圆周间距 ≥15°',
-    r277.oldHues.join(',') === '321,323,321' && r277.realGap >= 15 && new Set(r277.realHues).size === 3,
-    JSON.stringify({ oldHues: r277.oldHues, newHues: r277.realHues, colors: r277.realColors, minGap: r277.realGap }))
-  check('14 24 个工作区：24 色互不相同、最小间距 15°；第 25 个自动扩到 7.5° 网格，25 色仍互不相同',
-    r277.uniq24 === 24 && r277.gap24 >= 15 && r277.uniq25 === 25 && r277.gap25 >= 7.5,
-    JSON.stringify({ uniq24: r277.uniq24, gap24: r277.gap24, uniq25: r277.uniq25, gap25: r277.gap25 }))
-  check('15 48 个工作区：24 槽用满后逐级扩展，48 色互不相同、最小间距 7.5°',
-    r277.uniq48 === 48 && r277.gap48 >= 7.5,
-    JSON.stringify({ uniq48: r277.uniq48, gap48: r277.gap48 }))
-  check('16 稳定性：改标题/改时间/打乱条目与 sessionIds 顺序后同一 id 颜色不变；Map 与 ColorOf 同源且快照映射有缓存',
-    r277.stableOk === true && r277.sameMap === true && r277.cachedMap === true,
-    JSON.stringify({ stableOk: r277.stableOk, sameMap: r277.sameMap, cachedMap: r277.cachedMap }))
-  const domSource = await page.evaluate((snap) => {
+    return { realHues, realCols, realGap: minGap(realHues), oldHues, cols20, cols15, threeIn15, cols24, cols25, cols48,
+      stableOk: stableIds.every((id) => shuffledCols[id] === baseCols[id]), byExtraSessionOk, sameMap, cachedMap }
+  }, { real15Ids: REAL15_IDS })
+
+  const de20L = minPairDE(r277.cols20, 'color'), de20T = minPairDE(r277.cols20, 'title'), de20TL = minPairDE(r277.cols20, 'titleLight')
+  check('13 真实撞色三工作区（单独成快照且乱序）：旧算法 hue 321/323/321 间距 0 → 新映射两两色相差 ≥30° 且标签 ΔE00 ≥10',
+    r277.oldHues.join(',') === '321,323,321' && r277.realGap >= 30 && minPairDE(r277.realCols, 'color').min >= 10 && new Set(r277.realHues).size === 3,
+    JSON.stringify({ oldHues: r277.oldHues, newHues: r277.realHues, minHueGap: r277.realGap, minLabelDE: f2(minPairDE(r277.realCols, 'color').min) }))
+
+  const c24 = minPairDE(r277.cols24, 'color'), c25 = minPairDE(r277.cols25, 'color')
+  const uAll = (cols, n) => uniqField(cols, 'hue') === n && uniqField(cols, 'color') === n && uniqField(cols, 'title') === n && uniqField(cols, 'titleLight') === n
+  check('14 24/25 个工作区：色相、标签色、暗标题、亮标题全部互异，标签最小 ΔE00 ≥7，标题对比度均 ≥4.5',
+    uAll(r277.cols24, 24) && uAll(r277.cols25, 25)
+      && c24.min >= 7 && c25.min >= 7
+      && minContrastField(r277.cols24, 'title', BG_DARK) >= 4.5 && minContrastField(r277.cols24, 'title', BG_DARK_CUR) >= 4.5
+      && minContrastField(r277.cols24, 'titleLight', BG_WHITE) >= 4.5 && minContrastField(r277.cols24, 'titleLight', BG_LROW) >= 4.5,
+    JSON.stringify({ uniq24: [uniqField(r277.cols24, 'hue'), uniqField(r277.cols24, 'color'), uniqField(r277.cols24, 'title'), uniqField(r277.cols24, 'titleLight')], uniq25: [uniqField(r277.cols25, 'hue'), uniqField(r277.cols25, 'color'), uniqField(r277.cols25, 'title'), uniqField(r277.cols25, 'titleLight')], minLabelDE24: f2(c24.min), minLabelDE25: f2(c25.min), minDarkDE25: f2(minPairDE(r277.cols25, 'title').min) }))
+  check('15 48 个工作区：色相、标签色、暗标题、亮标题全部互异，标签最小 ΔE00 ≥3.5，标题对比度均 ≥4.5',
+    uAll(r277.cols48, 48) && minPairDE(r277.cols48, 'color').min >= 3.5
+      && minContrastField(r277.cols48, 'title', BG_DARK) >= 4.5 && minContrastField(r277.cols48, 'title', BG_DARK_CUR) >= 4.5
+      && minContrastField(r277.cols48, 'titleLight', BG_WHITE) >= 4.5 && minContrastField(r277.cols48, 'titleLight', BG_LROW) >= 4.5,
+    JSON.stringify({ uniq48: [uniqField(r277.cols48, 'hue'), uniqField(r277.cols48, 'color'), uniqField(r277.cols48, 'title'), uniqField(r277.cols48, 'titleLight')], minDE: f2(minPairDE(r277.cols48, 'color').min), minDarkDE: f2(minPairDE(r277.cols48, 'title').min), minLightDE: f2(minPairDE(r277.cols48, 'titleLight').min), minDarkContrastRow: f2(minContrastField(r277.cols48, 'title', BG_DARK_CUR)), minLightContrastRow: f2(minContrastField(r277.cols48, 'titleLight', BG_LROW)) }))
+  check('16 稳定性：改标题/改路径/改时间/打乱条目与 sessionIds（含新 sessionId 查询）后同一 id 颜色不变；Map 与 ColorOf 同源且有缓存',
+    r277.stableOk === true && r277.byExtraSessionOk === true && r277.sameMap === true && r277.cachedMap === true,
+    JSON.stringify({ stableOk: r277.stableOk, byExtraSessionOk: r277.byExtraSessionOk, sameMap: r277.sameMap, cachedMap: r277.cachedMap }))
+
+  // 当前处于浅色主题（见 #10 切浅色后未切回）：校验 --ws-title-light 与渲染色同源；再切回暗色校验 --ws-title
+  const domLight = await page.evaluate((snap) => {
     const T = window.__spec.factory((n) => (n === 'react' ? React : undefined)).__test
     if (typeof T.workspaceColorMapOf !== 'function') return null
     const m = T.workspaceColorMapOf(snap)
     const get = (rowId, key) => { const el = document.querySelector('.dsh-pitwall-row[data-rowid="' + rowId + '"]')
-      return el ? { color: el.style.getPropertyValue('--ws-color').trim(), title: el.style.getPropertyValue('--ws-title').trim(), key, expect: m.get(key) } : null
+      if (!el) return null
+      const p = document.createElement('span'); const wt = el.style.getPropertyValue('--ws-title-light').trim(); p.style.color = wt; document.body.appendChild(p); const prgb = getComputedStyle(p).color; p.remove()
+      const ttl = el.querySelector('.dsh-pitwall-ttl')
+      return { color: el.style.getPropertyValue('--ws-color').trim(), title: el.style.getPropertyValue('--ws-title').trim(), titleLight: wt, titleColor: ttl ? getComputedStyle(ttl).color : null, probeLightRgb: prgb, expect: m.get(key) }
     }
     return { A1: get('A1', 'w1'), B1: get('B1', 'w1'), A2: get('A2', 'w2'), B2: get('B2', 'w2') }
   }, SNAP)
-  check('17 DOM 同源：A1/B1、A2/B2 的 --ws-color 与 --ws-title 都来自同一份 workspaceId→颜色映射（标题 hsl(hue 70% 80%)）',
-    domSource !== null && ['A1', 'B1', 'A2', 'B2'].every((id) => domSource[id] && domSource[id].expect
-      && domSource[id].color === domSource[id].expect.color
-      && domSource[id].title === 'hsl(' + domSource[id].expect.hue + ' 70% 80%)'),
-    JSON.stringify(domSource))
+  await page.evaluate(() => document.body.setAttribute('data-ds-dark-theme', ''))
+  await page.waitForFunction(() => {
+    const row = document.querySelector('.dsh-pitwall-row[data-rowid="A1"]')
+    const ttl = row ? row.querySelector('.dsh-pitwall-ttl') : null
+    if (!ttl) return false
+    const wt = row.style.getPropertyValue('--ws-title').trim()
+    const p = document.createElement('span'); p.style.color = wt; document.body.appendChild(p); const target = getComputedStyle(p).color; p.remove()
+    return getComputedStyle(ttl).color === target
+  }, null, { timeout: 4000 }).catch(() => {})
+  await page.waitForTimeout(80)
+  const domDark = await page.evaluate((snap) => {
+    const T = window.__spec.factory((n) => (n === 'react' ? React : undefined)).__test
+    const m = T.workspaceColorMapOf(snap)
+    const get = (rowId, key) => { const el = document.querySelector('.dsh-pitwall-row[data-rowid="' + rowId + '"]')
+      if (!el) return null
+      const p = document.createElement('span'); const wt = el.style.getPropertyValue('--ws-title').trim(); p.style.color = wt; document.body.appendChild(p); const prgb = getComputedStyle(p).color; p.remove()
+      const ttl = el.querySelector('.dsh-pitwall-ttl')
+      return { color: el.style.getPropertyValue('--ws-color').trim(), title: wt, titleLight: el.style.getPropertyValue('--ws-title-light').trim(), titleColor: ttl ? getComputedStyle(ttl).color : null, probeDarkRgb: prgb, expect: m.get(key) }
+    }
+    return { A1: get('A1', 'w1'), B1: get('B1', 'w1'), A2: get('A2', 'w2'), B2: get('B2', 'w2') }
+  }, SNAP)
+  await page.evaluate(() => document.body.removeAttribute('data-ds-dark-theme'))
+  check('17 DOM 同源：A1/B1、A2/B2 的 --ws-color / --ws-title / --ws-title-light 均来自 workspaceColorMapOf，渲染标题色与之一致且非旧写死格式',
+    domLight !== null && domDark !== null && ['A1', 'B1', 'A2', 'B2'].every((id) => domDark[id] && domLight[id] && domDark[id].expect
+      && domDark[id].color === domDark[id].expect.color && domLight[id].color === domLight[id].expect.color
+      && domDark[id].title === domDark[id].expect.title && domLight[id].titleLight === domLight[id].expect.titleLight
+      && domDark[id].title !== 'hsl(' + domDark[id].expect.hue + ' 70% 80%)'
+      && domLight[id].titleLight !== 'hsl(' + domLight[id].expect.hue + ' 70% 21%)'
+      && domDark[id].titleColor === domDark[id].probeDarkRgb && domLight[id].titleColor === domLight[id].probeLightRgb),
+    JSON.stringify({ darkA1: domDark && domDark.A1, lightA1: domLight && domLight.A1 }))
+
+  check('18 20 主色板自身：标签两两 ΔE00 ≥7（实测 8.14）、暗标题 ≥6（实测 6.70）、亮标题 ≥7（实测 8.79），四底色对比度全 ≥4.5',
+    uniqField(r277.cols20, 'color') === 20 && de20L.min >= 7 && de20T.min >= 6 && de20TL.min >= 7
+      && minContrastField(r277.cols20, 'title', BG_DARK) >= 4.5 && minContrastField(r277.cols20, 'title', BG_DARK_CUR) >= 4.5
+      && minContrastField(r277.cols20, 'titleLight', BG_WHITE) >= 4.5 && minContrastField(r277.cols20, 'titleLight', BG_LROW) >= 4.5,
+    JSON.stringify({ deLabel: f2(de20L.min), deDark: f2(de20T.min), deLight: f2(de20TL.min), cDark: f2(minContrastField(r277.cols20, 'title', BG_DARK)), cDarkRow: f2(minContrastField(r277.cols20, 'title', BG_DARK_CUR)), cLight: f2(minContrastField(r277.cols20, 'titleLight', BG_WHITE)), cLightRow: f2(minContrastField(r277.cols20, 'titleLight', BG_LROW)) }))
+
+  const de15L = minPairDE(r277.cols15, 'color'), de15T = minPairDE(r277.cols15, 'title'), de15TL = minPairDE(r277.cols15, 'titleLight')
+  const minHg15 = minHueGapCols(r277.cols15)
+  let minDTClose15 = Infinity
+  for (let i = 0; i < r277.cols15.length; i += 1) for (let j = i + 1; j < r277.cols15.length; j += 1) {
+    if (hueGap(r277.cols15[i].hue, r277.cols15[j].hue) < 24) {
+      const a = parseHsl(r277.cols15[i] && r277.cols15[i].title), b = parseHsl(r277.cols15[j] && r277.cols15[j].title)
+      if (!a || !b) { minDTClose15 = -1 } else if (minDTClose15 >= 0) { minDTClose15 = Math.min(minDTClose15, ciede2000(hslToLab(a[0], a[1], a[2]), hslToLab(b[0], b[1], b[2]))) }
+    }
+  }
+  // 注：圆周 360° 上 15 个点两两色相差上限为 24°；20 个固定色相（成簇分布）任取 15 个的数学上限恰为 16°（已全枚举 C(20,15) 证实）。
+  // 故最小色相差断言取略低于实测 16° 的 ≥15°，同时要求偏近对（色相差<24°）暗标题 ΔE00 ≥6（实测最小 7.81）。
+  check('19 真实 15 工作区：标签 ΔE00 ≥7、暗标题 ≥5.5、亮标题 ≥5.5、对比度全 ≥4.5；最小色相差 ≥15° 且偏近对暗标题 ΔE00 ≥6；三撞角色相差 ≥30° 且 ΔE00 ≥10',
+    de15L.min >= 7 && de15T.min >= 5.5 && de15TL.min >= 5.5
+      && minContrastField(r277.cols15, 'title', BG_DARK) >= 4.5 && minContrastField(r277.cols15, 'title', BG_DARK_CUR) >= 4.5
+      && minContrastField(r277.cols15, 'titleLight', BG_WHITE) >= 4.5 && minContrastField(r277.cols15, 'titleLight', BG_LROW) >= 4.5
+      && minHg15 >= 15 && minDTClose15 >= 6
+      && minHueGapCols(r277.threeIn15) >= 30 && minPairDE(r277.threeIn15, 'color').min >= 10,
+    JSON.stringify({ deLabel: f2(de15L.min), deDark: f2(de15T.min), deLight: f2(de15TL.min), minHg: minHg15, minDTClose: f2(minDTClose15), cDark: f2(minContrastField(r277.cols15, 'title', BG_DARK)), cDarkRow: f2(minContrastField(r277.cols15, 'title', BG_DARK_CUR)), cLight: f2(minContrastField(r277.cols15, 'titleLight', BG_WHITE)), cLightRow: f2(minContrastField(r277.cols15, 'titleLight', BG_LROW)), threeIn15MinHg: minHueGapCols(r277.threeIn15), threeIn15MinDE: f2(minPairDE(r277.threeIn15, 'color').min) }))
   console.log('\nR252 合计 ' + passed + ' / ' + (passed + failed) + ' 条通过，失败 ' + failed + ' 条；截图目录 ' + SHOT_DIR)
 } catch (err) {
   check('专项执行不抛未捕获异常', false, String(err && err.stack ? err.stack : err))

@@ -1540,7 +1540,153 @@ html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitw
       }
       return null
     }
-    // R252/V2：窄版工作区染色。旧版 hue=h%360 无避让，实测「车辆管理工作」321° 与「甘韵明」321° 完全同色、
+    // R280：20 主色槽高区分色板（CIEDE2000 调色：标签两两最小 ΔE00=8.14、暗标题 6.70、亮标题 8.79；
+    // 暗标题对 #1b1d21 对比度≥6.58、对选中行底 #2F3643≥4.74，亮标题对白≥5.59、对浅行底 #E5EAF7≥4.64，均≥4.5）。
+    // 槽序针对真实工作区哈希偏好优化过（全子集枚举最优：最小色相差 16°、15 个真实工作区标签最小 ΔE00 9.90、暗标题 7.81），不要随意按色相重排。
+    // 每项 7 元组 [h, s, l, ts, tl, ls, ll]：h/s/l 标签色；ts/tl 暗色主题标题饱和/明度（色相仍用 h）；ls/ll 亮色主题标题（同 h）。
+    const WS_COLOR_MAIN_SLOTS = [
+      [215, 80, 60, 82, 72, 62, 27], [199, 78, 48, 77, 75, 78, 25], [358, 84, 56, 89, 73, 62, 39], [122, 72, 51, 68, 84, 90, 25],
+      [247, 66, 44, 67, 80, 81, 29], [45, 74, 59, 88, 79, 62, 27], [343, 88, 57, 79, 85, 93, 27], [262, 81, 61, 72, 75, 95, 38],
+      [149, 85, 61, 80, 72, 77, 26], [14, 82, 54, 79, 85, 95, 36], [166, 88, 61, 70, 82, 62, 25], [61, 77, 54, 78, 77, 65, 25],
+      [313, 80, 49, 87, 74, 70, 32], [30, 65, 47, 76, 71, 69, 31], [298, 66, 60, 90, 84, 72, 39], [328, 86, 62, 90, 82, 88, 39],
+      [183, 84, 44, 70, 71, 68, 28], [88, 84, 62, 81, 73, 62, 25], [230, 92, 59, 86, 85, 62, 25], [278, 64, 48, 75, 78, 62, 25],
+    ]
+    const WS_COLOR_MAIN_COUNT = 20
+    // 超过 20 个工作区时启用扩展候选池（6 个微调档 × 20 主色 = 120 扩展候选，共 140 候选），选与已分配颜色最远者。
+    const WS_COLOR_TIERS = [
+      { dh: 180, ds: -10, dl: 0, dts: -12, dtl: -4, dls: -8, dll: 6 },
+      { dh: 0, ds: -6, dl: 13, dts: -8, dtl: 4, dls: -6, dll: 5 },
+      { dh: 0, ds: 6, dl: -14, dts: -4, dtl: -2, dls: -4, dll: -4 },
+      { dh: 180, ds: 4, dl: -8, dts: -8, dtl: -3, dls: -6, dll: -3 },
+      { dh: 180, ds: -16, dl: 12, dts: -12, dtl: 4, dls: -12, dll: 5 },
+      { dh: 10, ds: -8, dl: -10, dts: -6, dtl: 5, dls: -6, dll: -3 },
+    ]
+    const WS_COLOR_BG_DARK = [27, 29, 33]
+    const WS_COLOR_BG_DARK_CUR = [47, 54, 67]
+    const WS_COLOR_BG_LIGHT = [255, 255, 255]
+    const WS_COLOR_BG_LROW = [229, 234, 247]
+    function wsColorHueGap(a, b) { const d = Math.abs(a - b) % 360; return d < 180 ? d : 360 - d }
+    function wsColorHslToRgb(h, s, l) {
+      h = ((h % 360) + 360) % 360; s = s / 100; l = l / 100
+      const c = (1 - Math.abs(2 * l - 1)) * s
+      const x = c * (1 - Math.abs(((h / 60) % 2) - 1))
+      const m = l - c / 2
+      let r = 0, g = 0, b = 0
+      if (h < 60) { r = c; g = x } else if (h < 120) { r = x; g = c } else if (h < 180) { g = c; b = x }
+      else if (h < 240) { g = x; b = c } else if (h < 300) { r = x; b = c } else { r = c; b = x }
+      return [Math.round((r + m) * 255), Math.round((g + m) * 255), Math.round((b + m) * 255)]
+    }
+    function wsColorSrgbLin(c) { c /= 255; return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4) }
+    function wsColorHslToLab(h, s, l) {
+      const rgb = wsColorHslToRgb(h, s, l)
+      const r = wsColorSrgbLin(rgb[0]), g = wsColorSrgbLin(rgb[1]), b = wsColorSrgbLin(rgb[2])
+      const x = (0.4124564 * r + 0.3575761 * g + 0.1804375 * b) / 0.95047
+      const y = 0.2126729 * r + 0.7151522 * g + 0.0721750 * b
+      const z = (0.0193339 * r + 0.1191920 * g + 0.9503041 * b) / 1.08883
+      const ff = (t) => (t > 216 / 24389 ? Math.cbrt(t) : ((1 / 3) * Math.pow(29 / 6, 2) * t + 4 / 29))
+      const fx = ff(x), fy = ff(y), fz = ff(z)
+      return [116 * fy - 16, 500 * (fx - fy), 200 * (fy - fz)]
+    }
+    // CIEDE2000 标准色差公式（内联零依赖；每次分配最多算几百对，毫秒级）
+    function wsColorCiede2000(lab1, lab2) {
+      const rad = Math.PI / 180
+      const L1 = lab1[0], a1 = lab1[1], b1 = lab1[2]
+      const L2 = lab2[0], a2 = lab2[1], b2 = lab2[2]
+      const C1 = Math.sqrt(a1 * a1 + b1 * b1)
+      const C2 = Math.sqrt(a2 * a2 + b2 * b2)
+      const Cbar = (C1 + C2) / 2
+      const Cbar7 = Math.pow(Cbar, 7)
+      const G = 0.5 * (1 - Math.sqrt(Cbar7 / (Cbar7 + Math.pow(25, 7))))
+      const a1p = (1 + G) * a1, a2p = (1 + G) * a2
+      const C1p = Math.sqrt(a1p * a1p + b1 * b1), C2p = Math.sqrt(a2p * a2p + b2 * b2)
+      const h1p = C1p === 0 ? 0 : (Math.atan2(b1, a1p) / rad + 360) % 360
+      const h2p = C2p === 0 ? 0 : (Math.atan2(b2, a2p) / rad + 360) % 360
+      const dLp = L2 - L1, dCp = C2p - C1p
+      let dhp = 0
+      if (C1p * C2p !== 0) { dhp = h2p - h1p; if (dhp > 180) dhp -= 360; else if (dhp < -180) dhp += 360 }
+      const dHp = 2 * Math.sqrt(C1p * C2p) * Math.sin((dhp / 2) * rad)
+      const Lbarp = (L1 + L2) / 2, Cbarp = (C1p + C2p) / 2
+      let hbarp = h1p + h2p
+      if (C1p * C2p !== 0) {
+        if (Math.abs(h1p - h2p) <= 180) hbarp = (h1p + h2p) / 2
+        else if (h1p + h2p < 360) hbarp = (h1p + h2p + 360) / 2
+        else hbarp = (h1p + h2p - 360) / 2
+      }
+      const T = 1 - 0.17 * Math.cos((hbarp - 30) * rad) + 0.24 * Math.cos(2 * hbarp * rad)
+        + 0.32 * Math.cos((3 * hbarp + 6) * rad) - 0.2 * Math.cos((4 * hbarp - 63) * rad)
+      const dTheta = 30 * Math.exp(-Math.pow((hbarp - 275) / 25, 2))
+      const Cbarp7 = Math.pow(Cbarp, 7)
+      const RC = 2 * Math.sqrt(Cbarp7 / (Cbarp7 + Math.pow(25, 7)))
+      const Lbarp50 = Math.pow(Lbarp - 50, 2)
+      const SL = 1 + (0.015 * Lbarp50) / Math.sqrt(20 + Lbarp50)
+      const SC = 1 + 0.045 * Cbarp, SH = 1 + 0.015 * Cbarp * T
+      const RT = -Math.sin(2 * dTheta * rad) * RC
+      const t1 = dLp / SL, t2 = dCp / SC, t3 = dHp / SH
+      return Math.sqrt(t1 * t1 + t2 * t2 + t3 * t3 + RT * t2 * t3)
+    }
+    function wsColorContrastHsl(h, s, l, bgRgb) {
+      const rgb = wsColorHslToRgb(h, s, l)
+      const lum = (v) => 0.2126 * wsColorSrgbLin(v[0]) + 0.7152 * wsColorSrgbLin(v[1]) + 0.0722 * wsColorSrgbLin(v[2])
+      const l1 = lum(rgb), l2 = lum(bgRgb)
+      return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05)
+    }
+    function wsColorFitDarkTitle(h, ts, tl) {
+      let s = Math.max(40, Math.min(95, Math.round(ts)))
+      let l = Math.max(70, Math.min(86, Math.round(tl)))
+      for (let tries = 0; tries < 40; tries += 1) {
+        if (wsColorContrastHsl(h, s, l, WS_COLOR_BG_DARK) >= 4.65 && wsColorContrastHsl(h, s, l, WS_COLOR_BG_DARK_CUR) >= 4.6) return [s, l]
+        if (l < 86) l += 1; else if (s > 40) s -= 2; else break
+      }
+      return [s, l]
+    }
+    function wsColorFitLightTitle(h, ls, ll) {
+      let s = Math.max(40, Math.min(95, Math.round(ls)))
+      let l = Math.max(20, Math.min(42, Math.round(ll)))
+      for (let tries = 0; tries < 40; tries += 1) {
+        if (wsColorContrastHsl(h, s, l, WS_COLOR_BG_LIGHT) >= 4.8 && wsColorContrastHsl(h, s, l, WS_COLOR_BG_LROW) >= 4.55) return [s, l]
+        if (l > 20) l -= 1; else if (s > 40) s -= 2; else break
+      }
+      return [s, l]
+    }
+    const wsColorHslStr = (h, s, l) => 'hsl(' + h + ' ' + s + '% ' + l + '%)'
+    let wsColorPoolCache = null
+    function wsColorPoolOf() {
+      if (wsColorPoolCache !== null) return wsColorPoolCache
+      const cands = WS_COLOR_MAIN_SLOTS.map((r) => r.slice())
+      for (let t = 0; t < WS_COLOR_TIERS.length; t += 1) {
+        const tier = WS_COLOR_TIERS[t]
+        for (let i = 0; i < WS_COLOR_MAIN_SLOTS.length; i += 1) {
+          const m = WS_COLOR_MAIN_SLOTS[i]
+          const h = (m[0] + tier.dh + 360) % 360
+          const s = Math.max(35, Math.min(96, Math.round(m[1] + tier.ds)))
+          const l = Math.max(28, Math.min(72, m[2] + tier.dl))
+          const d = wsColorFitDarkTitle(h, m[3] + tier.dts, m[4] + tier.dtl)
+          const lt = wsColorFitLightTitle(h, m[5] + tier.dls, m[6] + tier.dll)
+          cands.push([h, s, l, d[0], d[1], lt[0], lt[1]])
+        }
+      }
+      const cn = cands.length
+      const labs = cands.map((c) => wsColorHslToLab(c[0], c[1], c[2]))
+      const tlabs = cands.map((c) => wsColorHslToLab(c[0], c[3], c[4]))
+      const ltlabs = cands.map((c) => wsColorHslToLab(c[0], c[5], c[6]))
+      const dL = new Float32Array(cn * cn).fill(-1)
+      const dT = new Float32Array(cn * cn).fill(-1)
+      const dTL = new Float32Array(cn * cn).fill(-1)
+      wsColorPoolCache = { cands, cn, labs, tlabs, ltlabs, dL, dT, dTL }
+      return wsColorPoolCache
+    }
+    function wsColorEnsureDist(pool, i, j) {
+      const k = i * pool.cn + j
+      if (pool.dL[k] < 0) {
+        const a = wsColorCiede2000(pool.labs[i], pool.labs[j])
+        const b = wsColorCiede2000(pool.tlabs[i], pool.tlabs[j])
+        const c = wsColorCiede2000(pool.ltlabs[i], pool.ltlabs[j])
+        pool.dL[k] = a; pool.dT[k] = b; pool.dTL[k] = c
+        pool.dL[j * pool.cn + i] = a; pool.dT[j * pool.cn + i] = b; pool.dTL[j * pool.cn + i] = c
+      }
+    }
+
+    // R252/V2（R280 改色板）：窄版按工作区稳定哈希分配 20 主色槽，冲突贪心最远点避让。旧版 hue=h%360 无避让，实测「车辆管理工作」321° 与「甘韵明」321° 完全同色、
     // 「dsh-magpie-monitor」323° 只差 2°。现在按 workspaceId 稳定哈希 + 最小色相间距避让：
     // 先把当前快照的所有工作区 key 排序（与条目/会话顺序、改名无关），再落到 24 个 15° 槽位
     // （基础色相=旧哈希色相向下取整到 15°，尽量沿用旧色）；槽位被占用就线性探测下一个空槽。
@@ -1577,26 +1723,74 @@ html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitw
         if (key !== '' && !seen.has(key)) { seen.add(key); keys.push(key) }
       }
       keys.sort()
-      const usedHues = new Set()
+      const pool = wsColorPoolOf()
+      const cn = pool.cn
+      const used = new Uint8Array(cn)
+      const usedHue = new Uint8Array(360)
+      const usedColor = new Set(), usedTitle = new Set(), usedTitleLight = new Set()
+      const asg = []
       const map = new Map()
       for (let i = 0; i < keys.length; i += 1) { const key = keys[i]
-        const h = workspaceColorHash(key)
-        const base = Math.floor((h % 360) / WS_COLOR_BASE_STEP)
-        let hue = -1
-        for (let level = 0; level <= WS_COLOR_MAX_LEVEL && hue < 0; level += 1) {
-          const count = WS_COLOR_BASE_SLOTS << level
-          const step = 360 / count
-          const sub = level === 0 ? 0 : ((h >>> (12 + level)) & ((1 << level) - 1))
-          const start = ((base << level) + sub) % count
-          for (let k = 0; k < count; k += 1) { const cand = ((start + k) % count) * step
-            if (!usedHues.has(cand)) { hue = cand; usedHues.add(hue); break }
+        let pick = -1
+        if (asg.length < WS_COLOR_MAIN_COUNT) {
+          // 前 20：hash % 20 起点偏好；冲突时在剩余主槽里选与已分配标签色 ΔE00 最大的槽（平分再比最小色相差）
+          const pref = workspaceColorHash(key) % WS_COLOR_MAIN_COUNT
+          if (!used[pref]) pick = pref
+          else {
+            let best = -1, bestHg = -1
+            for (let s = 0; s < WS_COLOR_MAIN_COUNT; s += 1) {
+              if (used[s]) continue
+              let md = Infinity, mh = Infinity
+              for (let q = 0; q < asg.length; q += 1) {
+                const ai = asg[q]
+                wsColorEnsureDist(pool, s, ai)
+                const d = pool.dL[s * cn + ai]; if (d < md) md = d
+                const g = wsColorHueGap(pool.cands[s][0], pool.cands[ai][0]); if (g < mh) mh = g
+              }
+              if (md > best + 1e-9 || (Math.abs(md - best) <= 1e-9 && mh > bestHg + 1e-9)) { best = md; bestHg = mh; pick = s }
+            }
+          }
+        } else {
+          // 超过 20：从扩展候选池选标签/暗标题/亮标题加权最小距离最大者；避开标题 ΔE00<1.5 过近与完全同色标题。
+          // mode 逐级放宽仅为了候选池耗尽后的超大 N 兜底，绝不返回 -1；正常 N≤120 在 mode 0 即全部满足。
+          for (let mode = 0; mode < 4 && pick < 0; mode += 1) {
+            let best = -Infinity, bestSum = -Infinity
+            const sStart = mode >= 2 ? 0 : WS_COLOR_MAIN_COUNT
+            for (let s = sStart; s < cn; s += 1) {
+              if (mode < 3 && used[s]) continue
+              const c = pool.cands[s]
+              const colStr = wsColorHslStr(c[0], c[1], c[2])
+              const tStr = wsColorHslStr(c[0], c[3], c[4])
+              const tlStr = wsColorHslStr(c[0], c[5], c[6])
+              if (mode === 0 && (usedHue[c[0]] || usedColor.has(colStr) || usedTitle.has(tStr) || usedTitleLight.has(tlStr))) continue
+              if (mode === 1 && (usedColor.has(colStr) || usedTitle.has(tStr) || usedTitleLight.has(tlStr))) continue
+              let md = Infinity, sum = 0, pen = 0
+              for (let q = 0; q < asg.length; q += 1) {
+                const ai = asg[q]
+                wsColorEnsureDist(pool, s, ai)
+                const a = pool.dL[s * cn + ai], b = pool.dT[s * cn + ai], l = pool.dTL[s * cn + ai]
+                const wb = 1.4 * b, wc = 1.3 * l
+                const d = a < wb ? (a < wc ? a : wc) : (wb < wc ? wb : wc)
+                if (d < md) md = d
+                sum += d
+                if (b < 1.5) pen += 1000 + (1.5 - b) * 100
+                if (l < 1.5) pen += 1000 + (1.5 - l) * 100
+              }
+              const val = md - pen, tot = sum - pen
+              if (val > best + 1e-6 || (Math.abs(val - best) <= 1e-6 && tot > bestSum)) { best = val; bestSum = tot; pick = s }
+            }
           }
         }
-        if (hue < 0) hue = h % 360
-        const tone = (h >>> 16) % 3
-        const sat = tone === 0 ? 82 : tone === 1 ? 72 : 64
-        const light = tone === 0 ? 54 : tone === 1 ? 60 : 66
-        map.set(key, { key, hue, tone, color: 'hsl(' + hue + ' ' + sat + '% ' + light + '%)' })
+        if (pick < 0) pick = 0
+        used[pick] = 1
+        asg.push(pick)
+        const c = pool.cands[pick]
+        const color = wsColorHslStr(c[0], c[1], c[2])
+        const title = wsColorHslStr(c[0], c[3], c[4])
+        const titleLight = wsColorHslStr(c[0], c[5], c[6])
+        usedHue[c[0]] = 1
+        usedColor.add(color); usedTitle.add(title); usedTitleLight.add(titleLight)
+        map.set(key, { key, hue: c[0], tone: pick % 3, color, title, titleLight, ts: c[3], tl: c[4], ls: c[5], ll: c[6] })
       }
       WS_COLOR_MAP_CACHE.set(snapshot, map)
       return map
@@ -3449,9 +3643,9 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
       const rowStyle = { '--row-i': String(typeof props.bootIndex === 'number' ? props.bootIndex : 0), '--pw-icon-dur': iconDurMs + 'ms', '--pw-icon-boost': String(iconBoost) }
       if (wsColor !== null) {
         rowStyle['--ws-color'] = wsColor.color
-        // V1a：标题用工作区色（同色相调亮）；浅色主题另给压暗版（对比度实测见 _scratch/ws-title-v1a）
-        rowStyle['--ws-title'] = 'hsl(' + wsColor.hue + ' 70% 80%)'
-        rowStyle['--ws-title-light'] = 'hsl(' + wsColor.hue + ' 70% 21%)'
+        // R280：暗/亮标题直接取该工作区色板项专属标题色（与标签同源、对比度≥4.5），不再写死 70% 80% / 70% 21%
+        rowStyle['--ws-title'] = wsColor.title
+        rowStyle['--ws-title-light'] = wsColor.titleLight
       }
       return h('div', { className: PREFIX + '-row', style: rowStyle, ref: (el) => { if (typeof registerRow === 'function') registerRow(row.id, el)
           }, 'data-cur': row.isCurrent ? '1' : undefined, 'data-rowid': row.id, 'data-phase': eff, 'data-spd': eff === 'run' ? String(spd) : undefined, 'data-fail': eff === 'fail' ? '1' : undefined, 'data-done': eff === 'done' ? '1' : undefined, 'data-fresh': compactDoneFresh ? '1' : undefined, 'data-alert': remindKind === '' ? undefined : remindKind, 'data-alert-pulse': remindKind !== '' && remindPulse === true ? '1' : undefined, 'data-loop': loopFx === true ? '1' : undefined, 'data-iloop': iconLoop === true ? '1' : undefined, 'data-waited': waitedLong ? '1' : undefined, 'data-stall': activity.kind === 'stalled' ? '1' : undefined, 'data-compact': isB ? '1' : undefined, 'data-kids': kidsTotal > 0 ? '1' : undefined, 'data-narrow': narrow === true ? '1' : undefined, 'data-compact-w': compactW === true ? '1' : undefined, 'data-settle': compactShowSettle ? '1' : undefined, role: 'listitem', tabIndex: tabIndex, 'aria-label': label, 'aria-current': row.isCurrent ? 'true' : undefined, title: detailText, onClick: () => onOpen(row.id), onFocus: () => { if (typeof props.onFocus === 'function') props.onFocus(row.id) }, onContextMenu: (event) => { event.preventDefault()
