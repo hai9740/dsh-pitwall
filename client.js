@@ -37,7 +37,13 @@ function compactRowLimit(rows) { let active = 0
     function sortCompactUrgent(rows, keepCurrentDoneId) { if (!Array.isArray(rows)) return []
       const kept = (r) => keepCurrentDoneId !== undefined && keepCurrentDoneId !== null && keepCurrentDoneId !== ''
         && r !== null && r !== undefined && r.isCurrent === true && r.id === keepCurrentDoneId
-      const rank = (r) => { const p = r === null || r === undefined ? '' : r.phase
+      // R280：窄版排序键必须与渲染键同源——与满宽 phaseRank、渲染 eff 一样取 groupPhase ?? phase，
+      // 否则「自身 done + 子在跑」的行画成 run（蓝色流光）却按 done 排在达成段，挡住未读达成行。
+      // 相位档位：wait=0（等得最久在前）→ fail=1（最新失败在前）→ run=2（保持入参序）→ done=3（最新达成在前）
+      // → kept 当前达成=3.5 → 其它=4（被 filter 掉，不进 A 层）。
+      // 「未读达成不提前」是先生 2026-12-29 拍板口径：顺序固定「等您 → 失败 → 在跑 → 达成」，未读达成仍 rank 3，不得置顶。
+      const rank = (r) => { const p = r === null || r === undefined ? ''
+        : (r.groupPhase !== undefined && r.groupPhase !== null ? r.groupPhase : r.phase)
         if (p === 'wait') return 0
         if (p === 'fail') return 1
         if (p === 'run') return 2
