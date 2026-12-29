@@ -12,7 +12,8 @@
  *  4 不变量：遍历 A 层，排序键（eff）与渲染 data-phase 同值且非降序；源码守卫两处 data-phase 都用 eff；
  *  5 动画记忆恢复行不回归：恢复 done 无子会话 → done 段；带在跑子会话 → groupPhase=run 进 run 段；恢复 fail 计入 tally.fail；
  *  6 无 groupPhase 的裸 phase 夹具：排序/分层/行数预算与改动前完全一致；
- *  7 先生 2026-12-29 拍板口径：未读达成行排所有 run 行之后（不提前、不置顶）。
+ *  7 先生 2026-12-29 拍板口径：未读达成行排所有 run 行之后（不提前、不置顶）；
+ *  8 R281 底栏「在跑指标」候选与右侧「跑 N」计数同源（eff），自身在跑优先、纯子会话在跑精简形态不落 waiting。
  */
 import fs from 'node:fs'
 import path from 'node:path'
@@ -240,6 +241,74 @@ check('R280-8 拍板口径：未读达成行（哪怕最新）仍排在所有 ru
   assert(doneIdxs.every((i) => i > lastRunIdx), '所有未读达成行必须排在全部 run 行之后：run 最后位置=' + lastRunIdx + '，done 位置=' + JSON.stringify(doneIdxs))
   eq(out.filter((r) => effOf(r) === 'run').map((r) => r.id).sort(), ['P_done_run', 'R_ancient', 'R_new'], 'done+子在跑的行归 run 段')
   eq(out.map((r) => r.id), ['R_ancient', 'R_new', 'P_done_run', 'D_newest', 'D_old'], 'run 段保持入参序；done 段按 at 降序，最旧达成在最后')
+})
+
+// ── 8 R281 底栏在跑指标候选与「跑 N」计数同源 ──────────────────────────
+check('R281-1 selectRunBarRows：按 eff=groupPhase ?? phase 选行——自身 run 与「自身 idle/done + 子在跑」都进候选，裸 idle 不进', () => {
+  const rows = [
+    { id: 'own', phase: 'run', at: NOW },
+    { id: 'idleSub', phase: 'idle', groupPhase: 'run', at: NOW },
+    { id: 'doneSub', phase: 'done', groupPhase: 'run', at: NOW },
+    { id: 'idle', phase: 'idle', at: NOW },
+    { id: 'wait', phase: 'wait', groupPhase: 'wait', at: NOW },
+    { id: 'done', phase: 'done', at: NOW },
+    { id: 'idleFail', phase: 'idle', groupPhase: 'fail', at: NOW },
+  ]
+  eq(T.selectRunBarRows(rows).map((r) => r.id), ['own', 'idleSub', 'doneSub'], '只收 eff=run 的行，同级保持 allRows 原顺序')
+})
+
+check('R281-2 selectRunBarRows 排序：当前会话优先（哪怕自身 idle 只是子在跑）→ 自身在跑 → 只有子会话在跑；同级保持原顺序', () => {
+  const rows = [
+    { id: 'subA', phase: 'idle', groupPhase: 'run' },
+    { id: 'ownA', phase: 'run' },
+    { id: 'subB', phase: 'done', groupPhase: 'run' },
+    { id: 'curSub', phase: 'idle', groupPhase: 'run', isCurrent: true },
+    { id: 'ownB', phase: 'run' },
+    { id: 'ownC', phase: 'run' },
+  ]
+  eq(T.selectRunBarRows(rows).map((r) => r.id), ['curSub', 'ownA', 'ownB', 'ownC', 'subA', 'subB'])
+  eq(T.selectRunBarRows([{ id: 'sub', phase: 'idle', groupPhase: 'run', isCurrent: true }, { id: 'own', phase: 'run' }]).map((r) => r.id), ['sub', 'own'], '当前会话是纯子会话在跑也得排第一')
+  eq(T.selectRunBarRows([{ id: 'x', phase: 'idle' }, null, undefined]).map((r) => r.id), [], '空/非对象行安全跳过')
+  eq(T.selectRunBarRows(null), [], 'null 返回空数组')
+})
+
+check('R281-3 同源不变量：buildRows 夹具（自身 idle + 子在跑）下候选 == eff=run 行 == tally.run', () => {
+  const now = Date.now()
+  const ids = ['OWN', 'P', 'kid', 'IDLE']
+  const byId = {}
+  for (const id of ids) byId[id] = { id, title: '会话 ' + id, cwd: 'D:/x', updatedAt: now - 1000, blank: false, origin: 'user' }
+  byId.kid = { id: 'kid', parentId: 'P', title: 'P 的孩子', cwd: 'D:/x', updatedAt: now - 500, blank: false, origin: 'subagent' }
+  const status = new Map([['OWN', { running: true }], ['kid', { running: true }]])
+  const rows = T.buildRows({ ids, byId }, status, true, 'OTHER', (k) => k, new Map(), 'all', 'off', '', new Set(), null, null, null, undefined, undefined)
+  const by = {}
+  rows.forEach((r) => { by[r.id] = r })
+  eq(by.OWN.phase, 'run')
+  eq(by.P.phase, 'idle', '父行自身相位仍 idle')
+  eq(by.P.groupPhase, 'run', '子在跑把父行有效相位提升为 run')
+  const cand = T.selectRunBarRows(rows)
+  const effRun = rows.filter((r) => effOf(r) === 'run')
+  eq(cand.map((r) => r.id), effRun.map((r) => r.id), '候选与渲染/计数同源（同一批行、同一顺序）')
+  eq(cand.length, rows.tally.run, '候选数 == 底栏「跑 N」计数')
+  assert(cand.some((r) => r.id === 'P'), '自身 idle + 子在跑的行必须进底栏指标候选')
+  assert(!cand.some((r) => r.id === 'IDLE'), '自身 idle 且无子在跑的行不得进候选')
+  eq(rows.tally.run, 2, 'OWN + P 两条计入跑')
+})
+
+check('R281-4 源码守卫：纯子会话在跑不落 waiting、不画火花、图例不列速度/首字/总 token；自身在跑四枚指标与等待态照旧', () => {
+  assert(code.includes('const selfRun = runSelf'), 'runBarNode 用 runSelf 区分自身是否在跑')
+  assert(code.includes('const waiting = selfRun && total === 0 && speed === null && ttft <= 0 && avgTtft <= 0'), 'waiting 必须有 selfRun 前置，纯子会话行不得落 waiting')
+  assert(code.includes('if (!selfRun || barExtraHidden || sparkState.id !== runRow.id'), '火花必须排除非自身在跑的行')
+  assert(code.includes("runSubsOnlyAria: '该会话自身未在跑，子会话在跑'"), 'zh 文案写明自身未在跑')
+  assert(code.includes("runSubsOnlyAria: 'This session is not running itself; subagents running'"), 'en 文案同步')
+  assert(code.includes("'data-run-mode': selfRun ? 'self' : 'subs'"), 'data-run-mode 标记 self/subs')
+  assert(code.includes(": metric('sub', IconUsers(), String(subs), subRun > 0 ? '（' + String(subRun) + ' ' + t('running') + '）' : '', subTip)"), '纯子会话形态只渲染子会话数（total + 其中在跑）')
+  assert(code.includes("selfRun ? row('speed', IconBolt()"), '图例 speed 行仅在 selfRun 时列')
+  assert(code.includes("selfRun ? row('first', IconTimer()"), '图例 first 行仅在 selfRun 时列')
+  assert(code.includes("selfRun ? row('total', IconStack()"), '图例 total 行仅在 selfRun 时列')
+  assert(code.includes("selfRun ? (waiting ? h('span', { key: 'wait'"), '自身在跑的 waiting 分支保留')
+  assert(code.includes(": metric('speed', IconBolt(), speed !== null ? String(Math.round(speed)) : '—'"), '自身在跑的速度指标保留')
+  assert(code.includes("selfRun && !waiting ? metric('first'"), '自身在跑的首字指标保留')
+  assert(code.includes("selfRun && !waiting ? metric('total'"), '自身在跑的总 token 指标保留')
 })
 
 console.log('')
