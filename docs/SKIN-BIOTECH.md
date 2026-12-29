@@ -235,7 +235,7 @@ node tools\test-all.mjs            全量测试（条数以 test/last-run.json �
 | `after-restart-selfcheck` | 10 | ✅ | 重启后验收工具本身不假绿：五种宿主状态（全对/版本串不同/index不同/client不同/老宿主不报）都判对（第 136 轮） |
 | `port-discovery` | 13 | ✅ | 端口发现**真的能找到宿主**：不再暴力扫 50000-65535（冷启动 /state 实测 59142ms，每口 120ms 必然全 miss），改成问进程表 + netstat；找不到时不许说成「一切正常」（第 141 轮） |
 | `press-feedback` | 11 | ✅ | 按压/回弹/焦点环三件套（参考 ui-moments）：45ms 按压 + 1.16 过冲回弹 + 3px 焦点环兜底，且位置过渡仍不过冲（第 138 轮） |
-| `doc-health` | 12 | ✅ | 文档/编号/目录/断言数自查 |
+| `doc-health` | 11 | ❌ | 文档/编号/目录/断言数自查 |
 | `meta` | 24 | ✅ | 元数据、CSS 规范、皮肤特异性、阈值钉死 |
 | `dock` | 73 | ✅ | 贴边计算、卡住两级判定（边界两侧） |
 | `smoke` | 61 | ✅ | DOM 渲染、分组、结算行、等待标签、搜索高亮 |
@@ -262,7 +262,7 @@ node tools\test-all.mjs            全量测试（条数以 test/last-run.json �
 | `compat-dsh-04` | 13 | ✅ | DSH 0.4 兼容声明与注入键离线核验：engines.dsh 同时兼容 0.3.0-rc.4 与 0.4.0-alpha.1、inject 用冒号键 uiSession:sessionStatus 且保留 uiSession 根键、属性访问仍为点号 |
 | `official-icons-r246` | 46 | ✅ | R246 改用官方供应商图标（先生：R245 自绘错误，必须用官方的）：raccoon=magpie CHANNEL_LOGOS.raccoon 官方 96x96 PNG（xiaohuanxiong.com）；dtmaas=蚂蚁数科官网 favicon SVG（AntGroup 官方渐变）；glm/hy4=magpie free-tokens zhipu-color/hunyuan-color 官方 SVG；kimi/claude/gpt=magpie 模型图标官方路径（仅 currentColor 固定为可读色）。纯离线字节 SHA-256 校验，原有 9 枚与映射不动，CSS 949<950。 |
 | `anim-unread-persist` | 22 | ✅ | — |
-| `compact-eff-key` | 8 | ✅ | — |
+| `compact-eff-key` | 12 | ✅ | R280/R281 窄版排序/分层/行数预算/底栏在跑指标候选与渲染同源（eff = groupPhase ?? phase）：R280 三处 + R281 底栏候选与右侧「跑 N」计数同一批行、自身在跑优先于只有子会话在跑、纯子会话精简形态不落 waiting。纯 Node 12 项，不起浏览器 |
 | `sparkline` | 10 | ✅ | 时间窗 20 格、空窗可见、固定标度、hover 提示（第 76 轮） |
 | `sparkline-window` | 16 | ✅ | 按 ctx.window 分档的**行为**断言：112k=9px / 423k=12px（第 93 轮） |
 | `gray-dot` | 11 | ✅ | 孩子挂了（status 无条目）时父行圆点必须玫红、落在失败组、能被筛出来（第 94 轮） |
@@ -300,7 +300,7 @@ node tools\test-all.mjs            全量测试（条数以 test/last-run.json �
 | `chevron-ink` | 5 | ✅ | 「N ▾」那个三角形**量屏幕像素**：同一夹具渲两遍，唯一变量是三角画不画，量它纵向墨迹必须 ≥6px（评审线 5px + 1px 余量；12px 盒子恰好 5px 压在线上必红、10px 实测 4px 必红、当前 13px 实测 7px）+ 数字仍在文本里 + 可访问名带数字 + aria-expanded（第 141 轮） |
 | `provider-icon` | 30 | ✅ | 会话行上的提供商图标：先认 model 前缀再认 provider（303/411 行 provider 是网关 magpie，只看 provider 会全画成同一个 Magpie）；<img> 必须真的解码出来（naturalWidth > 0，缺 xmlns 时 12x12 破图框照样绿）；位置在圆点与标题之间、不许进 -ttl/-sub（会污染 9 个测试读的 textContent）；认不出的不编假 logo；代价每行 11px 已量（第 143 轮） |
 | `archive-trash` | 43 | ✅ | 右键删除和归档（客户端）：归档/取消归档只发一次 POST 不乐观更新、被拒时行还在且说清为什么、移入回收站两步确认、底栏两个入口可点、404 与拒绝各有各的提示（第 151 轮） |
-| `run-loader` | 19 | ❌ | 在跑加载动画：六层都在动（主环/轨道弧/中心核/冲击波/仪表环/当前行横扫）、没被皮肤各写一套几何、像素实测够夸张（半径与墨迹）、stall 六层全停、lite 只留环+核、off 零动画（第 152 轮） |
+| `run-loader` | 21 | ✅ | 在跑加载动画：六层都在动（主环/轨道弧/中心核/冲击波/仪表环/当前行横扫）、没被皮肤各写一套几何、像素实测够夸张（半径与墨迹）、stall 六层全停、lite 只留环+核、off 零动画（第 152 轮） |
 | `run-speed` | 60 | ✅ | 在跑动画的速度跟着任务吞吐走：tok/s 怎么算（EMA 涨落不对称、不算负速度）、五档边界两侧逐条对、喂两帧 /state 看档位掉下来、档位→CSS 变量→六层真实 animation-duration、赛博皮肤也生效、换档不改布局、重开面板首屏不被 localStorage 旧快照污染、几小时的间隔不算一窗（第 152 轮后半 / 第 155·156 轮） |
 | `scroll-body` | 28 | ✅ | 列表可滚动（第 161 轮）：满宽渲染 MAX_ROWS=14 行而不是一屏 6 行、body 真溢出、overflow-y:auto、flex:1 1 auto + min-height:0、滑条 ::-webkit-scrollbar 规则与主题变量、隐藏原生滑条时改查规则、设 scrollTop 与真滚轮都能滚、滚到底最后一行进视口、点「展开」追加后仍能滚到新底部、head/foot 不被挤缩、窄档仍按高度收 |
 | `pin-visible` | 18 | ✅ | 置顶显示（第 162 轮）：历史置顶的老会话必须被画进 ★置顶 组（不能因为排在第 14 行之外就消失）、置顶行不重复、展开只追加非置顶行、「另有 N」与非置顶行同口径、失效置顶不画空组、窄档不被置顶撑高、满 8 条再置顶要说出来（不许悄悄顶掉最早一条） |
@@ -393,8 +393,9 @@ node tools\test-all.mjs            全量测试（条数以 test/last-run.json �
 | `compact-anim-r265` | 16 | ✅ | R265/R266 窄版 CompactRow 补回状态动效层（先生：「窄版也需要达成动画，以及其他状态的动画」）：与满宽 Row 共用触发条件与 DOM——达成行 data-fresh + bio-clear/bio-ultra/bio-burst；未读 done 行 bio-burst-loop；在跑行 bio-rowbeam；wait pixel-fill 与 fail failflash 既有 CSS 保留；R266 起窄版结算文字只用既有 bio-settle-in 短时显示 2.4 秒后淡出、off 不显示，避免压住长标题；lite 默认档一次性达成仍演出、循环/光束按既有 display:none；off 不渲染不播放；0 新 CSS/0 新 hook，行高/0 溢出不变，独占端口 9517 |
 | `rail-tick-r267` | 7 | ✅ | R267 rail 折叠态不再每 30 秒重渲染隐藏卡片（性能复核：240 会话 rail 30s tick 实测约 147ms 长任务）：rail 只排本地午夜 tick（doneToday/今天圆点跨日），悬停/聚焦预览补一次 tick，非 rail 仍保留 30s tick；0 新 CSS/0 新 hook；R267 专项 7 条（端口 9547） |
 | `anim-restart-persist` | 21 | ✅ | — |
+| `foot-runbar-eff` | 6 | ✅ | R281 窄版底栏在跑指标与「跑 N」计数同源：自身 idle/done + 子会话在跑的行进入候选（1/N 可切）；这种行只显示子会话总数与其中在跑数，不报速度/首字/token、不落「等待首字…」、不画火花、图例只列子会话一项；自身在跑四枚指标与图例四项不变。浏览器组 6 项，独立端口 22851 |
 
-合计 **163 组 / 2559 条断言**，跑于 2026-12-29T11:42:03.222Z。
+合计 **164 组 / 2570 条断言**，跑于 2026-12-29T17:03:45.971Z。
 <!-- TESTTABLE:END -->
 
 ## 十、任务达成有几层（第 230 轮，先生问的）
