@@ -4,6 +4,9 @@
 // 支持 PITWALL_CLIENT 指向基线 client.js 做反假对照。
 // R282（先生拍板「方案 A：哪空放哪」+ 放宽英文显示）：标签不再绝对定位悬浮，
 // 标题行放得下 → 贴标题行尾（data-ws-pos="top"）；放不下 → 落副行右端（data-ws-pos="sub"）。
+// R283（先生拍板「优先保行高」）：副行最终没有文字的行（如 done 未读）一律锁 top，
+// 绝不为了给标签落脚把空副行撑起来（done 未读 31px 会被抬到 44px）；标题行挤不下就让 .ttl 自己省略。
+// wait/fail 行标签落标题行时，标题行让出 32px 内联 padding 避让右下角小鲸鱼（不新增 CSS 规则）。
 // 老断言里「必须 absolute / 必须叠在标题上 / ≤64px / 只截 6 字」全部按新口径改写。
 import fs from 'node:fs'
 import path from 'node:path'
@@ -258,6 +261,8 @@ try {
         subTxt: subTextOf,
         subRect: subrect ? { left: +subrect.left.toFixed(1), top: +subrect.top.toFixed(1), right: +subrect.right.toFixed(1), bottom: +subrect.bottom.toFixed(1), h: +subrect.height.toFixed(1) } : null,
         ttlrowRect: trrect ? { left: +trrect.left.toFixed(1), top: +trrect.top.toFixed(1), right: +trrect.right.toFixed(1), bottom: +trrect.bottom.toFixed(1) } : null,
+        // R283：wait/fail 行标签落标题行时，.ttlrow 用内联 paddingRight 32px 避让右下角小鲸鱼
+        ttlrowPadRight: ttlrow ? getComputedStyle(ttlrow).paddingRight : null,
         subKids: sub ? Array.from(sub.children).map((c) => String(c.className)) : [],
         subDisplay: sub ? getComputedStyle(sub).display : null,
         subPadRight: sub ? getComputedStyle(sub).paddingRight : null,
@@ -331,6 +336,11 @@ try {
       posLong: typeof T.workspaceLabelPosOf === 'function' ? T.workspaceLabelPosOf({ title: fixtures.longTitle, label: '曲靖变电运行…', titleFont: '600 13px system-ui, "Segoe UI", sans-serif', labelFont: '600 8.5px system-ui, "Segoe UI", sans-serif', hasRemind: false }) : null,
       posRemind: typeof T.workspaceLabelPosOf === 'function' ? T.workspaceLabelPosOf({ title: fixtures.topRemindTitle, label: '者海', titleFont: '600 13px system-ui, "Segoe UI", sans-serif', labelFont: '600 8.5px system-ui, "Segoe UI", sans-serif', hasRemind: true }) : null,
       posNoLabel: typeof T.workspaceLabelPosOf === 'function' ? T.workspaceLabelPosOf({ title: fixtures.topTitle, label: '' }) : null,
+      // R283：subEmpty=true（副行没有文字）时必须一律给 top，哪怕标题行余量是负的；
+      // 同时旧口径（不传 subEmpty）必须一字不变——原来判 sub 的长标题这里仍是 sub。
+      posLongSubEmpty: typeof T.workspaceLabelPosOf === 'function' ? T.workspaceLabelPosOf({ title: fixtures.longTitle, label: '曲靖变电运行…', titleFont: '600 13px system-ui, "Segoe UI", sans-serif', labelFont: '600 8.5px system-ui, "Segoe UI", sans-serif', hasRemind: false, subEmpty: true }) : null,
+      posTopSubEmpty: typeof T.workspaceLabelPosOf === 'function' ? T.workspaceLabelPosOf({ title: fixtures.topTitle, label: '者海', titleFont: '600 13px system-ui, "Segoe UI", sans-serif', labelFont: '600 8.5px system-ui, "Segoe UI", sans-serif', hasRemind: false, subEmpty: true }) : null,
+      posRemindSubEmpty: typeof T.workspaceLabelPosOf === 'function' ? T.workspaceLabelPosOf({ title: fixtures.topRemindTitle, label: '者海', titleFont: '600 13px system-ui, "Segoe UI", sans-serif', labelFont: '600 8.5px system-ui, "Segoe UI", sans-serif', hasRemind: true, subEmpty: true }) : null,
       measureCjk: typeof T.measureTextPx === 'function' ? T.measureTextPx('车辆台账核对', '600 13px system-ui, "Segoe UI", sans-serif') : null,
       measureAscii: typeof T.measureTextPx === 'function' ? T.measureTextPx('abcdef', '600 13px system-ui, "Segoe UI", sans-serif') : null,
       rowTextW: typeof T.WS_LABEL_ROW_TEXT_W === 'number' ? T.WS_LABEL_ROW_TEXT_W : null,
@@ -496,7 +506,6 @@ try {
     JSON.stringify(topRun && { pos: topRun.ws && topRun.ws.pos, clipped: topRun.ttlOverflow, overlap: overlapArea(topRun.ws, topRun.ttlRect) }))
   // 5b 长标题 + 副行 → sub：标签在 .sub 内右端，副行文字在独立 span 里（原样、不变空、不加戏）
   const longRow = byRow2.W_WAIT
-  const longRowDone = byRow2.A_DONE
   check('23 方案A场景2：长标题行（协调四季度安全大检查排期确认）落 data-ws-pos="sub"，标签在 .sub 内右端（wait 行按 paddingRight 32px 避让后贴齐内侧右缘）、副行文字原样保留在可收缩 span 内、标签订阅矩形与标题不重叠',
     !!longRow && !!longRow.ws && longRow.ws.pos === 'sub' && longRow.ws.parentCls === 'dsh-pitwall-sub'
       && longRow.subDisplay === 'flex' && longRow.subKids.length === 2
@@ -507,13 +516,22 @@ try {
       && longRow.ws.left >= longRow.subRect.left && longRow.ws.width <= 84.5
       && overlapArea(longRow.ws, longRow.subRect) > 10, // 标签确实落在副行盒子里（面积必须 > 10px²）
     JSON.stringify(longRow && { pos: longRow.ws && longRow.ws.pos, parent: longRow.ws && longRow.ws.parentCls, kids: longRow.subKids, subTxt: longRow.subTxt, subText: longRow.subText, subDisplay: longRow.subDisplay, wsL: longRow.ws && longRow.ws.left, wsR: longRow.ws && longRow.ws.right, subL: longRow.subRect && longRow.subRect.left, subR: longRow.subRect && longRow.subRect.right, barR: barRight(longRow), padR: longRow.subPadRight, inv: SUB_INVARIANT_OK(longRow), ovSub: overlapArea(longRow.ws, longRow.subRect), ovTtl: overlapArea(longRow.ws, longRow.ttlRect) }))
-  check('24 方案A场景2b：已完成长标题行（A_DONE）落 sub；原本副行为空 → span 不添加任何假文案（textContent 必须为空），标签靠右且不碰标题',
-    !!longRowDone && !!longRowDone.ws && longRowDone.ws.pos === 'sub' && longRowDone.ws.parentCls === 'dsh-pitwall-sub'
-      && longRowDone.subKids.length === 2 && SUB_INVARIANT_OK(longRowDone) && longRowDone.subTxt === ''
+  // R283（先生拍板「优先保行高」）：已完成长标题行（A_DONE）副行为空 → 必须锁在标题行，
+  // 绝不能为了给标签落脚把空副行撑起来（那会把 31px 抬到 44px）。标题挤不下就让 .ttl 自己省略。
+  const longRowDone = byRow2.A_DONE
+  check('24 方案A场景2b（R283 反向）：已完成长标题行（A_DONE）副行为空 → 落 data-ws-pos="top"，标签在 .ttlrow 内、排 .ttl 之后，标题以省略号自然缩短（scrollWidth > clientWidth），副行仍为空（无假文案），行高保持未读 done 紧凑高度（<33px），标签与标题零重叠',
+    !!longRowDone && !!longRowDone.ws && longRowDone.ws.pos === 'top' && longRowDone.ws.parentCls === 'dsh-pitwall-ttlrow'
+      && longRowDone.ws.prevCls === 'dsh-pitwall-ttl'
+      && longRowDone.ttlrowKids.length >= 2
+      && longRowDone.ttlrowKids[longRowDone.ttlrowKids.length - 1] === 'dsh-pitwall-wslabel'
+      && longRowDone.ttlrowKids[longRowDone.ttlrowKids.indexOf('dsh-pitwall-ttl') + 1] === 'dsh-pitwall-wslabel'
+      && longRowDone.ttlOverflow && longRowDone.ttlOverflow.clipped === true
+      && longRowDone.ttlOverflow.textOverflow === 'ellipsis' && longRowDone.ttlOverflow.scrollW > longRowDone.ttlOverflow.clientW
+      && longRowDone.subKids.length === 0 && longRowDone.subTxt === '' && longRowDone.subText === ''
       && !/已完成|核对台账|完成|检查|待办|总结/.test(String(longRowDone.subText || ''))
-      && overlapArea(longRowDone.ws, longRowDone.ttlRect) === 0
-      && insideParent(longRowDone.ws, longRowDone.subRect),
-    JSON.stringify(longRowDone && { pos: longRowDone.ws && longRowDone.ws.pos, subTxt: JSON.stringify(longRowDone.subTxt), sub: JSON.stringify(longRowDone.subText), h: longRowDone.h }))
+      && longRowDone.h < 33
+      && overlapArea(longRowDone.ws, longRowDone.ttlRect) === 0,
+    JSON.stringify(longRowDone && { pos: longRowDone.ws && longRowDone.ws.pos, parent: longRowDone.ws && longRowDone.ws.parentCls, kids: longRowDone.ttlrowKids, ov: longRowDone.ttlOverflow, ttlText: longRowDone.ttlText, subTxt: JSON.stringify(longRowDone.subTxt), sub: JSON.stringify(longRowDone.subText), h: longRowDone.h, ovTtl: overlapArea(longRowDone.ws, longRowDone.ttlRect) }))
   // 5c 提醒胶囊「新」：短标题 → top；长标题 → sub；两种都不重叠
   const remindTop = byRow2.REM_TOP
   const remindWait = byRow2.W_WAIT
@@ -539,21 +557,96 @@ try {
       const r = byRow2[id]
       return { id, pos: r && r.ws && r.ws.pos, wsR: r && r.ws && r.ws.right, whale: r && r.whaleRect, padR: r && r.subPadRight, ov: r && r.ws ? overlapArea(r.ws, r.whaleRect) : -1 }
     })))
-  // 5e 纯函数口径：measureTextPx / workspaceLabelPosOf
-  check('27 纯函数 measureTextPx 与 workspaceLabelPosOf：短标题判 top、长标题判 sub、带「新」胶囊的短标题仍判 top（余量 74px）、无标签判 sub；行宽常量 202 / 安全余量 14',
+  // 26b（R283）：wait/fail 行标签落「标题行」时必须与小鲸鱼可见矩形零重叠（产品内联避让 = .ttlrow paddingRight 32px）。
+  // 为什么合成：真实数据里 wait 行副行永远有字（baseTag 缺省给「待处理/待批准」等，waitAgeLabel <10 分钟才返回空串），
+  // 「wait + 空副行」不可构造；而这条避让只跟几何有关（标签落在标题行右端 vs 右下角小鲸鱼），
+  // 所以把标签按产品同款内联样式（wsLabelSkin + wsLabelStyle：flex:none / marginLeft:auto / maxWidth 84px）
+  // 临时挂进真实 wait/fail 行的真实 .ttlrow，再用 getBoundingClientRect 实测；测完立刻摘掉合成节点，不污染其它断言。
+  const whaleProbe = await page.evaluate(() => {
+    const out = {}
+    const mk = (id, pad) => {
+      const row = document.querySelector('.dsh-pitwall-body .dsh-pitwall-row[data-rowid="' + id + '"]')
+      const ttlrow = row ? row.querySelector('.dsh-pitwall-ttlrow') : null
+      const sub = row ? row.querySelector('.dsh-pitwall-sub') : null
+      const st = row ? row.querySelector('.bio-whale-state') : null
+      const bw = st ? st.querySelector('.b-whale') : null
+      if (ttlrow === null || bw === null) return { ok: false, why: 'no ttlrow/whale' }
+      if (pad !== null) ttlrow.style.paddingRight = pad
+      const label = document.createElement('span')
+      label.className = 'dsh-pitwall-wslabel'
+      label.setAttribute('data-ws-tag', '1')
+      label.setAttribute('data-ws-pos', 'top')
+      label.style.position = 'static'
+      label.style.flex = 'none'
+      label.style.marginLeft = 'auto'
+      label.style.fontSize = '8.5px'
+      label.style.lineHeight = '11px'
+      label.style.fontWeight = '500'
+      label.style.letterSpacing = '.02em'
+      label.style.color = 'rgb(200,170,190)'
+      label.style.background = 'rgb(70,50,60)'
+      label.style.opacity = '.92'
+      label.style.border = '0'
+      label.style.borderRadius = '4px'
+      label.style.padding = '1px 4px'
+      label.style.whiteSpace = 'nowrap'
+      label.style.overflow = 'hidden'
+      label.style.textOverflow = 'ellipsis'
+      label.style.maxWidth = '84px'
+      label.style.pointerEvents = 'none'
+      label.textContent = '者海'
+      ttlrow.appendChild(label)
+      const labelR = label.getBoundingClientRect()
+      const whaleR = bw.getBoundingClientRect()
+      const ttlEl = ttlrow.querySelector('.dsh-pitwall-ttl')
+      const ttlR = ttlEl ? ttlEl.getBoundingClientRect() : null
+      const rowH = row.getBoundingClientRect().height
+      const subText = sub ? sub.textContent : null
+      // 记录完就把合成节点撤掉，别污染后面的断言
+      ttlrow.removeChild(label)
+      if (pad !== null) ttlrow.style.paddingRight = ''
+      return {
+        ok: true,
+        label: { left: +labelR.left.toFixed(1), top: +labelR.top.toFixed(1), right: +labelR.right.toFixed(1), bottom: +labelR.bottom.toFixed(1) },
+        whale: { left: +whaleR.left.toFixed(1), top: +whaleR.top.toFixed(1), right: +whaleR.right.toFixed(1), bottom: +whaleR.bottom.toFixed(1) },
+        ttlRight: ttlR ? +ttlR.right.toFixed(1) : null,
+        rowH: +rowH.toFixed(1),
+        subText,
+        pos: label.getAttribute('data-ws-pos'),
+      }
+    }
+    out.wait = mk('W_WAIT', '32px')            // wait 态鲸鱼上抬 13px，最容易压标签
+    out.fail = mk('A_FAIL', '32px')            // fail 态鲸鱼翻转落水
+    out.noPad = mk('W_WAIT', null)             // 对照组：不给 padding 时标签会压进鲸鱼矩形（证明避让必需）
+    return out
+  })
+  const whaleClear = (r) => !!r && r.ok === true && overlapArea(r.label, r.whale) === 0 && r.label.right <= r.whale.left - 1.5
+  check('26b（R283）wait/fail 行标签落标题行（data-ws-pos="top"、产品同款内联样式）时，.ttlrow 内联 paddingRight 32px 提供避让：标签矩形与小鲸鱼可见矩形零重叠，且行高仍为 44px；对照组不给 padding 时标签会压进鲸鱼矩形（overlap>0），证明这 32px 是必需的',
+    whaleClear(whaleProbe.wait) && whaleClear(whaleProbe.fail)
+      && whaleProbe.wait.rowH === 44 && whaleProbe.fail.rowH === 44
+      && !!whaleProbe.noPad && whaleProbe.noPad.ok === true
+      && overlapArea(whaleProbe.noPad.label, whaleProbe.noPad.whale) > 0,
+    JSON.stringify(whaleProbe))
+  // 5e 纯函数口径：measureTextPx / workspaceLabelPosOf（R283 追加 subEmpty 入参）
+  check('27 纯函数 measureTextPx 与 workspaceLabelPosOf：短标题判 top、长标题判 sub、带「新」胶囊的短标题仍判 top（余量 74px）、无标签判 sub；R283 subEmpty=true 时无论余量正负一律 top（长标题余量为负仍给 top，短标题与带胶囊的一致给 top），旧口径不传 subEmpty 行为不变；行宽常量 202 / 安全余量 14',
     u && typeof u.measureCjk === 'number' && u.measureCjk > 40 && u.measureCjk < 120
       && typeof u.measureAscii === 'number' && u.measureAscii > 20 && u.measureAscii < 80
       && u.posTop && u.posTop.pos === 'top'
-      && u.posLong && u.posLong.pos === 'sub'
+      && u.posLong && u.posLong.pos === 'sub' && u.posLong.room < 0
       && u.posRemind && u.posRemind.pos === 'top'
       && u.posNoLabel && u.posNoLabel.pos === 'sub'
+      && u.posLongSubEmpty && u.posLongSubEmpty.pos === 'top' && u.posLongSubEmpty.room < 0
+      && u.posTopSubEmpty && u.posTopSubEmpty.pos === 'top'
+      && u.posRemindSubEmpty && u.posRemindSubEmpty.pos === 'top'
       && u.rowTextW === 202 && u.safeGap === 14,
-    JSON.stringify(u && { cjk: u.measureCjk, ascii: u.measureAscii, top: u.posTop && u.posTop.pos, long: u.posLong && u.posLong.pos, remind: u.posRemind && u.posRemind.pos, noLabel: u.posNoLabel && u.posNoLabel.pos, w: u.rowTextW, gap: u.safeGap }))
-  // 正式实现效果图（保留不删，方便先生看真机效果）
+    JSON.stringify(u && { cjk: u.measureCjk, ascii: u.measureAscii, top: u.posTop && u.posTop.pos, long: u.posLong && u.posLong.pos, longRoom: u.posLong && +u.posLong.room.toFixed(1), remind: u.posRemind && u.posRemind.pos, noLabel: u.posNoLabel && u.posNoLabel.pos, longEmpty: u.posLongSubEmpty && u.posLongSubEmpty.pos, longEmptyRoom: u.posLongSubEmpty && +u.posLongSubEmpty.room.toFixed(1), topEmpty: u.posTopSubEmpty && u.posTopSubEmpty.pos, remindEmpty: u.posRemindSubEmpty && u.posRemindSubEmpty.pos, w: u.rowTextW, gap: u.safeGap }))
+  // ===== R283 真机效果图（正式看板）=====
+  // 看板上「已完成未读 + 长标题 + 无副行」的真实行就是 A_DONE：单行 31px、标签在标题行右端、标题以省略号收尾。
+  // 截图保留不删，方便先生对照：对照组 A_RUN（有副行文字的 run 行）行高 44px，标签仍落副行。
   try { fs.mkdirSync(path.dirname(REAL_BOARD_SHOT), { recursive: true }) } catch (_) {}
   await page.screenshot({ path: REAL_BOARD_SHOT })
   await page.screenshot({ path: path.join(SHOT_DIR, '03-r282-plan-a.png') })
-  console.log('R282 正式实现效果图：' + REAL_BOARD_SHOT)
+  console.log('R283 正式实现效果图：' + REAL_BOARD_SHOT)
 
   await page.evaluate(() => window.__set([]))
   await page.waitForTimeout(300)
