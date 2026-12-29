@@ -68,18 +68,20 @@ try {
     const node = document.querySelector('.dsh-pitwall-node')
     const row = document.querySelector('.dsh-pitwall-row[data-rowid="S-RUN"]')
     const dot = row ? row.querySelector('.dsh-pitwall-dot') : null
-    // R272：状态图标改成内联 SVG（.sico），主环= .sico-spin，外轨= .sico-orbit，中心核= .sico-core
-    const spin = dot ? dot.querySelector('.dsh-pitwall-sico-spin') : null
-    const orbit = dot ? dot.querySelector('.dsh-pitwall-sico-orbit') : null
-    const core = dot ? dot.querySelector('.dsh-pitwall-sico-core') : null
+    // R276：状态图标是内联 SVG（.sico），run 层为 .sico / .sico-run-spin / .sico-run-trail；
+    // full 追加外轨是 .sico-full-orbit（只在 full 获得动画）
+    const root = dot ? dot.querySelector('.dsh-pitwall-sico') : null
+    const spin = dot ? dot.querySelector('.dsh-pitwall-sico-run-spin') : null
+    const trail = dot ? dot.querySelector('.dsh-pitwall-sico-run-trail') : null
+    const fullOrbit = dot ? dot.querySelector('.dsh-pitwall-sico-full-orbit') : null
     const nm = (el, pseudo) => (el ? getComputedStyle(el, pseudo).animationName : '(没有节点)')
     const dur = (el, pseudo) => (el ? getComputedStyle(el, pseudo).animationDuration : null)
     return {
       fx: node ? node.getAttribute('data-fx') : null,
       stall: row ? row.getAttribute('data-stall') : null,
       phase: row ? row.getAttribute('data-phase') : null,
-      dot: nm(spin), orbit: nm(orbit), core: nm(core), sweep: nm(row, '::before'),
-      durDot: dur(spin), durCore: dur(core),
+      root: nm(root), spin: nm(spin), trail: nm(trail), fullOrbit: nm(fullOrbit), sweep: nm(row, '::before'),
+      durSpin: dur(spin), durTrail: dur(trail),
       rules: (() => { try { const s = [...document.styleSheets].find((x) => x.ownerNode && x.ownerNode.getAttribute('data-plugin') === 'dsh-pitwall'); return s ? s.cssRules.length : -1 } catch (_) { return -1 } })(),
     }
   })
@@ -89,21 +91,22 @@ try {
   const lite = await probe(page)
   check('1 不存 fx 时默认档是 lite，在跑行仍是 run 相位、无 data-stall',
     lite.fx === 'lite' && lite.phase === 'run' && lite.stall === null, JSON.stringify({ fx: lite.fx, phase: lite.phase, stall: lite.stall }))
-  check('2 lite 档在跑点主环（.sico-spin）与中心核（.sico-core）在转：spin / dotcore，动画时长已设',
-    lite.dot === 'dsh-pitwall-spin' && lite.core === 'dsh-pitwall-dotcore' && parseFloat(lite.durDot) > 0 && parseFloat(lite.durCore) > 0,
-    JSON.stringify({ dot: lite.dot, core: lite.core, durDot: lite.durDot, durCore: lite.durCore }))
-  check('3 lite 档外轨与行横扫仍停（.sico-orbit / row::before）—— 省电口径不变',
-    lite.orbit === 'none' && lite.sweep === 'none',
-    JSON.stringify({ orbit: lite.orbit, sweep: lite.sweep }))
+  check('2 lite 档在跑图标根呼吸（.sico）与主环（.sico-run-spin）/ 拖尾（.sico-run-trail）在转，动画时长已设',
+    lite.root === 'dsh-pitwall-ico-run-breath' && lite.spin === 'dsh-pitwall-ico-run-pulse'
+      && lite.trail === 'dsh-pitwall-ico-trail-sway' && parseFloat(lite.durSpin) > 0 && parseFloat(lite.durTrail) > 0,
+    JSON.stringify({ root: lite.root, spin: lite.spin, trail: lite.trail, durSpin: lite.durSpin, durTrail: lite.durTrail }))
+  check('3 lite 档 full 追加外轨与行横扫仍停（.sico-full-orbit / row::before）—— 省电口径不变',
+    lite.fullOrbit === 'none' && lite.sweep === 'none',
+    JSON.stringify({ fullOrbit: lite.fullOrbit, sweep: lite.sweep }))
 
   // ── 2) 真的在推进：Web Animations currentTime 200ms 一档，最多 10 档 ───────────
   const sample = () => page.evaluate(() => {
     const row = document.querySelector('.dsh-pitwall-row[data-rowid="S-RUN"]')
-    if (!row) return { spin: null, core: null }
+    if (!row) return { spin: null, trail: null }
     const pick = (name) => document.getAnimations().filter((a) => a.playState === 'running' && a.effect && a.effect.target
       && (a.effect.target === row || row.contains(a.effect.target)) && String(a.animationName || '').indexOf(name) >= 0)
     const first = (name) => { const a = pick(name)[0]; return a ? +(Number(a.currentTime) || 0).toFixed(1) : null }
-    return { spin: first('dsh-pitwall-spin'), core: first('dsh-pitwall-dotcore') }
+    return { spin: first('dsh-pitwall-ico-run-pulse'), trail: first('dsh-pitwall-ico-trail-sway') }
   })
   const series = [await sample()]
   for (let i = 0; i < 9; i += 1) {
@@ -117,23 +120,24 @@ try {
   const adv = series.slice(1).map((s, i) => (s.spin === null || series[i].spin === null ? NaN : s.spin - series[i].spin)).filter((x) => Number.isFinite(x))
   check('4 主环 currentTime 真在推进（不是只声明动画）：200ms 一档采样，至少一档前进 ≥100ms',
     spins.every((v) => v !== null) && spins.length >= 2 && Math.max(...adv) >= 100, JSON.stringify({ spin: spins, advance: adv }))
-  check('5 中心核也在跑（running 列表里有 dotcore）',
-    series.some((s) => s.core !== null), JSON.stringify(series.map((s) => s.core)))
+  check('5 拖尾也在跑（running 列表里有 ico-trail-sway）',
+    series.some((s) => s.trail !== null), JSON.stringify(series.map((s) => s.trail)))
   check('6 CSS 规则数 <1000（R272 新口径；R268–R271 后实测 997）', lite.rules > 0 && lite.rules < 1000, 'rules=' + lite.rules)
 
   // ── 3) off 档仍然六层全停（不强行动画）────────────────────────────────────────
   const offPage = await mount('off')
   const off = await probe(offPage)
-  check('7 off 档（以及 prefers-reduced-motion 走的档）四层全停，一个都不许偷偷动',
-    off.fx === 'off' && off.dot === 'none' && off.orbit === 'none' && off.core === 'none' && off.sweep === 'none',
-    JSON.stringify({ fx: off.fx, dot: off.dot, orbit: off.orbit, core: off.core, sweep: off.sweep }))
+  check('7 off 档（以及 prefers-reduced-motion 走的档）图标各层与行横扫全停，一个都不许偷偷动',
+    off.fx === 'off' && off.root === 'none' && off.spin === 'none' && off.trail === 'none' && off.fullOrbit === 'none' && off.sweep === 'none',
+    JSON.stringify({ fx: off.fx, root: off.root, spin: off.spin, trail: off.trail, fullOrbit: off.fullOrbit, sweep: off.sweep }))
 
   // ── 4) full 档不回退：六层仍在 ─────────────────────────────────────────────────
   const fullPage = await mount('full')
   const full = await probe(fullPage)
-  check('8 full 档主环 / 外轨 / 中心核 / 行横扫都在（R255 动画存活不回退）',
-    full.fx === 'full' && full.dot === 'dsh-pitwall-spin' && full.orbit === 'dsh-pitwall-dotorbit' && full.core === 'dsh-pitwall-dotcore' && full.sweep !== 'none',
-    JSON.stringify({ fx: full.fx, dot: full.dot, orbit: full.orbit, core: full.core, sweep: full.sweep }))
+  check('8 full 档图标呼吸 / 主环 / 拖尾 / 追加外轨 / 行横扫都在（动画存活不回退）',
+    full.fx === 'full' && full.root === 'dsh-pitwall-ico-run-breath' && full.spin === 'dsh-pitwall-ico-run-pulse'
+      && full.trail === 'dsh-pitwall-ico-trail-sway' && full.fullOrbit === 'dsh-pitwall-spin' && full.sweep !== 'none',
+    JSON.stringify({ fx: full.fx, root: full.root, spin: full.spin, trail: full.trail, fullOrbit: full.fullOrbit, sweep: full.sweep }))
 
   check('9 全程 0 pageerror、0 console.error', pageErrors.length === 0 && consoleErrors.length === 0, JSON.stringify({ pageErrors: pageErrors.slice(0, 2), consoleErrors: consoleErrors.slice(0, 2) }))
 

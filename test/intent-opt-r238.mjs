@@ -298,7 +298,7 @@ try {
     archivePop !== null && archivePop.aria === '已归档会话' && archivePop.rows === 1, JSON.stringify(archivePop))
   await contextMenu(page.locator('.dsh-pitwall-foot').first(), { timeout: 4000 })
   await expandMenuMore(page)
-  await page.locator('.dsh-pitwall-menu .dsh-pitwall-skin').click()
+  await page.locator('.dsh-pitwall-menu .dsh-pitwall-skin:not(.dsh-pitwall-iconstyle)').click()
   await page.waitForTimeout(300)
   s = await page.evaluate(snap)
   check('14 点菜单「◐ 换肤」切皮肤生效（原回调与 aria-label 保留）',

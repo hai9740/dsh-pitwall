@@ -55,13 +55,25 @@ await page.evaluate(() => {
   const box = document.querySelector('.dsh-pitwall-body')
   box.scrollTop = box.scrollHeight
 })
-await page.waitForTimeout(250)
-// 第一次滚到底会让底栏多出「↑ 回顶」按钮（底栏换行高 16px、body 矮 16px），再补滚一次到底
+// 第一次滚到底会让底栏多出「↑ 回顶」按钮（底栏换行高 16px、body 矮 16px）。
+// R276：并发全量下固定 250ms 不够，改为等按钮真的出现，再补滚一次到底。
+await page.waitForSelector('.dsh-pitwall-top', { state: 'visible', timeout: 5000 }).catch(() => {})
+await page.waitForTimeout(120)
 await page.evaluate(() => {
   const box = document.querySelector('.dsh-pitwall-body')
   box.scrollTop = box.scrollHeight
 })
-await page.waitForTimeout(200)
+// 等布局稳定（回顶按钮换行后 body 变矮）再取样，避免读到滚动过程中的中间态
+await page.waitForFunction(() => {
+  const box = document.querySelector('.dsh-pitwall-body')
+  const rows = [...document.querySelectorAll('.dsh-pitwall-row')]
+  if (!box || rows.length === 0) return false
+  const last = rows[rows.length - 1]
+  const b = box.getBoundingClientRect()
+  const r = last.getBoundingClientRect()
+  return Math.abs(box.scrollTop + box.clientHeight - box.scrollHeight) <= 2
+    && r.bottom <= b.bottom + 2 && r.top >= b.top - 2
+}, null, { timeout: 4000 }).catch(() => {})
 const s1 = await page.evaluate(() => {
   const box = document.querySelector('.dsh-pitwall-body')
   const rows = [...document.querySelectorAll('.dsh-pitwall-row')]

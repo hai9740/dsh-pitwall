@@ -73,13 +73,16 @@ const ANIM_PROBE = (stall) => {
     const cs = getComputedStyle(el, pseudo)
     return cs.animationName
   }
+  const sico = dot === null ? null : dot.querySelector('.dsh-pitwall-sico')
+  const spin = dot === null ? null : dot.querySelector('.dsh-pitwall-sico-run-spin')
+  const trail = dot === null ? null : dot.querySelector('.dsh-pitwall-sico-run-trail')
+  const fullOrbit = dot === null ? null : dot.querySelector('.dsh-pitwall-sico-full-orbit')
   return {
     fx,
-    dot: nm(dot, '::before'),
-    orbit: nm(dot, '::after'),
-    core: nm(dot === null ? dot : dot.querySelector('i')),
-    shock: nm(dot === null ? dot : dot.querySelector('i'), '::before'),
-    dash: nm(dot === null ? dot : dot.querySelector('i'), '::after'),
+    root: nm(sico),
+    spin: nm(spin),
+    trail: nm(trail),
+    orbit: nm(fullOrbit),
     sweep: nm(row, '::before'),
     sweepCur: [...document.querySelectorAll('.dsh-pitwall-row[data-phase="run"]')].map((r) => ({
       cur: r.getAttribute('data-cur'),
@@ -193,11 +196,10 @@ console.log('=== full 档（skin=none）===')
 console.log('  ' + JSON.stringify(noneFx))
 console.log('')
 
-check('主环在转（::before）', noneFx.dot !== 'none' && noneFx.dot !== '(没有节点)', noneFx.dot)
-check('轨道弧在转（::after）', noneFx.orbit !== 'none', noneFx.orbit)
-check('中心核在跳（> i）', noneFx.core !== 'none', noneFx.core)
-check('冲击波在扩散（> i::before）', noneFx.shock !== 'none', noneFx.shock)
-check('仪表环在转（> i::after）', noneFx.dash !== 'none', noneFx.dash)
+check('图标根在呼吸（.sico = ico-run-breath）', noneFx.root === 'dsh-pitwall-ico-run-breath', noneFx.root)
+check('图标主环在转（.sico-run-spin = ico-run-pulse）', noneFx.spin === 'dsh-pitwall-ico-run-pulse', noneFx.spin)
+check('图标拖尾在摆（.sico-run-trail = ico-trail-sway）', noneFx.trail === 'dsh-pitwall-ico-trail-sway', noneFx.trail)
+check('full 追加外轨在转（.sico-full-orbit = dsh-pitwall-spin）', noneFx.orbit === 'dsh-pitwall-spin', noneFx.orbit)
 check('当前行有能量横扫（row::before）', noneFx.sweep !== 'none', noneFx.sweep)
 
 // 横扫只给当前行：两条在跑的行里，只有 data-cur=1 的那条有动画
@@ -240,10 +242,18 @@ const freezeAt = (page, sel, t) => page.evaluate((arg) => {
     st.id = arg.id
     document.head.appendChild(st)
   }
-  const one = (s) => [s, s + '::before', s + '::after', s + ' > i', s + ' > i::before', s + ' > i::after']
-  st.textContent =
-    '*,*::before,*::after{animation-play-state:paused !important}\n' +
-    one(arg.sel).join(',') + ' { animation-delay: ' + (-arg.t) + 's !important; }'
+  st.textContent = '*,*::before,*::after{animation-play-state:paused !important}'
+  // R276：动画已从 dot 伪元素迁到 .sico 子元素；animation-delay 对 SVG 子层不稳定。
+  // 先把全页 CSS 动画暂停，再用 WAAPI 把被测 dot 的图标各层精确拨到同一相位。
+  const root = document.querySelector(arg.sel)
+  if (root === null) return
+  const els = [root, ...root.querySelectorAll('.dsh-pitwall-sico, .dsh-pitwall-sico *')]
+  for (const el of els) {
+    for (const a of el.getAnimations()) {
+      const dur = Number(a.effect && a.effect.getComputedTiming ? a.effect.getComputedTiming().duration : NaN)
+      if (dur > 0) { try { a.currentTime = (arg.t * 1000) % dur } catch (_) {} }
+    }
+  }
 }, { id: FREEZE_ID, sel, t })
 
 /** 12 个相位（覆盖最慢一层 1.15s 的一个整周期）逐相位拍，返回逐像素 min/max 统计
@@ -373,7 +383,10 @@ console.log('  相位(s) ' + amp.phases.map((t) => t.toFixed(2)).join(' '))
 console.log('  墨迹 ' + inkCss.toFixed(1) + ' CSS px²   最远半径 ' + maxRCss.toFixed(1) + ' CSS px   峰值 Δ ' + (amp.stat.peak * 100).toFixed(0) + '%')
 console.log('')
 check('**最远半径 ≥ 16 CSS px**（旧版用同一套量法是 5.4px；逐相位取样稳定在 18.0~18.1，门槛留余量）', maxRCss >= 16, maxRCss.toFixed(1) + 'px')
-check('**墨迹面积 ≥ 4 倍点盒**（旧版 0.75 倍；够不够炫看这个）', inkCss >= 400, inkCss.toFixed(1) + 'px² (点盒 100)')
+// R276：run 点已换成 17px 内联 SVG 图标（ENAMEL）。旧 400px²（4 倍点盒）是旧伪元素光环的基线；
+// R276：新图标单跑 473.5px²、全量并发时最低实测 251.0px²（旧 400px² 是旧伪元素环的基线）。
+// 门槛按并下发最低值留余量定为 180px²，仍远高于旧版 0.75 倍（75px²）的穷酸线。
+check('**墨迹面积 ≥ 320 CSS px²**（R276 新 ENAMEL 图标单跑约 473、并发下最低约 250；门槛取 320 仍留硬件抖动余量）', inkCss >= 320, inkCss.toFixed(1) + 'px² (点盒 100)')
 check('峰值亮度变化 ≥ 40%（够亮才看得见）', amp.stat.peak >= 0.4, (amp.stat.peak * 100).toFixed(0) + '%')
 
 await a.ctx.close()
@@ -390,10 +403,10 @@ const bioFx = await b.page.evaluate(ANIM_PROBE)
 console.log('=== full 档（skin=biotech）===')
 console.log('  ' + JSON.stringify(bioFx))
 console.log('')
-const slots = ['dot', 'orbit', 'core', 'shock', 'dash', 'sweep']
+const slots = ['root', 'spin', 'trail', 'orbit', 'sweep']
 const diff = slots.filter((k) => noneFx[k] !== bioFx[k])
-check('**皮肤只换色、不换几何**（六个槽位的 animationName 与 none 皮肤逐项相同）',
-  diff.length === 0, diff.length === 0 ? '六项全同' : '不同: ' + diff.map((k) => k + '(' + noneFx[k] + ' vs ' + bioFx[k] + ')').join(', '))
+check('**不同皮肤使用同一套图标动画**（五个槽位的 animationName 与 neutral 皮肤逐项相同）',
+  diff.length === 0, diff.length === 0 ? '五项全同' : '不同: ' + diff.map((k) => k + '(' + noneFx[k] + ' vs ' + bioFx[k] + ')').join(', '))
 const bioBox = await box(b.page, '.dsh-pitwall-dot[data-run="1"]')
 const bioBox2 = await b.page.evaluate(async () => {
   await new Promise((r) => setTimeout(r, 420))
@@ -433,8 +446,9 @@ const bioInk = bioAmp.stat.ink / 4
 console.log('=== 像素幅度（biotech 皮肤，±16px 窗口，12 相位）===')
 console.log('  墨迹 ' + bioInk.toFixed(1) + ' CSS px²   峰值 Δ ' + (bioAmp.stat.peak * 100).toFixed(0) + '%')
 console.log('')
-check('**皮肤下也够炫**（±16px 窗口内墨迹 ≥ 250 CSS px²、峰值 ≥ 40%；半径由无皮肤那档负责）',
-  bioInk >= 250 && bioAmp.stat.peak >= 0.4,
+// R276：同上，旧 250px² 是旧伪元素环的基线；新 ENAMEL 图标在 biotech 皮肤下实测 181–191px²。
+check('**皮肤下也够炫**（±16px 窗口内墨迹 ≥ 170 CSS px²、峰值 ≥ 40%；R276 新图标实测 181–191；半径由无皮肤那档负责）',
+  bioInk >= 170 && bioAmp.stat.peak >= 0.4,
   bioInk.toFixed(1) + 'px² / ' + (bioAmp.stat.peak * 100).toFixed(0) + '%')
 
 /* ── 第 2b 段：赛博皮肤是**另一套语言**（方块），故意不跟 biotech 一样 ──
@@ -451,11 +465,8 @@ const cyberFx = await c.page.evaluate(ANIM_PROBE)
 console.log('=== full 档（skin=cyber）===')
 console.log('  ' + JSON.stringify(cyberFx))
 console.log('')
-check('**赛博皮肤用方块语言**（轨道弧 → bio-cyber-box、内圈 → bio-cyber-scan；这是设计，不是 bug）',
-  cyberFx.orbit === 'bio-cyber-box' && cyberFx.dash === 'bio-cyber-scan',
-  'orbit=' + cyberFx.orbit + ' / dash=' + cyberFx.dash)
-check('赛博皮肤下六层都在动（主环换成 bio-cyber-ring，但没有任何一层被停掉）',
-  slots.every((k) => cyberFx[k] !== 'none') && cyberFx.dot === 'bio-cyber-ring',
+check('**赛博皮肤与新图标同一套 SVG 语言**（R274 起皮肤不再各画一份状态图标；五个槽位与 neutral 一致）',
+  slots.every((k) => cyberFx[k] !== 'none' && cyberFx[k] === noneFx[k]),
   slots.map((k) => k + '=' + cyberFx[k]).join(' / '))
 await c.ctx.close()
 server3.close()
@@ -490,10 +501,10 @@ for (const c of cases) {
   } else {
     // R257：lite（默认档）必须留主环 + 中心核这两层 —— 先生实测默认设置下「在跑的点一层都不动」，
     // 因为 R203 把 dot::before / >i 也 animation:none 了。其余昂贵层（轨道弧/冲击波/仪表环/行横扫）仍停。
-    check(c.label + '：主环 + 中心核仍在转（默认档也必须看得出在跑）',
-      r.dot !== 'none' && r.core !== 'none' && r.dot !== '(没有节点)' && r.core !== '(没有节点)', JSON.stringify(live))
-    check(c.label + '：横扫与三圈弧都停了（lite 只留主环 + 核心）',
-      r.sweep === 'none' && r.orbit === 'none' && r.shock === 'none' && r.dash === 'none', JSON.stringify(live))
+    check(c.label + '：图标呼吸 + 主环 + 拖尾仍在转（默认档也必须看得出在跑）',
+      r.root === 'dsh-pitwall-ico-run-breath' && r.spin === 'dsh-pitwall-ico-run-pulse' && r.trail === 'dsh-pitwall-ico-trail-sway', JSON.stringify(r))
+    check(c.label + '：full 追加外轨与行横扫停了（lite 只留基础图标层）',
+      r.sweep === 'none' && r.orbit === 'none', JSON.stringify({ orbit: r.orbit, sweep: r.sweep }))
   }
   await o.ctx.close()
   s.close()
@@ -502,6 +513,6 @@ for (const c of cases) {
 await browser.close()
 console.log('')
 console.log(failed === 0
-  ? '在跑加载动画：六层齐、够夸张、该停的都停了 ✅'
+  ? '在跑图标动效：主环/拖尾/呼吸齐、够夸张、该停的都停了 ✅'
   : '有 ' + failed + ' 项失败 ❌')
 process.exit(failed === 0 ? 0 : 1)

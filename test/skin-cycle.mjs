@@ -42,6 +42,14 @@ const skinOf = () => page.evaluate(() => {
 })
 
 async function openSkinMenu() {
+  // R276：菜单新增「图标风格」分区后变高；上一次菜单还开着时，它会盖住表头中心，
+  // 导致 contextMenu 的「中心被菜单盖住」兜底直接失败。菜单打开时 Escape 由插件自己
+  // 消费（client.js：menu !== null 分支 preventDefault + stopPropagation），只关菜单、
+  // 不动面板；不能用 document.body 派发 pointerdown —— 宿主会当成点外面把面板收成 rail。
+  if (await page.locator('.dsh-pitwall-menu').count()) {
+    await page.keyboard.press('Escape')
+    await page.waitForTimeout(200)
+  }
   await contextMenu(page.locator('.dsh-pitwall-head').first(), { timeout: 4000 })
   await page.waitForTimeout(260)
   return page.evaluate(() => {

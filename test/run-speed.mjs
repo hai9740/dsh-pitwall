@@ -308,6 +308,7 @@ const board = await openBoard({
     const kv = { expanded: '1', hinted: '1', width: 'full', skin: 'neutral', filter: 'all', showall: '1', fx: 'full' }
     for (const [k, v] of Object.entries(kv)) localStorage.setItem('dsh-pitwall:' + k, v)
     localStorage.setItem('dsh-pitwall:dock', JSON.stringify({ side: 'left', center: false, top: 8 }))
+    window.__current = 'r1'
     const nowMs = Date.now()
     window.__set(['r1', 'idle'], {
       r1: { id: 'r1', title: '在跑', cwd: 'D:/x', updatedAt: nowMs, blank: false, origin: 'user' },
@@ -318,16 +319,13 @@ const board = await openBoard({
 const page = board.page
 const probe = () => page.evaluate(() => {
   const row = document.querySelector('.dsh-pitwall-row[data-phase="run"]')
-  const dot = row === null ? null : row.querySelector('.dsh-pitwall-dot[data-run="1"]')
-  if (row === null || dot === null) return null
-  const cs = getComputedStyle(dot)
+  if (row === null) return null
+  const cs = getComputedStyle(row)
   return {
     spd: row.getAttribute('data-spd'),
-    mult: getComputedStyle(row).getPropertyValue('--pw-run-mult').trim(),
-    before: getComputedStyle(dot, '::before').animationDuration,
-    after: getComputedStyle(dot, '::after').animationDuration,
-    core: getComputedStyle(dot, '> i').animationDuration,
-    dash: getComputedStyle(dot.querySelector('i'), '::after').animationDuration,
+    mult: cs.getPropertyValue('--pw-run-mult').trim(),
+    sweep: getComputedStyle(row, '::before').animationDuration,
+    iconDur: cs.getPropertyValue('--pw-icon-dur').trim(),
   }
 })
 const sec = (s) => Number(String(s).replace('s', ''))
@@ -335,7 +333,7 @@ const sec = (s) => Number(String(s).replace('s', ''))
 const p0 = await probe()
 check('在跑行带 data-spd（没测过速度时是 2 档）', p0 !== null && p0.spd === '2', p0 === null ? '(没找到在跑行)' : 'data-spd=' + p0.spd)
 check('2 档的倍率是 1（默认不改变外观）', p0 !== null && p0.mult === '1', p0 === null ? '' : '--pw-run-mult=' + p0.mult)
-check('2 档下主环仍是 0.78s', p0 !== null && Math.abs(sec(p0.before) - 0.78) < 0.01, p0 === null ? '' : p0.before)
+check('2 档下当前行横扫仍是 2.4s', p0 !== null && Math.abs(sec(p0.sweep) - 2.4) < 0.01, p0 === null ? '' : p0.sweep)
 
 // 手动改档位，验证「档 → CSS 变量 → 每一层时长」这条线真的通
 const setSpd = (v) => page.evaluate((val) => {
@@ -347,24 +345,15 @@ const setSpd = (v) => page.evaluate((val) => {
 await setSpd('4')
 const p4 = await probe()
 check('4 档（最快）倍率 .58', p4.mult === '0.58' || p4.mult === '.58', '--pw-run-mult=' + p4.mult)
-check('4 档下六层全部按倍率缩短（主环 0.78×.58≈0.45s、外弧 1.15×.58≈0.67s、虚环 .55×.58≈0.32s）',
-  Math.abs(sec(p4.before) - 0.4524) < 0.012 && Math.abs(sec(p4.after) - 0.667) < 0.015 && Math.abs(sec(p4.dash) - 0.319) < 0.012,
-  'pre=' + p4.before + ' / after=' + p4.after + ' / dash=' + p4.dash)
+check('4 档下当前行横扫按倍率缩短（2.4×.58≈1.392s）',
+  Math.abs(sec(p4.sweep) - 1.392) < 0.012, 'sweep=' + p4.sweep)
 
 await setSpd('0')
 const pz = await probe()
-check('0 档（最慢）倍率 2.6，主环拉到 2.03s', pz.mult === '2.6' && Math.abs(sec(pz.before) - 2.028) < 0.02,
-  pz.mult + ' / ' + pz.before)
+check('0 档（最慢）倍率 2.6，横行扫拉到 6.24s', pz.mult === '2.6' && Math.abs(sec(pz.sweep) - 6.24) < 0.03,
+  pz.mult + ' / ' + pz.sweep)
 check('0 档比 4 档慢 4.5 倍以上（「体现任务速度」得肉眼看得出来）',
-  sec(pz.before) / sec(p4.before) >= 4.4, (sec(pz.before) / sec(p4.before)).toFixed(1) + '×')
-
-// 赛博皮肤自己用 shorthand 定了时长，倍率必须补在它之后（否则被重置回 1.8s）
-await page.evaluate(() => { window.__setSkin = document.documentElement.getAttribute('data-skin'); document.documentElement.setAttribute('data-skin', 'cyber') })
-await setSpd('4')
-const pc = await probe()
-check('赛博皮肤下倍率也生效（主环 1.8×.58≈1.04s，不是死板的 1.8s）',
-  Math.abs(sec(pc.before) - 1.044) < 0.02, 'pre=' + pc.before)
-await page.evaluate(() => { const s = window.__setSkin; if (s === null) document.documentElement.removeAttribute('data-skin'); else document.documentElement.setAttribute('data-skin', s) })
+  sec(pz.sweep) / sec(p4.sweep) >= 4.4, (sec(pz.sweep) / sec(p4.sweep)).toFixed(1) + '×')
 
 // 布局不许被速度影响：档位换来换去，行高与点盒必须一模一样
 await setSpd('0')
@@ -413,29 +402,32 @@ const seedBoard = await openBoard({
 const sdSpd = await seedBoard.page.evaluate(() => {
   const row = document.querySelector('.dsh-pitwall-row[data-phase="run"]')
   if (row === null) return '(没找到在跑行)'
-  const dot = row.querySelector('.dsh-pitwall-dot[data-run="1"]')
-  return JSON.stringify({ spd: row.getAttribute('data-spd'), dur: dot === null ? null : getComputedStyle(dot, '::before').animationDuration })
+  const spin = row.querySelector('.dsh-pitwall-sico-run-spin')
+  return JSON.stringify({ spd: row.getAttribute('data-spd'), dur: spin === null ? null : getComputedStyle(spin).animationDuration })
 })
-check('重开面板首屏：旧种子不装冲刺，按常速画（data-spd=2 / 0.78s）',
-  sdSpd === JSON.stringify({ spd: '2', dur: '0.78s' }), sdSpd)
+check('重开面板首屏：旧种子不装冲刺，按常速画（data-spd=2 / 图标主环 1.15s）',
+  sdSpd === JSON.stringify({ spd: '2', dur: '1.15s' }), sdSpd)
 await seedBoard.ctx.close()
 
-/* ── D 活链：真 payload → 平滑 → 档位 → 六层时长，全程不摆弄 DOM ────── */
+/* ── D 活链：真 payload → 平滑 → 档位 → 图标与横扫时长，全程不摆弄 DOM ─ */
 // C 段读的是「手改 data-spd」，只证明了档位到 CSS 这一段。
 // 评审会问：那「真数据算出来的档位」呢？这里走真路由跑一遍 ——
 // 改 sess.r1.total，再派发 visibilitychange 逼一次立刻轮询（= 先生切回 DSH 的真实路径），
 // 整个过程一次 setAttribute 都不调。
-const BASE_DUR = 0.78
 const liveRead = () => page.evaluate(() => {
   const row = document.querySelector('.dsh-pitwall-row[data-phase="run"]')
   const dot = row === null ? null : row.querySelector('.dsh-pitwall-dot[data-run="1"]')
   if (dot === null) return null
+  const spin = dot.querySelector('.dsh-pitwall-sico-run-spin')
+  const rcs = getComputedStyle(row)
   const raw = row.getAttribute('data-spd')
   const idleRow = document.querySelector('.dsh-pitwall-row[data-phase="idle"]')
   return {
     spd: raw === null ? null : Number(raw),
-    dur: parseFloat(getComputedStyle(dot, '::before').animationDuration),
-    mult: parseFloat(getComputedStyle(row).getPropertyValue('--pw-run-mult')) || 1,
+    dur: spin === null ? null : parseFloat(getComputedStyle(spin).animationDuration),
+    iconDurVar: parseFloat(rcs.getPropertyValue('--pw-icon-dur')) / 1000,
+    mult: parseFloat(rcs.getPropertyValue('--pw-run-mult')) || 1,
+    sweepDur: parseFloat(getComputedStyle(row, '::before').animationDuration),
     // 第 158 轮：读屏念的是 row 的 aria-label —— 吞吐数字必须在这里，
     // 否则「跑多快」对听屏用户永远是零。
     label: row.getAttribute('aria-label') || '',
@@ -469,8 +461,9 @@ for (let i = 0; i < 5; i += 1) {
 }
 check('真数据一路灌上去就跳到 4 档（全程没碰过 DOM）',
   hot !== null && hot.spd === 4, hot === null ? '' : 'data-spd=' + hot.spd + ' / ' + hot.dur + 's')
-check('4 档的时长按倍率落到主环（0.78×.58）',
-  hot !== null && Math.abs(hot.dur - BASE_DUR * SPEED_MULT[4]) < 0.012, hot === null ? '' : hot.dur + 's')
+check('4 档的图标主环时长 = --pw-icon-dur 且随真实吞吐变短（< 默认 1.15s）',
+  hot !== null && Math.abs(hot.dur - hot.iconDurVar) < 0.01 && hot.dur < 1.15 && hot.dur >= 0.46,
+  hot === null ? '' : 'dur=' + hot.dur + 's / --pw-icon-dur=' + hot.iconDurVar + 's')
 // 第 158 轮：动画之外还要有能念出来的数字。档位只有 5 档，115 与 90 tok/s 长得一样，
 // 想知道「到底跑多快」只能给数；而数一旦给了，它就必须和档位同源，不能各算各的。
 const liveIdleLabel = hot === null ? '' : hot.idleLabel
@@ -509,8 +502,8 @@ check('停产之后真掉到 0 档（这是「停了看得出来」的全部意�
   liveLevels.length > 0 && liveLevels[liveLevels.length - 1] === 0, '[' + liveLevels.join(',') + ']')
 check('掉档过程至少经过 3 个不同档位（total 一点没变，档位却在变 —— 这条钉的是 sameStateMap 那个 bail out）',
   new Set(liveLevels).size >= 3, '档位 ' + new Set(liveLevels).size + ' 种')
-check('每一档的实测时长都等于该档倍率 × 基准（档位与外观没脱节）',
-  ladderLive.every((s) => Math.abs(s.dur - BASE_DUR * SPEED_MULT[s.spd]) < 0.02),
+check('每一档的横扫时长都等于该档倍率 × 2.4s，图标主环时长都等于自己的 --pw-icon-dur（档位与外观没脱节）',
+  ladderLive.every((s) => Math.abs(s.sweepDur - 2.4 * s.mult) < 0.03 && Math.abs(s.dur - s.iconDurVar) < 0.01),
   ladderLive.map((s) => s.spd + ':' + s.dur + 's').join(' '))
 
 /* ── D2 一段几小时的「间隔」在真浏览器里也不许当一窗（第 156 轮） ──────
@@ -535,66 +528,50 @@ check('时钟跳过 8 小时后的一次轮询：不拿这 8 小时算均速（�
   'skew=' + Math.round(skewed / 3600000) + 'h / data-spd=' + (afterSkew === null ? '(没找到)' : afterSkew.spd))
 await page.evaluate(() => { if (window.__realNow) { Date.now = window.__realNow; window.__skew = 0 } })
 
-/* ── E 活的动画对象：不是 CSS 文本，是浏览器手里那几条动画 ───────────── */
-// 这条路我试错过了两次，记在这里免得下一个人再试一遍：
-//  ① 连拍两帧比像素差 —— headless 的合成器不按需提交新帧，6 对帧里 4 对差值恰好为 0；
-//  ② 读计算样式的旋转矩阵，相邻两次求差 —— 单帧读数噪声到 ±300%
-//     （同样的 2.028s 周期，相邻间隔差值从 20.9° 到 122.9° 乱跳），
-//     只有长时间求和才收敛回理论值，做单次判据必飘。
-// 所以改成读 `getAnimations({subtree:true})`：这是浏览器真正在驱动的那几条动画，
-// 带 pseudoElement 归属、playState 和一直在走的 currentTime。
-const animsOf = () => page.evaluate(() => {
+/* ── E 活的图标动画 + 真实 spdRate 连续时长 ───────────────────────────
+   R273 v5 起 run 图标主环时长由 --pw-icon-dur 驱动（iconRunCycleMs(spdRate)），
+   不再由 data-spd 档位乘 --pw-run-mult。这里用真 payload 的 decode 值灌出精确 spdRate：
+   20 tok/s → 1276ms，200 tok/s → 460ms（封顶）。 */
+const iconAnim = () => page.evaluate(() => {
   const row = document.querySelector('.dsh-pitwall-row[data-phase="run"]')
   const dot = row === null ? null : row.querySelector('.dsh-pitwall-dot[data-run="1"]')
-  if (dot === null) return null
+  const spin = dot === null ? null : dot.querySelector('.dsh-pitwall-sico-run-spin')
+  if (spin === null) return null
+  const cs = getComputedStyle(spin)
+  const list = spin.getAnimations()
+  const live = list.find((x) => x.playState === 'running') || list[0] || null
   return {
-    now: performance.now(),
-    list: dot.getAnimations({ subtree: true }).map((a) => ({
-      name: a.animationName,
-      dur: Math.round(a.effect.getComputedTiming().duration),
-      state: a.playState,
-      pseudo: a.effect.pseudoElement === null ? '' : a.effect.pseudoElement,
-      t: a.currentTime,
-    })),
+    now: performance.now(), name: cs.animationName,
+    dur: parseFloat(cs.animationDuration),
+    iconDurVar: parseFloat(getComputedStyle(row).getPropertyValue('--pw-icon-dur')) / 1000,
+    state: live ? live.playState : '',
+    t: live ? Number(live.currentTime) : null,
   }
 })
-const durSet = (a) => a.list.map((x) => x.dur).sort((x, y) => x - y).join('/')
-
-await setSpd('2')
-await page.waitForTimeout(160)
-const anim2 = await animsOf()
-check('点上是 5 条活着的动画（六层里行横扫那层挂在行上，不在点里）',
-  anim2 !== null && anim2.list.length === 5, anim2 === null ? '' : anim2.list.length + ' 条')
-check('5 条全部 playState=running（不是声明了却没跑）',
-  anim2 !== null && anim2.list.every((a) => a.state === 'running'),
-  anim2 === null ? '' : anim2.list.map((a) => a.state).join(','))
-check('2 档的活值是 550/780/1150/1150/1150',
-  anim2 !== null && durSet(anim2) === '550/780/1150/1150/1150', anim2 === null ? '' : durSet(anim2))
-
-const a1 = await animsOf()
+const setDecode = async (tokens) => {
+  sess.r1 = mk({ title: '在跑', decode: { tokens, ms: 1000 } })
+  await forcePoll()
+  await page.waitForTimeout(420)
+  return iconAnim()
+}
+const at20 = await setDecode(20)
+check('真 spdRate=20 tok/s：图标主环 ico-run-pulse 在跑，时长 1.276s = --pw-icon-dur',
+  at20 !== null && at20.name === 'dsh-pitwall-ico-run-pulse' && at20.state === 'running'
+    && Math.abs(at20.dur - 1.276) < 0.01 && Math.abs(at20.dur - at20.iconDurVar) < 0.01,
+  JSON.stringify(at20))
+const a1 = await iconAnim()
 await page.waitForTimeout(320)
-const a2 = await animsOf()
-const clockT = a1 !== null && a2 !== null ? Math.max(...a2.list.map((a, i) => a.t - a1.list[i].t)) : 0
+const a2 = await iconAnim()
+const clockT = a1 !== null && a2 !== null ? a2.t - a1.t : 0
 const wallT = a1 !== null && a2 !== null ? a2.now - a1.now : 0
-check('动画时钟按真实时间 1× 走（不是 paused、也不是被拖慢）',
+check('主环动画时钟按真实时间 1× 走（不是 paused、也不是被拖慢）',
   wallT > 200 && Math.abs(clockT / wallT - 1) < 0.12,
   '时钟 +' + Math.round(clockT) + 'ms / 墙钟 +' + Math.round(wallT) + 'ms = ' + (clockT / wallT).toFixed(2) + '×')
-
-await setSpd('4')
-await page.waitForTimeout(160)
-const anim4 = await animsOf()
-check('4 档的活值 = 2 档 × 0.58（319/452/667/667/667，五条一起缩）',
-  anim4 !== null && durSet(anim4) === '319/452/667/667/667', anim4 === null ? '' : durSet(anim4))
-
-await setSpd('0')
-await page.waitForTimeout(160)
-const anim0 = await animsOf()
-check('0 档的活值 = 2 档 × 2.6（1430/2028/2990/2990/2990）',
-  anim0 !== null && durSet(anim0) === '1430/2028/2990/2990/2990', anim0 === null ? '' : durSet(anim0))
-check('0 档与 4 档的转圈速度差 4.48 倍（时钟同速、时长比才是真的转速比）',
-  anim0 !== null && anim4 !== null &&
-  Math.abs(anim0.list.find((a) => a.pseudo === '::before').dur / anim4.list.find((a) => a.pseudo === '::before').dur - 4.483) < 0.05,
-  anim0 === null || anim4 === null ? '' : (anim0.list.find((a) => a.pseudo === '::before').dur / anim4.list.find((a) => a.pseudo === '::before').dur).toFixed(2) + '×')
+const at200 = await setDecode(200)
+check('真 spdRate=200 tok/s → 封顶 460ms；20 与 200 的转速差 ≥ 2.5 倍',
+  at200 !== null && at200.state === 'running' && Math.abs(at200.dur - 0.46) < 0.01
+    && at20 !== null && at20.dur / at200.dur >= 2.5,
+  JSON.stringify({ at20: at20 && at20.dur, at200: at200 && at200.dur }))
 
 await board.ctx.close()
 await browser.close()

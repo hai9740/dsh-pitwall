@@ -124,11 +124,11 @@ check('R239 窄版表头无「周期」按钮，周期视图入口收进表头�
   look.pv === null && pvMenu !== null && pvMenu.disabled === true && /全宽/.test(pvMenu.title),
   JSON.stringify({ pv: look.pv, pvMenu }))
 const menuSkin = await page.evaluate(() => {
-  const b = document.querySelector('.dsh-pitwall-menu .dsh-pitwall-skin')
+  const b = document.querySelector('.dsh-pitwall-menu .dsh-pitwall-skin:not(.dsh-pitwall-iconstyle)')
   return b ? { text: b.textContent || '', title: b.title || '' } : null
 })
 check('窄版表头右键菜单有换肤入口 ◐', menuSkin !== null && menuSkin.text === '◐' && menuSkin.title.length > 0, menuSkin ? menuSkin.text + ' / ' + menuSkin.title : 'NOBTN')
-await page.locator('.dsh-pitwall-menu .dsh-pitwall-skin').click()
+  await page.locator('.dsh-pitwall-menu .dsh-pitwall-skin:not(.dsh-pitwall-iconstyle)').click()
 await page.waitForTimeout(250)
 const skinAfter = await page.evaluate(() => ({ stored: localStorage.getItem('dsh-pitwall:skin'), node: (document.querySelector('.dsh-pitwall-node') || {}).getAttribute('data-skin') }))
 check('窄版点 ◐ 换肤生效', skinAfter.stored === 'deepseek' && skinAfter.node === 'deepseek', JSON.stringify(skinAfter))

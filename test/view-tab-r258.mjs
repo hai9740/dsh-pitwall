@@ -16,7 +16,7 @@
 // @browser-group
 import { startServer, launch, openBoard } from './harness.mjs'
 
-const PORT = 9499
+const PORT = Number(process.env.R258_PORT || 9499)
 const now = Date.now()
 const M = 60000
 const ids = ['S-RUN', 'S-IDLE']
@@ -99,34 +99,49 @@ try {
 
   const page = await mount(true)
 
+  // 标签切换经 MutationObserver → rAF 合并后异步卸载/重挂；轮询等目标 DOM 态，超时不抛出、由原 check 报红。
+  const waitState = (p, arg, timeout = 10000) => p.waitForFunction((a) => {
+    const strip = document.querySelector('[data-conversation-tabs]')
+    const sel = (() => { if (strip === null) return null
+      const t = Array.from(strip.querySelectorAll('[role="tab"]')).find((x) => x.getAttribute('aria-selected') === 'true')
+      return t ? t.textContent : null })()
+    const n = document.querySelectorAll('.dsh-pitwall-node').length
+    const c = document.querySelectorAll('.dsh-pitwall-card').length
+    const child = document.getElementById('overlay') ? document.getElementById('overlay').children.length : -1
+    if (sel !== a.selected) return false
+    return a.mode === 'visible' ? (n >= 1 && c >= 1 && child >= 1) : (n === 0 && c === 0 && child === 0)
+  }, arg, { timeout, polling: 50 }).catch(() => {})
+
   // ── 1) 对话（第一个标签）选中：看板照常显示 ──────────────────────────────────
+  await waitState(page, { selected: '对话', mode: 'visible' })
   let s = await snap(page)
   check('1 对话标签选中时看板照常显示（有节点/卡片，overlay 有内容）',
     s.selected === '对话' && s.node >= 1 && s.card >= 1 && s.child >= 1, JSON.stringify(s))
 
   // ── 2) 切到「编队」：整块不渲染 ───────────────────────────────────────────────
   await page.evaluate(() => window.__selectTab(2))
-  await page.waitForTimeout(450)
+  await waitState(page, { selected: '编队', mode: 'hidden' })
   s = await snap(page)
   check('2 切到「编队」标签：看板完全不渲染（无 node / 无卡片 / overlay 容器为空）',
     s.selected === '编队' && s.node === 0 && s.card === 0 && s.child === 0, JSON.stringify(s))
 
   // ── 3) 切到「上下文」：同样不渲染（不是只对编队特判）──────────────────────────
   await page.evaluate(() => window.__selectTab(1))
-  await page.waitForTimeout(450)
+  await waitState(page, { selected: '上下文', mode: 'hidden' })
   s = await snap(page)
   check('3 切到「上下文」标签：同样完全不渲染（不是只对「编队」特判）',
     s.selected === '上下文' && s.node === 0 && s.child === 0, JSON.stringify(s))
 
   // ── 4) 切到「统计」：同样不渲染 ───────────────────────────────────────────────
   await page.evaluate(() => window.__selectTab(3))
-  await page.waitForTimeout(450)
+  await waitState(page, { selected: '统计', mode: 'hidden' })
   s = await snap(page)
   check('4 切到「统计」标签：同样完全不渲染', s.selected === '统计' && s.node === 0 && s.child === 0, JSON.stringify(s))
 
   // ── 5) 切回「对话」：看板回来（状态没丢）──────────────────────────────────────
   await page.evaluate(() => window.__selectTab(0))
-  await page.waitForTimeout(600)
+  await waitState(page, { selected: '对话', mode: 'visible' })
+  await page.waitForFunction(() => localStorage.getItem('dsh-pitwall:expanded') === '1', null, { timeout: 5000 }).catch(() => {})
   s = await snap(page)
   check('5 切回「对话」标签：看板自动回来（节点/卡片/overlay 内容都在，局部存储未清）',
     s.selected === '对话' && s.node >= 1 && s.card >= 1 && s.child >= 1
@@ -134,14 +149,14 @@ try {
 
   // ── 6) 标签条消失（空白新会话 / 只有对话一个视图）：按对话页显示 ───────────────
   await page.evaluate(() => { if (window.__tabs) window.__tabs.remove(); window.__tabs = null })
-  await page.waitForTimeout(450)
+  await waitState(page, { selected: null, mode: 'visible' })
   s = await snap(page)
   check('6 没有视图标签条时（空白新会话/仅对话视图）按对话页处理：看板照常显示（不误伤）',
     s.selected === null && s.node >= 1 && s.child >= 1, JSON.stringify(s))
 
   // ── 7) R256 不回退：activePanelId 非 null（插件页）仍隐藏，即使对话标签是选中态 ──
   const p2 = await mount(true, 'plugins')
-  await p2.waitForTimeout(200)
+  await waitState(p2, { selected: '对话', mode: 'hidden' })
   const s2 = await snap(p2)
   check('7 R256 不回退：activePanelId="plugins" 时即使对话标签选中也不渲染',
     s2.selected === '对话' && s2.node === 0 && s2.child === 0, JSON.stringify(s2))

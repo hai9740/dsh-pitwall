@@ -168,9 +168,11 @@ try {
       // R268/R271：提醒脉冲（≤3 行）与鲸鱼循环（≤3 条）是设计内的无限动画，由 meta.mjs 守上限；
       // 这里只放过这两类，其他装饰/呼吸类仍禁止常驻。
       if (el.closest && el.closest('.dsh-pitwall-rowalert, .bio-burst-loop') !== null) return false
+      // R276：状态图标（.sico 及其内部层）的常驻动画是设计内动效；run 全行 + 非 run 每类前 3 行由 meta.mjs 守住。
+      if (el.closest && el.closest('.dsh-pitwall-sico') !== null) return false
       const a = getComputedStyle(el).animationName
       return a && a !== 'none' && /infinite/.test(getComputedStyle(el).animationIterationCount)
-    }).map((el) => el.className)
+    }).map((el) => (typeof el.className === 'string' ? el.className : (el.getAttribute('class') || '')))
     const secondary = getComputedStyle(document.documentElement).getPropertyValue('--dsw-alias-label-secondary').trim()
     const probe = document.createElement('span')
     probe.style.color = 'var(--dsw-alias-label-secondary,#8a8f98)'
