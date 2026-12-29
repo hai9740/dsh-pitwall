@@ -1551,16 +1551,19 @@ html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitw
       [4, 69, 47, 45, 74, 95, 22], [49, 60, 59, 75, 80, 55, 26], [229, 81, 41, 75, 88, 95, 22], [117, 72, 47, 60, 68, 55, 24],
     ]
     const WS_COLOR_MAIN_COUNT = 16
-    // 超过 16 个工作区时启用扩展候选池（6 个微调档 × 16 主色 = 96 扩展候选，共 112 候选）。
-    // 偏移 dh∈{11,6,17}：插空到主色相之间，且各档间偏移差为 5/6/11（非 22.5° 整数倍），故 112 个候选色相两两都是不同整数色相，
-    // N≤112 时 mode 0 在数学上保证色相与标签/暗标题/亮标题字符串全不重复。
+    // 超过 16 个工作区时启用扩展候选池：6 个微调档 × 16 主色 = 96 个扩展候选，共 112 个候选（= 16 主槽 + 96 扩展）。
+    // 6 档色相偏移 dh = 11/-11/6/-6/17/-17 两两不同，按色相模 360 归一化（((h + dh) % 360 + 360) % 360）后落在主色相两侧插空：
+    // 候选池共 112 个（色相不保证全互异——色相环只有 360 个整数位，1/4/11/14/17 等主色主档与扩展档会落到同一整数色相）。
+    // 暗/亮标题经 wsColorFitDarkTitle / wsColorFitLightTitle 修正到对比度达标（暗标题对 #2f3643 ≥4.6、对 #1b1d21 ≥4.65；亮标题对 #E5EAF7 ≥4.55、对 #fff ≥4.8）。
+    // 扩展阶段不承诺「全互异」：N 超过 16 后受 360° 色相环容量限制，最小色相差随 N 增大而下降；分配以最大化标签与标题的感知色差
+    // （加权 CIEDE2000：min(标签 ΔE00, 1.4×暗标题 ΔE00, 1.3×亮标题 ΔE00)）为首要目标，并优先避开已用色相与已用颜色字符串。
     const WS_COLOR_TIERS = [
       { dh: 11, ds: -4, dl: 0, dts: -6, dtl: 0, dls: -4, dll: 2 },
-      { dh: 6, ds: -8, dl: 8, dts: -10, dtl: 4, dls: -8, dll: 4 },
-      { dh: 17, ds: -8, dl: -8, dts: -8, dtl: -4, dls: -8, dll: -4 },
-      { dh: 11, ds: 10, dl: -10, dts: -12, dtl: 2, dls: -10, dll: -3 },
-      { dh: 6, ds: 8, dl: -10, dts: -14, dtl: -2, dls: -10, dll: -4 },
-      { dh: 17, ds: -12, dl: 8, dts: -10, dtl: 5, dls: -12, dll: 5 },
+      { dh: -11, ds: -8, dl: 8, dts: -10, dtl: 4, dls: -8, dll: 4 },
+      { dh: 6, ds: -8, dl: -8, dts: -8, dtl: -4, dls: -8, dll: -4 },
+      { dh: -6, ds: 10, dl: -10, dts: -12, dtl: 2, dls: -10, dll: -3 },
+      { dh: 17, ds: 8, dl: -10, dts: -14, dtl: -2, dls: -10, dll: -4 },
+      { dh: -17, ds: -12, dl: 8, dts: -10, dtl: 5, dls: -12, dll: 5 },
     ]
     const WS_COLOR_BG_DARK = [27, 29, 33]
     const WS_COLOR_BG_DARK_CUR = [47, 54, 67]
@@ -1687,14 +1690,11 @@ html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitw
       }
     }
 
-    // R252/V2（R280 改色板）：窄版按工作区稳定哈希分配 16 主色槽，冲突贪心最远点避让。旧版 hue=h%360 无避让，实测「车辆管理工作」321° 与「甘韵明」321° 完全同色、
-    // 「dsh-magpie-monitor」323° 只差 2°。现在按 workspaceId 稳定哈希 + 最小色相间距避让：
-    // 先把当前快照的所有工作区 key 排序（与条目/会话顺序、改名无关），再落到 24 个 15° 槽位
-    // （基础色相=旧哈希色相向下取整到 15°，尽量沿用旧色）；槽位被占用就线性探测下一个空槽。
-    // 24 槽用满后逐级细分 48/96/… 槽（仍保证当前级最小间距），不会出现同色或肉眼难分的近似色。
-    const WS_COLOR_BASE_SLOTS = 24
-    const WS_COLOR_BASE_STEP = 15
-    const WS_COLOR_MAX_LEVEL = 10
+    // R280 配色（16 主色槽 v2）：前 16 个工作区占满 16 主色槽（两两色相差保证 ≥22°，标签/暗标题/亮标题 ΔE00 两两 ≥7.68/7.4），
+    // 起点按工作区稳定哈希 hash % 16 偏好，冲突时在剩余主槽里选与已分配标签色 ΔE00 最远的槽（平分再比最小色相差）。
+    // >16 的工作区进入扩展候选池：受 360° 色相环容量物理限制，最小色相差随 N 增大而下降（不承诺全互异）；
+    // 分配以最大化标签与标题感知色差 CIEDE2000（min(标签, 1.4×暗标题, 1.3×亮标题)）为准，并保持标签与标题对比度 ≥4.5。
+    // 先把当前快照的所有工作区 key 排序（与条目/会话顺序、改名无关）再依次分配；旧版 hue=h%360 无避让，实测「车辆管理工作」与「甘韵明」同为 321°、「dsh-magpie-monitor」323°。
     function workspaceColorKeyOf(item) {
       return typeof item.workspaceId === 'string' && item.workspaceId !== '' ? item.workspaceId
         : (typeof item.path === 'string' && normWorkspacePath(item.path) !== '' ? normWorkspacePath(item.path)
@@ -1710,6 +1710,8 @@ html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitw
       return h
     }
     const WS_COLOR_MAP_CACHE = new WeakMap()
+    // sessionId → 工作区 key 索引：与颜色映射同一次构建、同样按快照对象缓存，workspaceColorOf 命中时 O(1)，不再线性扫各工作区 sessionIds。
+    const WS_SESSION_MAP_CACHE = new WeakMap()
     // 一次算出当前快照的 workspaceId → 颜色映射；Board 每帧取同一份（按快照对象缓存），所有行/标签/标题同源。
     function workspaceColorMapOf(snapshot) {
       if (snapshot === null || snapshot === undefined || typeof snapshot !== 'object') return new Map()
@@ -1718,10 +1720,17 @@ html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitw
       const items = Array.isArray(snapshot.items) ? snapshot.items : []
       const keys = []
       const seen = new Set()
+      const sessionMap = new Map()
       for (let i = 0; i < items.length; i += 1) { const it = items[i]
         if (it === null || it === undefined || typeof it !== 'object' || typeof it.workspaceId !== 'string') continue
         const key = workspaceColorKeyOf(it)
-        if (key !== '' && !seen.has(key)) { seen.add(key); keys.push(key) }
+        if (key === '') continue
+        if (!seen.has(key)) { seen.add(key); keys.push(key) }
+        // 与旧实现「按 rows 顺序取第一个含该 sessionId 的工作区」同口径：同一 sessionId 只在首次出现时登记。
+        const sids = Array.isArray(it.sessionIds) ? it.sessionIds : []
+        for (let j = 0; j < sids.length; j += 1) { const sid = sids[j]
+          if (typeof sid === 'string' && sid !== '' && !sessionMap.has(sid)) sessionMap.set(sid, key)
+        }
       }
       keys.sort()
       const pool = wsColorPoolOf()
@@ -1752,35 +1761,37 @@ html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitw
             }
           }
         } else {
-          // 超过 16：从扩展候选池选标签/暗标题/亮标题加权最小距离最大者；避开标题 ΔE00<1.5 过近与完全同色标题。
-          // mode 逐级放宽仅为了候选池耗尽后的超大 N（>112）兜底，绝不返回 -1；正常 N≤112 在 mode 0 即全部满足。
-          for (let mode = 0; mode < 4 && pick < 0; mode += 1) {
-            let best = -Infinity, bestSum = -Infinity
-            const sStart = mode >= 2 ? 0 : WS_COLOR_MAIN_COUNT
-            for (let s = sStart; s < cn; s += 1) {
-              if (mode < 3 && used[s]) continue
-              const c = pool.cands[s]
-              const colStr = wsColorHslStr(c[0], c[1], c[2])
-              const tStr = wsColorHslStr(c[0], c[3], c[4])
-              const tlStr = wsColorHslStr(c[0], c[5], c[6])
-              if (mode === 0 && (usedHue[c[0]] || usedColor.has(colStr) || usedTitle.has(tStr) || usedTitleLight.has(tlStr))) continue
-              if (mode === 1 && (usedColor.has(colStr) || usedTitle.has(tStr) || usedTitleLight.has(tlStr))) continue
-              let md = Infinity, sum = 0, pen = 0
-              for (let q = 0; q < asg.length; q += 1) {
-                const ai = asg[q]
-                wsColorEnsureDist(pool, s, ai)
-                const a = pool.dL[s * cn + ai], b = pool.dT[s * cn + ai], l = pool.dTL[s * cn + ai]
-                const wb = 1.4 * b, wc = 1.3 * l
-                const d = a < wb ? (a < wc ? a : wc) : (wb < wc ? wb : wc)
-                if (d < md) md = d
-                sum += d
-                if (b < 1.5) pen += 1000 + (1.5 - b) * 100
-                if (l < 1.5) pen += 1000 + (1.5 - l) * 100
-              }
-              const val = md - pen, tot = sum - pen
-              if (val > best + 1e-6 || (Math.abs(val - best) <= 1e-6 && tot > bestSum)) { best = val; bestSum = tot; pick = s }
+          // 超过 16：扩展阶段的候选选择分清晰的两步（不再用 mode 循环 / mode=2 死分支），目标都是让
+          // min(标签 ΔE00, 1.4×暗标题 ΔE00, 1.3×亮标题 ΔE00) 与全部已分配工作区两两距离的最小值最大：
+          //   第一步（干净候选）：从扩展候选 q ≥ WS_COLOR_MAIN_COUNT 中取未占用、色相未用、且标签/暗标题/亮标题字符串
+          //     都未与已分配重复的候选；全部满足就看加权最小 ΔE00，平分再比 Σ 距离。
+          //   第二步（兜底，仅当第一步无可选候选）：放开到全部候选（含主槽）与全部色相，只要求标签色字符串不与已用标签相同；
+          //     若连这样的候选也没有（N 超过全池可用颜色数），则在全部候选里取加权最小 ΔE00 最大者——绝不返回 -1、不抛错、不产生 NaN。
+          const consider = (s, needClean) => {
+            const c = pool.cands[s]
+            if (needClean && used[s]) return false
+            const colStr = wsColorHslStr(c[0], c[1], c[2])
+            const tStr = wsColorHslStr(c[0], c[3], c[4])
+            const tlStr = wsColorHslStr(c[0], c[5], c[6])
+            if (usedColor.has(colStr)) return false
+            if (needClean && (usedHue[c[0]] || usedTitle.has(tStr) || usedTitleLight.has(tlStr))) return false
+            let md = Infinity, sum = 0
+            for (let q = 0; q < asg.length; q += 1) {
+              const ai = asg[q]
+              wsColorEnsureDist(pool, s, ai)
+              const a = pool.dL[s * cn + ai], b = pool.dT[s * cn + ai], l = pool.dTL[s * cn + ai]
+              const wb = 1.4 * b, wc = 1.3 * l
+              const d = a < wb ? (a < wc ? a : wc) : (wb < wc ? wb : wc)
+              if (d < md) md = d
+              sum += d
             }
+            const val = md + sum * 1e-9
+            if (val > best + 1e-9) { best = val; pick = s }
+            return true
           }
+          let best = -Infinity
+          for (let s = WS_COLOR_MAIN_COUNT; s < cn && pick < 0; s += 1) consider(s, true)
+          for (let s = 0; s < cn && pick < 0; s += 1) consider(s, false)
         }
         if (pick < 0) pick = 0
         used[pick] = 1
@@ -1794,6 +1805,7 @@ html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitw
         map.set(key, { key, hue: c[0], tone: pick % 3, color, title, titleLight, ts: c[3], tl: c[4], ls: c[5], ll: c[6] })
       }
       WS_COLOR_MAP_CACHE.set(snapshot, map)
+      WS_SESSION_MAP_CACHE.set(snapshot, sessionMap)
       return map
     }
     function workspaceColorOf(snapshot, sessionId, cwd, colorMap) {
@@ -1801,22 +1813,26 @@ html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitw
       const items = Array.isArray(snapshot.items) ? snapshot.items : []
       const rows = items.filter((it) => it !== null && it !== undefined && typeof it === 'object' && typeof it.workspaceId === 'string')
       if (rows.length === 0) return null
-      let item = null
+      let rawKey = ''
       if (typeof sessionId === 'string' && sessionId !== '') {
-        for (let i = 0; i < rows.length; i += 1) { const sids = Array.isArray(rows[i].sessionIds) ? rows[i].sessionIds : []
-          if (sids.indexOf(sessionId) >= 0) { item = rows[i]; break }
+        // 优先 O(1) 命中 sessionId → 工作区 key 索引（与 workspaceColorKeyOf(该条 item) 同一 key，且该 key 在颜色映射里有效）；
+        // 未命中（快照缺该会话、key 不在 map 里等）再走原来的 cwd 最长路径前缀匹配。
+        let sessionMap = WS_SESSION_MAP_CACHE.get(snapshot)
+        if (sessionMap === undefined) { workspaceColorMapOf(snapshot); sessionMap = WS_SESSION_MAP_CACHE.get(snapshot) }
+        const hitKey = sessionMap !== undefined ? sessionMap.get(sessionId) : undefined
+        if (hitKey !== undefined && hitKey !== '') {
+          const hitMap = colorMap !== undefined && colorMap !== null ? colorMap : workspaceColorMapOf(snapshot)
+          if (hitMap !== undefined && hitMap.has(hitKey)) return hitMap.get(hitKey) || null
         }
       }
-      if (item === null && typeof cwd === 'string' && cwd !== '') {
+      if (rawKey === '' && typeof cwd === 'string' && cwd !== '') {
         let best = -1
         for (let i = 0; i < rows.length; i += 1) { const p = typeof rows[i].path === 'string' ? normWorkspacePath(rows[i].path) : ''
           if (p === '' || !pathInsideWorkspace(cwd, p)) continue
           if (best < 0 || p.length > normWorkspacePath(rows[best].path).length) best = i
         }
-        if (best >= 0) item = rows[best]
+        if (best >= 0) rawKey = workspaceColorKeyOf(rows[best])
       }
-      if (item === null) return null
-      const rawKey = workspaceColorKeyOf(item)
       if (rawKey === '') return null
       const map = colorMap !== undefined && colorMap !== null ? colorMap : workspaceColorMapOf(snapshot)
       return map.get(rawKey) || null
@@ -6819,7 +6835,7 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
         return fallback[key] !== undefined ? fallback[key] : key
       }
     }
-    return { inject: ['slots', 'locale', 'sessions', 'uiSession', 'uiSession:sessionStatus'], __test: { shouldCompactRow, computeSidebarRight, cardWidthOf, PHASE_ORDER, makeLocalizer, DICT, waitLabel, firstTokenLabel, shouldRetryPrimary, ROUTE_RETRY_MS, buildRows, modeOf, COMPACT_W, COMPACT_ROWS, compactRowLimit, groupRows, activityOf, verdictOf, ctxRatio, readHidden, writeHidden, copyText, csvEscape, HIDDEN_KEY, Row, writeRouteUrl, postJson, getJson, sameIdSet, sameStateMap, ACTIVE_ARCHIVED, ARCHIVE_AVAILABLE, runSpeedLevel, speedRateOf, readStatePayload, SPEED_BOUNDS, SPEED_MULT, tokenTip, makeLocalizer, READING_RESERVE, migrateScopeDefaultV2, SCOPE_KEY, SCOPE_DEFAULT_V2_KEY, compactTierRows, sortCompactUrgent, readReadingReady, isCornerKey, normCorner, cornerSideOf, cornerPosOf, readDock, writeDock, normWorkspacePath, pathInsideWorkspace, sameWorkspaces, sameBoardList, sameBoardListStrict, sameBoardListNarrow, workspaceScopeOf, workspaceNameOf, workspaceColorOf, workspaceColorMapOf, shortWorkspaceLabel, inWorkspaceScope, cornerRightLine, rightPanelLeftOf, PENDING_DONE_KEY, ALERT_ACK_KEY, PENDING_DONE_MAX, ALERT_ACK_MAX, readPendingDone, writePendingDone, readAlertAcks, writeAlertAcks, readIconStyle, writeIconStyle, ICON_STYLE_KEY, ICON_STYLE_LIST, iconRunCycleMs, iconRunBoost, ICON_LOOP_LIMIT, ICON_RUN_STOPS, ICON_RUN_DEFAULT_MS },
+    return { inject: ['slots', 'locale', 'sessions', 'uiSession', 'uiSession:sessionStatus'], __test: { shouldCompactRow, computeSidebarRight, cardWidthOf, PHASE_ORDER, makeLocalizer, DICT, waitLabel, firstTokenLabel, shouldRetryPrimary, ROUTE_RETRY_MS, buildRows, modeOf, COMPACT_W, COMPACT_ROWS, compactRowLimit, groupRows, activityOf, verdictOf, ctxRatio, readHidden, writeHidden, copyText, csvEscape, HIDDEN_KEY, Row, writeRouteUrl, postJson, getJson, sameIdSet, sameStateMap, ACTIVE_ARCHIVED, ARCHIVE_AVAILABLE, runSpeedLevel, speedRateOf, readStatePayload, SPEED_BOUNDS, SPEED_MULT, tokenTip, makeLocalizer, READING_RESERVE, migrateScopeDefaultV2, SCOPE_KEY, SCOPE_DEFAULT_V2_KEY, compactTierRows, sortCompactUrgent, readReadingReady, isCornerKey, normCorner, cornerSideOf, cornerPosOf, readDock, writeDock, normWorkspacePath, pathInsideWorkspace, sameWorkspaces, sameBoardList, sameBoardListStrict, sameBoardListNarrow, workspaceScopeOf, workspaceNameOf, workspaceColorOf, workspaceColorMapOf, wsColorCiede2000, shortWorkspaceLabel, inWorkspaceScope, cornerRightLine, rightPanelLeftOf, PENDING_DONE_KEY, ALERT_ACK_KEY, PENDING_DONE_MAX, ALERT_ACK_MAX, readPendingDone, writePendingDone, readAlertAcks, writeAlertAcks, readIconStyle, writeIconStyle, ICON_STYLE_KEY, ICON_STYLE_LIST, iconRunCycleMs, iconRunBoost, ICON_LOOP_LIMIT, ICON_RUN_STOPS, ICON_RUN_DEFAULT_MS },
       apply(ctx) { let fallback = zh
         try { if (typeof navigator !== 'undefined' && typeof navigator.language === 'string'
             && !/^zh/i.test(navigator.language)) fallback = en
