@@ -1825,8 +1825,75 @@ html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitw
     }
     function shortWorkspaceLabel(name) {
       if (typeof name !== 'string') return ''
-      const chars = Array.from(name)
-      return chars.length > 6 ? chars.slice(0, 6).join('') + '…' : name
+      // R282：放宽英文显示——ASCII 可打印名最多 10 字符，含中文等非 ASCII 的仍按 6 字符截断。
+      const trimmed = name.trim()
+      if (trimmed === '') return ''
+      const asciiOnly = /^[\x20-\x7E]+$/.test(trimmed)
+      const chars = Array.from(trimmed)
+      const cap = asciiOnly ? 10 : 6
+      return chars.length > cap ? chars.slice(0, cap).join('') + '…' : trimmed
+    }
+    // R282：方案 A「哪空放哪」——判定工作区微标放标题行尾（top）还是副行右端（sub）。
+    // CSS 依据（client.js 内 CSS 原文，皮肤 deepseek 即 [data-skin] 分支）：
+    //   `.row` gap:8px, padding 左右 8px（[data-skin] 皮肤分支 padding:8px 9px 9px 11px，右内边距 9px）
+    //   `.dot` 5px、`.pico/.pmono` 宽 12px 且 margin-left:-4px;margin-right:-5px（净占 3px）
+    //   `.time`（B 层才渲染）font-size:9.5px、`flex:none`，如 '07:44' 约 23px
+    //   `.txt` flex:1 → 264 - 2*(8+1) - 8(gap) - 5(dot) - 12+5(pico 净 7) - 23(time) = 202px（四舍五入后最坏 201px）
+    //   `.ttlrow` gap:4px；`.ttl` flex:1;min-width:0；`.ttl` 13px/18px/600（紧凑卡 11.5px/15px/600；含 skin 与 current 行 700）
+    const WS_LABEL_ROW_TEXT_W = 202 // 标题行理论可用宽度（px，按上面的 CSS 推算）
+    const WS_LABEL_SAFE_GAP = 14 // 量测误差 + 字体回退差异 + 抗锯齿的安全余量
+    const WS_LABEL_GAP = 4 // .ttlrow / .sub 的 flex gap
+    const WS_LABEL_PAD_X = 4 // 微标内联 padding 左右各 4
+    const WS_LABEL_CHROME = 11 // 内联 1px 描边 + 亚像素舍入余量（45px 上限来自 maxWidth:84px + 左右 padding 4/4 + 描边）
+    const WS_LABEL_REMIND_W = 32 // `.remind` 实测宽：min-width 18 + 中文 2 字 21 + padding 10 = 31px，向上取整
+    let WS_MEASURE_CTX = null
+    let WS_MEASURE_CTX_TRIED = false
+    const WS_CJK_RE = /[\u2E80-\u9FFF\uA960-\uA97F\uAC00-\uD7FF\uF900-\uFAFF\uFE30-\uFE4F\uFF00-\uFF60\uFFE0-\uFFE6]/
+    // 纯函数：文本像素宽。浏览器内用离屏 canvas measureText（模块级懒创建单例）；
+    // 纯 Node（无 canvas）退回估算：中文按 fontSize×1、英文按 0.56×fontSize，保证离线测试可判。
+    function measureTextPx(text, fontSpec) {
+      const str = typeof text === 'string' ? text : ''
+      if (str === '') return 0
+      const spec = typeof fontSpec === 'string' && fontSpec !== '' ? fontSpec : '600 13px system-ui, "Segoe UI", sans-serif'
+      if (WS_MEASURE_CTX === null && WS_MEASURE_CTX_TRIED === false) {
+        WS_MEASURE_CTX_TRIED = true
+        try {
+          if (typeof document !== 'undefined' && document !== null && typeof document.createElement === 'function') {
+            const cv = document.createElement('canvas')
+            if (cv !== null && typeof cv.getContext === 'function') WS_MEASURE_CTX = cv.getContext('2d')
+          }
+        } catch (_) { WS_MEASURE_CTX = null }
+      }
+      if (WS_MEASURE_CTX !== null) {
+        try {
+          WS_MEASURE_CTX.font = spec
+          const m = WS_MEASURE_CTX.measureText(str)
+          if (m !== null && typeof m.width === 'number' && Number.isFinite(m.width) && m.width >= 0) return m.width
+        } catch (_) {}
+      }
+      const size = (function () { const hit = /(\d+(?:\.\d+)?)px/.exec(spec); return hit === null ? 13 : Number(hit[1]) })()
+      let w = 0
+      const chars = Array.from(str)
+      for (let i = 0; i < chars.length; i += 1) w += WS_CJK_RE.test(chars[i]) ? size : size * 0.56
+      return w
+    }
+    // 纯函数：方案 A 落点判定。rowWidth 默认取 A 层标题行理论可用宽度；
+    // titleW / labelW / remindW 是可选的实测注入（浏览器测试用，省略时按字体规格自行量测/估算）。
+    function workspaceLabelPosOf(opt) {
+      const o = opt !== null && opt !== undefined && typeof opt === 'object' ? opt : {}
+      const rowWidth = typeof o.rowWidth === 'number' && Number.isFinite(o.rowWidth) && o.rowWidth > 0 ? o.rowWidth : WS_LABEL_ROW_TEXT_W
+      const label = typeof o.label === 'string' ? o.label : ''
+      if (label === '') return { pos: 'sub', titleW: 0, labelW: 0, remindW: 0, rowWidth, need: 0, room: rowWidth }
+      const titleW = typeof o.titleW === 'number' && Number.isFinite(o.titleW) && o.titleW >= 0
+        ? o.titleW : measureTextPx(typeof o.title === 'string' ? o.title : '', o.titleFont)
+      const labelW = typeof o.labelW === 'number' && Number.isFinite(o.labelW) && o.labelW >= 0
+        ? o.labelW : Math.min(84, measureTextPx(label, o.labelFont) + WS_LABEL_PAD_X * 2 + WS_LABEL_CHROME)
+      const hasRemind = o.hasRemind === true
+      const remindW = hasRemind ? (typeof o.remindW === 'number' && Number.isFinite(o.remindW) && o.remindW >= 0 ? o.remindW : WS_LABEL_REMIND_W) : 0
+      // 标题行里除了标题本身，还要占：标签宽 + gap、提醒胶囊 + gap
+      const need = titleW + remindW + (hasRemind ? WS_LABEL_GAP : 0) + labelW + WS_LABEL_GAP
+      const pos = rowWidth - need >= WS_LABEL_SAFE_GAP ? 'top' : 'sub'
+      return { pos, titleW, labelW, remindW, rowWidth, need, room: rowWidth - need }
     }
     function inWorkspaceScope(summary, id, scope, currentCwd) {
       if (scope === null || scope === undefined) return summary !== null && summary !== undefined && summary.cwd === currentCwd
@@ -3829,9 +3896,39 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
       // R243：仅 A 层在标题行尾挂工作区名极淡微标，0 额外请求，查不到就不渲染
       const wsName = isB ? null : workspaceNameOf(props.workspaceSnapshot, row.id, row.cwd)
       const wsShort = wsName === null ? '' : shortWorkspaceLabel(wsName)
+      // R282 方案 A「哪空放哪」：先量标题行还空不空——够放就贴标题行尾（top），不够就落到副行右端（sub）。
+      // 只有真要渲染微标时才做量测（无工作区行、B 层一律不算）。
+      const wsPos = wsShort === '' ? null : (function () {
+        // 与 .ttl 真实字体对齐：紧凑卡 11.5px / 行内 13px，字重 600、当前行 700、拉丁用系统 UI 字体
+        const titleFont = '600 ' + (compactRow === true ? 11.5 : 13) + 'px system-ui, "Segoe UI", sans-serif'
+        // 标签内联 fontWeight 500，但 .ttl 里 font-weight:600 会继承进标签，实际是 600；按真实字重量，避免把窄标签误判成「放得下」
+        const labelFont = '600 8.5px system-ui, "Segoe UI", sans-serif'
+        return workspaceLabelPosOf({
+          title: row.title,
+          label: wsShort,
+          titleFont,
+          labelFont,
+          hasRemind: remindKind !== '',
+        }).pos
+      })()
+      const wsOnSub = wsPos === 'sub'
+      const wsWhaleSafe = wsOnSub && (eff === 'wait' || eff === 'fail')
       // R252/V1a：A/B 行都按工作区着色标题（--ws-color 只留给微标等装饰）；不再染行背景/左边框。查不到工作区的行保持原样。
       const wsColor = workspaceColorOf(props.workspaceSnapshot, row.id, row.cwd, props.workspaceColorMap)
       const wsAccent = wsColor !== null ? wsColor.color : 'var(--dsw-alias-brand-primary,#1476ff)'
+      // R282：微标外观（颜色/圆角/底色/描边与原版完全一致），只有位置、字号 8.5px、maxWidth 84px 随方案 A 调整
+      const wsLabelSkin = {
+        fontSize: '8.5px', lineHeight: '11px', fontWeight: '500', letterSpacing: '.02em',
+        color: 'color-mix(in srgb, var(--dsw-alias-label-primary,#222) 46%, ' + wsAccent + ' 54%)',
+        background: 'color-mix(in srgb, var(--dsw-alias-card-fill,#fff) 76%, ' + wsAccent + ' 24%)',
+        opacity: '.92', border: '0', borderRadius: '4px', padding: '1px 4px', whiteSpace: 'nowrap', overflow: 'hidden',
+        textOverflow: 'ellipsis', maxWidth: '84px', pointerEvents: 'none',
+        boxShadow: 'inset 0 0 0 1px color-mix(in srgb, ' + wsAccent + ' 40%, transparent), 0 1px 2px rgba(0,0,0,.22)',
+      }
+      // top：普通 flex 子项（不再 absolute，绝不悬浮盖字）
+      const wsLabelStyle = Object.assign({ position: 'static', flex: 'none', marginLeft: 'auto' }, wsLabelSkin)
+      // sub：副行 flex 的右端子项，marginLeft:auto 让文字先省略、标签始终靠右
+      const wsLabelStyleSub = Object.assign({ flex: 'none', marginLeft: 'auto' }, wsLabelSkin)
       const label = [row.title, remindTitle, prov !== null ? prov.name : '', baseTag,
         row.periodTag !== null && row.periodTag !== undefined ? periodName(row.periodTag, t) : '',
         kidsTotal > 0 ? kidsTotal + ' 个子会话' : '',
@@ -3885,11 +3982,18 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
           ? h('span', { className: 'bio-settle bio-settle-lite', 'aria-hidden': 'true', key: 'sk-settle', style: { animation: 'bio-settle-in 2.4s var(--bio-ease-out) 1 forwards' } }, h('b', null, '+' + formatTokens(compactSettleTokens)), h('i', null, t('tokens')), compactSettleShare > 0 ? h('span', { className: 'bio-settle-s' }, '· ' + compactSettleShare + '%') : null)
           : null, h('span', { className: PREFIX + '-sbar', 'aria-hidden': 'true' }), h('span', { className: PREFIX + '-dot', 'data-run': eff === 'run' ? '1' : undefined, 'data-ping': eff === 'wait' ? '1' : undefined, 'data-fail': eff === 'fail' ? '1' : undefined, 'data-done': eff === 'done' ? '1' : undefined, 'data-fresh': compactDoneFresh ? '1' : undefined, }, h(StatusIcon, { eff: eff, uid: row.id, iconStyle: iconStyle })), h(ProviderIcon, { provider: prov, rail: false }), h(RowTl, { key: 'sk-tlrow', tl: rowTlOf(row.state) }), h('span', { className: PREFIX + '-txt' }, h('span', { className: PREFIX + '-ttlrow' }, remindKind !== '' ? h('span', { className: PREFIX + '-remind', 'aria-hidden': 'true', title: remindTitle, key: 'sk-remind' }, remindShort) : null, h('span', { className: PREFIX + '-ttl' }, highlightTitle(row.title, row.hlKey, PREFIX)), isB && row.time !== ''
             ? h('span', { className: PREFIX + '-time', key: 'sk-time', title: t('timeTip') + ' ' + new Date(row.at).toLocaleString('zh-CN', { hour12: false }) }, row.time)
-            : null, !isB && wsShort !== ''
-            ? h('span', { className: 'dsh-pitwall-wslabel', key: 'sk-wslabel', 'data-ws-tag': '1', title: wsName, style: { position: 'absolute', top: '2px', right: '0px', zIndex: '2', fontSize: '8px', lineHeight: '11px', fontWeight: '500', letterSpacing: '.02em', color: 'color-mix(in srgb, var(--dsw-alias-label-primary,#222) 46%, ' + wsAccent + ' 54%)', background: 'color-mix(in srgb, var(--dsw-alias-card-fill,#fff) 76%, ' + wsAccent + ' 24%)', opacity: '.92', border: '0', borderRadius: '4px', padding: '1px 4px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '64px', pointerEvents: 'none', boxShadow: 'inset 0 0 0 1px color-mix(in srgb, ' + wsAccent + ' 40%, transparent), 0 1px 2px rgba(0,0,0,.22)' } }, wsShort)
+            : null, wsPos === 'top'
+            // R282 方案 A：标题行还有空就贴在标题右侧（普通 flex 子项 + marginLeft:auto 靠右），标题 flex:1 收缩但不额外截断
+            ? h('span', { className: 'dsh-pitwall-wslabel', key: 'sk-wslabel', 'data-ws-tag': '1', 'data-ws-pos': 'top', title: wsName, style: wsLabelStyle }, wsShort)
             : null, ), isB
             ? h('span', { className: PREFIX + '-sub' })
-            : h('span', { className: PREFIX + '-sub', title: subTitle }, reason === '' ? null : reason), ))
+            : wsOnSub
+              // R282 方案 A：标题行放不下 → 落到副行右端。副行文字原样包一个可收缩省略的 span，绝不添演示文案；
+              // wait/fail 行右下角有小鲸鱼挂件，副行加 paddingRight 让出 32px（padding 不撑 13px 行高）。
+              ? h('span', { className: PREFIX + '-sub', title: subTitle, style: wsWhaleSafe ? { display: 'flex', alignItems: 'center', gap: '4px', paddingRight: '32px' } : { display: 'flex', alignItems: 'center', gap: '4px' } },
+                h('span', { className: PREFIX + '-subtxt', style: { flex: '0 1 auto', minWidth: '0', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, reason === '' ? null : reason),
+                h('span', { className: 'dsh-pitwall-wslabel', key: 'sk-wslabel', 'data-ws-tag': '1', 'data-ws-pos': 'sub', title: wsName, style: wsLabelStyleSub }, wsShort))
+              : h('span', { className: PREFIX + '-sub', title: subTitle }, reason === '' ? null : reason), ))
     }
     function Board(props) { const useSessions = props.useSessions
       const useSessionStatus = props.useSessionStatus
@@ -7200,7 +7304,7 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
         return fallback[key] !== undefined ? fallback[key] : key
       }
     }
-    return { inject: ['slots', 'locale', 'sessions', 'uiSession', 'uiSession:sessionStatus'], __test: { shouldCompactRow, computeSidebarRight, cardWidthOf, PHASE_ORDER, makeLocalizer, DICT, waitLabel, firstTokenLabel, shouldRetryPrimary, ROUTE_RETRY_MS, buildRows, modeOf, COMPACT_W, COMPACT_ROWS, compactRowLimit, groupRows, activityOf, verdictOf, ctxRatio, readHidden, writeHidden, copyText, csvEscape, HIDDEN_KEY, Row, writeRouteUrl, postJson, getJson, sameIdSet, sameStateMap, ACTIVE_ARCHIVED, ARCHIVE_AVAILABLE, runSpeedLevel, speedRateOf, readStatePayload, SPEED_BOUNDS, SPEED_MULT, tokenTip, makeLocalizer, READING_RESERVE, migrateScopeDefaultV2, SCOPE_KEY, SCOPE_DEFAULT_V2_KEY, compactTierRows, sortCompactUrgent, readReadingReady, isCornerKey, normCorner, cornerSideOf, cornerPosOf, readDock, writeDock, normWorkspacePath, pathInsideWorkspace, sameWorkspaces, sameBoardList, sameBoardListStrict, sameBoardListNarrow, workspaceScopeOf, workspaceNameOf, workspaceColorOf, workspaceColorMapOf, wsColorCiede2000, shortWorkspaceLabel, inWorkspaceScope, cornerRightLine, rightPanelLeftOf, PENDING_DONE_KEY, ALERT_ACK_KEY, PENDING_DONE_MAX, ALERT_ACK_MAX, readPendingDone, writePendingDone, readAlertAcks, writeAlertAcks, readIconStyle, writeIconStyle, ICON_STYLE_KEY, ICON_STYLE_LIST, iconRunCycleMs, iconRunBoost, ICON_LOOP_LIMIT, ICON_RUN_STOPS, ICON_RUN_DEFAULT_MS, ANIM_UNREAD_KEY, ANIM_UNREAD_MAX, ANIM_UNREAD_TTL_MS, readAnimUnread, writeAnimUnread, computeAnimUnreadNext, readInitialAnimUnread, trimAnimUnreadMap },
+    return { inject: ['slots', 'locale', 'sessions', 'uiSession', 'uiSession:sessionStatus'], __test: { shouldCompactRow, computeSidebarRight, cardWidthOf, PHASE_ORDER, makeLocalizer, DICT, waitLabel, firstTokenLabel, shouldRetryPrimary, ROUTE_RETRY_MS, buildRows, modeOf, COMPACT_W, COMPACT_ROWS, compactRowLimit, groupRows, activityOf, verdictOf, ctxRatio, readHidden, writeHidden, copyText, csvEscape, HIDDEN_KEY, Row, writeRouteUrl, postJson, getJson, sameIdSet, sameStateMap, ACTIVE_ARCHIVED, ARCHIVE_AVAILABLE, runSpeedLevel, speedRateOf, readStatePayload, SPEED_BOUNDS, SPEED_MULT, tokenTip, makeLocalizer, READING_RESERVE, migrateScopeDefaultV2, SCOPE_KEY, SCOPE_DEFAULT_V2_KEY, compactTierRows, sortCompactUrgent, readReadingReady, isCornerKey, normCorner, cornerSideOf, cornerPosOf, readDock, writeDock, normWorkspacePath, pathInsideWorkspace, sameWorkspaces, sameBoardList, sameBoardListStrict, sameBoardListNarrow, workspaceScopeOf, workspaceNameOf, workspaceColorOf, workspaceColorMapOf, wsColorCiede2000, shortWorkspaceLabel, workspaceLabelPosOf, measureTextPx, WS_LABEL_ROW_TEXT_W, WS_LABEL_SAFE_GAP, inWorkspaceScope, cornerRightLine, rightPanelLeftOf, PENDING_DONE_KEY, ALERT_ACK_KEY, PENDING_DONE_MAX, ALERT_ACK_MAX, readPendingDone, writePendingDone, readAlertAcks, writeAlertAcks, readIconStyle, writeIconStyle, ICON_STYLE_KEY, ICON_STYLE_LIST, iconRunCycleMs, iconRunBoost, ICON_LOOP_LIMIT, ICON_RUN_STOPS, ICON_RUN_DEFAULT_MS, ANIM_UNREAD_KEY, ANIM_UNREAD_MAX, ANIM_UNREAD_TTL_MS, readAnimUnread, writeAnimUnread, computeAnimUnreadNext, readInitialAnimUnread, trimAnimUnreadMap },
       apply(ctx) { let fallback = zh
         try { if (typeof navigator !== 'undefined' && typeof navigator.language === 'string'
             && !/^zh/i.test(navigator.language)) fallback = en

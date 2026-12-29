@@ -316,9 +316,9 @@ try {
       && a1.titleColor === b1.titleColor && a2.titleColor === b2.titleColor && a1.titleColor !== a2.titleColor
       && b1.ws === null && b2.ws === null && b1.h >= 18 && b1.h <= 21 && Math.abs(b1.h - b2.h) <= 0.2,
     JSON.stringify({ A1: [a1.borderLeftWidth, a1.borderLeftColor, a1.paddingLeft, a1.wsTitle, a1.titleColor], B1: [b1.wsTitle, b1.titleColor, b1.h, b1.ws], B2: [b2.wsTitle, b2.titleColor, b2.h, b2.ws] }))
-  check('6 行背景不再按工作区染色（B1/B2 背景相同 = 皮肤中性底）；A1/A2 行高仍在 40–46px 且两行等高、标签宽度 ≤64px',
+  check('6 行背景不再按工作区染色（B1/B2 背景相同 = 皮肤中性底）；A1/A2 行高仍在 40–46px 且两行等高、标签宽度 ≤84px（R282 英文放宽）',
     b1.bg === b2.bg && a1.h >= 40 && a1.h <= 46 && Math.abs(a1.h - a2.h) <= 0.2
-      && a1.ws.width <= 64.5 && a2.ws.width <= 64.5,
+      && a1.ws.width <= 84.5 && a2.ws.width <= 84.5,
     JSON.stringify({ b1bg: b1.bg, b2bg: b2.bg, heights: [a1.h, a2.h, orphan.h], widths: [a1.ws.width, a2.ws.width] }))
   check('7 无工作区行保持原样：无 --ws-color/--ws-title、无标签、默认 1px 透明左边框与内边距',
     orphan.wsColor === '' && orphan.wsTitle === '' && orphan.wsTitleLight === '' && orphan.ws === null
