@@ -17,7 +17,8 @@ function shouldCompactRow(row, narrow) { if (narrow !== true || row === null || 
 }
 function compactRowLimit(rows) { let active = 0
       for (let i = 0; i < rows.length; i += 1) { const r = rows[i]
-        const p = r.phase
+        // R280：行数预算与 A 层/渲染同源，active 判定同样取 groupPhase ?? phase。
+        const p = r.groupPhase ?? r.phase
         if (p === 'run' || p === 'wait' || p === 'fail') active += 1
             else if (p === 'done' && r.unread === true) active += 1
         else if (r.isToday === true) active += 1
@@ -71,7 +72,9 @@ function compactRowLimit(rows) { let active = 0
       const now = typeof nowMs === 'number' ? nowMs : Date.now()
       for (let i = 0; i < rows.length; i += 1) { const r = rows[i]
         if (r === null || r === undefined) continue
-        if (r.phase === 'run' || r.phase === 'wait' || r.phase === 'fail' || r.phase === 'done'
+        // R280：A/B 层按有效相位归属（与渲染 eff 同源），避免「自身 idle + 子会话在跑」掉进 B 层/掉出列表。
+        const ep = r.groupPhase ?? r.phase
+        if (ep === 'run' || ep === 'wait' || ep === 'fail' || ep === 'done'
           || (keepCurrentDoneId !== undefined && keepCurrentDoneId !== null && keepCurrentDoneId !== ''
             && r.isCurrent === true && r.id === keepCurrentDoneId)) { a.push(r); continue }
         const at = typeof r.at === 'number' ? r.at : 0
