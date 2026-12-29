@@ -386,7 +386,7 @@ check('**最远半径 ≥ 16 CSS px**（旧版用同一套量法是 5.4px；逐�
 // R276：run 点已换成 17px 内联 SVG 图标（ENAMEL）。旧 400px²（4 倍点盒）是旧伪元素光环的基线；
 // R276：新图标单跑 473.5px²、全量并发时最低实测 251.0px²（旧 400px² 是旧伪元素环的基线）。
 // 门槛按并下发最低值留余量定为 180px²，仍远高于旧版 0.75 倍（75px²）的穷酸线。
-check('**墨迹面积 ≥ 180 CSS px²**（R276 新 ENAMEL 图标单跑 473.5 / 并下发最低 251.0；够不够炫看这个）', inkCss >= 180, inkCss.toFixed(1) + 'px² (点盒 100)')
+check('**墨迹面积 ≥ 320 CSS px²**（R276 新 ENAMEL 图标单跑约 473、并发下最低约 250；门槛取 320 仍留硬件抖动余量）', inkCss >= 320, inkCss.toFixed(1) + 'px² (点盒 100)')
 check('峰值亮度变化 ≥ 40%（够亮才看得见）', amp.stat.peak >= 0.4, (amp.stat.peak * 100).toFixed(0) + '%')
 
 await a.ctx.close()
@@ -447,8 +447,8 @@ console.log('=== 像素幅度（biotech 皮肤，±16px 窗口，12 相位）===
 console.log('  墨迹 ' + bioInk.toFixed(1) + ' CSS px²   峰值 Δ ' + (bioAmp.stat.peak * 100).toFixed(0) + '%')
 console.log('')
 // R276：同上，旧 250px² 是旧伪元素环的基线；新 ENAMEL 图标在 biotech 皮肤下实测 181–191px²。
-check('**皮肤下也够炫**（±16px 窗口内墨迹 ≥ 150 CSS px²、峰值 ≥ 40%；R276 新图标实测 181–191；半径由无皮肤那档负责）',
-  bioInk >= 150 && bioAmp.stat.peak >= 0.4,
+check('**皮肤下也够炫**（±16px 窗口内墨迹 ≥ 170 CSS px²、峰值 ≥ 40%；R276 新图标实测 181–191；半径由无皮肤那档负责）',
+  bioInk >= 170 && bioAmp.stat.peak >= 0.4,
   bioInk.toFixed(1) + 'px² / ' + (bioAmp.stat.peak * 100).toFixed(0) + '%')
 
 /* ── 第 2b 段：赛博皮肤是**另一套语言**（方块），故意不跟 biotech 一样 ──
