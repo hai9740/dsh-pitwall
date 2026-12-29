@@ -151,10 +151,11 @@ try {
     stream.railCreates <= 4 && stream.nodeCreates <= 8,
     JSON.stringify(stream))
   // R276：并发全量时偶发跨整分钟，8 个 rail 点会各刷新一次 title（8 条 mutation），
-  // 40 次同桶流式本身仍应 0 次重渲染；因此上限放到 12，真回归（40 次重渲染 → 数百条）仍能抓住。
-  check('4 40 次同桶快照后 rail 仍折叠、点阵仍在、0 offsetWidth、0 /state、DOM 变更 ≤12（含整分钟 title 一次刷新）',
+  // 40 次同桶流式本身仍应 0 次重渲染；单跑复核把上限从 12 收紧回 8（整分钟 title 一次刷新的量），
+  // 真回归（40 次重渲染 → 数百条）仍能抓住。
+  check('4 40 次同桶快照后 rail 仍折叠、点阵仍在、0 offsetWidth、0 /state、DOM 变更 ≤8（含整分钟 title 一次刷新）',
     stream.expanded === '0' && stream.railVisible && stream.dots === initial.dots.length
-      && stream.ow === 0 && stream.stateGets === 0 && stream.mut <= 12,
+      && stream.ow === 0 && stream.stateGets === 0 && stream.mut <= 8,
     JSON.stringify({ dots: stream.dots, initialDots: initial.dots.length, mut: stream.mut, ow: stream.ow, stateGets: stream.stateGets }))
 
   // ── ② 真变必须立即刷新：标题 / 跨 2s 桶 / 状态 / 新会话 / ids 顺序 ──────────────
