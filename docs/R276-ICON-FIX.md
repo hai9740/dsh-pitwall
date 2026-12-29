@@ -6,7 +6,7 @@
 
 1. **SVG `uid` 碰撞修复**：原 `StatusIcon` 用 `.replace(/[^a-zA-Z0-9_-]/g, '')` 从 row.id 取 SVG defs id；
    `a.b` 与 `ab`（或空清洗结果）会生成相同 id，同页出现重复 `id="pw-sico-ab-enamel-*"`、`url(#...)` 解析到错误的 defs。
-   改为稳定 FNV-1 哈希：`iconUid(raw)` → `u<base36>-<len>`（实测 `a.b → u4la3gs-3`、`ab → ulekqmi-2`，`dupCount: 0`）；并缓存生成的 icon HTML（同一 `style|eff|uid` 只 replace 一次）。
+   `iconUid` 改为逐 UTF-16 码元定长 4 位小写 hex 的可逆编码（数学上严格单射、零碰撞）：空串返回 `u0`，非空串返回 `'uh'` + 每个 UTF-16 码元 `charCodeAt(i).toString(16).padStart(4, '0')` 拼接（如 `a.b → uh0061002e0062`、`ab → uh00610062`；仅含 `[a-z0-9]` 且以 `u` 开头，符合 SVG/CSS id 规范）。uid 使用无碰撞编码生成；不保留按会话缓存的 HTML Map（原 `ICON_HTML_CACHE` 的 key 含唯一 row.id，永不清理会随会话数驻留内存），每次直接 `replace(/__UID__/g, rawId)` 返回 SVG 字符串（微秒级）。
 2. **删除死选择器**：lite 规则里的 `.dsh-pitwall-sico-orbit` 在 DOM 中不存在（实际为 `sico-cl-run-orbit` / `sico-full-orbit`）。去掉该死选择器，保留 `row::before` 的 lite 停用；CSS 规则数不变（实测 997）。
 3. **未改动的设计**：四套风格、`.sico-*` 动画名、每类前 3 行 `data-iloop` 限额、每行 `--pw-icon-dur` / `--pw-icon-boost`、`meta.mjs` 的无限动画守卫全部保留。
 

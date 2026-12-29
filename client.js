@@ -2784,26 +2784,21 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
         idle: "<svg class=\"dsh-pitwall-sico-svg\" viewBox=\"0 0 16 16\" fill=\"none\" aria-hidden=\"true\" focusable=\"false\" data-uid=\"__UID__\" width=\"100%\" height=\"100%\" style=\"display:block;overflow:visible\"><defs><linearGradient id=\"pw-sico-__UID__-neon-base\" x1=\"2\" y1=\"1.2\" x2=\"13.4\" y2=\"14.8\" gradientUnits=\"userSpaceOnUse\"><stop offset=\"0\" stop-color=\"#1d2432\" stop-opacity=\"0.99\"/><stop offset=\"0.46\" stop-color=\"#0d131e\" stop-opacity=\"0.99\"/><stop offset=\"1\" stop-color=\"#05070c\" stop-opacity=\"0.99\"/></linearGradient><linearGradient id=\"pw-sico-__UID__-neon-hi\" x1=\"2.2\" y1=\"1.2\" x2=\"8\" y2=\"9\" gradientUnits=\"userSpaceOnUse\"><stop offset=\"0\" stop-color=\"#ffffff\" stop-opacity=\"0.26\"/><stop offset=\"0.35\" stop-color=\"#ffffff\" stop-opacity=\"0.06\"/><stop offset=\"1\" stop-color=\"#ffffff\" stop-opacity=\"0\"/></linearGradient><radialGradient id=\"pw-sico-__UID__-neon-halo\" cx=\"8\" cy=\"8\" r=\"7.2\" gradientUnits=\"userSpaceOnUse\"><stop offset=\"0\" stop-color=\"currentColor\" stop-opacity=\"0.34\"/><stop offset=\"0.55\" stop-color=\"currentColor\" stop-opacity=\"0.12\"/><stop offset=\"1\" stop-color=\"currentColor\" stop-opacity=\"0\"/></radialGradient><linearGradient id=\"pw-sico-__UID__-neon-rim\" x1=\"2\" y1=\"1.2\" x2=\"14\" y2=\"14.6\" gradientUnits=\"userSpaceOnUse\"><stop offset=\"0\" stop-color=\"#ffffff\" stop-opacity=\"0.3\"/><stop offset=\"0.4\" stop-color=\"#ffffff\" stop-opacity=\"0.06\"/><stop offset=\"1\" stop-color=\"currentColor\" stop-opacity=\"0.2\"/></linearGradient></defs><defs><clipPath id=\"pw-sico-__UID__-neon-clip\"><path d=\"M4.5 4.55H11.5C13.5 4.55 14.55 5.75 14.55 8C14.55 10.25 13.5 11.45 11.5 11.45H4.5C2.5 11.45 1.45 10.25 1.45 8C1.45 5.75 2.5 4.55 4.5 4.55Z\" fill=\"#ffffff\" opacity=\"1\"/></clipPath></defs><g class=\"dsh-pitwall-sico-ne-idle-breathe\"><path d=\"M4.5 4.55H11.5C13.5 4.55 14.55 5.75 14.55 8C14.55 10.25 13.5 11.45 11.5 11.45H4.5C2.5 11.45 1.45 10.25 1.45 8C1.45 5.75 2.5 4.55 4.5 4.55Z\" fill=\"url(#pw-sico-__UID__-neon-base)\" opacity=\"1\" stroke=\"url(#pw-sico-__UID__-neon-rim)\" stroke-width=\"0.5\"/><g clip-path=\"url(#pw-sico-__UID__-neon-clip)\"><path d=\"M4.5 4.55H11.5C13.5 4.55 14.55 5.75 14.55 8C14.55 10.25 13.5 11.45 11.5 11.45H4.5C2.5 11.45 1.45 10.25 1.45 8C1.45 5.75 2.5 4.55 4.5 4.55Z\" fill=\"url(#pw-sico-__UID__-neon-halo)\" opacity=\"1\"/><path d=\"M4.5 4.55H11.5C13.5 4.55 14.55 5.75 14.55 8C14.55 10.25 13.5 11.45 11.5 11.45H4.5C2.5 11.45 1.45 10.25 1.45 8C1.45 5.75 2.5 4.55 4.5 4.55Z\" fill=\"url(#pw-sico-__UID__-neon-hi)\" opacity=\"1\"/><path d=\"M3.15 3.1Q4.0 2.1 5.5 1.7\" fill=\"none\" stroke=\"#ffffff\" stroke-width=\"0.42\" stroke-linecap=\"round\" stroke-linejoin=\"round\" opacity=\"0.5\"/></g><g class=\"dsh-pitwall-sico-ne-idle-star\"><path d=\"M6.35 5.95A2.85 2.85 0 1 0 9.55 10.15A2.3 2.3 0 1 1 6.35 5.95Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"3.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\" opacity=\"0.13\"/><path d=\"M6.35 5.95A2.85 2.85 0 1 0 9.55 10.15A2.3 2.3 0 1 1 6.35 5.95Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.35\" stroke-linecap=\"round\" stroke-linejoin=\"round\" opacity=\"0.28\"/><path d=\"M6.35 5.95A2.85 2.85 0 1 0 9.55 10.15A2.3 2.3 0 1 1 6.35 5.95Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.3\" stroke-linecap=\"round\" stroke-linejoin=\"round\" opacity=\"0.96\"/><path d=\"M6.35 5.95A2.85 2.85 0 1 0 9.55 10.15A2.3 2.3 0 1 1 6.35 5.95Z\" fill=\"none\" stroke=\"#ffffff\" stroke-width=\"0.49400000000000005\" stroke-linecap=\"round\" stroke-linejoin=\"round\" opacity=\"0.94\"/><circle cx=\"11.25\" cy=\"6.6\" r=\"1.6199999999999999\" fill=\"currentColor\" opacity=\"0.16\"/><circle cx=\"11.25\" cy=\"6.6\" r=\"0.97\" fill=\"#ffffff\" opacity=\"0.25\"/><circle cx=\"11.25\" cy=\"6.6\" r=\"0.42\" fill=\"#ffffff\" opacity=\"0.98\"/></g></g></svg>",
       },
     }
-    const ICON_HTML_CACHE = new Map()
     // R276：SVG 内 id 必须唯一但原 id 可能含 . / : / Unicode；清洗会碰撞（a.b 与 ab → 同 id）。
-    // 用稳定哈希代替直接删字符；同一 icon 的 HTML 只替换一次。
+    // 用逐 UTF-16 码元定长 4 位 hex 的可逆编码（数学上严格单射、零碰撞）：空串 'u0'，非空 'uh' + 每码元 4 位小写 hex。
+    // 不保留按会话缓存的 HTML Map（key 含唯一 row.id，永不清理会随会话数驻留内存）；直接 replace 微秒级。
     function iconUid(raw) { const s = String(raw)
-      let h = 2166136261
-      for (let i = 0; i < s.length; i += 1) { h ^= s.charCodeAt(i)
-        h = Math.imul(h, 16777619)
-      }
-      return 'u' + (h >>> 0).toString(36) + '-' + s.length.toString(36)
+      if (s.length === 0) return 'u0'
+      let out = 'uh'
+      for (let i = 0; i < s.length; i += 1) out += s.charCodeAt(i).toString(16).padStart(4, '0')
+      return out
     }
     function StatusIcon(props) { const style = props.iconStyle === 'glass' || props.iconStyle === 'clay' || props.iconStyle === 'neon' ? props.iconStyle : 'enamel'
       const eff = props.eff === 'wait' || props.eff === 'fail' || props.eff === 'done' || props.eff === 'idle' ? props.eff : 'run'
       const rawId = iconUid(props.uid === undefined || props.uid === null ? eff : props.uid)
       const size = style === 'glass' ? 18 : style === 'clay' ? 18 : 17
       const csize = 15
-      const memoKey = style + '|' + eff + '|' + rawId
-      let html = ICON_HTML_CACHE.get(memoKey)
-      if (html === undefined) { html = ICON_SVG[style][eff].replace(/__UID__/g, rawId)
-        ICON_HTML_CACHE.set(memoKey, html)
-      }
+      const html = ICON_SVG[style][eff].replace(/__UID__/g, rawId)
       return h('span', { className: PREFIX + '-sico ' + PREFIX + '-sico-' + style, 'data-icon-style': style, 'aria-hidden': 'true', style: { '--pw-ico': size + 'px', '--pw-ico-m': (-size / 2) + 'px', '--pw-ico-c': csize + 'px', '--pw-ico-cm': (-csize / 2) + 'px' }, dangerouslySetInnerHTML: { __html: html } })
     }
     function EcgLine(props) { return h('svg', { className: PREFIX + '-ecg', 'data-on': props.active ? '1' : undefined, width: 34, height: 14, viewBox: '0 0 44 14', fill: 'none', stroke: 'currentColor', strokeWidth: 1.3, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': 'true', }, h('path', { pathLength: 100, d: 'M0 8h9l2.5-6 3 12 3-9 2 3h5' }))

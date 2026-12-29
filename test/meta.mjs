@@ -187,12 +187,34 @@ check('状态色同源：五个 phase 都有 --pw-state，且状态带/状态图
     throw new Error('StatusIcon 没有按 iconStyle 选四套静态 SVG')
   }
   // R276：SVG 内 id 必须按原 id 唯一生成；旧的删字符清洗会让 a.b 与 ab 撞成同一套 defs id。
-  if (!CLIENT_SRC.includes('function iconUid(raw)') || !CLIENT_SRC.includes('2166136261')) {
+  if (!CLIENT_SRC.includes('function iconUid(raw)')) {
     throw new Error('StatusIcon 缺稳定 iconUid（a.b 与 ab 会撞 SVG defs id）')
   }
   if (CLIENT_SRC.includes('const rawId = String(props.uid === undefined || props.uid === null ? eff : props.uid).replace(')) {
     throw new Error('StatusIcon 仍用删字符清洗 uid（a.b 与 ab 会撞 SVG defs id）')
   }
+  // R276 复核：删掉按会话缓存的 ICON_HTML_CACHE（key 含唯一 row.id，永不清理会内存泄漏）
+  if (CLIENT_SRC.includes('ICON_HTML_CACHE')) {
+    throw new Error('StatusIcon 仍保留 ICON_HTML_CACHE（按会话缓存 HTML 会内存泄漏）')
+  }
+  // R276 复核：iconUid 必须是逐 UTF-16 码元定长 hex 的严格单射编码（不是 32 位哈希），动态执行真实函数体断言零碰撞
+  const iconUidSrc = (CLIENT_SRC.match(/function iconUid\(raw\) \{[\s\S]*?\n    \}/) || [''])[0]
+  if (iconUidSrc === '') throw new Error('提取不到 iconUid 函数体')
+  const iconUid = new Function('return ' + iconUidSrc)()
+  const uidRe = /^u[a-z0-9]+$/
+  if (iconUid('a.b') === iconUid('ab')) throw new Error("iconUid('a.b') 与 iconUid('ab') 碰撞")
+  const uidEdges = ['', '0', 'a', '😀', '😀\uD83D', 'u0', 'uh', 'a.b', 'ab', 'a:b', 'a b']
+  const uidSeen = new Set()
+  for (const s of uidEdges) {
+    const u = iconUid(s)
+    if (!uidRe.test(u)) throw new Error('iconUid 输出不符合 /^u[a-z0-9]+$/：' + JSON.stringify(s) + ' → ' + u)
+    if (uidSeen.has(u)) throw new Error('iconUid 边界值碰撞：' + JSON.stringify(s) + ' → ' + u)
+    uidSeen.add(u)
+  }
+  const uidSuite = []
+  for (let i = 0; i < 1000; i += 1) uidSuite.push('sess-' + i + '.ab')
+  const uidUnique = new Set(uidSuite.map((s) => iconUid(s)))
+  if (uidUnique.size !== uidSuite.length) throw new Error('iconUid 1000 个相似会话 id 出现碰撞：' + uidUnique.size + '/' + uidSuite.length)
   const iconMap = (CLIENT_SRC.match(/const ICON_SVG = \{[\s\S]*?\n    \}/) || [''])[0]
   if (iconMap === '') throw new Error('找不到 ICON_SVG（四套图标表）')
   for (const style of ['enamel', 'glass', 'clay', 'neon']) {
