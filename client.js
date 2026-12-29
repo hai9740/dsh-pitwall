@@ -2972,7 +2972,12 @@ const PROVIDER_NAME = { opencode: 'OpenCode', workbuddy: 'WorkBuddy', opendesign
         }
         { const isHiddenVote = hidden !== undefined && hidden !== null
             && typeof hidden.has === 'function' && hidden.has(id)
-          if (isHiddenVote === false) { const eff = effectivePhaseOf(id, basePhase)
+          if (isHiddenVote === false) {
+            // R280：tally 必须留在搜索过滤（下方 queryTerms 的 continue）之前——events-ui.mjs 守「搜索后底栏不许说空闲」，
+            // 所以不把计票搬到后面 phase 解析处；这里按同一口径提前解析「非 demo」的自身相位（demo 覆盖仍不计票，维持原行为），
+            // 让 animMap 恢复出来的 fail 行计入底栏「败」（与渲染/分组同源）。
+            const tallyPhase = restoredDone ? 'done' : (animRestoredKind === 'fail' ? 'fail' : (animRestoredKind !== '' ? (basePhase === 'fail' ? 'fail' : 'done') : basePhase))
+            const eff = effectivePhaseOf(id, tallyPhase)
             if (eff === 'wait') tally.wait += 1
             else if (eff === 'fail') tally.fail += 1
             else if (eff === 'run') tally.run += 1
