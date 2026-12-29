@@ -5057,8 +5057,11 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
       const runPageCount = runRows.length
       const runPage = runPageCount > 1 ? ((runPick % runPageCount) + runPageCount) % runPageCount : 0
       const runRow = runRows.length > 0 ? runRows[runPage] : null
+      // R281：只有自身相位是 run 的行才有自己的速度/首字/累计 token；其余（idle/done + 子会话在跑）走精简形态。
+      const runSelf = runRow !== null && runRow !== undefined && runRow.phase === 'run'
       // P1-4：当前主体的速度（与 runbar 同源，取已是解码优先的 spdRate）；用于内存采样画小火花
       const runSpeedNow = (() => {
+        if (!runSelf) return null
         const rs = runRow !== null && runRow !== undefined && runRow.state !== undefined && runRow.state !== null ? runRow.state : null
         return rs !== null && typeof rs.spdRate === 'number' && Number.isFinite(rs.spdRate) && rs.spdRate > 0 ? Math.round(rs.spdRate) : null
       })()
@@ -5074,6 +5077,7 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
       let legendNode = null
       const runBarNode = (() => {
         if (!compactFoot || runRow === null || runRow === undefined) return null
+        const selfRun = runSelf
         const rs = runRow.state !== undefined && runRow.state !== null ? runRow.state : null
         const sc = runRow.subCounts !== null && runRow.subCounts !== undefined ? runRow.subCounts : null
         const subs = sc !== null && typeof sc.total === 'number' ? sc.total : 0
@@ -5095,15 +5099,20 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
         const totalText = total > 0 ? formatTokens(total) : '0'
         // R264：在跑但尚无任何 token/首字数据（如新会话刚起步）时，不显示「— — 0」，
         // 改为明确的「等待首字…」；数据一出现（total/decode/ttft 任一）立即恢复四枚指标。
-        const waiting = total === 0 && speed === null && ttft <= 0 && avgTtft <= 0
+        // R281：只有自身在跑才可能是等待首字；只有子会话在跑的行不得落进 waiting（会误导成自己在跑）。
+        const waiting = selfRun && total === 0 && speed === null && ttft <= 0 && avgTtft <= 0
         const runTitle = runRow.title !== '' ? runRow.title : runRow.id
+        const subTip = t('subagentTip') + ' ' + String(subs) + (subRun > 0 ? '（' + String(subRun) + ' ' + t('running') + '）' : '')
         // R259（P0-2）：子智能体 = 0 时整项不渲染（跟计数不画 0 同一逻辑：0 不占位），aria/title 也一并省掉这一项。
-        const aria = t('runMetricsAria') + ' ' + runTitle
-          + (subs > 0 ? ' · ' + t('subagentTip') + ' ' + String(subs) + (subRun > 0 ? '（' + String(subRun) + ' ' + t('running') + '）' : '') : '')
-          + (waiting ? ' · ' + t('runWaiting')
-            : ' · ' + t('speedShort') + ' ' + speedText
-              + ' · ' + firstTip + ' ' + firstText
-              + ' · ' + t('totalTokensTip') + ' ' + totalText)
+        const aria = selfRun
+          ? t('runMetricsAria') + ' ' + runTitle
+            + (subs > 0 ? ' · ' + subTip : '')
+            + (waiting ? ' · ' + t('runWaiting')
+              : ' · ' + t('speedShort') + ' ' + speedText
+                + ' · ' + firstTip + ' ' + firstText
+                + ' · ' + t('totalTokensTip') + ' ' + totalText)
+          // R281：自身未在跑、只有子会话在跑——title/aria 明说，不报速度/首字/token。
+          : t('runSubsOnlyAria') + ' ' + String(subRun) + (subs > 0 ? ' · ' + subTip : '')
         const firstTitle = ttftFromAvg ? t('firstTokenAvgTip') + ' ' + firstTokenLabel(avgTtft) : t('firstTokenTip') + ' ' + firstText
         // R255：可见层用「8px 图标 + 数值（速度带 tok/s 单位）」替代「子/速度/首字/总」四个文字标签；
         // 图标语义：users=子智能体、bolt=解码速度、timer=首字耗时、stack=累计 token；全称仍由 title 与 aria-label 给出。
@@ -5114,7 +5123,7 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
           unit !== '' ? h('em', { style: { fontSize: '8px', fontStyle: 'normal', lineHeight: '1', color: 'var(--dsw-alias-label-secondary,#8a8f98)', opacity: .85, letterSpacing: '-.01em' } }, unit) : null)
         // P1-4：速度趋势小火花——只用内存里最近 8 次采样（0 新请求）；挤的时候（barExtraHidden）不画。
         const spark = (() => {
-          if (barExtraHidden || sparkState.id !== runRow.id || sparkState.pts.length < 2) return null
+          if (!selfRun || barExtraHidden || sparkState.id !== runRow.id || sparkState.pts.length < 2) return null
           const pts = sparkState.pts.slice(-8)
           const vals = pts.map((p) => p.v)
           const min = Math.min.apply(null, vals)
@@ -5148,14 +5157,15 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
               h('span', { style: { fontSize: '10px', fontWeight: 700 } }, t('legendTitle')),
               h('button', { type: 'button', onClick: closeLegend, style: { margin: '0', padding: '2px 6px', border: '0', background: 'transparent', font: 'inherit', fontSize: '10px', lineHeight: '1', color: 'var(--dsw-alias-label-secondary,#8a8f98)', cursor: 'pointer' } }, t('legendClose'))),
             subs > 0 ? row('sub', IconUsers(), t('subagentTip'), String(subs) + (subRun > 0 ? '（' + String(subRun) + ' ' + t('running') + '）' : ''), t('legendSubDesc')) : null,
-            row('speed', IconBolt(), t('speedShort'), speedText, t('legendSpeedDesc')),
-            row('first', IconTimer(), ttftFromAvg ? t('legendFirstLabel') : t('firstTokenTip'), firstText, ttftFromAvg ? t('legendFirstAvgDesc') : t('legendFirstDesc')),
-            row('total', IconStack(), t('totalTokensTip'), totalText, t('legendTotalDesc')))
+            // R281：只有子会话在跑的行，图例只列子会话这一项，不列速度/首字/总 token。
+            selfRun ? row('speed', IconBolt(), t('speedShort'), speedText, t('legendSpeedDesc')) : null,
+            selfRun ? row('first', IconTimer(), ttftFromAvg ? t('legendFirstLabel') : t('firstTokenTip'), firstText, ttftFromAvg ? t('legendFirstAvgDesc') : t('legendFirstDesc')) : null,
+            selfRun ? row('total', IconStack(), t('totalTokensTip'), totalText, t('legendTotalDesc')) : null)
         }
         const barLabel = aria + ' · ' + t('legendOpenHint')
         // R254：不单独成行，直接作为底栏左侧的指标组（与状态计数同一行；不再带自己的边框/底色）。
         // R255：组内 gap 4→2.5px、去掉「·」分隔符与「当前在跑」文字（保留 5px 绿色在跑点），三态/极端值下也整组放得下。
-        return h('span', { key: 'runbar', ref: runBarRef, className: PREFIX + '-runbar', 'data-r253-runbar': '1', 'data-run-id': runRow.id, 'data-run-sub': String(subs), 'data-run-speed': speed !== null ? String(Math.round(speed)) : '', 'data-run-ttft': ttft > 0 ? String(ttft) : '', 'data-run-total': String(total), 'data-run-wait': waiting ? '1' : undefined, role: 'button', tabIndex: 0, 'aria-haspopup': 'dialog', 'aria-expanded': legendOpen ? 'true' : 'false', 'aria-controls': legendOpen ? PREFIX + '-legend' : undefined, 'data-legend-open': legendOpen ? '1' : undefined, 'aria-label': barLabel, title: barLabel,
+        return h('span', { key: 'runbar', ref: runBarRef, className: PREFIX + '-runbar', 'data-r253-runbar': '1', 'data-run-id': runRow.id, 'data-run-mode': selfRun ? 'self' : 'subs', 'data-run-sub': String(subs), 'data-run-speed': selfRun && speed !== null ? String(Math.round(speed)) : '', 'data-run-ttft': selfRun && ttft > 0 ? String(ttft) : '', 'data-run-total': selfRun ? String(total) : '', 'data-run-wait': waiting ? '1' : undefined, role: 'button', tabIndex: 0, 'aria-haspopup': 'dialog', 'aria-expanded': legendOpen ? 'true' : 'false', 'aria-controls': legendOpen ? PREFIX + '-legend' : undefined, 'data-legend-open': legendOpen ? '1' : undefined, 'aria-label': barLabel, title: barLabel,
           onClick: (event) => { if (suppressClick.current) return
             if (event !== null && event !== undefined && typeof event.stopPropagation === 'function') event.stopPropagation()
             setLegendOpen((v) => !v)
@@ -5170,14 +5180,17 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
           },
           style: { flex: '0 1 auto', minWidth: '0', display: 'inline-flex', alignItems: 'center', gap: '2.5px', height: '24px', boxSizing: 'border-box', padding: '0', fontSize: '9px', lineHeight: '1', color: 'var(--dsw-alias-label-secondary,#8a8f98)', whiteSpace: 'nowrap', overflow: 'hidden', cursor: 'pointer' } }, [
           h('i', { key: 'run', 'aria-hidden': 'true', style: { width: '5px', height: '5px', borderRadius: '50%', flex: 'none', background: DOT.run, boxShadow: '0 0 0 2px color-mix(in srgb, ' + DOT.run + ' 18%, transparent)' } }),
-          subs > 0 ? metric('sub', IconUsers(), String(subs), '', t('subagentTip') + ' ' + String(subs) + (subRun > 0 ? '（' + String(subRun) + ' ' + t('running') + '）' : '')) : null,
-          waiting ? h('span', { key: 'wait', 'data-run-wait': '1', style: { fontSize: '9px', lineHeight: '1', color: 'var(--dsw-alias-label-secondary,#8a8f98)', whiteSpace: 'nowrap', flex: 'none' } }, t('runWaiting'))
-            : metric('speed', IconBolt(), speed !== null ? String(Math.round(speed)) : '—', speed !== null ? t('speedUnit') : '', t('speedShort') + ' ' + speedText),
-          !waiting && spark !== null ? h('span', { key: 'spark', 'data-run-spark': '1', title: spark.tip, style: { display: 'inline-flex', alignItems: 'center', flex: 'none' } },
+          selfRun
+            ? (subs > 0 ? metric('sub', IconUsers(), String(subs), '', subTip) : null)
+            // R281：只有子会话在跑——精简形态只给子会话总数与其中在跑数。
+            : metric('sub', IconUsers(), String(subs), subRun > 0 ? '（' + String(subRun) + ' ' + t('running') + '）' : '', subTip),
+          selfRun ? (waiting ? h('span', { key: 'wait', 'data-run-wait': '1', style: { fontSize: '9px', lineHeight: '1', color: 'var(--dsw-alias-label-secondary,#8a8f98)', whiteSpace: 'nowrap', flex: 'none' } }, t('runWaiting'))
+            : metric('speed', IconBolt(), speed !== null ? String(Math.round(speed)) : '—', speed !== null ? t('speedUnit') : '', t('speedShort') + ' ' + speedText)) : null,
+          selfRun && !waiting && spark !== null ? h('span', { key: 'spark', 'data-run-spark': '1', title: spark.tip, style: { display: 'inline-flex', alignItems: 'center', flex: 'none' } },
             h('svg', { width: 18, height: 8, viewBox: '0 0 18 8', 'aria-hidden': 'true', focusable: 'false' },
               h('polyline', { points: spark.poly, fill: 'none', stroke: 'var(--dsw-alias-label-secondary,#8a8f98)', strokeWidth: 1.5, strokeLinejoin: 'round', strokeLinecap: 'round', opacity: .95 }))) : null,
-          !waiting ? metric('first', IconTimer(), firstText, '', firstTitle) : null,
-          !waiting ? metric('total', IconStack(), totalText, '', t('totalTokensTip') + ' ' + totalText) : null,
+          selfRun && !waiting ? metric('first', IconTimer(), firstText, '', firstTitle) : null,
+          selfRun && !waiting ? metric('total', IconStack(), totalText, '', t('totalTokensTip') + ' ' + totalText) : null,
         ])
       })()
       // R263（P0-3）：在跑 ≥2 时给一枚「1/N」微标——点一下切到下一个在跑会话的指标（只切指标，不切走当前会话）；
@@ -5206,7 +5219,7 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
         }
         // R263：附加物（小火花 + 1/N 微标）与字号共用一份宽度预算：数据一变先重新给附加物机会，
         // 溢出就逐级退（10/8 → 9/7 → 藏附加物）；指标数值一个都不藏。
-        const extrasPresent = runPageCount > 1 || (runRow !== null && runRow !== undefined && sparkState.id === runRow.id && sparkState.pts.length >= 2)
+        const extrasPresent = runPageCount > 1 || (runSelf && sparkState.id === runRow.id && sparkState.pts.length >= 2)
         const baseSig = bar.textContent + '|' + String(runPageCount) + '|' + (mode || '')
         if (dataBaseRef.current !== baseSig) { dataBaseRef.current = baseSig
           if (barExtraHidden) { setBarExtraHidden(false); footFitRef.current = ''
