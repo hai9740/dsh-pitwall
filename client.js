@@ -2393,6 +2393,7 @@ const PROVIDER_NAME = { opencode: 'OpenCode', workbuddy: 'WorkBuddy', opendesign
     const ANIM_UNREAD_MAX = 200
     const ANIM_UNREAD_TTL_MS = 7 * 24 * 3600 * 1000
     const EMPTY_ANIM_DONE_SET = new Set()
+    const ANIM_KEEP_LIVE = '__animKeepLive'
     function animKindOk(k) { return k === 'done' || k === 'fail' || k === 'abort' }
     function animStatusOf(statusMap, id) { if (statusMap === null || statusMap === undefined) return undefined
       if (typeof statusMap.get === 'function') return statusMap.get(id)
@@ -2471,6 +2472,13 @@ const PROVIDER_NAME = { opencode: 'OpenCode', workbuddy: 'WorkBuddy', opendesign
       }
       return true
     }
+    // 按当前可知的官方信息判定未读类型：失败（completionFailed / state.failed）> 被中止·被打断（verify.lastEnd）> 达成。
+    // verify 由宿主异步扫描，写入时可能还是 null；computeAnimUnreadNext 只允许 done→abort/fail 升级、绝不降级。
+    function animKindFor(st, sm) { if ((st !== undefined && st !== null && st.completionFailed === true) || (sm !== undefined && sm !== null && sm.failed === true)) return { k: 'fail' }
+      const lastEnd = sm !== undefined && sm !== null && sm.verify !== null && sm.verify !== undefined ? sm.verify.lastEnd : undefined
+      if (lastEnd === 'aborted' || lastEnd === 'interrupted') return { k: 'abort', v: lastEnd === 'interrupted' ? 'interrupted' : 'aborted' }
+      return { k: 'done' }
+    }
     // 纯函数：返回新的 map（或内容未变时原引用 prevMap），绝不修改入参 prevMap / ctx.dismissed。
     // 清理只走：① 官方 reading 已读确认（信号 A）；② 主动切换主视图（信号 B，冷启动首帧 currentChanged=false 不触发）；
     //          ③ TTL 过期；④ 会话真从 byId 消失；⑤ 同一次连续阅读就绪内亲眼见 completionUnread true→false（prevLive，重启/断流重连会清空 prevLive 故不误删）。
@@ -2486,6 +2494,8 @@ const PROVIDER_NAME = { opencode: 'OpenCode', workbuddy: 'WorkBuddy', opendesign
       const hasReading = readingItems !== null && readingItems !== undefined
       const dismissed = c.dismissed !== null && typeof c.dismissed === 'object' ? c.dismissed : null
       const prevLive = c.prevLive !== null && typeof c.prevLive === 'object' ? c.prevLive : null
+      // prevLiveSkipped（第二返回值 _keepPrevLive）：本帧因「刚断流重连」跳过了 prevLive 清除的 id，Board 据此把这些 id 继续留在 prevAnimLiveRef 里。
+      const prevLiveSkipped = {}
       const out = {}
       for (const id of Object.keys(prev)) { const entry = animEntryOf(prev[id], now)
         if (entry === null) continue
@@ -2497,10 +2507,13 @@ const PROVIDER_NAME = { opencode: 'OpenCode', workbuddy: 'WorkBuddy', opendesign
         }
         if (!drop && c.currentChanged === true && c.currentId === id && c.isVisible !== false) drop = true
         if (!drop && !byId[id]) drop = true
-        if (!drop && prevLive !== null && prevLive[id] === true) { const st = animStatusOf(statusMap, id)
+        // prevLive：只有「未经历断流（c.broken 为空或没有该 id）」且该 id 上一次就绪连接里 completionUnread===true、
+        // 本次却不再 true（也非 busy）才清除。断流重连后上一连接的最后观测不可信（statusMap 可能早塌陷、也可能残留），一律不作清除依据。
+        if (!drop && prevLive !== null && prevLive[id] === true && !(c.broken !== null && typeof c.broken === 'object' && c.broken[id] === true)) { const st = animStatusOf(statusMap, id)
           const busy = st !== undefined && st !== null && (st.running === true || (st.pendingInteraction !== undefined && st.pendingInteraction !== null))
           if (!busy && (st === undefined || st === null || st.completionUnread !== true)) drop = true
         }
+        if (!drop && (c.broken !== null && typeof c.broken === 'object') && c.broken[id] === true) prevLiveSkipped[id] = true
         if (!drop) out[id] = prev[id]
       }
       // 写入唯一来源：官方当前 completionUnread === true（不因历史 lastEnd、state.failed、updatedAt 补记）。
@@ -2515,16 +2528,21 @@ const PROVIDER_NAME = { opencode: 'OpenCode', workbuddy: 'WorkBuddy', opendesign
         // dismissedTurn 锁：刚清除（openRow / markSessions(false) / 信号 A/B）后轮次未推进前不重记，防 ack 延迟复活。
         if (dismissed !== null && typeof dismissed[id] === 'number' && (ct === 0 || ct <= dismissed[id])) continue
         const old = animEntryOf(prev[id], now)
-        if (old !== null && old.turn === ct) { out[id] = prev[id]; continue }
         const sm = stateMap !== null && stateMap !== undefined ? animStatusOf(stateMap, id) : undefined
-        let k = 'done'
-        let v
-        if (st.completionFailed === true || (sm !== undefined && sm !== null && sm.failed === true)) k = 'fail'
-        else { const lastEnd = sm !== undefined && sm !== null && sm.verify !== null && sm.verify !== undefined ? sm.verify.lastEnd : undefined
-          if (lastEnd === 'aborted' || lastEnd === 'interrupted') { k = 'abort'; v = lastEnd }
+        const kc = animKindFor(st, sm)
+        const k = kc.k
+        if (old !== null && old.turn === ct) {
+          // 同轮：内容一致保持原引用；只允许 done→abort/fail 升级（verify 晚到 / completionFailed 晚到），且保留 at 与 turn；
+          // 已记 abort/fail 的同轮只补 v（abort 枚举纠正），绝不降级回 done，也不在 abort↔fail 间来回抖。
+          if (old.k === k) { out[id] = (k === 'abort' && old.v !== kc.v) ? { k: 'abort', at: old.at, turn: old.turn, v: kc.v } : prev[id]; continue }
+          if (old.k === 'done' && (k === 'abort' || k === 'fail')) { const up = { k: k, at: old.at, turn: old.turn }
+            if (k === 'abort') up.v = kc.v
+            out[id] = up; continue
+          }
+          out[id] = prev[id]; continue
         }
         const entry = { k: k, at: now, turn: ct }
-        if (k === 'abort') entry.v = v === 'interrupted' ? 'interrupted' : 'aborted'
+        if (k === 'abort') entry.v = kc.v
         out[id] = entry
       }
       const trimmed = trimAnimUnreadMap(out, now)
@@ -2535,6 +2553,7 @@ const PROVIDER_NAME = { opencode: 'OpenCode', workbuddy: 'WorkBuddy', opendesign
         }
         if (same) return prev
       }
+      if (Object.keys(prevLiveSkipped).length > 0) { try { Object.defineProperty(trimmed, ANIM_KEEP_LIVE, { value: prevLiveSkipped, enumerable: false, configurable: true }) } catch (_) {} }
       return trimmed
     }
     const PHASE_ORDER = { wait: 0, fail: 1, run: 2, done: 3, idle: 4 }
@@ -3754,13 +3773,19 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
       const [animUnread, setAnimUnread] = React.useState(readInitialAnimUnread)
       const animUnreadRef = React.useRef(animUnread)
       animUnreadRef.current = animUnread
+      const animStatusRef = React.useRef({ statusMap: null, stateMap: null })
       const dismissedTurnRef = React.useRef({})
       const prevAnimLiveRef = React.useRef({})
+      // 断流重连基线：readingReady 变 false 的那一刻把「上一连接最后观测到的 completionUnread===true」集合存进 keepAnimLiveRef；
+      // 同时在 brokenAnimLiveRef 记下断流帧的 statusMap，重连后据此只放行「断流帧里仍是 true」或「重连后新变 true」的 id 走 prevLive 清除，
+      // 上一连接里先塌陷成 false 的（残留基线）绝不当作「亲眼见 true→false」。
+      const keepAnimLiveRef = React.useRef({})
+      const brokenAnimLiveRef = React.useRef({ map: null })
       const prevAnimCurrentRef = React.useRef({ seen: false, id: undefined })
       const [readingItems, setReadingItems] = React.useState(null)
       const readingItemsRef = React.useRef(null)
       readingItemsRef.current = readingItems
-      const clearAnimUnread = React.useCallback((ids) => { if (!Array.isArray(ids) || ids.length === 0) return
+      const clearAnimUnread = React.useCallback((ids, clearLive) => { if (!Array.isArray(ids) || ids.length === 0) return
         const old = animUnreadRef.current !== null && typeof animUnreadRef.current === 'object' ? animUnreadRef.current : {}
         const next = Object.assign({}, old)
         let changed = false
@@ -3772,7 +3797,37 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
           const cur = Object.prototype.hasOwnProperty.call(next, id) ? next[id] : null
           const et = cur !== null && typeof cur === 'object' && typeof cur.turn === 'number' && cur.turn > ct ? cur.turn : ct
           if (!(dismissedTurnRef.current[id] >= et)) dismissedTurnRef.current[id] = et
+          // clearLive：用户主动标为已读 / 一键已完成（markSessions(·,false)）时把 id 从上一连接基线里摘掉，
+          // 避免 ack 延迟使基线残留 true 而被当成「断流重连后的残留基线」保留（openRow 不清，留给 prevLive 自然处理）。
+          if (clearLive === true) { delete keepAnimLiveRef.current[id]; delete prevAnimLiveRef.current[id] }
           if (cur !== null) { delete next[id]; changed = true }
+        }
+        if (changed) { const saved = writeAnimUnread(next)
+          animUnreadRef.current = saved
+          setAnimUnread(saved)
+        }
+      }, [])
+      // 手动「标为未读」（markSessions(ids,true) 成功）：解除 dismissed 锁并立即乐观补写未读记录（按当前可知的官方信息判 k），
+      // 之后主 effect 在官方 completionUnread 到位时按同轮规则升级（done→abort/fail），不会降级。
+      const restoreAnimUnread = React.useCallback((ids) => { if (!Array.isArray(ids) || ids.length === 0) return
+        const old = animUnreadRef.current !== null && typeof animUnreadRef.current === 'object' ? animUnreadRef.current : {}
+        const next = Object.assign({}, old)
+        const sm0 = animStatusRef.current
+        const now = Date.now()
+        let changed = false
+        for (let i = 0; i < ids.length; i += 1) { const id = ids[i]
+          if (typeof id !== 'string' || id === '') continue
+          delete dismissedTurnRef.current[id]
+          const ri = readingItemsRef.current !== null && readingItemsRef.current !== undefined
+            ? (typeof readingItemsRef.current.get === 'function' ? readingItemsRef.current.get(id) : readingItemsRef.current[id]) : null
+          const ct = ri !== undefined && ri !== null && typeof ri.completedTurn === 'number' && isFinite(ri.completedTurn) && ri.completedTurn > 0 ? ri.completedTurn : 0
+          const cur = Object.prototype.hasOwnProperty.call(next, id) ? next[id] : null
+          if (cur !== null && (cur.turn || 0) >= ct) continue
+          const kc = animKindFor(animStatusOf(sm0.statusMap, id), sm0.stateMap !== null && sm0.stateMap !== undefined ? animStatusOf(sm0.stateMap, id) : undefined)
+          const entry = { k: kc.k, at: now, turn: ct }
+          if (kc.k === 'abort') entry.v = kc.v
+          next[id] = entry
+          changed = true
         }
         if (changed) { const saved = writeAnimUnread(next)
           animUnreadRef.current = saved
@@ -3831,6 +3886,7 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
       // R227：未读（已达成）直接用 DSH 原版 SessionStatus.completionUnread（useSessionStatus 快照）。
       // R211 的插件本地账本（unread 本地表 / done-ack / 事件监听）整体退役。
       const statusMap = rawStatusMap
+      animStatusRef.current = { statusMap: statusMap, stateMap: stateMap }
       const sessionStatusService = (() => { try { const svc = props.services
           const ui = svc !== null && svc !== undefined ? (svc.uiSession !== undefined && svc.uiSession !== null ? svc.uiSession : (typeof svc.get === 'function' ? svc.get('uiSession') : null)) : null
           return ui !== null && ui !== undefined && ui.sessionStatus !== undefined && ui.sessionStatus !== null ? ui.sessionStatus : null
@@ -3876,11 +3932,11 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
         if (readReadingReady(svc) === false) return Promise.resolve(false)
         // R269：一键已完成 / 右键「标为已读」成功（unread=false）→ 同步清掉这些会话的持久待读标记与动画记忆；
         // 手动「标为未读」（unread=true）成功 → 解除 dismissedTurn 锁，允许官方后续正常重新记录。
-        try { return Promise.all(ids.map((id) => svc.mark(id, unread))).then(() => { if (unread === false) { clearPendingDone(ids); clearAnimUnread(ids) }
-            if (unread === true) { for (let i = 0; i < ids.length; i += 1) delete dismissedTurnRef.current[ids[i]] }
+        try { return Promise.all(ids.map((id) => svc.mark(id, unread))).then(() => { if (unread === false) { clearPendingDone(ids); clearAnimUnread(ids, true) }
+            if (unread === true) restoreAnimUnread(ids)
             return true
           }, () => false) } catch (_) { return Promise.resolve(false) }
-      }, [sessionStatusService, clearPendingDone, clearAnimUnread])
+      }, [sessionStatusService, clearPendingDone, clearAnimUnread, restoreAnimUnread])
       const [widthPref, setWidthPref] = React.useState(readWidthPref)
       const [dragW, setDragW] = React.useState(readDragW)
       const [dragH, setDragH] = React.useState(readDragH)
@@ -4515,24 +4571,53 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
         prevAnimCurrentRef.current = { seen: true, id: currentId }
         const listIds = list !== null && list !== undefined && Array.isArray(list.ids) ? list.ids : []
         const listById = list !== null && list !== undefined && list.byId ? list.byId : {}
-        if (readingReady !== true || sessionsReady !== true) { prevAnimLiveRef.current = {}
+        // 同页断流时 setReadingReady(false) 与 statusMap 塌陷可能落在同一个 React 批次里：effect 闭包里 readingReady 仍是上一帧的 true，
+        // 但 sessionStatus 服务此刻的真实 readingReady 已是 false。以服务当前快照为准判定「本次就绪」，否则会把断流错当成「看见 completionUnread true→false」而误删记忆
+        // （无 readingReady 服务 / 老桩时 readReadingReady 恒为 true，行为不变）。
+        const readyNow = readReadingReady(sessionStatusService)
+        if (readingReady !== true || readyNow !== true || sessionsReady !== true) {
+          // 进入未就绪（冷启动首段 / 同页断流）：先把「上一连接最后观测到的 completionUnread===true 集合」冻结进 keepAnimLiveRef，
+          // 并把本帧 statusMap 记为断流帧；prevAnimLiveRef 清空作为下一次就绪连接的新基线。冷启动时 prevAnimLiveRef 本来就是空的，冻进去的是 {}。
+          keepAnimLiveRef.current = Object.assign({}, prevAnimLiveRef.current)
+          brokenAnimLiveRef.current.map = statusMap
+          prevAnimLiveRef.current = {}
           return
         }
         const prevLive = prevAnimLiveRef.current
+        const brokenMap = brokenAnimLiveRef.current.map
+        // 刚经历过 readingReady!==true：上一连接基线是 keepAnimLiveRef（断流重置逻辑保留）；否则就是上一帧 prevAnimLiveRef。
+        const baseLive = brokenMap !== null && brokenMap !== undefined ? keepAnimLiveRef.current : prevLive
         const nextLive = {}
         for (let i = 0; i < listIds.length; i += 1) { const id = listIds[i]
-          const st = statusOf(statusMap, id)
+          const st = animStatusOf(statusMap, id)
           if (st !== undefined && st !== null && st.completionUnread === true) nextLive[id] = true
         }
+        // 断流重连区分「残留基线」与「持续为 true」：断流帧里仍为 true 的 id 不受 prevLive 约束（上一连接观测不可信，交给信号 A/B 与后续就绪连接判定）；
+        // 断流帧里已是 false/缺失而 baseLive 里仍是 true 的（断流与重连之间才塌陷的残留基线）也不当作亲眼 true→false；
+        // 只有本连接里新变成 completionUnread===true（nextLive 有、brokenMap 里没有）的 id 才正常走 prevLive 清除。
+        const liveBroken = {}
+        if (brokenMap !== null && brokenMap !== undefined) { for (const id of Object.keys(baseLive)) { if (baseLive[id] !== true) continue
+            // brokenMap 可能是 Map 也可能已经是快照数组（[id, st] 对），统一用 animStatusOf 取。
+            const bs = animStatusOf(brokenMap, id)
+            const bTrue = bs !== undefined && bs !== null && bs.completionUnread === true
+            if (bTrue || nextLive[id] !== true) liveBroken[id] = true
+          } }
         const prev = animUnreadRef.current
         const next = computeAnimUnreadNext(prev, {
           now: Date.now(), readingReady: readingReady, sessionsReady: sessionsReady,
           ids: listIds, byId: listById, statusMap: statusMap, stateMap: stateMap,
           readingItems: readingItems, currentId: currentId, currentChanged: currentChanged,
           isVisible: typeof document === 'undefined' || document.visibilityState !== 'hidden',
-          dismissed: dismissedTurnRef.current, prevLive: prevLive,
+          dismissed: dismissedTurnRef.current, prevLive: baseLive, broken: liveBroken,
         })
-        prevAnimLiveRef.current = nextLive
+        // 本轮跳过了 prevLive 清除的 id（因刚断流重连）把其「上一连接基线」带到下一次就绪帧；其余 id 以本帧 nextLive 为新基线。
+        const keepLive = next !== null && typeof next === 'object' && next[ANIM_KEEP_LIVE] !== null && typeof next[ANIM_KEEP_LIVE] === 'object' ? next[ANIM_KEEP_LIVE] : null
+        const mergedLive = {}
+        for (const id of Object.keys(nextLive)) mergedLive[id] = true
+        if (keepLive !== null) { for (const id of Object.keys(keepLive)) { if (keepLive[id] === true && baseLive[id] === true && mergedLive[id] !== true) mergedLive[id] = true } }
+        keepAnimLiveRef.current = {}
+        brokenAnimLiveRef.current.map = null
+        prevAnimLiveRef.current = mergedLive
         if (next !== prev) {
           for (const id of Object.keys(prev)) { if (Object.prototype.hasOwnProperty.call(next, id)) continue
             const e = prev[id]
