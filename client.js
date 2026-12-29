@@ -1682,6 +1682,9 @@ html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitw
     }
     // 纯函数：方案 A 落点判定。rowWidth 默认取 A 层标题行理论可用宽度；
     // titleW / labelW / remindW 是可选的实测注入（浏览器测试用，省略时按字体规格自行量测/估算）。
+    // R283（先生拍板「优先保行高」）：subEmpty=true（该行副行最终没有文字）时一律判 top，
+    // 绝不为了给标签落脚而把空的副行撑起来（那会把 done 未读行从 31px 抬到 44px）。
+    // 此时标题行再挤也只能让 .ttl 自己省略缩短；其余返回字段照算，room 可为负，便于测试断言「负余量也给 top」。
     function workspaceLabelPosOf(opt) {
       const o = opt !== null && opt !== undefined && typeof opt === 'object' ? opt : {}
       const rowWidth = typeof o.rowWidth === 'number' && Number.isFinite(o.rowWidth) && o.rowWidth > 0 ? o.rowWidth : WS_LABEL_ROW_TEXT_W
@@ -1695,7 +1698,8 @@ html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitw
       const remindW = hasRemind ? (typeof o.remindW === 'number' && Number.isFinite(o.remindW) && o.remindW >= 0 ? o.remindW : WS_LABEL_REMIND_W) : 0
       // 标题行里除了标题本身，还要占：标签宽 + gap、提醒胶囊 + gap
       const need = titleW + remindW + (hasRemind ? WS_LABEL_GAP : 0) + labelW + WS_LABEL_GAP
-      const pos = rowWidth - need >= WS_LABEL_SAFE_GAP ? 'top' : 'sub'
+      const subEmpty = o.subEmpty === true
+      const pos = subEmpty ? 'top' : (rowWidth - need >= WS_LABEL_SAFE_GAP ? 'top' : 'sub')
       return { pos, titleW, labelW, remindW, rowWidth, need, room: rowWidth - need }
     }
     function inWorkspaceScope(summary, id, scope, currentCwd) {
@@ -3490,6 +3494,7 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
       const wsShort = wsName === null ? '' : shortWorkspaceLabel(wsName)
       // R282 方案 A「哪空放哪」：先量标题行还空不空——够放就贴标题行尾（top），不够就落到副行右端（sub）。
       // 只有真要渲染微标时才做量测（无工作区行、B 层一律不算）。
+      // R283：副行是否真有字——先把这个判定算在前面，副行为空（如 done 未读）时锁死 top，不为标签撑起空副行。
       const wsPos = wsShort === '' ? null : (function () {
         // 与 .ttl 真实字体对齐：紧凑卡 11.5px / 行内 13px，字重 600、当前行 700、拉丁用系统 UI 字体
         const titleFont = '600 ' + (compactRow === true ? 11.5 : 13) + 'px system-ui, "Segoe UI", sans-serif'
@@ -3501,10 +3506,19 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
           titleFont,
           labelFont,
           hasRemind: remindKind !== '',
+          // R283：A 层副行实际渲染的文本就是 reason（B 层不渲染标签，走不到这里）；
+          // 只有 reason 去掉空白后为空才允许锁 top——副行有字时一律按原有「哪空放哪」判。
+          subEmpty: reason.trim() === '',
         }).pos
       })()
       const wsOnSub = wsPos === 'sub'
-      const wsWhaleSafe = wsOnSub && (eff === 'wait' || eff === 'fail')
+      const wsOnTop = wsPos === 'top'
+      const wsWhaleRow = eff === 'wait' || eff === 'fail'
+      const wsWhaleSafe = wsOnSub && wsWhaleRow
+      // R283：wait/fail 行标签若落在标题行右端，右下角小鲸鱼（wait 态还会上抬 13px）可能压到标签，
+      // 所以标题行让出 32px 内联 padding（只缩内容、不撑高，也不新增 CSS 规则）。
+      const wsTopWhaleSafe = wsOnTop && wsWhaleRow
+      const wsTtlRowStyle = wsTopWhaleSafe ? { paddingRight: '32px' } : undefined
       // R252/V1a：A/B 行都按工作区着色标题（--ws-color 只留给微标等装饰）；不再染行背景/左边框。查不到工作区的行保持原样。
       const wsColor = workspaceColorOf(props.workspaceSnapshot, row.id, row.cwd, props.workspaceColorMap)
       const wsAccent = wsColor !== null ? wsColor.color : 'var(--dsw-alias-brand-primary,#1476ff)'
@@ -3572,7 +3586,7 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
           ? [h('span', { className: 'bio-clear', 'aria-hidden': 'true', key: 'sk-clear' }, h('i')), h('span', { className: 'bio-ultra', 'aria-hidden': 'true', key: 'sk-ultra' }, h('i', { className: 'u-flash' }), h('i', { className: 'u-rays' }), h('i', { className: 'u-ring' }), h('i', { className: 'u-ring r2' }), h('i', { className: 'u-bar' }), h('i', { className: 'u-neon' }), h('i', { className: 'u-stamp' })), h('span', { className: 'bio-burst', 'aria-hidden': 'true', key: 'sk-burst' }, h('i', { className: 'b-splash' }), h('i', { className: 'b-wave' }), h('i', { className: 'b-wave b-wave-2' }), h('i', { className: 'b-wave b-wave-3' }), h('i', { className: 'b-whale' }, h('svg', { viewBox: '0 0 26 17', width: '26', height: '17', 'aria-hidden': 'true' }, h('path', { className: 'w-body', d: 'M4.6 14.2C4.6 8.4 8.9 4.1 14.6 4.1c4.9 0 8.1 2.6 9.4 6.2.5 1.5-.3 2.6-1.8 2.6-5.1 0-12.4.5-16.2 1.5-.9.2-1.4-.1-1.4-1.2z' }), h('path', { className: 'w-tail', d: 'M5.1 13.2 1.1 9.4l.9 5.5 3.1-1.7z' }), h('path', { className: 'w-fin', d: 'M13.2 13.1c1.2 1.6 3 2.4 4.9 2.3-1.2 1.2-3.2 1.4-4.6.4-.6-.4-.9-1-.9-1.7 0-.4.2-.7.6-1z' }), h('circle', { className: 'w-eye', cx: '19.2', cy: '8.2', r: '1.05' }))), h('i', { className: 'b-star' })), ]
           : []), compactShowSettle
           ? h('span', { className: 'bio-settle bio-settle-lite', 'aria-hidden': 'true', key: 'sk-settle', style: { animation: 'bio-settle-in 2.4s var(--bio-ease-out) 1 forwards' } }, h('b', null, '+' + formatTokens(compactSettleTokens)), h('i', null, t('tokens')), compactSettleShare > 0 ? h('span', { className: 'bio-settle-s' }, '· ' + compactSettleShare + '%') : null)
-          : null, h('span', { className: PREFIX + '-sbar', 'aria-hidden': 'true' }), h('span', { className: PREFIX + '-dot', 'data-run': eff === 'run' ? '1' : undefined, 'data-ping': eff === 'wait' ? '1' : undefined, 'data-fail': eff === 'fail' ? '1' : undefined, 'data-done': eff === 'done' ? '1' : undefined, 'data-fresh': compactDoneFresh ? '1' : undefined, }, h(StatusIcon, { eff: eff, uid: row.id, iconStyle: iconStyle })), h(ProviderIcon, { provider: prov, rail: false }), h(RowTl, { key: 'sk-tlrow', tl: rowTlOf(row.state) }), h('span', { className: PREFIX + '-txt' }, h('span', { className: PREFIX + '-ttlrow' }, remindKind !== '' ? h('span', { className: PREFIX + '-remind', 'aria-hidden': 'true', title: remindTitle, key: 'sk-remind' }, remindShort) : null, h('span', { className: PREFIX + '-ttl' }, highlightTitle(row.title, row.hlKey, PREFIX)), isB && row.time !== ''
+          : null, h('span', { className: PREFIX + '-sbar', 'aria-hidden': 'true' }), h('span', { className: PREFIX + '-dot', 'data-run': eff === 'run' ? '1' : undefined, 'data-ping': eff === 'wait' ? '1' : undefined, 'data-fail': eff === 'fail' ? '1' : undefined, 'data-done': eff === 'done' ? '1' : undefined, 'data-fresh': compactDoneFresh ? '1' : undefined, }, h(StatusIcon, { eff: eff, uid: row.id, iconStyle: iconStyle })), h(ProviderIcon, { provider: prov, rail: false }), h(RowTl, { key: 'sk-tlrow', tl: rowTlOf(row.state) }), h('span', { className: PREFIX + '-txt' }, h('span', { className: PREFIX + '-ttlrow', style: wsTtlRowStyle }, remindKind !== '' ? h('span', { className: PREFIX + '-remind', 'aria-hidden': 'true', title: remindTitle, key: 'sk-remind' }, remindShort) : null, h('span', { className: PREFIX + '-ttl' }, highlightTitle(row.title, row.hlKey, PREFIX)), isB && row.time !== ''
             ? h('span', { className: PREFIX + '-time', key: 'sk-time', title: t('timeTip') + ' ' + new Date(row.at).toLocaleString('zh-CN', { hour12: false }) }, row.time)
             : null, wsPos === 'top'
             // R282 方案 A：标题行还有空就贴在标题右侧（普通 flex 子项 + marginLeft:auto 靠右），标题 flex:1 收缩但不额外截断
