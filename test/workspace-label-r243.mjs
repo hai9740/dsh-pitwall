@@ -356,6 +356,11 @@ try {
     if (r.ws.pos !== 'sub') return true
     return typeof r.subText === 'string' && typeof r.subTxt === 'string' && r.subText === r.subTxt + r.ws.text
   }
+  // R282：sub 摆法的「靠右贴齐」判据。wait/fail 行 .sub 带 paddingRight:32px 避让小鲸鱼，
+  // 标签是盒内最后一项 → 右缘落在 padding 内侧（sub.right - paddingRight），不是容器外缘。
+  // 因此允许的右缘 = 容器右缘减掉 paddingRight；其余行 paddingRight 为 0，等价贴齐容器右缘。
+  const barRight = (r) => (r && r.subRect ? r.subRect.right - (parseFloat(r.subPadRight) || 0) : null)
+  const flushRight = (r) => !!r && !!r.ws && barRight(r) !== null && Math.abs(r.ws.right - barRight(r)) <= 2.5
   check('1 A 层四类行都出现 .dsh-pitwall-wslabel（R282 方案 A：不再 absolute——position=static、保留 data-ws-tag、按 data-ws-pos 挂父容器）',
     aIds.every((id) => !!(byRow[id] && byRow[id].ws) && byRow[id].ws.position === 'static'
       && byRow[id].ws.wsTag === '1'
@@ -490,16 +495,16 @@ try {
   // 5b 长标题 + 副行 → sub：标签在 .sub 内右端，副行文字在独立 span 里（原样、不变空、不加戏）
   const longRow = byRow2.W_WAIT
   const longRowDone = byRow2.A_DONE
-  check('23 方案A场景2：长标题行（协调四季度安全大检查排期确认）落 data-ws-pos="sub"，标签在 .sub 内右端、副行文字原样保留在可收缩 span 内、标签订阅矩形与标题不重叠',
+  check('23 方案A场景2：长标题行（协调四季度安全大检查排期确认）落 data-ws-pos="sub"，标签在 .sub 内右端（wait 行按 paddingRight 32px 避让后贴齐内侧右缘）、副行文字原样保留在可收缩 span 内、标签订阅矩形与标题不重叠',
     !!longRow && !!longRow.ws && longRow.ws.pos === 'sub' && longRow.ws.parentCls === 'dsh-pitwall-sub'
       && longRow.subDisplay === 'flex' && longRow.subKids.length === 2
       && longRow.subKids[0] === 'dsh-pitwall-subtxt' && longRow.subKids[1] === 'dsh-pitwall-wslabel'
       && SUB_INVARIANT_OK(longRow) && longRow.subTxt.includes('待批准')
       && insideParent(longRow.ws, longRow.subRect) && overlapArea(longRow.ws, longRow.ttlRect) === 0
-      && Math.abs(longRow.ws.right - longRow.subRect.right) <= 2.5
+      && flushRight(longRow)
       && longRow.ws.left >= longRow.subRect.left && longRow.ws.width <= 84.5
       && overlapArea(longRow.ws, longRow.subRect) > 10, // 标签确实落在副行盒子里（面积必须 > 10px²）
-    JSON.stringify(longRow && { pos: longRow.ws && longRow.ws.pos, parent: longRow.ws && longRow.ws.parentCls, kids: longRow.subKids, subTxt: longRow.subTxt, subText: longRow.subText, subDisplay: longRow.subDisplay, wsL: longRow.ws && longRow.ws.left, wsR: longRow.ws && longRow.ws.right, subL: longRow.subRect && longRow.subRect.left, subR: longRow.subRect && longRow.subRect.right, inv: SUB_INVARIANT_OK(longRow), ovSub: overlapArea(longRow.ws, longRow.subRect), ovTtl: overlapArea(longRow.ws, longRow.ttlRect) }))
+    JSON.stringify(longRow && { pos: longRow.ws && longRow.ws.pos, parent: longRow.ws && longRow.ws.parentCls, kids: longRow.subKids, subTxt: longRow.subTxt, subText: longRow.subText, subDisplay: longRow.subDisplay, wsL: longRow.ws && longRow.ws.left, wsR: longRow.ws && longRow.ws.right, subL: longRow.subRect && longRow.subRect.left, subR: longRow.subRect && longRow.subRect.right, barR: barRight(longRow), padR: longRow.subPadRight, inv: SUB_INVARIANT_OK(longRow), ovSub: overlapArea(longRow.ws, longRow.subRect), ovTtl: overlapArea(longRow.ws, longRow.ttlRect) }))
   check('24 方案A场景2b：已完成长标题行（A_DONE）落 sub；原本副行为空 → span 不添加任何假文案（textContent 必须为空），标签靠右且不碰标题',
     !!longRowDone && !!longRowDone.ws && longRowDone.ws.pos === 'sub' && longRowDone.ws.parentCls === 'dsh-pitwall-sub'
       && longRowDone.subKids.length === 2 && SUB_INVARIANT_OK(longRowDone) && longRowDone.subTxt === ''
