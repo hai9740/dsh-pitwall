@@ -260,10 +260,12 @@ node tools\test-all.mjs            全量测试（条数以 test/last-run.json �
 | `scan-id-variants` | 7 | ✅ | 日志扫描认两种 id 前缀（第183轮，工程评审）：`session-*` 与历史目录 `会话-*` 都能扫到、结果 key 用会话表 id、历史目录不读、非法 key 忽略 |
 | `skin-texture-r189` | 24 | ✅ | 第189轮视觉 24 条：四套皮肤纹理可见且互不相同（安全警示带、铜绿细砂、夜巡星点、靛蓝网格） |
 | `compat-dsh-04` | 13 | ✅ | DSH 0.4 兼容声明与注入键离线核验：engines.dsh 同时兼容 0.3.0-rc.4 与 0.4.0-alpha.1、inject 用冒号键 uiSession:sessionStatus 且保留 uiSession 根键、属性访问仍为点号 |
-| `official-icons-r246` | 32 | ✅ | R246 改用官方供应商图标（先生：R245 自绘错误，必须用官方的）：raccoon=magpie CHANNEL_LOGOS.raccoon 官方 96x96 PNG（xiaohuanxiong.com）；dtmaas=蚂蚁数科官网 favicon SVG（AntGroup 官方渐变）；glm/hy4=magpie free-tokens zhipu-color/hunyuan-color 官方 SVG；kimi/claude/gpt=magpie 模型图标官方路径（仅 currentColor 固定为可读色）。纯离线字节 SHA-256 校验，原有 9 枚与映射不动，CSS 949<950。 |
+| `official-icons-r246` | 46 | ✅ | R246 改用官方供应商图标（先生：R245 自绘错误，必须用官方的）：raccoon=magpie CHANNEL_LOGOS.raccoon 官方 96x96 PNG（xiaohuanxiong.com）；dtmaas=蚂蚁数科官网 favicon SVG（AntGroup 官方渐变）；glm/hy4=magpie free-tokens zhipu-color/hunyuan-color 官方 SVG；kimi/claude/gpt=magpie 模型图标官方路径（仅 currentColor 固定为可读色）。纯离线字节 SHA-256 校验，原有 9 枚与映射不动，CSS 949<950。 |
+| `anim-unread-persist` | 22 | ✅ | — |
+| `compact-eff-key` | 8 | ✅ | — |
 | `sparkline` | 10 | ✅ | 时间窗 20 格、空窗可见、固定标度、hover 提示（第 76 轮） |
 | `sparkline-window` | 16 | ✅ | 按 ctx.window 分档的**行为**断言：112k=9px / 423k=12px（第 93 轮） |
-| `gray-dot` | 13 | ✅ | 孩子挂了（status 无条目）时父行圆点必须玫红、落在失败组、能被筛出来（第 94 轮） |
+| `gray-dot` | 11 | ✅ | 孩子挂了（status 无条目）时父行圆点必须玫红、落在失败组、能被筛出来（第 94 轮） |
 | `visibility-compact` | 7 | ✅ | 窄档 264px 下的可见性扫描（同一套断言，另一个世界，第 99 轮） |
 | `collapsed-fail` | 3 | ✅ | 收起态冷启动的失败维（无缓存 + 孩子挂了，窄条必须报 1 不是 0，第 119 轮） |
 | `kid-wait-age` | 4 | ✅ | 孩子在等的等待时长发得出去、且不报错源（45m vs 父行 5m / 15m vs 父行 45m，第 120 轮） |
@@ -298,7 +300,7 @@ node tools\test-all.mjs            全量测试（条数以 test/last-run.json �
 | `chevron-ink` | 5 | ✅ | 「N ▾」那个三角形**量屏幕像素**：同一夹具渲两遍，唯一变量是三角画不画，量它纵向墨迹必须 ≥6px（评审线 5px + 1px 余量；12px 盒子恰好 5px 压在线上必红、10px 实测 4px 必红、当前 13px 实测 7px）+ 数字仍在文本里 + 可访问名带数字 + aria-expanded（第 141 轮） |
 | `provider-icon` | 30 | ✅ | 会话行上的提供商图标：先认 model 前缀再认 provider（303/411 行 provider 是网关 magpie，只看 provider 会全画成同一个 Magpie）；<img> 必须真的解码出来（naturalWidth > 0，缺 xmlns 时 12x12 破图框照样绿）；位置在圆点与标题之间、不许进 -ttl/-sub（会污染 9 个测试读的 textContent）；认不出的不编假 logo；代价每行 11px 已量（第 143 轮） |
 | `archive-trash` | 43 | ✅ | 右键删除和归档（客户端）：归档/取消归档只发一次 POST 不乐观更新、被拒时行还在且说清为什么、移入回收站两步确认、底栏两个入口可点、404 与拒绝各有各的提示（第 151 轮） |
-| `run-loader` | 21 | ✅ | 在跑加载动画：六层都在动（主环/轨道弧/中心核/冲击波/仪表环/当前行横扫）、没被皮肤各写一套几何、像素实测够夸张（半径与墨迹）、stall 六层全停、lite 只留环+核、off 零动画（第 152 轮） |
+| `run-loader` | 19 | ❌ | 在跑加载动画：六层都在动（主环/轨道弧/中心核/冲击波/仪表环/当前行横扫）、没被皮肤各写一套几何、像素实测够夸张（半径与墨迹）、stall 六层全停、lite 只留环+核、off 零动画（第 152 轮） |
 | `run-speed` | 60 | ✅ | 在跑动画的速度跟着任务吞吐走：tok/s 怎么算（EMA 涨落不对称、不算负速度）、五档边界两侧逐条对、喂两帧 /state 看档位掉下来、档位→CSS 变量→六层真实 animation-duration、赛博皮肤也生效、换档不改布局、重开面板首屏不被 localStorage 旧快照污染、几小时的间隔不算一窗（第 152 轮后半 / 第 155·156 轮） |
 | `scroll-body` | 28 | ✅ | 列表可滚动（第 161 轮）：满宽渲染 MAX_ROWS=14 行而不是一屏 6 行、body 真溢出、overflow-y:auto、flex:1 1 auto + min-height:0、滑条 ::-webkit-scrollbar 规则与主题变量、隐藏原生滑条时改查规则、设 scrollTop 与真滚轮都能滚、滚到底最后一行进视口、点「展开」追加后仍能滚到新底部、head/foot 不被挤缩、窄档仍按高度收 |
 | `pin-visible` | 18 | ✅ | 置顶显示（第 162 轮）：历史置顶的老会话必须被画进 ★置顶 组（不能因为排在第 14 行之外就消失）、置顶行不重复、展开只追加非置顶行、「另有 N」与非置顶行同口径、失效置顶不画空组、窄档不被置顶撑高、满 8 条再置顶要说出来（不许悄悄顶掉最早一条） |
@@ -342,7 +344,7 @@ node tools\test-all.mjs            全量测试（条数以 test/last-run.json �
 | `interaction-r209` | 15 | ✅ | 拖动/调宽/贴边吸附交互（第 209 轮，先生）：整条表头（含标题）都能起拖、目标侧提示线按中线判、Esc 取消拖动、调宽把手 12px 可键盘/双击回自动宽；列表改滚动条全量渲染（不再「另有 N·展开」） |
 | `height-resize-r210` | 14 | ✅ | 面板上下高度可调（第 210 轮，先生）：底部 5px 高度把手（role=separator/键盘可聚焦）、拖底边改高且顶边钉住、写盘 dragh、↑/↓ ±16 / End 最高 / Home·双击回自动、最小 220 |
 | `unread-native-r227` | 12 | ✅ | R227 未读（已达成）改回 DSH 原版 SessionStatus.completionUnread：无本地 unread/doneAck 账本、无事件监听；滚动/focus 不再当已读；running 真→假不自行补记；一键已完成走 sessionStatus.mark(id,false) |
-| `unread-fail-r228` | 9 | ✅ | R228 DSH 原版 completionFailed→fail（不是达成）；等待/在跑仍按 pendingInteraction/running；失败用插件失败动画(sbar pixel-blink/glitch)、等待用 pixel-fill、达成才用鲸鱼循环 |
+| `unread-fail-r228` | 23 | ✅ | R228 DSH 原版 completionFailed→fail（不是达成）；等待/在跑仍按 pendingInteraction/running；失败用插件失败动画(sbar pixel-blink/glitch)、等待用 pixel-fill、达成才用鲸鱼循环 |
 | `perf-r213` | 14 | ✅ | R213 流式性能：place 的 useLayoutEffect 有了依赖数组且不再在 place 里读 offsetWidth；useSessions / useSessionStatus 带相等函数——快照换了内容没变不重渲染（0 次 DOM 变更 / 0 次 offsetWidth 读） |
 | `compact-width-r215` | 8 | ✅ | R215 窄版宽度口径（先生）：满宽拖宽 420 再拖窄跨 344 → 窄版宽度按 min(COMPACT_W=264, room)，不继承 dragW；满宽自定义 420 仍有效、窄版窗口 460→250、按钮切回满宽 344 |
 | `compact-autoheight-r229` | 16 | ✅ | R229 窄版自动高度贴合内容（先生）：不继承满宽 dragH 撑出大片空白（localStorage 记录保留）、底栏紧贴末行、增删行/归档弹层/flash 跟随伸缩且顶边稳定、超高封顶且 .body 可滚到底不出屏、切回满宽 R210 拖高/键盘/Home 正常 |
@@ -368,14 +370,14 @@ node tools\test-all.mjs            全量测试（条数以 test/last-run.json �
 | `no-head-r240` | 22 | ✅ | R240 窄版彻底移除整条 .head 表头（先生：按钮删了还留那么大一个脑袋占空间）：窄版不渲染 .head 及其内部全部元素，省下 44px（334.3→290.3）；范围切换以 1 枚 34px「全/本」微型钮并入单行底栏（≤34px、不溢出），菜单/拖动/双击复位/键盘入口全部迁至底栏且菜单向上弹不越界；待机胶囊与 CompactRow A/B 层、满宽表头一字不动，CSS 规则 <950，独占端口 9337 |
 | `foot-slim-r241` | 21 | ✅ | R241 窄版底栏极简紧凑化（先生：定位当前有什么用、下边太宽不够紧凑、切换按钮太板正）：窄版删「定位当前」满宽不动；底栏压薄到 24px（32→24）单行细状态带，状态计数改语义色小圆点+数字+单字短标「1跑·1等·1败」且读屏给全称；范围切换去按钮感改 20×14px「全/本」无边框无实心背景轻量微标（hover 才轻亮），保留 2 枚隐藏兼容钮；底栏右键菜单/双击复位/拖动/CompactRow/R237 待机胶囊不受影响，CSS 规则 <950，独占端口 9347 |
 | `standby-perf-r242` | 20 | ✅ | R242 窄版待机态性能优化（先生：优化窄版待机时的性能，信创弱机）：待机胶囊去 backdrop-filter 与模糊阴影改零模糊静态细描边/柔光环；待机停 30s setTick、/state 轮询对齐宿主扫描（40s，失焦仍 60s），有事/点开立刻 load 并切回 8s；待机跳过 idle-pause DOM 遍历；hook setInterval/fetch/querySelectorAll 实测基线对照，快速唤醒 ≤1.5s，点击/Esc/右键四角/readingReady/满宽不损失，CSS 规则 <950，独占端口 9357 |
-| `workspace-label-r243` | 23 | ✅ | R243/R247 窄版 A 层工作区名覆盖式小标签（先生：放后面有点low，做成小字附在对话上、打标签那样、可覆盖）：数据直取 R235 已订阅 useWorkspaces 快照 items[].title，按 sessionIds 反查 0 额外请求，sameWorkspaces 补 title 比较使改名即刷新；仅 A 层在对话行右上角绝对定位覆盖（8px、opacity .92、主题淡底圆角 4px、无边框、maxWidth 64px、允许压标题尾部、pointer-events none），B 层不显示；不撑行高、0 新增 CSS 规则，独占端口 9367 |
+| `workspace-label-r243` | 32 | ✅ | R243/R247 窄版 A 层工作区名覆盖式小标签（先生：放后面有点low，做成小字附在对话上、打标签那样、可覆盖）：数据直取 R235 已订阅 useWorkspaces 快照 items[].title，按 sessionIds 反查 0 额外请求，sameWorkspaces 补 title 比较使改名即刷新；仅 A 层在对话行右上角绝对定位覆盖（8px、opacity .92、主题淡底圆角 4px、无边框、maxWidth 64px、允许压标题尾部、pointer-events none），B 层不显示；不撑行高、0 新增 CSS 规则，独占端口 9367 |
 | `provider-icons-r245` | 21 | ✅ | R245 窄版恢复供应商图标并补全常用品牌（先生：「窄版供应商图标不需要删除，很紧凑不占位置，帮我去magpie找到常用的供应商图标补全插件显示，特别是商汤小浣熊 和 蚂蚁数科」）：CompactRow A/B 层在 dot 后标题前恢复 12px/10px ProviderIcon（沿用现有 CSS、0 新增规则、行高不变、标题不污染）；按 magpie BRAND 与 DSH profile 真实标识补全 raccoon（商汤小浣熊）/dtmaas（蚂蚁数科）/glm/kimi/claude/gpt/hy4 共 7 枚（图标素材已由 R246 全部换成官方原图）；未知走 ?、无 model 不画、CC/MM 与已有 9 枚不变；R240–R243 与满宽不受影响，CSS 规则 949<950，独占端口 9377 |
 | `current-done-r248` | 14 | ✅ | R248 当前选中的已完成会话不消失（先生：「当前选中的已完成会话不应该消失」）：点开 >1h 未读完成行后原版自动标已读 done→idle，旧 A/B 两层都不收导致消失甚至进待机；Board ref 记录点击时/当前为 done 的会话，当前选中期间变 idle 也保留为 A 层完整行（排在 done 后、B 前、不重复），切走即释放；非当前旧完成标已读照旧消失、从未完成过的当前旧 idle 不保留（R237 待机胶囊仍触发）；0 新增 CSS，独占端口 9417 |
 | `client-perf-r244` | 23 | ✅ | R244 纯客户端深度性能优化（先生：「针对 dsh0.4 最新版，深度优化插件性能」，只动客户端不动 index.js/不整体重启；R242 待机专项不回退）：窄版 useSessions 相等函数按 mode 选 2s 桶量化 updatedAt（满宽严格口径一字不改、相等函数引用稳定），流式 40 次同桶快照 Board 重渲染 41→1 次、DOM 变更 163→1 条；侧栏兜底轮询 10s→20s 且待机停、place 依赖 17→15、applyWidth 依赖 7→5 且值未变不写；真变必刷新（标题/跨桶/phase/新会话/顺序）、B 层 1h 边界与时间标签、满宽行为、R242 待机收益、四角/缩放、跨标签页 storage 同步全实测，CSS 规则 949<950，独占端口 9387 |
 | `rail-perf-r249` | 10 | ✅ | R249 rail 折叠窄条流式去抖（继续优化性能与流畅度）：rail 只用 updatedAt 判今天、不显示相对时间，却仍走满宽严格比较；40 次同 2s 桶流式快照触发 40 次 rail 重渲染/80 次节点创建。把 R244 的窄版 2s 桶口径从 compact 扩到 rail（mode !== full），实测重渲染 40→1、节点创建 80→2；满宽严格不动，标题/跨桶/状态/新会话/顺序真变仍立即刷新，0 offsetWidth/0 请求/0 新 CSS，独占端口 9427 |
 | `full-perf-r250` | 10 | ✅ | R250 满宽模式也按 2 秒桶去抖（继续优化性能与流畅度）：R244 只给 compact、R249 扩到 rail，满宽仍严格导致 40 次同桶流式快照重渲染 40 次；满宽时间标签同为分钟级、updatedAt 只影响排序/今日筛选且午夜对齐 2s 桶，现全模式统一量化、strict 保留对照。实测满宽重渲染 40→1、节点创建 80→2、DOM 变更 0；标题/跨桶/状态/新会话/顺序真变仍立即刷新，R244/R249 断言同步，0 新 CSS，独占端口 9437 |
 | `workspace-perf-r251` | 8 | ✅ | R251 workspace 比较器只比较 Board 真正使用的字段（继续优化性能与流畅度）：Board 只用 items 的 workspaceId/defaultEnvironmentId/path/title/sessionIds 与 environments 的 environmentId/resources，却严格比较 updatedAt/state/phase/error/archived/pinned，宿主刷新这些未使用字段也会整块重渲染。现忽略未使用字段、保留使用字段严格比较：20 次未使用字段刷新 Board 重渲染 10→0，title/sessionIds/resources 真变仍立即刷新；真实 useWorkspaces 注入实测，0 新 CSS，独占端口 9447 |
-| `workspace-colors-r252` | 12 | ✅ | R252 窄版每个工作区按多色色盘染色（先生：「用一个种类很多的色系，给窄版每个工作区染色」）：360 色相 × 3 明度档 = 1080 种稳定颜色，按 workspaceId 哈希（缺失回退 path/title，改名不变色）；A/B 行 1px 同色左边框 + 极淡同色底（非皮肤 --pw-tint-soft、皮肤 --bio-row/--bio-row-hover，不改 padding/行高），A 层标签同色淡底+彩色文字，B 层无标签但有左条/底色，无工作区行不染色；8 工作区 8 色、A/B 同色、深浅主题实测，0 新 CSS/0 额外请求，独占端口 9457 |
+| `workspace-colors-r252` | 22 | ✅ | R252 窄版每个工作区按多色色盘染色（先生：「用一个种类很多的色系，给窄版每个工作区染色」）：360 色相 × 3 明度档 = 1080 种稳定颜色，按 workspaceId 哈希（缺失回退 path/title，改名不变色）；A/B 行 1px 同色左边框 + 极淡同色底（非皮肤 --pw-tint-soft、皮肤 --bio-row/--bio-row-hover，不改 padding/行高），A 层标签同色淡底+彩色文字，B 层无标签但有左条/底色，无工作区行不染色；8 工作区 8 色、A/B 同色、深浅主题实测，0 新 CSS/0 额外请求，独占端口 9457 |
 | `run-metrics-r253` | 11 | ✅ | R253 窄版在跑指标带（先生：「窄版下方还是有空间，可以放当前在跑的对话的子智能体数，放token速度和首字速度，还有总token数，合理优化各控件布局和元素形式」）：只在 compact 且有在跑行时、列表与 24px 底栏之间显示 20px 指标带；当前会话在跑优先否则第一枚在跑行；子智能体 total、token 速度（两次 /state total 差算）、首字 TTFT（firstTokenAt-startedAt）、总 token；缺数据 —/0 不写假 0；底栏/行高/CSS 949 不动，0 新请求，独占端口 9467 |
 | `run-data-accuracy-r254` | 15 | ✅ | R254 在跑指标数据准确性（decode 速度取代总量差；首字回退历史均值）：宿主 entryOf 透传 sessionStats.decodeTokens/decodeMs 与 ttftMs/ttftSteps；客户端 decode 速度优先、total 暴涨不虚高、decode 增长跟随；无 decode 回退旧总量差；firstTokenAt=0 回退 ≈历史均值并标「平均」；指纹认 decode/ttft；11 条离线 + 4 条渲染，独占端口 9477 |
 | `foot-display-r255` | 15 | ✅ | R255 窄版底栏重做（先生：「底栏显示不全，再优化，以更好的形式展示，能看懂，精简文字信息，采用合适元素」）：24px 底栏四指标由文字标签改为 8px 图标+9px 数值（速度带 tok/s、首字 ≈ 保留），状态计数去圆点改语义色单字「跑/等/败」，范围微标贴右；正常/三态/极端值（子12·1035 tok/s·≈10.0s·999.9M·12跑3等2败）/缺数据/无在跑全部单行 0 裁切，全称留 title/aria，右键与 Shift+F10 菜单、隐藏兼容钮、持久化不回归，CSS 949 条不增，独立端口 9487 |
@@ -390,8 +392,9 @@ node tools\test-all.mjs            全量测试（条数以 test/last-run.json �
 | `run-waiting-r264` | 5 | ✅ | R264 在跑但尚无 token/首字时显示「等待首字…」（先生截图：在跑绿点但 — — 0 像坏了）：核实为刚起步会话 projection total/decode/ttft 全 0；修法是在 total=0 且无 speed/ttft/avg 时不再渲染三枚空指标，保留绿色运行点与子智能体数，显示等待首字…，数据一出现立即恢复四枚指标；只有 total 时不误判等待；aria/title 同步；0 新 CSS/0 新请求，底栏 24px 一行，独占端口 9507 |
 | `compact-anim-r265` | 16 | ✅ | R265/R266 窄版 CompactRow 补回状态动效层（先生：「窄版也需要达成动画，以及其他状态的动画」）：与满宽 Row 共用触发条件与 DOM——达成行 data-fresh + bio-clear/bio-ultra/bio-burst；未读 done 行 bio-burst-loop；在跑行 bio-rowbeam；wait pixel-fill 与 fail failflash 既有 CSS 保留；R266 起窄版结算文字只用既有 bio-settle-in 短时显示 2.4 秒后淡出、off 不显示，避免压住长标题；lite 默认档一次性达成仍演出、循环/光束按既有 display:none；off 不渲染不播放；0 新 CSS/0 新 hook，行高/0 溢出不变，独占端口 9517 |
 | `rail-tick-r267` | 7 | ✅ | R267 rail 折叠态不再每 30 秒重渲染隐藏卡片（性能复核：240 会话 rail 30s tick 实测约 147ms 长任务）：rail 只排本地午夜 tick（doneToday/今天圆点跨日），悬停/聚焦预览补一次 tick，非 rail 仍保留 30s tick；0 新 CSS/0 新 hook；R267 专项 7 条（端口 9547） |
+| `anim-restart-persist` | 21 | ✅ | — |
 
-合计 **160 组 / 2465 条断言**，跑于 2026-12-28T10:46:57.260Z。
+合计 **163 组 / 2559 条断言**，跑于 2026-12-29T11:42:03.222Z。
 <!-- TESTTABLE:END -->
 
 ## 十、任务达成有几层（第 230 轮，先生问的）
