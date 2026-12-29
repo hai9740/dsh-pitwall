@@ -2472,16 +2472,22 @@ const PROVIDER_NAME = { opencode: 'OpenCode', workbuddy: 'WorkBuddy', opendesign
       }
       return true
     }
-    // 按当前可知的官方信息判定未读类型：失败（completionFailed / state.failed）> 被中止·被打断（verify.lastEnd）> 达成。
+    // 按当前可知的官方信息判定未读类型：失败（completionFailed / reading 记录 rr.failed / state.failed）> 被中止·被打断（verify.lastEnd）> 达成。
+    // 官方 record.failed 只在 reason.kind==='error' 时为 true；用户点停止/取消（aborted）时官方 record.failed 也是 false，
+    // 所以 rr.failed===true 只加进 fail 判定，绝不用 rr.failed===false 去否定 verify.lastEnd 的中止判定。
     // verify 由宿主异步扫描，写入时可能还是 null；computeAnimUnreadNext 只允许 done→abort/fail 升级、绝不降级。
-    function animKindFor(st, sm) { if ((st !== undefined && st !== null && st.completionFailed === true) || (sm !== undefined && sm !== null && sm.failed === true)) return { k: 'fail' }
+    function animKindFor(st, sm, rr) { if ((st !== undefined && st !== null && st.completionFailed === true) || (rr !== undefined && rr !== null && rr.failed === true) || (sm !== undefined && sm !== null && sm.failed === true)) return { k: 'fail' }
       const lastEnd = sm !== undefined && sm !== null && sm.verify !== null && sm.verify !== undefined ? sm.verify.lastEnd : undefined
       if (lastEnd === 'aborted' || lastEnd === 'interrupted') return { k: 'abort', v: lastEnd === 'interrupted' ? 'interrupted' : 'aborted' }
       return { k: 'done' }
     }
     // 纯函数：返回新的 map（或内容未变时原引用 prevMap），绝不修改入参 prevMap / ctx.dismissed。
-    // 清理只走：① 官方 reading 已读确认（信号 A）；② 主动切换主视图（信号 B，冷启动首帧 currentChanged=false 不触发）；
-    //          ③ TTL 过期；④ 会话真从 byId 消失；⑤ 同一次连续阅读就绪内亲眼见 completionUnread true→false（prevLive，重启/断流重连会清空 prevLive 故不误删）。
+    // 清理/抑制通道：① 信号 A 官方 reading readTurn 确认已读（completedTurn>0、!manualUnread、readTurn>=completedTurn 且满足 entry.turn）；
+    //          ② 信号 B 主视图主动切换（currentChanged=true 且切到该 id 且可见，冷启动首帧 currentChanged=false 不触发）；
+    //          ③ 主视图 openRow / markSessions(false) 直接清除（由调用方从表里删条目并写 dismissedTurn）；
+    //          ④ prevLive 同一次连续阅读就绪连接内亲眼见 completionUnread true→false（断流重连清空 prevLive 故不误删）；
+    //          ⑤ TTL 过期；⑥ 会话真从 byId 删除消失。
+    //          dismissedTurn 锁单独用于抑制：已读确认延迟导致 completionUnread 仍 true 时，轮次未推进（ct<=dismissed）不重写同轮。
     function computeAnimUnreadNext(prevMap, ctx) { const prev = prevMap !== null && typeof prevMap === 'object' && !Array.isArray(prevMap) ? prevMap : {}
       const c = ctx !== null && typeof ctx === 'object' ? ctx : {}
       if (c.readingReady !== true || c.sessionsReady !== true) return prev
@@ -2529,7 +2535,7 @@ const PROVIDER_NAME = { opencode: 'OpenCode', workbuddy: 'WorkBuddy', opendesign
         if (dismissed !== null && typeof dismissed[id] === 'number' && (ct === 0 || ct <= dismissed[id])) continue
         const old = animEntryOf(prev[id], now)
         const sm = stateMap !== null && stateMap !== undefined ? animStatusOf(stateMap, id) : undefined
-        const kc = animKindFor(st, sm)
+        const kc = animKindFor(st, sm, rr)
         const k = kc.k
         if (old !== null && old.turn === ct) {
           // 同轮：内容一致保持原引用；只允许 done→abort/fail 升级（verify 晚到 / completionFailed 晚到），且保留 at 与 turn；
@@ -2722,7 +2728,9 @@ const PROVIDER_NAME = { opencode: 'OpenCode', workbuddy: 'WorkBuddy', opendesign
           && !isCurrent
           && basePhase !== demoPhase
         if (demo) demoAssigned = true
-        let phase = demo ? demoPhase : (restoredDone ? 'done' : (animRestoredKind === 'fail' ? 'fail' : (animRestoredKind !== '' ? 'done' : basePhase)))
+        // 能判 fail 就不显示成 done：恢复项为 done/abort 时若 basePhase 已是 fail（state.failed / completionFailed 残余 fail 态）保留 fail，
+        // 只有 basePhase 为 idle（非 fail 非 run/wait）时才按 entry.k 恢复。
+        let phase = demo ? demoPhase : (restoredDone ? 'done' : (animRestoredKind === 'fail' ? 'fail' : (animRestoredKind !== '' ? (basePhase === 'fail' ? 'fail' : 'done') : basePhase)))
         let passFilter
         if (filter === undefined || filter === null || filter === 'all') passFilter = true
         else if (filter === 'today') passFilter = phase === 'done' && (typeof summary.updatedAt === 'number' ? summary.updatedAt : 0) >= dayStart
@@ -3823,7 +3831,7 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
           const ct = ri !== undefined && ri !== null && typeof ri.completedTurn === 'number' && isFinite(ri.completedTurn) && ri.completedTurn > 0 ? ri.completedTurn : 0
           const cur = Object.prototype.hasOwnProperty.call(next, id) ? next[id] : null
           if (cur !== null && (cur.turn || 0) >= ct) continue
-          const kc = animKindFor(animStatusOf(sm0.statusMap, id), sm0.stateMap !== null && sm0.stateMap !== undefined ? animStatusOf(sm0.stateMap, id) : undefined)
+          const kc = animKindFor(animStatusOf(sm0.statusMap, id), sm0.stateMap !== null && sm0.stateMap !== undefined ? animStatusOf(sm0.stateMap, id) : undefined, ri)
           const entry = { k: kc.k, at: now, turn: ct }
           if (kc.k === 'abort') entry.v = kc.v
           next[id] = entry

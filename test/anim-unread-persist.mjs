@@ -253,6 +253,14 @@ check('写入来源唯一：completionUnread:true 分别写入 done / fail（com
   assert(next.SUB === undefined, '子智能体 origin=subagent 不记录')
 })
 
+check('官方 reading 记录 rr.failed===true 参与 fail 判定（completionFailed 未到、state.failed 无时也记 k=fail）', () => {
+  const statusMap = { RF: { completionUnread: true } }
+  const byId = { RF: { origin: 'user' } }
+  const readingItems = { RF: { completedTurn: 5, readTurn: 0, manualUnread: false, failed: true } }
+  const next = T.computeAnimUnreadNext({}, baseCtx({ ids: ['RF'], byId, statusMap, readingItems }))
+  eq(next.RF, { k: 'fail', at: NOW, turn: 5 }, 'rr.failed===true 时 k 应为 fail')
+})
+
 check('同 turn 刷新 at 不变且内容未变返回原引用；同 turn verify 暂未扫到不丢原 k（防抖动）；新 turn 才更新 at', () => {
   const prev = { A: { k: 'abort', at: NOW - 5000, turn: 3, v: 'aborted' } }
   const ctx1 = baseCtx({
@@ -513,6 +521,20 @@ check('buildRows 第 15 参恢复 done/fail/abort：restoredKind/restoredV/unrea
   const rows2 = T.buildRows({ ids: f.ids, byId: f.byId }, f.status, true, 'IS_CUR', (k) => k, new Map(), 'all', 'off', '', new Set(), null, null, null, null, asMap)
   const m2 = {}; rows2.forEach((r) => { m2[r.id] = r })
   eq(m2.B.phase, 'done'); eq(m2.F.phase, 'fail')
+})
+
+check('buildRows 恢复项 k=done 但 basePhase=fail（state.failed）时保留 fail，不拿 animRestoredKind=done 盖掉', () => {
+  const now = Date.now()
+  const ids = ['FD']
+  const byId = { FD: { id: 'FD', title: '会话 FD', cwd: 'D:/x', updatedAt: now - 120000, blank: false, origin: 'user' } }
+  const status = new Map([['FD', { completionUnread: false }]])
+  const state = new Map([['FD', { failed: true }]])
+  const animMap = { FD: { k: 'done', at: now - 1000, turn: 1 } }
+  const rows = T.buildRows({ ids, byId }, status, true, 'OTHER', (k) => k, state, 'all', 'off', '', new Set(), null, null, null, undefined, animMap)
+  const fd = rows.find((r) => r.id === 'FD')
+  assert(fd !== undefined, 'FD 应出现在 rows 里')
+  eq(fd.phase, 'fail', 'basePhase=fail 时恢复 k=done 也必须保留 phase=fail')
+  assert(fd.unread === undefined, 'phase=fail 不带 unread')
 })
 
 check('buildRows today/week/month 筛选命中恢复的 done（判最终 phase 而非 basePhase）', () => {
