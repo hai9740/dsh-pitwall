@@ -582,13 +582,15 @@ try {
   const bigOk = (r) => r.err === null && Array.isArray(r.cols) && r.cols.length === r.n && r.cols.every((c) => c && Number.isFinite(c.hue) && c.hue >= 0 && c.hue <= 360 && [c.ts, c.tl, c.ls, c.ll].every((x) => Number.isFinite(x) && x >= 0 && x <= 100) && parseHsl(c.color) && parseHsl(c.title) && parseHsl(c.titleLight) && c.color !== 'hsl(NaN NaN% NaN%)')
   const tiers = SRC.match(/const WS_COLOR_TIERS = \[([\s\S]*?)\r?\n    \]/)
   const dhs = tiers ? [...tiers[1].matchAll(/dh: (-?\d+)/g)].map((m) => Number(m[1])) : []
-  check('21 扩展池常量与兜底：WS_COLOR_TIERS 6 档 dh 互异（11/-11/6/-6/17/-17）；源码无 mode 0..3 死循环/无死常量；N=120/200 不抛错、每项字段有限合法、无 NaN；未知 session + 不匹配 cwd 返回 null（含自定义空 Map）',
+  check('21 扩展池常量与兜底：WS_COLOR_TIERS 6 档 dh 互异（11/-11/6/-6/17/-17）；源码无 mode 0..3 死循环、无死常量、无 WS_SESSION_MAP_CACHE 索引残留；N=120/200 不抛错、每项字段有限合法、无 NaN；未知 session + 不匹配 cwd 返回 null（含自定义空 Map）',
     JSON.stringify(dhs) === JSON.stringify([11, -11, 6, -6, 17, -17])
-      && SRC.includes('WS_SESSION_MAP_CACHE') && !SRC.includes('for (let mode = 0')
+      && !SRC.includes('WS_SESSION_MAP_CACHE') && !SRC.includes('for (let mode = 0')
       && bigOk(ext.big120) && bigOk(ext.big200)
       && ext.bad === null && ext.bad2 === null,
     JSON.stringify({ dhs, big120: { err: ext.big120.err, n: ext.big120.cols && ext.big120.cols.length, uniqHue: ext.big120.cols ? new Set(ext.big120.cols.map((c) => c.hue)).size : -1, minHg: ext.big120.cols ? minHueGapCols(ext.big120.cols) : -1 }, big200: { err: ext.big200.err, n: ext.big200.cols && ext.big200.cols.length, uniqHue: ext.big200.cols ? new Set(ext.big200.cols.map((c) => c.hue)).size : -1 }, bad: ext.bad, bad2: ext.bad2 }))
-  // ── sessionId 索引（#22）：O(1) 索引命中与 cwd 回退与旧口径一致；同 sessionId 出现在两个工作区时取 rows 顺序第一个；索引 key 不在自定义 map 里时回退 cwd。──
+  // ── workspaceColorOf 旧语义（#22：已回退选做的 sessionId 索引，不再固化「索引 key 缺失就回退 cwd」的错误行为）──
+  // 旧（2464d5f）口径：sessionId 命中某条 item 后只看 map.get(该 item 的 key)；不中直接返回 null，不会失败后再回退 cwd；
+  // cwd 最长路径前缀回退只在 sessionId 未命中任何 item 时发生。
   const idx = await page.evaluate(() => {
     const T = window.__spec.factory((n) => (n === 'react' ? React : undefined)).__test
     const mk = (items) => ({ items, archivedSessionIds: [], pinnedSessionIds: [], state: 'idle', phase: 'ready', error: null })
@@ -596,19 +598,27 @@ try {
     const out = {}
     out.hitA1 = T.workspaceColorOf(snap, 'A1', '') && T.workspaceColorOf(snap, 'A1', '').key
     out.hitB1 = T.workspaceColorOf(snap, 'B1', 'D:/zzz') && T.workspaceColorOf(snap, 'B1', 'D:/zzz').key
+    out.hitA1Full = T.workspaceColorOf(snap, 'A1', '') && T.workspaceColorOf(snap, 'A1', '').color
+    out.hitA2Full = T.workspaceColorOf(snap, 'A2', '') && T.workspaceColorOf(snap, 'A2', '').color
     out.cwdOnly = T.workspaceColorOf(snap, 'NOPE', 'D:/a/b/sub') && T.workspaceColorOf(snap, 'NOPE', 'D:/a/b/sub').key
     out.cwdShallow = T.workspaceColorOf(snap, 'NOPE', 'D:/a') && T.workspaceColorOf(snap, 'NOPE', 'D:/a').key
     out.none = T.workspaceColorOf(snap, 'NOPE', 'D:/nowhere')
     const dup = mk([{ workspaceId: 'wB', path: 'D:/b', title: 'b', sessionIds: ['S'] }, { workspaceId: 'wA', path: 'D:/a', title: 'a', sessionIds: ['S'] }])
     out.dupFirst = T.workspaceColorOf(dup, 'S', '') && T.workspaceColorOf(dup, 'S', '').key
     const custom = new Map([['w2', { key: 'w2', hue: 1, color: 'hsl(1 1% 1%)', title: 'hsl(1 1% 1%)', titleLight: 'hsl(1 1% 1%)', ts: 1, tl: 1, ls: 1, ll: 1, tone: 0 }]])
-    out.customMiss = T.workspaceColorOf(snap, 'A1', 'D:/a/b', custom) && T.workspaceColorOf(snap, 'A1', 'D:/a/b', custom).key
+    // 反例：A1 命中 w1，但自定义 colorMap 里只有 w2 —— 旧实现直接返回 null（不回退 cwd 去拿 w2）
+    out.customMiss = T.workspaceColorOf(snap, 'A1', 'D:/a/b', custom)
     out.customHit = T.workspaceColorOf(snap, 'A2', '', custom) && T.workspaceColorOf(snap, 'A2', '', custom).key
+    out.customHitColor = T.workspaceColorOf(snap, 'A2', '', custom) && T.workspaceColorOf(snap, 'A2', '', custom).color
+    out.customUndefinedMapSame = T.workspaceColorOf(snap, 'A1', 'D:/a/b', undefined) && T.workspaceColorOf(snap, 'A1', 'D:/a/b', undefined).key
     out.mapSame = T.workspaceColorMapOf(snap) === T.workspaceColorMapOf(snap)
+    out.mapA1 = T.workspaceColorMapOf(snap).get('w1') && T.workspaceColorMapOf(snap).get('w1').color
     return out
   })
-  check('22 sessionId 索引：索引命中 O(1) 返回与 Map 同色；未命中回退 cwd 最长路径前缀；重复 sessionId 取 rows 顺序第一个；自定义 colorMap 缺 key 时回退 cwd、命中时用自定义色；快照 Map 有缓存',
-    idx.hitA1 === 'w1' && idx.hitB1 === 'w1' && idx.cwdOnly === 'w2' && idx.cwdShallow === 'w1' && idx.none === null && idx.dupFirst === 'wB' && idx.customMiss === 'w2' && idx.customHit === 'w2' && idx.mapSame === true,
+  check('22 workspaceColorOf 旧语义：sessionId 命中返回对应工作区色（与 Map 同源）；命中后自定义 colorMap 缺 key 直接返回 null（不回退 cwd）；命中且 colorMap 有该 key 用自定义色；未命中时 cwd 回退最长路径前缀；未知会话+cwd 返回 null；重复 sessionId 取 rows 顺序第一个；Map 有缓存',
+    idx.hitA1 === 'w1' && idx.hitB1 === 'w1' && idx.cwdOnly === 'w2' && idx.cwdShallow === 'w1' && idx.none === null && idx.dupFirst === 'wB'
+      && idx.customMiss === null && idx.customHit === 'w2' && idx.customHitColor === 'hsl(1 1% 1%)' && idx.customUndefinedMapSame === 'w1'
+      && idx.hitA1Full === idx.mapA1 && idx.hitA1Full !== idx.hitA2Full && idx.mapSame === true,
     JSON.stringify(idx))
   console.log('\nR252 合计 ' + passed + ' / ' + (passed + failed) + ' 条通过，失败 ' + failed + ' 条；截图目录 ' + SHOT_DIR)
 } catch (err) {

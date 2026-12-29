@@ -1710,8 +1710,6 @@ html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitw
       return h
     }
     const WS_COLOR_MAP_CACHE = new WeakMap()
-    // sessionId → 工作区 key 索引：与颜色映射同一次构建、同样按快照对象缓存，workspaceColorOf 命中时 O(1)，不再线性扫各工作区 sessionIds。
-    const WS_SESSION_MAP_CACHE = new WeakMap()
     // 一次算出当前快照的 workspaceId → 颜色映射；Board 每帧取同一份（按快照对象缓存），所有行/标签/标题同源。
     function workspaceColorMapOf(snapshot) {
       if (snapshot === null || snapshot === undefined || typeof snapshot !== 'object') return new Map()
@@ -1720,17 +1718,10 @@ html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitw
       const items = Array.isArray(snapshot.items) ? snapshot.items : []
       const keys = []
       const seen = new Set()
-      const sessionMap = new Map()
       for (let i = 0; i < items.length; i += 1) { const it = items[i]
         if (it === null || it === undefined || typeof it !== 'object' || typeof it.workspaceId !== 'string') continue
         const key = workspaceColorKeyOf(it)
-        if (key === '') continue
-        if (!seen.has(key)) { seen.add(key); keys.push(key) }
-        // 与旧实现「按 rows 顺序取第一个含该 sessionId 的工作区」同口径：同一 sessionId 只在首次出现时登记。
-        const sids = Array.isArray(it.sessionIds) ? it.sessionIds : []
-        for (let j = 0; j < sids.length; j += 1) { const sid = sids[j]
-          if (typeof sid === 'string' && sid !== '' && !sessionMap.has(sid)) sessionMap.set(sid, key)
-        }
+        if (key !== '' && !seen.has(key)) { seen.add(key); keys.push(key) }
       }
       keys.sort()
       const pool = wsColorPoolOf()
@@ -1805,7 +1796,6 @@ html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitw
         map.set(key, { key, hue: c[0], tone: pick % 3, color, title, titleLight, ts: c[3], tl: c[4], ls: c[5], ll: c[6] })
       }
       WS_COLOR_MAP_CACHE.set(snapshot, map)
-      WS_SESSION_MAP_CACHE.set(snapshot, sessionMap)
       return map
     }
     function workspaceColorOf(snapshot, sessionId, cwd, colorMap) {
@@ -1813,26 +1803,22 @@ html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitw
       const items = Array.isArray(snapshot.items) ? snapshot.items : []
       const rows = items.filter((it) => it !== null && it !== undefined && typeof it === 'object' && typeof it.workspaceId === 'string')
       if (rows.length === 0) return null
-      let rawKey = ''
+      let item = null
       if (typeof sessionId === 'string' && sessionId !== '') {
-        // 优先 O(1) 命中 sessionId → 工作区 key 索引（与 workspaceColorKeyOf(该条 item) 同一 key，且该 key 在颜色映射里有效）；
-        // 未命中（快照缺该会话、key 不在 map 里等）再走原来的 cwd 最长路径前缀匹配。
-        let sessionMap = WS_SESSION_MAP_CACHE.get(snapshot)
-        if (sessionMap === undefined) { workspaceColorMapOf(snapshot); sessionMap = WS_SESSION_MAP_CACHE.get(snapshot) }
-        const hitKey = sessionMap !== undefined ? sessionMap.get(sessionId) : undefined
-        if (hitKey !== undefined && hitKey !== '') {
-          const hitMap = colorMap !== undefined && colorMap !== null ? colorMap : workspaceColorMapOf(snapshot)
-          if (hitMap !== undefined && hitMap.has(hitKey)) return hitMap.get(hitKey) || null
+        for (let i = 0; i < rows.length; i += 1) { const sids = Array.isArray(rows[i].sessionIds) ? rows[i].sessionIds : []
+          if (sids.indexOf(sessionId) >= 0) { item = rows[i]; break }
         }
       }
-      if (rawKey === '' && typeof cwd === 'string' && cwd !== '') {
+      if (item === null && typeof cwd === 'string' && cwd !== '') {
         let best = -1
         for (let i = 0; i < rows.length; i += 1) { const p = typeof rows[i].path === 'string' ? normWorkspacePath(rows[i].path) : ''
           if (p === '' || !pathInsideWorkspace(cwd, p)) continue
           if (best < 0 || p.length > normWorkspacePath(rows[best].path).length) best = i
         }
-        if (best >= 0) rawKey = workspaceColorKeyOf(rows[best])
+        if (best >= 0) item = rows[best]
       }
+      if (item === null) return null
+      const rawKey = workspaceColorKeyOf(item)
       if (rawKey === '') return null
       const map = colorMap !== undefined && colorMap !== null ? colorMap : workspaceColorMapOf(snapshot)
       return map.get(rawKey) || null
