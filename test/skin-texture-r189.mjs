@@ -118,18 +118,26 @@ const stats = await p2.evaluate(async (arg) => {
     const topDiff = Math.abs(rowAvg(1, 8, 8, W - 8) - rowAvg(16, 34, 8, W - 8))
     const leftDiff = Math.abs(rowAvg(16, H - 16, 1, 3) - rowAvg(16, H - 16, 10, 22))
     // R276：暗色 night 的底部冷光是一条 1px 细线，clip 取整偶发让采样行（原 H-3..H-2）
-    // 错过它一像素 → bottomBR 从 18.6 掉到 10.2。改为在底部 8 行里逐行求 (B-R) 均值取最大，
-    // 仍只量卡片背景，且任何一行压中了冷光就能测到。
-    let bottomBR = -Infinity
+    // 错过它一像素 → bottomBR 从 18.6 掉到 10.2。改为在底部 8 行里逐行求 (B-R) 均值，
+    // 找出均值最高的那一行（冷光所在行），再取该行及其上下相邻有效行的均值；
+    // 仍只量卡片背景；用邻行均值而不是单行峰值，避免只取单行像素抖动的最高点。
+    const rowBR = []
     for (let y = Math.max(0, H - 8); y < H; y += 1) {
       let bRow = 0, rRow = 0, nRow = 0
       for (let x = 8; x < W - 8; x += 1) {
         const j = (y * W + x) * 4
         bRow += d[j + 2]; rRow += d[j]; nRow += 1
       }
-      if (nRow > 0) bottomBR = Math.max(bottomBR, (bRow - rRow) / nRow)
+      if (nRow > 0) rowBR.push((bRow - rRow) / nRow)
     }
-    if (!Number.isFinite(bottomBR)) bottomBR = 0
+    let bottomBR = 0
+    if (rowBR.length > 0) {
+      let peakAt = 0
+      for (let k = 1; k < rowBR.length; k += 1) if (rowBR[k] > rowBR[peakAt]) peakAt = k
+      let sumBR = 0, nBR = 0
+      for (let k = Math.max(0, peakAt - 1); k <= Math.min(rowBR.length - 1, peakAt + 1); k += 1) { sumBR += rowBR[k]; nBR += 1 }
+      bottomBR = sumBR / nBR
+    }
     out.push({
       skin: s.skin, theme: s.theme, w: W, h: H,
       mean: Math.round(mean * 10) / 10,
@@ -184,11 +192,11 @@ for (const theme of THEMES) {
     check(`dark safety：顶部警示带是全场最强（>${Math.round(topOthers * 2)}）`,
       at(theme, 'safety').topDiff > topOthers * 2, `top=${at(theme, 'safety').topDiff} vs ${topOthers}`)
     const leftOthers = Math.max(...SKINS.filter((s) => s !== 'patina').map((s) => at(theme, s).leftDiff))
-    // R276：单跑 patina left=47.4、次强 14；全量并发下 1px 铜线的截图采样会抖到 20 vs 14，
-    // 1.5 倍门槛差 1 就误报。改为仍须是全场最强且 ≥1.25 倍，并加绝对下限 ≥15。
+    // R276：单跑 patina left=47.4、次强 14；全量并发下 1px 铜线的截图采样会抖到 20 vs 14。
+    // 单跑复核把倍数门槛从 1.25 收紧回 1.35（仍须是全场最强），绝对下限 ≥15 不变。
     const leftPatina = at(theme, 'patina').leftDiff
-    check(`dark patina：左缘铜线是全场最强且明显（>${Math.round(leftOthers * 1.25)} 且 ≥15）`,
-      leftPatina > leftOthers * 1.25 && leftPatina >= 15, `left=${leftPatina} vs ${leftOthers}`)
+    check(`dark patina：左缘铜线是全场最强且明显（>${Math.round(leftOthers * 1.35)} 且 ≥15）`,
+      leftPatina > leftOthers * 1.35 && leftPatina >= 15, `left=${leftPatina} vs ${leftOthers}`)
   } else {
     // 浅色 cyber 的 1px 扫描线本身就会把 topDiff/leftDiff 拉高，不能要求
     // safety/patina 比它“全场最强”；改为守住各自的绝对可见门槛。
