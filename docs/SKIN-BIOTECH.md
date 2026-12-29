@@ -261,8 +261,8 @@ node tools\test-all.mjs            全量测试（条数以 test/last-run.json �
 | `skin-texture-r189` | 24 | ✅ | 第189轮视觉 24 条：四套皮肤纹理可见且互不相同（安全警示带、铜绿细砂、夜巡星点、靛蓝网格） |
 | `compat-dsh-04` | 13 | ✅ | DSH 0.4 兼容声明与注入键离线核验：engines.dsh 同时兼容 0.3.0-rc.4 与 0.4.0-alpha.1、inject 用冒号键 uiSession:sessionStatus 且保留 uiSession 根键、属性访问仍为点号 |
 | `official-icons-r246` | 46 | ✅ | R246 改用官方供应商图标（先生：R245 自绘错误，必须用官方的）：raccoon=magpie CHANNEL_LOGOS.raccoon 官方 96x96 PNG（xiaohuanxiong.com）；dtmaas=蚂蚁数科官网 favicon SVG（AntGroup 官方渐变）；glm/hy4=magpie free-tokens zhipu-color/hunyuan-color 官方 SVG；kimi/claude/gpt=magpie 模型图标官方路径（仅 currentColor 固定为可读色）。纯离线字节 SHA-256 校验，原有 9 枚与映射不动，CSS 949<950。 |
-| `anim-unread-persist` | 22 | ✅ | — |
-| `compact-eff-key` | 8 | ✅ | — |
+| `anim-unread-persist` | 22 | ✅ | 达成/失败/中止动画未读持久记忆纯离线回归：key 命名与禁用子串守卫、坏 JSON/坏结构/存储抛错全兜底、200 条截断与 7 天 TTL（读/写/恢复三处剔除）、computeAnimUnreadNext 三种 k 与同 turn 不抖、防误标（completionUnread:false 绝不新建）与 dismissedTurn 防 ack 延迟复活、信号 A（readingItems 已读才删）/信号 B（主动切 currentId 且可见才删）、会话消亡与断流重连基线不误删、旧 pending-done 迁移、buildRows 第 15 参恢复 done/fail/abort（第 14 参旧行为原样） |
+| `compact-eff-key` | 8 | ✅ | R280 窄版排序/分层键与渲染键同源回归（纯 Node）：sortCompactUrgent / compactTierRows / compactRowLimit 一律用 groupPhase ?? phase——自身 done + 子在跑排进 run 段、idle + 子在跑进 A 层不掉出、计入 active 预算；A 层排序键与渲染 data-phase 同值且非降序、源码守卫两处 data-phase 都用 eff；动画记忆恢复行不回归（恢复 done 无子会话进 done 段、带在跑子会话进 run 段、恢复 fail 计入 tally.fail）；无 groupPhase 的裸 phase 夹具与改动前完全一致；未读达成行排在所有 run 行之后 |
 | `sparkline` | 10 | ✅ | 时间窗 20 格、空窗可见、固定标度、hover 提示（第 76 轮） |
 | `sparkline-window` | 16 | ✅ | 按 ctx.window 分档的**行为**断言：112k=9px / 423k=12px（第 93 轮） |
 | `gray-dot` | 11 | ✅ | 孩子挂了（status 无条目）时父行圆点必须玫红、落在失败组、能被筛出来（第 94 轮） |
@@ -392,7 +392,7 @@ node tools\test-all.mjs            全量测试（条数以 test/last-run.json �
 | `run-waiting-r264` | 5 | ✅ | R264 在跑但尚无 token/首字时显示「等待首字…」（先生截图：在跑绿点但 — — 0 像坏了）：核实为刚起步会话 projection total/decode/ttft 全 0；修法是在 total=0 且无 speed/ttft/avg 时不再渲染三枚空指标，保留绿色运行点与子智能体数，显示等待首字…，数据一出现立即恢复四枚指标；只有 total 时不误判等待；aria/title 同步；0 新 CSS/0 新请求，底栏 24px 一行，独占端口 9507 |
 | `compact-anim-r265` | 16 | ✅ | R265/R266 窄版 CompactRow 补回状态动效层（先生：「窄版也需要达成动画，以及其他状态的动画」）：与满宽 Row 共用触发条件与 DOM——达成行 data-fresh + bio-clear/bio-ultra/bio-burst；未读 done 行 bio-burst-loop；在跑行 bio-rowbeam；wait pixel-fill 与 fail failflash 既有 CSS 保留；R266 起窄版结算文字只用既有 bio-settle-in 短时显示 2.4 秒后淡出、off 不显示，避免压住长标题；lite 默认档一次性达成仍演出、循环/光束按既有 display:none；off 不渲染不播放；0 新 CSS/0 新 hook，行高/0 溢出不变，独占端口 9517 |
 | `rail-tick-r267` | 7 | ✅ | R267 rail 折叠态不再每 30 秒重渲染隐藏卡片（性能复核：240 会话 rail 30s tick 实测约 147ms 长任务）：rail 只排本地午夜 tick（doneToday/今天圆点跨日），悬停/聚焦预览补一次 tick，非 rail 仍保留 30s tick；0 新 CSS/0 新 hook；R267 专项 7 条（端口 9547） |
-| `anim-restart-persist` | 21 | ✅ | — |
+| `anim-restart-persist` | 21 | ✅ | 达成与中断（失败 / 被中止·被打断）特殊动画记忆的浏览器端到端：跨重启持久保留（关旧 BrowserContext、开全新 context 并注入此前 localStorage 快照，Host reading 记录全归零）、点看后持久消失、同页面不刷新 Host reading 的断流重连（readingReady true→false→true）不误删记忆；独占端口 9681，截图只写 %TEMP% 不写仓库 |
 
 合计 **163 组 / 2559 条断言**，跑于 2026-12-29T11:42:03.222Z。
 <!-- TESTTABLE:END -->

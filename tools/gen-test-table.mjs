@@ -174,6 +174,9 @@ const PURPOSE = {
   'compact-anim-r265': 'R265/R266 窄版 CompactRow 补回状态动效层（先生：「窄版也需要达成动画，以及其他状态的动画」）：与满宽 Row 共用触发条件与 DOM——达成行 data-fresh + bio-clear/bio-ultra/bio-burst；未读 done 行 bio-burst-loop；在跑行 bio-rowbeam；wait pixel-fill 与 fail failflash 既有 CSS 保留；R266 起窄版结算文字只用既有 bio-settle-in 短时显示 2.4 秒后淡出、off 不显示，避免压住长标题；lite 默认档一次性达成仍演出、循环/光束按既有 display:none；off 不渲染不播放；0 新 CSS/0 新 hook，行高/0 溢出不变，独占端口 9517',
   'rail-tick-r267': 'R267 rail 折叠态不再每 30 秒重渲染隐藏卡片（性能复核：240 会话 rail 30s tick 实测约 147ms 长任务）：rail 只排本地午夜 tick（doneToday/今天圆点跨日），悬停/聚焦预览补一次 tick，非 rail 仍保留 30s tick；0 新 CSS/0 新 hook；R267 专项 7 条（端口 9547）',
   'unread-persist-r269': 'R269 持久「待读达成 / 已确认」纯离线回归：localStorage key 与 {v:1} 结构、坏 JSON/坏结构/读写抛错一律当空表不崩、上限 200/400、buildRows 把持久表里的 idle 恢复成 done+unread（isCurrent 不恢复、旧 13 参调用不变）、持久化段无网络请求',
+  'anim-unread-persist': '达成/失败/中止动画未读持久记忆纯离线回归：key 命名与禁用子串守卫、坏 JSON/坏结构/存储抛错全兜底、200 条截断与 7 天 TTL（读/写/恢复三处剔除）、computeAnimUnreadNext 三种 k 与同 turn 不抖、防误标（completionUnread:false 绝不新建）与 dismissedTurn 防 ack 延迟复活、信号 A（readingItems 已读才删）/信号 B（主动切 currentId 且可见才删）、会话消亡与断流重连基线不误删、旧 pending-done 迁移、buildRows 第 15 参恢复 done/fail/abort（第 14 参旧行为原样）',
+  'compact-eff-key': 'R280 窄版排序/分层键与渲染键同源回归（纯 Node）：sortCompactUrgent / compactTierRows / compactRowLimit 一律用 groupPhase ?? phase——自身 done + 子在跑排进 run 段、idle + 子在跑进 A 层不掉出、计入 active 预算；A 层排序键与渲染 data-phase 同值且非降序、源码守卫两处 data-phase 都用 eff；动画记忆恢复行不回归（恢复 done 无子会话进 done 段、带在跑子会话进 run 段、恢复 fail 计入 tally.fail）；无 groupPhase 的裸 phase 夹具与改动前完全一致；未读达成行排在所有 run 行之后',
+  'anim-restart-persist': '达成与中断（失败 / 被中止·被打断）特殊动画记忆的浏览器端到端：跨重启持久保留（关旧 BrowserContext、开全新 context 并注入此前 localStorage 快照，Host reading 记录全归零）、点看后持久消失、同页面不刷新 Host reading 的断流重连（readingReady true→false→true）不误删记忆；独占端口 9681，截图只写 %TEMP% 不写仓库',
 }
 const lines = []
 lines.push('## 测试清单（自动生成）')
