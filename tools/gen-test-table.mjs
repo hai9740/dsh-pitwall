@@ -174,6 +174,8 @@ const PURPOSE = {
   'compact-anim-r265': 'R265/R266 窄版 CompactRow 补回状态动效层（先生：「窄版也需要达成动画，以及其他状态的动画」）：与满宽 Row 共用触发条件与 DOM——达成行 data-fresh + bio-clear/bio-ultra/bio-burst；未读 done 行 bio-burst-loop；在跑行 bio-rowbeam；wait pixel-fill 与 fail failflash 既有 CSS 保留；R266 起窄版结算文字只用既有 bio-settle-in 短时显示 2.4 秒后淡出、off 不显示，避免压住长标题；lite 默认档一次性达成仍演出、循环/光束按既有 display:none；off 不渲染不播放；0 新 CSS/0 新 hook，行高/0 溢出不变，独占端口 9517',
   'rail-tick-r267': 'R267 rail 折叠态不再每 30 秒重渲染隐藏卡片（性能复核：240 会话 rail 30s tick 实测约 147ms 长任务）：rail 只排本地午夜 tick（doneToday/今天圆点跨日），悬停/聚焦预览补一次 tick，非 rail 仍保留 30s tick；0 新 CSS/0 新 hook；R267 专项 7 条（端口 9547）',
 'unread-persist-r269': 'R269 持久「待读达成 / 已确认」纯离线回归：localStorage key 与 {v:1} 结构、坏 JSON/坏结构/读写抛错一律当空表不崩、上限 200/400、buildRows 把持久表里的 idle 恢复成 done+unread（isCurrent 不恢复、旧 13 参调用不变）、持久化段无网络请求',
+'anim-unread-persist': '达成/中断动画未读持久记忆纯离线回归：key 命名与坏数据兜底、200 条截断、7 天 TTL、computeAnimUnreadNext 防误标、已读/切换信号与重启基线不误删、旧 pending-done 迁移、buildRows 恢复 done/fail/abort（22 项）',
+'anim-restart-persist': '达成/中断动画记忆跨重启端到端：关闭旧 BrowserContext、开新上下文注入 localStorage 快照模拟重启后完成/失败/中断动画记忆仍在，点看后持久消失；含同页断流重连场景（21 项，独立端口 9681）',
 'compact-eff-key': 'R280/R281 窄版排序/分层/行数预算/底栏在跑指标候选与渲染同源（eff = groupPhase ?? phase）：R280 三处 + R281 底栏候选与右侧「跑 N」计数同一批行、自身在跑优先于只有子会话在跑、纯子会话精简形态不落 waiting。纯 Node 12 项，不起浏览器',
 'foot-runbar-eff': 'R281 窄版底栏在跑指标与「跑 N」计数同源：自身 idle/done + 子会话在跑的行进入候选（1/N 可切）；这种行只显示子会话总数与其中在跑数，不报速度/首字/token、不落「等待首字…」、不画火花、图例只列子会话一项；自身在跑四枚指标与图例四项不变。浏览器组 6 项，独立端口 22851',
 }
