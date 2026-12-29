@@ -2384,6 +2384,159 @@ const PROVIDER_NAME = { opencode: 'OpenCode', workbuddy: 'WorkBuddy', opendesign
       }
       return map
     }
+    // ── 达成 / 中断动画未读记忆（跨重启、刷新、关窗重开保留；点看过后持久清除）────────
+    // 官方 SessionStatusService 的阅读记录只存于 Host 内存，DSH 重启后 completionUnread /
+    // completionFailed 归零，phaseOf 掉回 idle，动画全部卸载。这里只把「亲眼看到官方当前
+    // completionUnread === true」的会话写入持久表；重启后按 k 恢复对应动画。
+    // k 白名单：done（达成）/ fail（失败）/ abort（被中止或被打断，v 存具体 lastEnd）。
+    const ANIM_UNREAD_KEY = 'dsh-pitwall:anim-unread'
+    const ANIM_UNREAD_MAX = 200
+    const ANIM_UNREAD_TTL_MS = 7 * 24 * 3600 * 1000
+    const EMPTY_ANIM_DONE_SET = new Set()
+    function animKindOk(k) { return k === 'done' || k === 'fail' || k === 'abort' }
+    function animStatusOf(statusMap, id) { if (statusMap === null || statusMap === undefined) return undefined
+      if (typeof statusMap.get === 'function') return statusMap.get(id)
+      return statusMap[id]
+    }
+    function animEntryOf(raw, now) { if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) return null
+      if (!animKindOk(raw.k)) return null
+      const at = raw.at
+      if (typeof at !== 'number' || !isFinite(at)) return null
+      if (typeof now === 'number' && isFinite(now) && now - at > ANIM_UNREAD_TTL_MS) return null
+      const turn = typeof raw.turn === 'number' && isFinite(raw.turn) && raw.turn > 0 ? raw.turn : 0
+      const out = { k: raw.k, at: at, turn: turn }
+      if (raw.k === 'abort' && (raw.v === 'aborted' || raw.v === 'interrupted')) out.v = raw.v
+      return out
+    }
+    function trimAnimUnreadMap(map, now) { const src = map !== null && typeof map === 'object' && !Array.isArray(map) ? map : {}
+      const items = []
+      for (const id of Object.keys(src)) { if (typeof id !== 'string' || id === '') continue
+        const e = animEntryOf(src[id], now)
+        if (e !== null) items.push([id, e])
+      }
+      items.sort((a, b) => (b[1].at - a[1].at) || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
+      const out = {}
+      const n = items.length < ANIM_UNREAD_MAX ? items.length : ANIM_UNREAD_MAX
+      for (let i = 0; i < n; i += 1) out[items[i][0]] = items[i][1]
+      return out
+    }
+    function readAnimUnread() { try { const raw = window.localStorage.getItem(ANIM_UNREAD_KEY)
+        if (typeof raw !== 'string' || raw === '') return {}
+        const obj = JSON.parse(raw)
+        if (obj === null || typeof obj !== 'object' || Array.isArray(obj) || obj.map === null || typeof obj.map !== 'object' || Array.isArray(obj.map)) return {}
+        return trimAnimUnreadMap(obj.map, Date.now())
+      } catch (_) { return {}
+      }
+    }
+    function writeAnimUnread(map) { const out = trimAnimUnreadMap(map, Date.now())
+      try { const keys = Object.keys(out)
+        if (keys.length === 0) { if (window.localStorage.getItem(ANIM_UNREAD_KEY) !== null) window.localStorage.removeItem(ANIM_UNREAD_KEY)
+          return out
+        }
+        const raw = JSON.stringify({ v: 1, map: out })
+        if (window.localStorage.getItem(ANIM_UNREAD_KEY) !== raw) window.localStorage.setItem(ANIM_UNREAD_KEY, raw)
+      } catch (_) {}
+      return out
+    }
+    // 一次性迁移 R269 旧持久待读表（7 天有效期内、同 id 不覆盖新表已有项），返回可直接入 state 的 map。
+    // 旧 PENDING_DONE_KEY 键保留不删，但 Board 不再用旧 pendingDone 驱动恢复显示（第 14 参恒传空集合）。
+    function readInitialAnimUnread() { const cur = readAnimUnread()
+      try { const legacy = readPendingDone()
+        const now = Date.now()
+        const merged = Object.assign({}, cur)
+        let added = false
+        for (const id of Object.keys(legacy)) { const ts = legacy[id]
+          if (typeof ts !== 'number' || !isFinite(ts) || now - ts > ANIM_UNREAD_TTL_MS) continue
+          if (Object.prototype.hasOwnProperty.call(merged, id)) continue
+          merged[id] = { k: 'done', at: ts, turn: 0 }
+          added = true
+        }
+        return added ? writeAnimUnread(merged) : cur
+      } catch (_) { return cur }
+    }
+    function animSameEntry(a, b) { if (a === b) return true
+      return a !== null && b !== null && a !== undefined && b !== undefined
+        && a.k === b.k && a.at === b.at && a.turn === b.turn && (a.v || '') === (b.v || '')
+    }
+    function sameReadingItems(a, b) { if (a === b) return true
+      if (a === null || b === null || a === undefined || b === undefined || typeof a !== 'object' || typeof b !== 'object') return false
+      const ka = Object.keys(a), kb = Object.keys(b)
+      if (ka.length !== kb.length) return false
+      for (let i = 0; i < ka.length; i += 1) { const k = ka[i]
+        if (!Object.prototype.hasOwnProperty.call(b, k)) return false
+        const x = a[k], y = b[k]
+        if (x === y) continue
+        if (x === null || y === null || x === undefined || y === undefined) return false
+        if (x.completedTurn !== y.completedTurn || x.readTurn !== y.readTurn || x.manualUnread !== y.manualUnread || x.failed !== y.failed) return false
+      }
+      return true
+    }
+    // 纯函数：返回新的 map（或内容未变时原引用 prevMap），绝不修改入参 prevMap / ctx.dismissed。
+    // 清理只走：① 官方 reading 已读确认（信号 A）；② 主动切换主视图（信号 B，冷启动首帧 currentChanged=false 不触发）；
+    //          ③ TTL 过期；④ 会话真从 byId 消失；⑤ 同一次连续阅读就绪内亲眼见 completionUnread true→false（prevLive，重启/断流重连会清空 prevLive 故不误删）。
+    function computeAnimUnreadNext(prevMap, ctx) { const prev = prevMap !== null && typeof prevMap === 'object' && !Array.isArray(prevMap) ? prevMap : {}
+      const c = ctx !== null && typeof ctx === 'object' ? ctx : {}
+      if (c.readingReady !== true || c.sessionsReady !== true) return prev
+      const now = typeof c.now === 'number' && isFinite(c.now) ? c.now : Date.now()
+      const byId = c.byId !== null && typeof c.byId === 'object' ? c.byId : {}
+      const ids = Array.isArray(c.ids) ? c.ids : []
+      const statusMap = c.statusMap
+      const stateMap = c.stateMap
+      const readingItems = c.readingItems
+      const hasReading = readingItems !== null && readingItems !== undefined
+      const dismissed = c.dismissed !== null && typeof c.dismissed === 'object' ? c.dismissed : null
+      const prevLive = c.prevLive !== null && typeof c.prevLive === 'object' ? c.prevLive : null
+      const out = {}
+      for (const id of Object.keys(prev)) { const entry = animEntryOf(prev[id], now)
+        if (entry === null) continue
+        let drop = false
+        if (hasReading) { const rr = animStatusOf(readingItems, id)
+          if (rr !== undefined && rr !== null && typeof rr.completedTurn === 'number' && rr.completedTurn > 0
+            && rr.manualUnread !== true && typeof rr.readTurn === 'number' && rr.readTurn >= rr.completedTurn
+            && (entry.turn === 0 || rr.readTurn >= entry.turn)) drop = true
+        }
+        if (!drop && c.currentChanged === true && c.currentId === id && c.isVisible !== false) drop = true
+        if (!drop && !byId[id]) drop = true
+        if (!drop && prevLive !== null && prevLive[id] === true) { const st = animStatusOf(statusMap, id)
+          const busy = st !== undefined && st !== null && (st.running === true || (st.pendingInteraction !== undefined && st.pendingInteraction !== null))
+          if (!busy && (st === undefined || st === null || st.completionUnread !== true)) drop = true
+        }
+        if (!drop) out[id] = prev[id]
+      }
+      // 写入唯一来源：官方当前 completionUnread === true（不因历史 lastEnd、state.failed、updatedAt 补记）。
+      for (let i = 0; i < ids.length; i += 1) { const id = ids[i]
+        if (typeof id !== 'string' || id === '') continue
+        const sum = byId[id]
+        if (sum === undefined || sum === null || sum.origin === 'subagent') continue
+        const st = animStatusOf(statusMap, id)
+        if (st === undefined || st === null || st.completionUnread !== true) continue
+        const rr = hasReading ? animStatusOf(readingItems, id) : undefined
+        const ct = rr !== undefined && rr !== null && typeof rr.completedTurn === 'number' && isFinite(rr.completedTurn) && rr.completedTurn > 0 ? rr.completedTurn : 0
+        // dismissedTurn 锁：刚清除（openRow / markSessions(false) / 信号 A/B）后轮次未推进前不重记，防 ack 延迟复活。
+        if (dismissed !== null && typeof dismissed[id] === 'number' && (ct === 0 || ct <= dismissed[id])) continue
+        const old = animEntryOf(prev[id], now)
+        if (old !== null && old.turn === ct) { out[id] = prev[id]; continue }
+        const sm = stateMap !== null && stateMap !== undefined ? animStatusOf(stateMap, id) : undefined
+        let k = 'done'
+        let v
+        if (st.completionFailed === true || (sm !== undefined && sm !== null && sm.failed === true)) k = 'fail'
+        else { const lastEnd = sm !== undefined && sm !== null && sm.verify !== null && sm.verify !== undefined ? sm.verify.lastEnd : undefined
+          if (lastEnd === 'aborted' || lastEnd === 'interrupted') { k = 'abort'; v = lastEnd }
+        }
+        const entry = { k: k, at: now, turn: ct }
+        if (k === 'abort') entry.v = v === 'interrupted' ? 'interrupted' : 'aborted'
+        out[id] = entry
+      }
+      const trimmed = trimAnimUnreadMap(out, now)
+      const pk = Object.keys(prev), tk = Object.keys(trimmed)
+      if (pk.length === tk.length) { let same = true
+        for (let i = 0; i < tk.length; i += 1) { const id = tk[i]
+          if (!Object.prototype.hasOwnProperty.call(prev, id) || !animSameEntry(prev[id], trimmed[id])) { same = false; break }
+        }
+        if (same) return prev
+      }
+      return trimmed
+    }
     const PHASE_ORDER = { wait: 0, fail: 1, run: 2, done: 3, idle: 4 }
     function phaseRank(r) { if (r === null || r === undefined) return 4
       const p = r.groupPhase !== undefined && r.groupPhase !== null ? r.groupPhase : r.phase
@@ -2418,7 +2571,7 @@ const PROVIDER_NAME = { opencode: 'OpenCode', workbuddy: 'WorkBuddy', opendesign
       }
       return best
     }
-    function buildRows(list, statusMap, showAll, currentId, t, stateMap, filter, demoFail, search, hidden, prevOrder, periodTagIds, workspaceScope, pendingDone) { const dayStart = (() => { const d = new Date()
+    function buildRows(list, statusMap, showAll, currentId, t, stateMap, filter, demoFail, search, hidden, prevOrder, periodTagIds, workspaceScope, pendingDone, animMap) { const dayStart = (() => { const d = new Date()
         d.setHours(0, 0, 0, 0)
         return d.getTime()
       })()
@@ -2497,7 +2650,19 @@ const PROVIDER_NAME = { opencode: 'OpenCode', workbuddy: 'WorkBuddy', opendesign
         const restoredDone = basePhase === 'idle' && !isCurrent
           && pendingDone !== undefined && pendingDone !== null && typeof pendingDone.has === 'function'
           && pendingDone.has(id)
-        if (summary.blank === true && basePhase === 'idle' && !isCurrent) continue
+        // 第 15 参 animMap：本地持久「动画未读记忆」恢复（不看 isCurrent，冷启动自动恢复主视图照常显示）；
+        // run / wait 在跑与等待优先不覆盖；官方实时 completionUnread===true 走原生 phaseOf；记忆本体保留不删。
+        let animRestoredKind = ''
+        let animRestoredV
+        if (animMap !== undefined && animMap !== null) { const rawAnim = typeof animMap.get === 'function' ? animMap.get(id) : animMap[id]
+          if (rawAnim !== undefined && rawAnim !== null && typeof rawAnim === 'object' && animKindOk(rawAnim.k)
+            && typeof rawAnim.at === 'number' && isFinite(rawAnim.at) && now - rawAnim.at <= ANIM_UNREAD_TTL_MS
+            && basePhase !== 'run' && basePhase !== 'wait' && !(status !== undefined && status !== null && status.completionUnread === true)) {
+            animRestoredKind = rawAnim.k
+            if (rawAnim.k === 'abort') animRestoredV = rawAnim.v === 'interrupted' ? 'interrupted' : 'aborted'
+          }
+        }
+        if (summary.blank === true && basePhase === 'idle' && !isCurrent && animRestoredKind === '') continue
         if (!showAll && cwd !== undefined && cwd !== null && !inWorkspaceScope(summary, id, workspaceScope, cwd)) { const ep = effectivePhaseOf(id, basePhase)
           const hot = ep === 'wait' || ep === 'fail' || ep === 'run'
           const tagged = periodTagIds !== undefined && periodTagIds !== null && typeof periodTagIds.has === 'function' && periodTagIds.has(id)
@@ -2538,12 +2703,12 @@ const PROVIDER_NAME = { opencode: 'OpenCode', workbuddy: 'WorkBuddy', opendesign
           && !isCurrent
           && basePhase !== demoPhase
         if (demo) demoAssigned = true
-        let phase = demo ? demoPhase : (restoredDone ? 'done' : basePhase)
+        let phase = demo ? demoPhase : (restoredDone ? 'done' : (animRestoredKind === 'fail' ? 'fail' : (animRestoredKind !== '' ? 'done' : basePhase)))
         let passFilter
         if (filter === undefined || filter === null || filter === 'all') passFilter = true
-        else if (filter === 'today') passFilter = basePhase === 'done' && (typeof summary.updatedAt === 'number' ? summary.updatedAt : 0) >= dayStart
-        else if (filter === 'week') passFilter = basePhase === 'done' && (typeof summary.updatedAt === 'number' ? summary.updatedAt : 0) >= weekStart
-        else if (filter === 'month') passFilter = basePhase === 'done' && (typeof summary.updatedAt === 'number' ? summary.updatedAt : 0) >= monthStart
+        else if (filter === 'today') passFilter = phase === 'done' && (typeof summary.updatedAt === 'number' ? summary.updatedAt : 0) >= dayStart
+        else if (filter === 'week') passFilter = phase === 'done' && (typeof summary.updatedAt === 'number' ? summary.updatedAt : 0) >= weekStart
+        else if (filter === 'month') passFilter = phase === 'done' && (typeof summary.updatedAt === 'number' ? summary.updatedAt : 0) >= monthStart
         else { passFilter = effectivePhaseOf(id, phase) === filter
         }
         if (passFilter) { rows.push({ id, phase, groupPhase: effectivePhaseOf(id, phase), isCurrent, demo: demo ? true : undefined, status, state, at: typeof summary.updatedAt === 'number' ? summary.updatedAt : 0, unread: phase === 'done' ? true : undefined, waitMs: demo
@@ -2591,6 +2756,10 @@ const PROVIDER_NAME = { opencode: 'OpenCode', workbuddy: 'WorkBuddy', opendesign
               return { total: kids.length, running, waiting, done, failed, unknown, groupWaitMs }
             })(), events: state !== null && state !== undefined && Array.isArray(state.events) && state.events.length > 0
               ? state.events : null, })
+          if (animRestoredKind !== '' && !demo) { const pushedRow = rows[rows.length - 1]
+            pushedRow.restoredKind = animRestoredKind
+            if (animRestoredV !== undefined) pushedRow.restoredV = animRestoredV
+          }
         }
       }
       const rankOf = new Map()
@@ -2920,6 +3089,8 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
       const waitedLong = (_effWaitPhase === 'wait' || _effWaitPhase === 'fail') && _waitMsForAge >= 30 * 60000
       const eff = row.groupPhase !== undefined && row.groupPhase !== null ? row.groupPhase : row.phase
       const doneFresh = eff === 'done' && row.waitMs <= 90000 && fx !== 'off'
+      // 本地记忆恢复的未读达成/中止行：挂载时重播一遍既有庆祝层（独立 key、不碰 data-fresh，轮询重渲染不重播）。
+      const reviveFresh = (row.restoredKind === 'done' || row.restoredKind === 'abort') && !doneFresh && fx !== 'off'
       const settleTokens = (() => { if (state === null || state.last === undefined || state.last === null) return 0
         const b = state.last.buckets
         if (b === null || b === undefined) return 0
@@ -3024,6 +3195,7 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
       if (verdict.kind === 'errored') { subParts.push({ text: verdict.code !== '' ? t('vErrored') + ' ' + verdict.code : t('vErrored'), tone: 'bad' })
       } else if (verdict.kind === 'aborted') { subParts.push({ text: t('vAborted'), tone: 'warn' })
       } else if (verdict.kind === 'interrupted') { subParts.push({ text: t('vInterrupted'), tone: 'warn' })
+      } else if (row.restoredKind === 'abort' && eff === 'done') { subParts.push({ text: row.restoredV === 'interrupted' ? t('vInterrupted') : t('vAborted'), tone: 'warn' })
       }
       if (activityLabel !== '') { subParts.push({ text: activityLabel, tone: activity.kind === 'stalled' ? 'warn' : '' })
       }
@@ -3220,10 +3392,10 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
             ? [h('span', { className: 'bio-burst bio-burst-loop', 'aria-hidden': 'true', key: 'sk-burst-loop' }, h('i', { className: 'b-splash' }), h('i', { className: 'b-wave' }), h('i', { className: 'b-wave b-wave-2' }), h('i', { className: 'b-wave b-wave-3' }), h('i', { className: 'b-whale' }, h('svg', { viewBox: '0 0 26 17', width: '26', height: '17', 'aria-hidden': 'true' }, h('path', { className: 'w-body', d: 'M4.6 14.2C4.6 8.4 8.9 4.1 14.6 4.1c4.9 0 8.1 2.6 9.4 6.2.5 1.5-.3 2.6-1.8 2.6-5.1 0-12.4.5-16.2 1.5-.9.2-1.4-.1-1.4-1.2z' }), h('path', { className: 'w-tail', d: 'M5.1 13.2 1.1 9.4l.9 5.5 3.1-1.7z' }), h('path', { className: 'w-fin', d: 'M13.2 13.1c1.2 1.6 3 2.4 4.9 2.3-1.2 1.2-3.2 1.4-4.6.4-.6-.4-.9-1-.9-1.7 0-.4.2-.7.6-1z' }), h('circle', { className: 'w-eye', cx: '19.2', cy: '8.2', r: '1.05' }))))]
             : []), ...(eff === 'run' && beam === true
           ? [h('span', { className: 'bio-rowbeam', 'aria-hidden': 'true', key: 'sk-beam' }, h('i'))]
-          : []), ...(eff === 'done' && doneFresh
-          ? [h('span', { className: 'bio-clear', 'aria-hidden': 'true', key: 'sk-clear' }, h('i')), h('span', { className: 'bio-ultra', 'aria-hidden': 'true', key: 'sk-ultra', 'data-settle-on': showSettle ? '1' : undefined, }, h('i', { className: 'u-flash' }), h('i', { className: 'u-rays' }), h('i', { className: 'u-ring' }), h('i', { className: 'u-ring r2' }), h('i', { className: 'u-bar' }), h('i', { className: 'u-neon' }), h('i', { className: 'u-stamp' }), settleInUltra
+          : []), ...(eff === 'done' && (doneFresh || reviveFresh)
+          ? [h('span', { className: 'bio-clear', 'aria-hidden': 'true', key: doneFresh ? 'sk-clear' : 'sk-revive-clear' }, h('i')), h('span', { className: 'bio-ultra', 'aria-hidden': 'true', key: doneFresh ? 'sk-ultra' : 'sk-revive-ultra', 'data-settle-on': doneFresh && showSettle ? '1' : undefined, }, h('i', { className: 'u-flash' }), h('i', { className: 'u-rays' }), h('i', { className: 'u-ring' }), h('i', { className: 'u-ring r2' }), h('i', { className: 'u-bar' }), h('i', { className: 'u-neon' }), h('i', { className: 'u-stamp' }), settleInUltra
                   ? h('span', { className: 'bio-settle' }, h('b', null, '+' + formatTokens(settleTokens)), h('i', null, t('tokens')), settleShare > 0 ? h('span', { className: 'bio-settle-s' }, '· ' + settleShare + '%') : null)
-                  : null), h('span', { className: 'bio-burst', 'aria-hidden': 'true', key: 'sk-burst' }, h('i', { className: 'b-splash' }), h('i', { className: 'b-wave' }), h('i', { className: 'b-wave b-wave-2' }), h('i', { className: 'b-wave b-wave-3' }), h('i', { className: 'b-whale' }, h('svg', { viewBox: '0 0 26 17', width: '26', height: '17', 'aria-hidden': 'true' },  h('path', { className: 'w-body', d: 'M4.6 14.2C4.6 8.4 8.9 4.1 14.6 4.1c4.9 0 8.1 2.6 9.4 6.2.5 1.5-.3 2.6-1.8 2.6-5.1 0-12.4.5-16.2 1.5-.9.2-1.4-.1-1.4-1.2z' }),  h('path', { className: 'w-tail', d: 'M5.1 13.2 1.1 9.4l.9 5.5 3.1-1.7z' }),  h('path', { className: 'w-fin', d: 'M13.2 13.1c1.2 1.6 3 2.4 4.9 2.3-1.2 1.2-3.2 1.4-4.6.4-.6-.4-.9-1-.9-1.7 0-.4.2-.7.6-1z' }),  h('circle', { className: 'w-eye', cx: '19.2', cy: '8.2', r: '1.05' }))), h('i', { className: 'b-star' })), ]
+                  : null), h('span', { className: 'bio-burst', 'aria-hidden': 'true', key: doneFresh ? 'sk-burst' : 'sk-revive-burst' }, h('i', { className: 'b-splash' }), h('i', { className: 'b-wave' }), h('i', { className: 'b-wave b-wave-2' }), h('i', { className: 'b-wave b-wave-3' }), h('i', { className: 'b-whale' }, h('svg', { viewBox: '0 0 26 17', width: '26', height: '17', 'aria-hidden': 'true' },  h('path', { className: 'w-body', d: 'M4.6 14.2C4.6 8.4 8.9 4.1 14.6 4.1c4.9 0 8.1 2.6 9.4 6.2.5 1.5-.3 2.6-1.8 2.6-5.1 0-12.4.5-16.2 1.5-.9.2-1.4-.1-1.4-1.2z' }),  h('path', { className: 'w-tail', d: 'M5.1 13.2 1.1 9.4l.9 5.5 3.1-1.7z' }),  h('path', { className: 'w-fin', d: 'M13.2 13.1c1.2 1.6 3 2.4 4.9 2.3-1.2 1.2-3.2 1.4-4.6.4-.6-.4-.9-1-.9-1.7 0-.4.2-.7.6-1z' }),  h('circle', { className: 'w-eye', cx: '19.2', cy: '8.2', r: '1.05' }))), h('i', { className: 'b-star' })), ]
           : []), settleFresh && fx !== 'full'
           ? h('span', { className: 'bio-settle bio-settle-lite' }, h('b', null, '+' + formatTokens(settleTokens)), h('i', null, t('tokens')), settleShare > 0 ? h('span', { className: 'bio-settle-s' }, '· ' + settleShare + '%') : null)
           : null, h('span', { className: PREFIX + '-sbar', 'aria-hidden': 'true' }), h('span', { className: PREFIX + '-dot', 'data-run': eff === 'run' ? '1' : undefined, 'data-ping': eff === 'wait' ? '1' : undefined, 'data-fail': eff === 'fail' ? '1' : undefined, 'data-done': eff === 'done' ? '1' : undefined, 'data-fresh': eff === 'done' && doneFresh ? '1' : undefined, }, h(StatusIcon, { eff: eff, uid: row.id, iconStyle: iconStyle })), h(ProviderIcon, { provider: prov }), h(RowTl, { key: 'sk-tlrow', tl: rowTlOf(row.state) }), h('span', { className: PREFIX + '-txt' }, h('span', { className: PREFIX + '-ttlrow' }, remindKind !== '' ? h('span', { className: PREFIX + '-remind', 'aria-hidden': 'true', title: remindTitle, key: 'sk-remind' }, remindShort) : null, h('span', { className: PREFIX + '-ttl' }, highlightTitle(row.title, row.hlKey, PREFIX)), row.periodTag !== null && row.periodTag !== undefined
@@ -3311,6 +3483,7 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
       const remindTitle = remindKind === 'done' ? t('remindDone') : remindKind === 'wait' ? t('remindWait') : remindKind === 'fail' ? t('remindFail') : ''
       const remindShort = remindKind === 'done' ? t('remindBadgeDone') : remindKind === 'wait' || remindKind === 'fail' ? t('remindBadgeNeed') : ''
       const compactDoneFresh = eff === 'done' && row.waitMs <= 90000 && fx !== 'off'
+      const compactReviveFresh = (row.restoredKind === 'done' || row.restoredKind === 'abort') && !compactDoneFresh && fx !== 'off'
       const compactSettleTokens = (() => { if (state === null || state.last === undefined || state.last === null) return 0
         const b = state.last.buckets
         if (b === null || b === undefined) return 0
@@ -3341,6 +3514,8 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
           ? (rowVerdict.code !== '' ? t('vErrored') + ' ' + rowVerdict.code : t('vErrored'))
           : rowVerdict.kind === 'aborted' ? t('vAborted')
             : rowVerdict.kind === 'interrupted' ? t('vInterrupted') : ''
+      const restoredAbortText = row.restoredKind === 'abort' && eff === 'done' && verdictText === ''
+        ? (row.restoredV === 'interrupted' ? t('vInterrupted') : t('vAborted')) : ''
       const todo = state !== null && state.todos !== null && state.todos !== undefined
         && typeof state.todos.current === 'string' ? state.todos.current : ''
       const baseTagRaw = eff === 'wait'
@@ -3409,8 +3584,8 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
           return joinBudget(parts, 30)
         }
         if (eff === 'run') return joinBudget([activityLabel, todo], 30)
-        // done（未读）：不撑高，留空；未读靠静态 bio-unread 星点表达
-        return ''
+        // done（未读）一般留空；本地记忆恢复的 abort 且超 2h 无 verify 时副行补「被中止 / 被打断」
+        return restoredAbortText
       })()
       const subTitle = (fullDetail !== '' ? fullDetail : reason)
         + (verdictText !== '' ? '\n' + verdictText : '')
@@ -3471,8 +3646,8 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
             ? [h('span', { className: 'bio-burst bio-burst-loop', 'aria-hidden': 'true', key: 'sk-burst-loop' }, h('i', { className: 'b-splash' }), h('i', { className: 'b-wave' }), h('i', { className: 'b-wave b-wave-2' }), h('i', { className: 'b-wave b-wave-3' }), h('i', { className: 'b-whale' }, h('svg', { viewBox: '0 0 26 17', width: '26', height: '17', 'aria-hidden': 'true' }, h('path', { className: 'w-body', d: 'M4.6 14.2C4.6 8.4 8.9 4.1 14.6 4.1c4.9 0 8.1 2.6 9.4 6.2.5 1.5-.3 2.6-1.8 2.6-5.1 0-12.4.5-16.2 1.5-.9.2-1.4-.1-1.4-1.2z' }), h('path', { className: 'w-tail', d: 'M5.1 13.2 1.1 9.4l.9 5.5 3.1-1.7z' }), h('path', { className: 'w-fin', d: 'M13.2 13.1c1.2 1.6 3 2.4 4.9 2.3-1.2 1.2-3.2 1.4-4.6.4-.6-.4-.9-1-.9-1.7 0-.4.2-.7.6-1z' }), h('circle', { className: 'w-eye', cx: '19.2', cy: '8.2', r: '1.05' }))))]
             : []), ...(eff === 'run' && beam === true
           ? [h('span', { className: 'bio-rowbeam', 'aria-hidden': 'true', key: 'sk-beam' }, h('i'))]
-          : []), ...(eff === 'done' && compactDoneFresh
-          ? [h('span', { className: 'bio-clear', 'aria-hidden': 'true', key: 'sk-clear' }, h('i')), h('span', { className: 'bio-ultra', 'aria-hidden': 'true', key: 'sk-ultra' }, h('i', { className: 'u-flash' }), h('i', { className: 'u-rays' }), h('i', { className: 'u-ring' }), h('i', { className: 'u-ring r2' }), h('i', { className: 'u-bar' }), h('i', { className: 'u-neon' }), h('i', { className: 'u-stamp' })), h('span', { className: 'bio-burst', 'aria-hidden': 'true', key: 'sk-burst' }, h('i', { className: 'b-splash' }), h('i', { className: 'b-wave' }), h('i', { className: 'b-wave b-wave-2' }), h('i', { className: 'b-wave b-wave-3' }), h('i', { className: 'b-whale' }, h('svg', { viewBox: '0 0 26 17', width: '26', height: '17', 'aria-hidden': 'true' }, h('path', { className: 'w-body', d: 'M4.6 14.2C4.6 8.4 8.9 4.1 14.6 4.1c4.9 0 8.1 2.6 9.4 6.2.5 1.5-.3 2.6-1.8 2.6-5.1 0-12.4.5-16.2 1.5-.9.2-1.4-.1-1.4-1.2z' }), h('path', { className: 'w-tail', d: 'M5.1 13.2 1.1 9.4l.9 5.5 3.1-1.7z' }), h('path', { className: 'w-fin', d: 'M13.2 13.1c1.2 1.6 3 2.4 4.9 2.3-1.2 1.2-3.2 1.4-4.6.4-.6-.4-.9-1-.9-1.7 0-.4.2-.7.6-1z' }), h('circle', { className: 'w-eye', cx: '19.2', cy: '8.2', r: '1.05' }))), h('i', { className: 'b-star' })), ]
+          : []), ...(eff === 'done' && (compactDoneFresh || compactReviveFresh)
+          ? [h('span', { className: 'bio-clear', 'aria-hidden': 'true', key: compactDoneFresh ? 'sk-clear' : 'sk-revive-clear' }, h('i')), h('span', { className: 'bio-ultra', 'aria-hidden': 'true', key: compactDoneFresh ? 'sk-ultra' : 'sk-revive-ultra' }, h('i', { className: 'u-flash' }), h('i', { className: 'u-rays' }), h('i', { className: 'u-ring' }), h('i', { className: 'u-ring r2' }), h('i', { className: 'u-bar' }), h('i', { className: 'u-neon' }), h('i', { className: 'u-stamp' })), h('span', { className: 'bio-burst', 'aria-hidden': 'true', key: compactDoneFresh ? 'sk-burst' : 'sk-revive-burst' }, h('i', { className: 'b-splash' }), h('i', { className: 'b-wave' }), h('i', { className: 'b-wave b-wave-2' }), h('i', { className: 'b-wave b-wave-3' }), h('i', { className: 'b-whale' }, h('svg', { viewBox: '0 0 26 17', width: '26', height: '17', 'aria-hidden': 'true' }, h('path', { className: 'w-body', d: 'M4.6 14.2C4.6 8.4 8.9 4.1 14.6 4.1c4.9 0 8.1 2.6 9.4 6.2.5 1.5-.3 2.6-1.8 2.6-5.1 0-12.4.5-16.2 1.5-.9.2-1.4-.1-1.4-1.2z' }), h('path', { className: 'w-tail', d: 'M5.1 13.2 1.1 9.4l.9 5.5 3.1-1.7z' }), h('path', { className: 'w-fin', d: 'M13.2 13.1c1.2 1.6 3 2.4 4.9 2.3-1.2 1.2-3.2 1.4-4.6.4-.6-.4-.9-1-.9-1.7 0-.4.2-.7.6-1z' }), h('circle', { className: 'w-eye', cx: '19.2', cy: '8.2', r: '1.05' }))), h('i', { className: 'b-star' })), ]
           : []), compactShowSettle
           ? h('span', { className: 'bio-settle bio-settle-lite', 'aria-hidden': 'true', key: 'sk-settle', style: { animation: 'bio-settle-in 2.4s var(--bio-ease-out) 1 forwards' } }, h('b', null, '+' + formatTokens(compactSettleTokens)), h('i', null, t('tokens')), compactSettleShare > 0 ? h('span', { className: 'bio-settle-s' }, '· ' + compactSettleShare + '%') : null)
           : null, h('span', { className: PREFIX + '-sbar', 'aria-hidden': 'true' }), h('span', { className: PREFIX + '-dot', 'data-run': eff === 'run' ? '1' : undefined, 'data-ping': eff === 'wait' ? '1' : undefined, 'data-fail': eff === 'fail' ? '1' : undefined, 'data-done': eff === 'done' ? '1' : undefined, 'data-fresh': compactDoneFresh ? '1' : undefined, }, h(StatusIcon, { eff: eff, uid: row.id, iconStyle: iconStyle })), h(ProviderIcon, { provider: prov, rail: false }), h(RowTl, { key: 'sk-tlrow', tl: rowTlOf(row.state) }), h('span', { className: PREFIX + '-txt' }, h('span', { className: PREFIX + '-ttlrow' }, remindKind !== '' ? h('span', { className: PREFIX + '-remind', 'aria-hidden': 'true', title: remindTitle, key: 'sk-remind' }, remindShort) : null, h('span', { className: PREFIX + '-ttl' }, highlightTitle(row.title, row.hlKey, PREFIX)), isB && row.time !== ''
@@ -3574,6 +3749,36 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
       const [pendingDone, setPendingDone] = React.useState(readPendingDone)
       const pendingDoneRef = React.useRef(pendingDone)
       pendingDoneRef.current = pendingDone
+      // 动画未读持久记忆：初始载入时一次性合并旧 pending-done 的 7 天内条目（迁移函数幂等，仅在此初始化调用）。
+      // 旧 pendingDone 保留给 R269 自身状态兼容，但 buildRows 的第 14 参恒传空集合，恢复只走第 15 参 animUnread。
+      const [animUnread, setAnimUnread] = React.useState(readInitialAnimUnread)
+      const animUnreadRef = React.useRef(animUnread)
+      animUnreadRef.current = animUnread
+      const dismissedTurnRef = React.useRef({})
+      const prevAnimLiveRef = React.useRef({})
+      const prevAnimCurrentRef = React.useRef({ seen: false, id: undefined })
+      const [readingItems, setReadingItems] = React.useState(null)
+      const readingItemsRef = React.useRef(null)
+      readingItemsRef.current = readingItems
+      const clearAnimUnread = React.useCallback((ids) => { if (!Array.isArray(ids) || ids.length === 0) return
+        const old = animUnreadRef.current !== null && typeof animUnreadRef.current === 'object' ? animUnreadRef.current : {}
+        const next = Object.assign({}, old)
+        let changed = false
+        for (let i = 0; i < ids.length; i += 1) { const id = ids[i]
+          if (typeof id !== 'string' || id === '') continue
+          const ri = readingItemsRef.current !== null && readingItemsRef.current !== undefined
+            ? (typeof readingItemsRef.current.get === 'function' ? readingItemsRef.current.get(id) : readingItemsRef.current[id]) : null
+          const ct = ri !== undefined && ri !== null && typeof ri.completedTurn === 'number' && ri.completedTurn > 0 ? ri.completedTurn : 0
+          const cur = Object.prototype.hasOwnProperty.call(next, id) ? next[id] : null
+          const et = cur !== null && typeof cur === 'object' && typeof cur.turn === 'number' && cur.turn > ct ? cur.turn : ct
+          if (!(dismissedTurnRef.current[id] >= et)) dismissedTurnRef.current[id] = et
+          if (cur !== null) { delete next[id]; changed = true }
+        }
+        if (changed) { const saved = writeAnimUnread(next)
+          animUnreadRef.current = saved
+          setAnimUnread(saved)
+        }
+      }, [])
       const prevAlertLiveRef = React.useRef(null)
       const sawSessionsRef = React.useRef(false)
       const listIsLoaded = list !== null && list !== undefined && Array.isArray(list.ids)
@@ -3643,15 +3848,39 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
           return typeof off === 'function' ? off : undefined
         } catch (_) { return undefined }
       }, [sessionStatusService])
+      // 订阅官方 reading store（sessionStatus.reading.state：getSnapshot() -> { items, ready }，subscribe(fn)）。
+      // 老桩 / 旧宿主没有 reading.state 时安全降级 readingItems = null（走信号 B、prevLive、openRow/markSessions）。
+      React.useEffect(() => { const svc = sessionStatusService
+        const store = svc !== null && svc !== undefined && svc.reading !== null && svc.reading !== undefined ? svc.reading.state : null
+        if (store === null || store === undefined || typeof store.getSnapshot !== 'function') {
+          readingItemsRef.current = null
+          setReadingItems(null)
+          return undefined
+        }
+        const pull = () => { let next = null
+          try { const snap = store.getSnapshot()
+            next = snap !== null && typeof snap === 'object' && snap.items !== undefined && snap.items !== null && typeof snap.items === 'object' ? snap.items : null
+          } catch (_) { next = null }
+          readingItemsRef.current = next
+          setReadingItems((old) => sameReadingItems(old, next) ? old : next)
+        }
+        pull()
+        if (typeof store.subscribe !== 'function') return undefined
+        try { const off = store.subscribe(pull)
+          return typeof off === 'function' ? off : undefined
+        } catch (_) { return undefined }
+      }, [sessionStatusService, readingReady])
       const markSessions = React.useCallback((ids, unread) => { if (!Array.isArray(ids) || ids.length === 0) return Promise.resolve(false)
         const svc = sessionStatusService
         if (svc === null || svc === undefined || typeof svc.mark !== 'function') return Promise.resolve(false)
         if (readReadingReady(svc) === false) return Promise.resolve(false)
-        // R269：一键已完成 / 右键「标为已读」成功（unread=false）→ 同步清掉这些会话的持久待读标记。
-        try { return Promise.all(ids.map((id) => svc.mark(id, unread))).then(() => { if (unread === false) clearPendingDone(ids)
+        // R269：一键已完成 / 右键「标为已读」成功（unread=false）→ 同步清掉这些会话的持久待读标记与动画记忆；
+        // 手动「标为未读」（unread=true）成功 → 解除 dismissedTurn 锁，允许官方后续正常重新记录。
+        try { return Promise.all(ids.map((id) => svc.mark(id, unread))).then(() => { if (unread === false) { clearPendingDone(ids); clearAnimUnread(ids) }
+            if (unread === true) { for (let i = 0; i < ids.length; i += 1) delete dismissedTurnRef.current[ids[i]] }
             return true
           }, () => false) } catch (_) { return Promise.resolve(false) }
-      }, [sessionStatusService, clearPendingDone])
+      }, [sessionStatusService, clearPendingDone, clearAnimUnread])
       const [widthPref, setWidthPref] = React.useState(readWidthPref)
       const [dragW, setDragW] = React.useState(readDragW)
       const [dragH, setDragH] = React.useState(readDragH)
@@ -4116,9 +4345,8 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
       // 跨 2s 桶立即重渲染；午夜是 2000ms 整数倍，跨午夜必跨桶。相等函数引用保持稳定。
       // R230：窄版隐藏了筛选 chip（.filters display:none），不能让满宽留下的 fail/done/today 等隐藏 filter 暗中截断四类聚焦集合；
       // 窄版 buildRows 固定按 'all' 取（scope showAll 与 search 仍照常生效），满宽照旧传 filter。
-      // R269：持久待读表也喂给 buildRows——重启后 DSH 报 idle 的未读达成行由它恢复成 done+unread。
-      const pendingDoneIds = new Set(Object.keys(pendingDone))
-      const allRows = buildRows(list, statusMap, showAll, currentId, t, stateMap, mode === 'compact' ? 'all' : filter, demoFail, search, skipIds, orderIds.current, periodTagIds, workspaceScope, pendingDoneIds)
+      // 持久恢复统一走第 15 参 animUnread（done/fail/abort 全覆盖）；第 14 参旧 pendingDone 恒传空集合防双表冲突。
+      const allRows = buildRows(list, statusMap, showAll, currentId, t, stateMap, mode === 'compact' ? 'all' : filter, demoFail, search, skipIds, orderIds.current, periodTagIds, workspaceScope, EMPTY_ANIM_DONE_SET, animUnread)
       for (let pi = 0; pi < allRows.length; pi += 1) { const tg = periodTags[allRows[pi].id]
         if (tg !== undefined && tg !== null && tg.key !== 'none') allRows[pi].periodTag = tg
       }
@@ -4278,6 +4506,47 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
         prevAlertLiveRef.current = new Map(livePhaseById)
         if (changed) { writePendingDone(next); setPendingDone(next) }
       }, [alertAckKey, currentId, alertAcks, readingReady, sessionsReady])
+      // 动画未读持久记忆的记录与清理（纯 localStorage，不碰网络）：
+      // - 未就绪（readingReady!==true 或 sessionsReady!==true）：不动表、清空 prevAnimLiveRef 观测基线、只同步 currentId ref；
+      // - 就绪：先用上一次 prevAnimLiveRef.current 计算，算完再更新为本次 completionUnread===true 集合（顺序不能反）。
+      React.useEffect(() => {
+        const prevCur = prevAnimCurrentRef.current
+        const currentChanged = prevCur !== null && prevCur.seen === true && prevCur.id !== currentId
+        prevAnimCurrentRef.current = { seen: true, id: currentId }
+        const listIds = list !== null && list !== undefined && Array.isArray(list.ids) ? list.ids : []
+        const listById = list !== null && list !== undefined && list.byId ? list.byId : {}
+        if (readingReady !== true || sessionsReady !== true) { prevAnimLiveRef.current = {}
+          return
+        }
+        const prevLive = prevAnimLiveRef.current
+        const nextLive = {}
+        for (let i = 0; i < listIds.length; i += 1) { const id = listIds[i]
+          const st = statusOf(statusMap, id)
+          if (st !== undefined && st !== null && st.completionUnread === true) nextLive[id] = true
+        }
+        const prev = animUnreadRef.current
+        const next = computeAnimUnreadNext(prev, {
+          now: Date.now(), readingReady: readingReady, sessionsReady: sessionsReady,
+          ids: listIds, byId: listById, statusMap: statusMap, stateMap: stateMap,
+          readingItems: readingItems, currentId: currentId, currentChanged: currentChanged,
+          isVisible: typeof document === 'undefined' || document.visibilityState !== 'hidden',
+          dismissed: dismissedTurnRef.current, prevLive: prevLive,
+        })
+        prevAnimLiveRef.current = nextLive
+        if (next !== prev) {
+          for (const id of Object.keys(prev)) { if (Object.prototype.hasOwnProperty.call(next, id)) continue
+            const e = prev[id]
+            let turn = e !== null && typeof e === 'object' && typeof e.turn === 'number' && e.turn > 0 ? e.turn : 0
+            if (readingItems !== null && readingItems !== undefined) { const rr = typeof readingItems.get === 'function' ? readingItems.get(id) : readingItems[id]
+              if (rr !== undefined && rr !== null && typeof rr.completedTurn === 'number' && rr.completedTurn > turn) turn = rr.completedTurn
+            }
+            if (!(dismissedTurnRef.current[id] >= turn)) dismissedTurnRef.current[id] = turn
+          }
+          const saved = writeAnimUnread(next)
+          animUnreadRef.current = saved
+          setAnimUnread(saved)
+        }
+      }, [list, statusMap, stateMap, readingItems, currentId, readingReady, sessionsReady])
       const alertLabelText = alertInfo.kind === '' ? '' : t(alertInfo.kind === 'done' ? 'remindDone' : alertInfo.kind === 'wait' ? 'remindWait' : 'remindFail') + ' ' + String(alertInfo.count)
       // R270 返工：不再渲染整卡环（.cardalert）——只保留克制的小计数徽标（16px 高、无光晕/无动画）；
       // 提醒力量全部落在目标行的 .rowalert + 放大 .remind 上；rail 不做整卡提醒。
@@ -4980,6 +5249,10 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
           else if (e.key === PERIOD_KEY) setPeriodTags(readPeriodTags())
           else if (e.key === PENDING_DONE_KEY) setPendingDone(readPendingDone())
           else if (e.key === ALERT_ACK_KEY) setAlertAcks(new Set(readAlertAcks()))
+          else if (e.key === ANIM_UNREAD_KEY) { const nextAnim = readAnimUnread()
+            animUnreadRef.current = nextAnim
+            setAnimUnread(nextAnim)
+          }
         }
         window.addEventListener('storage', onStorage)
         return () => window.removeEventListener('storage', onStorage)
@@ -5389,6 +5662,7 @@ if (item.row.phase === 'wait' && avatarCount < 3) { avatarIds.add(item.row.id)
         // 返回 false 时保留提醒，避免打不开会话却先把提醒清掉。
         // R269：成功点开这一行 = 读过了 → 从持久「待读达成」表里移除（跨刷新不再提醒）。
         clearPendingDone([id])
+        clearAnimUnread([id])
         const alertSig = alertAckRef.current !== null && alertAckRef.current !== undefined ? alertAckRef.current.get(id) : undefined
         const openCtx = openerCtxRef.current
         const liveKind = openCtx.live !== null && openCtx.live !== undefined ? openCtx.live.get(id) : undefined
@@ -5399,7 +5673,7 @@ if (item.row.phase === 'wait' && avatarCount < 3) { avatarIds.add(item.row.id)
           next.add(alertSig)
           return next
         })
-      }, [openSession, showFlash, t, clearPendingDone])
+      }, [openSession, showFlash, t, clearPendingDone, clearAnimUnread])
       const RESIST = 0.25
       const MAGNET = 6
       const flush = () => { rafRef.current = 0
@@ -5665,9 +5939,9 @@ if (item.row.phase === 'wait' && avatarCount < 3) { avatarIds.add(item.row.id)
       }
       const exportCsv = (scope) => { closeMenu()
         const rowsForExport = scope === 'week' || scope === 'month'
-          ? buildRows(list, statusMap, true, currentId, t, stateMap, scope, '', '', skipIds, orderIds.current, workspaceScope, pendingDoneIds)
+          ? buildRows(list, statusMap, true, currentId, t, stateMap, scope, '', '', skipIds, orderIds.current, workspaceScope, EMPTY_ANIM_DONE_SET, animUnread)
           : scope === 'all'
-          ? buildRows(list, statusMap, showAll, currentId, t, stateMap, 'all', '', '', skipIds, orderIds.current, workspaceScope, pendingDoneIds)
+          ? buildRows(list, statusMap, showAll, currentId, t, stateMap, 'all', '', '', skipIds, orderIds.current, workspaceScope, EMPTY_ANIM_DONE_SET, animUnread)
           : rows
         const labels = { state: t('csvState'), title: t('csvTitle'), wait: t('csvWait'), tokens: t('csvTokens'), cwd: t('csvCwd'), id: t('csvId'), waitState: t('csvStateWait'), failState: t('csvStateFail'), runState: t('csvStateRun'), doneState: t('csvStateDone'), idleState: t('csvStateIdle'), }
         const csv = rowsToCsv(rowsForExport, labels)
@@ -6385,7 +6659,10 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
       const trashBlocked = menuRow !== undefined && (menuRow.isCurrent === true || menuRow.phase === 'run')
       // R234：菜单文案对当前行状态诚实（未读 → 标为已读，已读 → 标为未读）；不乐观更新，等宿主 useSessionStatus 快照刷新。
       const menuRowStatus = menu !== null && menu.kind === 'row' ? statusOf(statusMap, menu.rowId) : undefined
-      const menuRowUnread = menuRowStatus !== undefined && menuRowStatus !== null && menuRowStatus.completionUnread === true
+      const menuAnimEntry = menu !== null && menu.kind === 'row' && animUnread !== null && animUnread !== undefined ? animUnread[menu.rowId] : undefined
+      const menuAnimHas = menuAnimEntry !== undefined && menuAnimEntry !== null && animKindOk(menuAnimEntry.k)
+        && typeof menuAnimEntry.at === 'number' && isFinite(menuAnimEntry.at) && Date.now() - menuAnimEntry.at <= ANIM_UNREAD_TTL_MS
+      const menuRowUnread = (menuRowStatus !== undefined && menuRowStatus !== null && menuRowStatus.completionUnread === true) || menuAnimHas
       const rowMenuNode = menu === null || menu.kind !== 'row' ? null : h('div', { className: PREFIX + '-menu', ref: menuRef, 'data-skin': skin === 'none' ? undefined : skin, 'data-hour': hourKind() || undefined, style: { left: menu.x, top: menu.y }, role: 'menu', tabIndex: -1, 'aria-label': t('menuLabel'), onKeyDown: onMenuKeyDown, }, h('button', { type: 'button', role: 'menuitem', onClick: () => { closeMenu()
             openRow(menu.rowId)
           }, }, t('menuOpen')), mode === 'compact' && menu.rowCanStop === true
@@ -6624,7 +6901,7 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
         return fallback[key] !== undefined ? fallback[key] : key
       }
     }
-    return { inject: ['slots', 'locale', 'sessions', 'uiSession', 'uiSession:sessionStatus'], __test: { shouldCompactRow, computeSidebarRight, cardWidthOf, PHASE_ORDER, makeLocalizer, DICT, waitLabel, firstTokenLabel, shouldRetryPrimary, ROUTE_RETRY_MS, buildRows, modeOf, COMPACT_W, COMPACT_ROWS, compactRowLimit, groupRows, activityOf, verdictOf, ctxRatio, readHidden, writeHidden, copyText, csvEscape, HIDDEN_KEY, Row, writeRouteUrl, postJson, getJson, sameIdSet, sameStateMap, ACTIVE_ARCHIVED, ARCHIVE_AVAILABLE, runSpeedLevel, speedRateOf, readStatePayload, SPEED_BOUNDS, SPEED_MULT, tokenTip, makeLocalizer, READING_RESERVE, migrateScopeDefaultV2, SCOPE_KEY, SCOPE_DEFAULT_V2_KEY, compactTierRows, sortCompactUrgent, readReadingReady, isCornerKey, normCorner, cornerSideOf, cornerPosOf, readDock, writeDock, normWorkspacePath, pathInsideWorkspace, sameWorkspaces, sameBoardList, sameBoardListStrict, sameBoardListNarrow, workspaceScopeOf, workspaceNameOf, workspaceColorOf, workspaceColorMapOf, shortWorkspaceLabel, inWorkspaceScope, cornerRightLine, rightPanelLeftOf, PENDING_DONE_KEY, ALERT_ACK_KEY, PENDING_DONE_MAX, ALERT_ACK_MAX, readPendingDone, writePendingDone, readAlertAcks, writeAlertAcks, readIconStyle, writeIconStyle, ICON_STYLE_KEY, ICON_STYLE_LIST, iconRunCycleMs, iconRunBoost, ICON_LOOP_LIMIT, ICON_RUN_STOPS, ICON_RUN_DEFAULT_MS },
+    return { inject: ['slots', 'locale', 'sessions', 'uiSession', 'uiSession:sessionStatus'], __test: { shouldCompactRow, computeSidebarRight, cardWidthOf, PHASE_ORDER, makeLocalizer, DICT, waitLabel, firstTokenLabel, shouldRetryPrimary, ROUTE_RETRY_MS, buildRows, modeOf, COMPACT_W, COMPACT_ROWS, compactRowLimit, groupRows, activityOf, verdictOf, ctxRatio, readHidden, writeHidden, copyText, csvEscape, HIDDEN_KEY, Row, writeRouteUrl, postJson, getJson, sameIdSet, sameStateMap, ACTIVE_ARCHIVED, ARCHIVE_AVAILABLE, runSpeedLevel, speedRateOf, readStatePayload, SPEED_BOUNDS, SPEED_MULT, tokenTip, makeLocalizer, READING_RESERVE, migrateScopeDefaultV2, SCOPE_KEY, SCOPE_DEFAULT_V2_KEY, compactTierRows, sortCompactUrgent, readReadingReady, isCornerKey, normCorner, cornerSideOf, cornerPosOf, readDock, writeDock, normWorkspacePath, pathInsideWorkspace, sameWorkspaces, sameBoardList, sameBoardListStrict, sameBoardListNarrow, workspaceScopeOf, workspaceNameOf, workspaceColorOf, workspaceColorMapOf, shortWorkspaceLabel, inWorkspaceScope, cornerRightLine, rightPanelLeftOf, PENDING_DONE_KEY, ALERT_ACK_KEY, PENDING_DONE_MAX, ALERT_ACK_MAX, readPendingDone, writePendingDone, readAlertAcks, writeAlertAcks, readIconStyle, writeIconStyle, ICON_STYLE_KEY, ICON_STYLE_LIST, iconRunCycleMs, iconRunBoost, ICON_LOOP_LIMIT, ICON_RUN_STOPS, ICON_RUN_DEFAULT_MS, ANIM_UNREAD_KEY, ANIM_UNREAD_MAX, ANIM_UNREAD_TTL_MS, readAnimUnread, writeAnimUnread, computeAnimUnreadNext, readInitialAnimUnread, trimAnimUnreadMap },
       apply(ctx) { let fallback = zh
         try { if (typeof navigator !== 'undefined' && typeof navigator.language === 'string'
             && !/^zh/i.test(navigator.language)) fallback = en
