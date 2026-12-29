@@ -276,6 +276,67 @@ check('同 turn 刷新 at 不变且内容未变返回原引用；同 turn verify
   eq(prev.A.at, NOW - 5000, '不修改入参 prev 内条目')
 })
 
+check('同 turn 只允许 done→abort/fail 升级（verify 晚到 / completionFailed 晚到），保留 at/turn；abort↔fail 不抖、绝不降级回 done', () => {
+  const prevDone = { B: { k: 'done', at: NOW - 5000, turn: 2 } }
+  const ctxAbort = baseCtx({
+    now: NOW,
+    ids: ['B'], byId: { B: { id: 'B', origin: 'user' } },
+    statusMap: { B: { completionUnread: true } },
+    stateMap: new Map([['B', { failed: false, verify: { lastEnd: 'aborted' } }]]),
+    readingItems: { B: { completedTurn: 2, readTurn: 0 } },
+  })
+  const upAbort = T.computeAnimUnreadNext(prevDone, ctxAbort)
+  eq(upAbort.B, { k: 'abort', at: NOW - 5000, turn: 2, v: 'aborted' }, 'done→abort 升级并补 v，at/turn 保持原值')
+  const ctxFail = baseCtx({
+    now: NOW, ids: ['B'], byId: { B: { id: 'B', origin: 'user' } },
+    statusMap: { B: { completionUnread: true, completionFailed: true } },
+    readingItems: { B: { completedTurn: 2, readTurn: 0 } },
+  })
+  const upFail = T.computeAnimUnreadNext(prevDone, ctxFail)
+  eq(upFail.B, { k: 'fail', at: NOW - 5000, turn: 2 }, 'done→fail 升级，at/turn 保持原值')
+  // 已 abort 的同轮：verify 暂时只剩 completed/failed=false → 不降级回 done；也没变 fail → 原引用
+  const prevAbort = { B: { k: 'abort', at: NOW - 5000, turn: 2, v: 'aborted' } }
+  const noDown = T.computeAnimUnreadNext(prevAbort, baseCtx({
+    now: NOW, ids: ['B'], byId: { B: { id: 'B', origin: 'user' } },
+    statusMap: { B: { completionUnread: true } },
+    stateMap: new Map([['B', { failed: false, verify: { lastEnd: 'completed' } }]]),
+    readingItems: { B: { completedTurn: 2, readTurn: 0 } },
+  }))
+  assert(noDown === prevAbort, '已 abort 的同轮 verify 变 completed 时返回原引用、不降级')
+  // 已 abort 的同轮又见 interrupted → 只补 v，abort 枚举纠正、不抖回 done
+  const fixV = T.computeAnimUnreadNext(prevAbort, baseCtx({
+    now: NOW, ids: ['B'], byId: { B: { id: 'B', origin: 'user' } },
+    statusMap: { B: { completionUnread: true } },
+    stateMap: new Map([['B', { failed: false, verify: { lastEnd: 'interrupted' } }]]),
+    readingItems: { B: { completedTurn: 2, readTurn: 0 } },
+  }))
+  eq(fixV.B, { k: 'abort', at: NOW - 5000, turn: 2, v: 'interrupted' }, '同轮 abort 枚举可纠正 v，k/at/turn 不变')
+  // 已 fail 的同轮 lastEnd=aborted → 不降级成 abort（abort↔fail 不抖）
+  const prevFail = { B: { k: 'fail', at: NOW - 5000, turn: 2 } }
+  const noSwap = T.computeAnimUnreadNext(prevFail, baseCtx({
+    now: NOW, ids: ['B'], byId: { B: { id: 'B', origin: 'user' } },
+    statusMap: { B: { completionUnread: true } },
+    stateMap: new Map([['B', { failed: false, verify: { lastEnd: 'aborted' } }]]),
+    readingItems: { B: { completedTurn: 2, readTurn: 0 } },
+  }))
+  assert(noSwap === prevFail, '已 fail 的同轮 verify=aborted 返回原引用、不降级成 abort')
+})
+
+check('断流重连（ctx.broken）跳过 prevLive 清除并在 _keepPrevLive 标出；未标 broken 的 id 仍按同连接 true→false 清除；非枚举属性不进 JSON', () => {
+  const prev = { L1: { k: 'done', at: NOW - 1000, turn: 2 }, L2: { k: 'done', at: NOW - 500, turn: 0 } }
+  const byId = { L1: { id: 'L1', origin: 'user' }, L2: { id: 'L2', origin: 'user' } }
+  const r = T.computeAnimUnreadNext(prev, baseCtx({
+    ids: ['L1', 'L2'], byId, statusMap: { L1: { completionUnread: false }, L2: { completionUnread: false } },
+    prevLive: { L1: true, L2: true }, broken: { L1: true },
+  }))
+  assert(r.L1 !== undefined && r.L1.k === 'done', 'broken 的 L1 不被 prevLive 清除')
+  assert(r.L2 === undefined, '未标 broken 的 L2 仍按同连接 true→false 清除')
+  const keep = r['__animKeepLive']
+  assert(keep && keep.L1 === true && keep.L2 === undefined, '_keepPrevLive 只标出因断流跳过清除的 id')
+  assert(Object.keys(r).sort().join(',') === 'L1', '_keepPrevLive 为非枚举属性，不进 Object.keys / JSON')
+  assert(JSON.stringify(r).indexOf('__animKeepLive') < 0, 'JSON.stringify 不含 _keepPrevLive')
+})
+
 check('防误标与防复活：completionUnread:false 即便 lastEnd=aborted、state.failed=true、updatedAt 很新也绝不写入', () => {
   const byId = { S1: { origin: 'user', updatedAt: NOW }, S2: { origin: 'user', updatedAt: NOW }, S3: { origin: 'user', updatedAt: NOW } }
   const statusMap = { S1: { completionUnread: false }, S2: { completionUnread: false }, S3: { completionUnread: false } }
