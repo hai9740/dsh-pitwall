@@ -408,6 +408,30 @@ try {
     placeProbe.doc === 0 && placeProbe.el > 0 && placeProbe.dock.side === 'right' && placeProbe.dock.center === true,
     JSON.stringify(placeProbe))
 
+  // 顶部把手贴着卡片最上缘：按下后第一帧直接往上甩 40px（指针瞬间离开节点）也必须能拖 —— 按下即 setPointerCapture
+  const hc2 = await page.evaluate(() => { const h = document.querySelector('[data-drag-handle="compact"]').getBoundingClientRect(); const c = document.querySelector('.dsh-pitwall-card').getBoundingClientRect(); return { x: h.left + h.width / 2, y: h.top + h.height / 2, top: Math.round(c.top), dock: localStorage.getItem('dsh-pitwall:dock') } })
+  await page.mouse.move(hc2.x, hc2.y)
+  await page.mouse.down()
+  await page.waitForTimeout(30)
+  await page.mouse.move(hc2.x, hc2.y - 40)
+  await page.waitForTimeout(100)
+  const upMid = await page.evaluate(() => {
+    const c = document.querySelector('.dsh-pitwall-card')
+    const n = c.closest('.dsh-pitwall-node')
+    return { dragging: n.getAttribute('data-dragging') === '1', top: Math.round(c.getBoundingClientRect().top) }
+  })
+  await page.mouse.move(hc2.x, hc2.y, { steps: 4 })
+  await page.mouse.up()
+  await page.waitForTimeout(400)
+  const upAfter = await page.evaluate(() => {
+    const c = document.querySelector('.dsh-pitwall-card')
+    const n = c.closest('.dsh-pitwall-node')
+    return { top: Math.round(c.getBoundingClientRect().top), dock: localStorage.getItem('dsh-pitwall:dock'), dragging: n.getAttribute('data-dragging') }
+  })
+  check('20b 顶部拖动条按下后第一帧直接往上甩 40px（指针离开卡片）仍起拖（按下即捕获指针）；拖回原点松手 dock 不变、不残留 data-dragging',
+    upMid.dragging === true && upMid.top < hc2.top - 20 && Math.abs(upAfter.top - hc2.top) <= 2 && upAfter.dock === hc2.dock && upAfter.dragging === null,
+    JSON.stringify({ before: hc2, mid: upMid, after: upAfter }))
+
   // 拖动完在恢复 dock/center 后，卡片仍无 data-dragging；resizer 仍未渲染
   s = await cardInfo()
   check('21 拖动/复位后窄版仍无 resizer、无 data-dragging、把手仍在', s !== null && s.resizers === 0 && s.nodeDragging === null && s.handle !== null, JSON.stringify({ resizers: s && s.resizers, dragging: s && s.nodeDragging, handle: s && s.handle }))
@@ -486,12 +510,20 @@ try {
     if (!cap) return null
     const r = cap.getBoundingClientRect()
     const node = cap.closest('.dsh-pitwall-node')
-    return { x: r.left + r.width / 2, y: r.top + r.height / 2, left: Math.round(node.getBoundingClientRect().left), w: r.width, h: r.height, card: !!document.querySelector('.dsh-pitwall-card') }
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2, left: Math.round(node.getBoundingClientRect().left), top: Math.round(node.getBoundingClientRect().top), w: r.width, h: r.height, card: !!document.querySelector('.dsh-pitwall-card') }
   })
   check('25 前置：无任务时渲染待机胶囊（104×32，无卡）', cap0 !== null && cap0.card === false && cap0.w === 104 && cap0.h === 32, JSON.stringify(cap0))
   await stPage.mouse.move(cap0.x, cap0.y)
   await stPage.mouse.down()
   await stPage.waitForTimeout(30)
+  // 一步往上甩 60px：指针立刻离开 104×32 的胶囊（无捕获就收不到后续 move，拖不动）
+  await stPage.mouse.move(cap0.x, cap0.y - 60)
+  await stPage.waitForTimeout(60)
+  const capUp = await stPage.evaluate(() => {
+    const cap = document.querySelector('.dsh-pitwall-standby')
+    const node = cap.closest('.dsh-pitwall-node')
+    return { dragging: node.getAttribute('data-dragging') === '1', top: Math.round(node.getBoundingClientRect().top) }
+  })
   await stPage.mouse.move(cap0.x - 700, cap0.y - 20, { steps: 40 })
   await stPage.waitForTimeout(100)
   const capMid = await stPage.evaluate(() => {
@@ -506,10 +538,10 @@ try {
     const node = cap ? cap.closest('.dsh-pitwall-node') : null
     return { stillThere: cap !== null, expanded: !!document.querySelector('.dsh-pitwall-card'), dock: JSON.parse(localStorage.getItem('dsh-pitwall:dock') || '{}'), left: node ? Math.round(node.getBoundingClientRect().left) : null, dragging: node ? node.getAttribute('data-dragging') : null }
   })
-  check('26 待机胶囊按住拖动：data-dragging 出现、胶囊跟着走、松手 dock.side=left；松手不误触展开（suppressClick 生效，仍是胶囊）',
-    capMid.dragging === true && capMid.left < cap0.left - 100 && capMid.expanded === false
+  check('26 待机胶囊按住拖动：按下后第一帧往上甩 60px 也起拖（按下即捕获指针）、data-dragging 出现、胶囊跟着走、松手 dock.side=left、不误触展开（suppressClick 生效，仍是胶囊）',
+    capUp.dragging === true && capUp.top < cap0.top - 20 && capMid.dragging === true && capMid.left < cap0.left - 100 && capMid.expanded === false
       && capAfter.stillThere === true && capAfter.expanded === false && capAfter.dock.side === 'left' && capAfter.dragging === null,
-    JSON.stringify({ cap0: cap0.left, mid: capMid, after: capAfter }))
+    JSON.stringify({ cap0: { left: cap0.left, top: cap0.top }, up: capUp, mid: capMid, after: capAfter }))
   await stPage.locator('.dsh-pitwall-standby').click()
   await stPage.waitForTimeout(500)
   const capClick = await stPage.evaluate(() => {
