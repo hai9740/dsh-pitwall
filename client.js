@@ -5238,12 +5238,12 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
             },
             // R261：命中区扩展 —— 按钮盒仍只有 9px 字那么高（≈10px），底栏 24px 里其余地方全是 grab 拖动区，鼠标稍偏就是巴掌、点不到。
             // 不改盒模型（不 padding、不 margin）：按钮里放一个绝对定位的透明 <i> 当「命中扩展层」——
-            // 上下各伸出 7px（盖满底栏 20px 内高）、左右各伸出 3px（与相邻计数在 2px 间隙里相接/微重叠，没有死区）；
-            // 不占布局、不改宽度、文字位置不变；cursor 从按钮继承 pointer，点击/键盘仍落在按钮上。
+            // 上下各伸出 7px（盖满底栏 20px 内高）；R301（drag-smooth B6）起左右改为 0：不再横向溢出到相邻计数之间/底栏空隙，
+            // 底栏里的空隙仍是可按住拖动面板的 foot 本体。不占布局、不改宽度、文字位置不变；点击/键盘仍落在按钮上。
             style: { position: 'relative', display: 'inline-flex', alignItems: 'center', gap: '1px', flex: 'none', whiteSpace: 'nowrap', lineHeight: '1', margin: '0', padding: '0', border: '0', background: 'transparent', font: 'inherit', color: 'inherit', cursor: 'pointer' } },
             h('span', { 'data-r241-short': key, style: { fontSize: '9px', fontWeight: 600, lineHeight: '1', color: DOT[key] } }, short),
             h('b', { style: { fontSize: '9px', fontWeight: 600, lineHeight: '1', color: 'var(--dsw-alias-label-primary,#222)', fontVariantNumeric: 'tabular-nums', letterSpacing: '-.02em' } }, String(num)),
-            h('i', { 'aria-hidden': 'true', 'data-hit': key, style: { position: 'absolute', left: '-3px', right: '-3px', top: '-7px', bottom: '-7px' } })))
+            h('i', { 'aria-hidden': 'true', 'data-hit': key, style: { position: 'absolute', left: '0', right: '0', top: '-7px', bottom: '-7px' } })))
           aria.push(String(num) + ' ' + full)
         }
         push('run', chipCounts.run || 0, '跑', t('running'))
@@ -5411,7 +5411,7 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
           },
           style: { position: 'relative', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flex: 'none', margin: '0', padding: '0', border: '0', background: 'transparent', font: 'inherit', fontSize: '9px', lineHeight: '1', color: 'var(--dsw-alias-label-secondary,#8a8f98)', fontVariantNumeric: 'tabular-nums', cursor: 'pointer', whiteSpace: 'nowrap' } },
           h('span', null, pagerText),
-          h('i', { 'aria-hidden': 'true', style: { position: 'absolute', left: '-3px', right: '-3px', top: '-7px', bottom: '-7px' } }))
+          h('i', { 'aria-hidden': 'true', style: { position: 'absolute', left: '0', right: '0', top: '-7px', bottom: '-7px' } }))
       }
       // R259（P0-2）：指标字号自适应。平时数值 10px / 单位 8px；整行放不下（最坏值：子12·1035 tok/s·≈10.0s·999.9M·12跑3等2败）
       // 时整组退回 9px / 7px —— 一个指标都不隐藏，只是字小一号。用 layout effect 在绘制前量：先用大号量，
@@ -7063,7 +7063,7 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
       const compactScopeNode = h('div', { key: 'scope', className: PREFIX + '-seg', role: 'group', 'aria-label': t('scopeGroup'), style: { flex: '0 0 auto', marginLeft: 'auto', marginRight: '0', padding: '0', gap: '0', border: '0', background: 'transparent', alignItems: 'center' }, },
         h('button', { type: 'button', style: { display: 'none' }, 'data-on': showAll ? undefined : '1', 'aria-pressed': showAll ? 'false' : 'true', 'aria-hidden': 'true', tabIndex: -1, onClick: () => scopeTo('workspace') }, t('scopeWorkspace')),
         h('button', { type: 'button', style: { display: 'none' }, 'data-on': showAll ? '1' : undefined, 'aria-pressed': showAll ? 'true' : 'false', 'aria-hidden': 'true', tabIndex: -1, onClick: () => scopeTo('all') }, t('scopeAll')),
-        h('button', { type: 'button', 'data-scope-toggle': '1', 'data-on': showAll ? '1' : undefined, 'aria-pressed': showAll ? 'true' : 'false', style: { position: 'relative', boxSizing: 'border-box', minWidth: '16px', width: '20px', maxWidth: '22px', minHeight: '0', height: '14px', padding: '0', border: '0', borderStyle: 'none', borderWidth: '0', borderRadius: '0', background: 'transparent', backgroundColor: 'transparent', backgroundImage: 'none', boxShadow: 'none', fontSize: '9px', lineHeight: '14px', textAlign: 'center', color: compactScopeColor, opacity: '.78', fontWeight: 600, cursor: 'pointer', transition: 'opacity var(--pw-dur-1) linear,color var(--pw-dur-1) linear' }, title: showAll ? '当前：' + t('scopeAll') + ' · 点击切' + t('scopeWorkspace') : '当前：' + t('scopeWorkspace') + ' · 点击切' + t('scopeAll'), 'aria-label': showAll ? '当前：' + t('scopeAll') + ' · 点击切' + t('scopeWorkspace') : '当前：' + t('scopeWorkspace') + ' · 点击切' + t('scopeAll'), onMouseEnter: (e) => { e.currentTarget.style.opacity = '1'; e.currentTarget.style.color = 'var(--dsw-alias-brand-primary,#1476ff)' }, onMouseLeave: (e) => { e.currentTarget.style.opacity = '.78'; e.currentTarget.style.color = compactScopeColor }, onClick: () => scopeTo(showAll ? 'workspace' : 'all') }, showAll ? '全' : '本', h('i', { 'aria-hidden': 'true', 'data-hit': 'scope', style: { position: 'absolute', left: '-2px', right: '-2px', top: '-3px', bottom: '-3px' } })))
+        h('button', { type: 'button', 'data-scope-toggle': '1', 'data-on': showAll ? '1' : undefined, 'aria-pressed': showAll ? 'true' : 'false', style: { position: 'relative', boxSizing: 'border-box', minWidth: '16px', width: '20px', maxWidth: '22px', minHeight: '0', height: '14px', padding: '0', border: '0', borderStyle: 'none', borderWidth: '0', borderRadius: '0', background: 'transparent', backgroundColor: 'transparent', backgroundImage: 'none', boxShadow: 'none', fontSize: '9px', lineHeight: '14px', textAlign: 'center', color: compactScopeColor, opacity: '.78', fontWeight: 600, cursor: 'pointer', transition: 'opacity var(--pw-dur-1) linear,color var(--pw-dur-1) linear' }, title: showAll ? '当前：' + t('scopeAll') + ' · 点击切' + t('scopeWorkspace') : '当前：' + t('scopeWorkspace') + ' · 点击切' + t('scopeAll'), 'aria-label': showAll ? '当前：' + t('scopeAll') + ' · 点击切' + t('scopeWorkspace') : '当前：' + t('scopeWorkspace') + ' · 点击切' + t('scopeAll'), onMouseEnter: (e) => { e.currentTarget.style.opacity = '1'; e.currentTarget.style.color = 'var(--dsw-alias-brand-primary,#1476ff)' }, onMouseLeave: (e) => { e.currentTarget.style.opacity = '.78'; e.currentTarget.style.color = compactScopeColor }, onClick: () => scopeTo(showAll ? 'workspace' : 'all') }, showAll ? '全' : '本', h('i', { 'aria-hidden': 'true', 'data-hit': 'scope', style: { position: 'absolute', left: '0', right: '0', top: '-3px', bottom: '-3px' } })))
       const standbyButton = h('button', { type: 'button', className: PREFIX + '-standby', 'data-standby': '1', title: t('compactQuiet'), 'aria-label': t('standbyAria'), onContextMenu: onHeadMenu, onClick: (event) => { if (suppressClick.current) { suppressClick.current = false
           return
         }
