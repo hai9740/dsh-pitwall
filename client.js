@@ -5508,7 +5508,7 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
               setLegendOpen(false)
             }
           },
-          style: { flex: '0 1 auto', minWidth: '0', display: 'inline-flex', alignItems: 'center', gap: '2.5px', height: '24px', boxSizing: 'border-box', padding: '0', fontSize: '9px', lineHeight: '1', color: 'var(--dsw-alias-label-secondary,#8a8f98)', whiteSpace: 'nowrap', overflow: 'hidden', cursor: 'pointer' },
+          style: { flex: '0 1 auto', minWidth: '0', display: 'inline-flex', alignItems: 'center', gap: '1.8px', height: '24px', boxSizing: 'border-box', padding: '0', fontSize: '9px', lineHeight: '1', color: 'var(--dsw-alias-label-secondary,#8a8f98)', whiteSpace: 'nowrap', overflow: 'hidden', cursor: 'pointer' },
         }), parts)
       })()
       // R263（P0-3）：页码位与汇总/单条合一 —— 默认显示「Σ」（汇总），点一下进单条「1/N」，末页后再点回汇总。
@@ -5530,58 +5530,6 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
           h('span', null, runPagerText),
           h('i', { 'aria-hidden': 'true', style: { position: 'absolute', left: '-3px', right: '-3px', top: '-7px', bottom: '-7px' } }))
       }
-      // R259（P0-2）：指标字号自适应。平时数值 10px / 单位 8px；整行放不下先退 9px / 7px。
-      // 仍放不下（约 240 以下的极窄态）：先藏「平均首字」、再藏「总 token」；子在跑数 + 总速度 + 切换钮 + 右侧计数始终保。
-      // 这是唯一量布局的地方：签名带上汇总/单条状态、汇总文本、页码（Σ / 1/N）与卡片宽度；内容没变不重复量。
-      React.useLayoutEffect(() => {
-        const card = cardRef.current
-        const foot = card !== null && card !== undefined ? card.querySelector('.' + PREFIX + '-foot') : null
-        const bar = foot !== null && foot !== undefined ? foot.querySelector('.' + PREFIX + '-runbar') : null
-        if (foot === null || foot === undefined || bar === null || bar === undefined) { footFitRef.current = ''
-          return
-        }
-        // 附加物只剩小火花（切换钮永不藏）；数据/宽度变了先重新给它一次机会。
-        const sparkPresent = runSingle === true && runSelf && sparkState.id === runRow.id && sparkState.pts.length >= 2
-        const baseSig = runBarFullKey + '|' + String(runPageCount) + '|' + (mode || '') + '|' + (runSingle === true ? 'single' : 'sum') + '|' + runPagerText + '|' + String(placeCardW)
-        const viewWidthSig = String(placeCardW) + '|' + (runSingle === true ? 'single' : 'sum') + '|' + (mode || '')
-        if (barFitBaseRef.current !== viewWidthSig) { barFitBaseRef.current = viewWidthSig
-          if (barDegrade !== 0 || barExtraHidden) { setBarDegrade(0); setBarExtraHidden(false); footFitRef.current = ''
-            return
-          }
-          footFitRef.current = ''
-        } else if (dataBaseRef.current !== baseSig) {
-          if (barExtraHidden) { setBarExtraHidden(false); footFitRef.current = ''
-            return
-          }
-        }
-        dataBaseRef.current = baseSig
-        const sig = baseSig + '|' + (barExtraHidden ? '1' : '0') + '|' + String(barDegrade)
-        if (footFitRef.current === sig) return
-        footFitRef.current = sig
-        const vals = bar.querySelectorAll('b')
-        const units = bar.querySelectorAll('em')
-        const setSizes = (v, u) => { for (let i = 0; i < vals.length; i += 1) vals[i].style.fontSize = v
-          for (let i = 0; i < units.length; i += 1) units[i].style.fontSize = u
-        }
-        const over = () => bar.scrollWidth > bar.clientWidth + 0.5 || foot.scrollWidth > foot.clientWidth + 0.5
-        setSizes('10px', '8px')
-        // 先保 10/8：只藏小火花（切换钮不藏），还不够退 9/7。
-        if (over() && !barExtraHidden && sparkPresent) { setBarExtraHidden(true); footFitRef.current = ''
-          return
-        }
-        // 注意：runbar 是 flex: 0 1 auto + min-width:0 + overflow:hidden —— 挤的时候是**它自己被压缩**（scrollWidth > clientWidth），
-        // 外层 foot 的 scrollWidth 不一定涨；所以两处都要看。
-        if (over()) setSizes('9px', '7px')
-        // 极窄退化链：先藏平均首字（degrade=1），再藏总 token（degrade=2）；子在跑数/总速度/切换钮留着。
-        if (over()) {
-          if (barDegrade < 1 && runBarHasFirst) { setBarDegrade(1); footFitRef.current = ''
-            return
-          }
-          if (barDegrade < 2 && runBarHasTotal) { setBarDegrade(2); footFitRef.current = ''
-            return
-          }
-        }
-      })
       // R260（P1-5）：图例的开关副作用——离开窄版 / 没有在跑行就收起；打开时点外面或按 Esc 关闭（Esc 后焦点回 runbar）。
       React.useEffect(() => { if (!compactFoot || runRow === null || runRow === undefined) setLegendOpen(false) }, [compactFoot, runRow === null || runRow === undefined])
       // 离开窄版 / 没有在跑行时回到默认汇总态（下次再出现汇总条时从 Σ 开始）。
@@ -5657,6 +5605,58 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
         // crisp 修复：卡片 transform 定位变化（侧栏边距测量完成、宽窄切换等）后重新吸附所有已渲染图标
         iconSnapAll()
       }, [mode, vw, vh, dock.side, dock.center, dock.top, dock.corner, sidebarEdge, sizes.rail, sizes.card, placeTick, rightbarLeft, panelRightbarLeft, standby, placeCardW])
+      // R259（P0-2）：指标字号自适应。平时数值 10px / 单位 8px；整行放不下先退 9px / 7px。
+      // 仍放不下（约 240 以下的极窄态）：先藏「平均首字」、再藏「总 token」；子在跑数 + 总速度 + 切换钮 + 右侧计数始终保。
+      // 这是唯一量布局的地方（放在 place 之后，宽度先落到 DOM 再量）：签名带上汇总/单条状态、汇总文本、页码（Σ / 1/N）与卡片宽度。
+      React.useLayoutEffect(() => {
+        const card = cardRef.current
+        const foot = card !== null && card !== undefined ? card.querySelector('.' + PREFIX + '-foot') : null
+        const bar = foot !== null && foot !== undefined ? foot.querySelector('.' + PREFIX + '-runbar') : null
+        if (foot === null || foot === undefined || bar === null || bar === undefined) { footFitRef.current = ''
+          return
+        }
+        // 附加物只剩小火花（切换钮永不藏）；数据/宽度变了先重新给它一次机会。
+        const sparkPresent = runSingle === true && runSelf && sparkState.id === runRow.id && sparkState.pts.length >= 2
+        const baseSig = runBarFullKey + '|' + String(runPageCount) + '|' + (mode || '') + '|' + (runSingle === true ? 'single' : 'sum') + '|' + runPagerText + '|' + String(placeCardW)
+        const viewWidthSig = String(placeCardW) + '|' + (runSingle === true ? 'single' : 'sum') + '|' + (mode || '')
+        if (barFitBaseRef.current !== viewWidthSig) { barFitBaseRef.current = viewWidthSig
+          if (barDegrade !== 0 || barExtraHidden) { setBarDegrade(0); setBarExtraHidden(false); footFitRef.current = ''
+            return
+          }
+          footFitRef.current = ''
+        } else if (dataBaseRef.current !== baseSig) {
+          if (barExtraHidden) { setBarExtraHidden(false); footFitRef.current = ''
+            return
+          }
+        }
+        dataBaseRef.current = baseSig
+        const sig = baseSig + '|' + (barExtraHidden ? '1' : '0') + '|' + String(barDegrade)
+        if (footFitRef.current === sig) return
+        footFitRef.current = sig
+        const vals = bar.querySelectorAll('b')
+        const units = bar.querySelectorAll('em')
+        const setSizes = (v, u) => { for (let i = 0; i < vals.length; i += 1) vals[i].style.fontSize = v
+          for (let i = 0; i < units.length; i += 1) units[i].style.fontSize = u
+        }
+        const over = () => bar.scrollWidth > bar.clientWidth + 0.5 || foot.scrollWidth > foot.clientWidth + 0.5
+        setSizes('10px', '8px')
+        // 先保 10/8：只藏小火花（切换钮不藏），还不够退 9/7。
+        if (over() && !barExtraHidden && sparkPresent) { setBarExtraHidden(true); footFitRef.current = ''
+          return
+        }
+        // 注意：runbar 是 flex: 0 1 auto + min-width:0 + overflow:hidden —— 挤的时候是**它自己被压缩**（scrollWidth > clientWidth），
+        // 外层 foot 的 scrollWidth 不一定涨；所以两处都要看。
+        if (over()) setSizes('9px', '7px')
+        // 极窄退化链：先藏平均首字（degrade=1），再藏总 token（degrade=2）；子在跑数/总速度/切换钮留着。
+        if (over()) {
+          if (barDegrade < 1 && runBarHasFirst) { setBarDegrade(1); footFitRef.current = ''
+            return
+          }
+          if (barDegrade < 2 && runBarHasTotal) { setBarDegrade(2); footFitRef.current = ''
+            return
+          }
+        }
+      })
       // R236：右栏边界用 ResizeObserver / MutationObserver 维护缓存，place() 只读缓存不摸 DOM 几何
       React.useEffect(() => { const sync = () => { const next = measureRightbarLeft()
           setRightbarLeft((prev) => (prev === next ? prev : next))
@@ -7175,7 +7175,7 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
       // R241：窄版范围切换改「全/本」轻量微标，与状态带融为一体；保留「1 枚可见 + 2 枚隐藏兼容钮」结构
       const compactScopeColor = showAll ? 'var(--dsw-alias-brand-primary,#1476ff)' : 'var(--dsw-alias-label-secondary,#8a8f98)'
       // R255：范围钮 marginLeft 改 auto —— 指标在左、范围+状态贴右；指标短时中间留白，不再全部挤在左端。
-      const compactScopeNode = h('div', { key: 'scope', className: PREFIX + '-seg', role: 'group', 'aria-label': t('scopeGroup'), style: { flex: '0 0 auto', marginLeft: 'auto', marginRight: '0', padding: '0', gap: '0', border: '0', background: 'transparent', alignItems: 'center' }, },
+      const compactScopeNode = h('div', { key: 'scope', className: PREFIX + '-seg', role: 'group', 'aria-label': t('scopeGroup'), style: { display: 'flex', flex: '0 0 auto', marginLeft: 'auto', marginRight: '0', padding: '0', gap: '0', border: '0', background: 'transparent', alignItems: 'center' }, },
         h('button', { type: 'button', style: { display: 'none' }, 'data-on': showAll ? undefined : '1', 'aria-pressed': showAll ? 'false' : 'true', 'aria-hidden': 'true', tabIndex: -1, onClick: () => scopeTo('workspace') }, t('scopeWorkspace')),
         h('button', { type: 'button', style: { display: 'none' }, 'data-on': showAll ? '1' : undefined, 'aria-pressed': showAll ? 'true' : 'false', 'aria-hidden': 'true', tabIndex: -1, onClick: () => scopeTo('all') }, t('scopeAll')),
         h('button', { type: 'button', 'data-scope-toggle': '1', 'data-on': showAll ? '1' : undefined, 'aria-pressed': showAll ? 'true' : 'false', style: { position: 'relative', boxSizing: 'border-box', minWidth: '16px', width: '20px', maxWidth: '22px', minHeight: '0', height: '14px', padding: '0', border: '0', borderStyle: 'none', borderWidth: '0', borderRadius: '0', background: 'transparent', backgroundColor: 'transparent', backgroundImage: 'none', boxShadow: 'none', fontSize: '9px', lineHeight: '14px', textAlign: 'center', color: compactScopeColor, opacity: '.78', fontWeight: 600, cursor: 'pointer', transition: 'opacity var(--pw-dur-1) linear,color var(--pw-dur-1) linear' }, title: showAll ? '当前：' + t('scopeAll') + ' · 点击切' + t('scopeWorkspace') : '当前：' + t('scopeWorkspace') + ' · 点击切' + t('scopeAll'), 'aria-label': showAll ? '当前：' + t('scopeAll') + ' · 点击切' + t('scopeWorkspace') : '当前：' + t('scopeWorkspace') + ' · 点击切' + t('scopeAll'), onMouseEnter: (e) => { e.currentTarget.style.opacity = '1'; e.currentTarget.style.color = 'var(--dsw-alias-brand-primary,#1476ff)' }, onMouseLeave: (e) => { e.currentTarget.style.opacity = '.78'; e.currentTarget.style.color = compactScopeColor }, onClick: () => scopeTo(showAll ? 'workspace' : 'all') }, showAll ? '全' : '本', h('i', { 'aria-hidden': 'true', 'data-hit': 'scope', style: { position: 'absolute', left: '-2px', right: '-2px', top: '-3px', bottom: '-3px' } })))
