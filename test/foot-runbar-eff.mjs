@@ -1,6 +1,7 @@
 // R281 — 窄版底栏「在跑指标」与右侧「跑 N」计数同源（eff = groupPhase ?? phase）
 //
 // 先生真机截图：窄版底栏右侧显示「跑3」，但左侧在跑指标整串不显示。
+// 方案 D（先生拍板纯数字着色）后右侧计数只显示数字（跑3 → 可见「3」，单字隐藏、数字按语义色着色）。
 // 根因：runRows 用 r.phase !== 'run' 过滤（只看会话自身相位），而计数/渲染用 eff=groupPhase ?? phase
 // （子会话在跑会把父行提升为 run）。本组覆盖：
 //   1 自身在跑的行：四枚指标（子/速度/首字/总 token）与既有行为一致；
@@ -99,7 +100,8 @@ try {
     const bar = document.querySelector('[data-r253-runbar]')
     const pager = document.querySelector('[data-run-pager]')
     const foot = document.querySelector('.dsh-pitwall-foot')
-    const statusRun = document.querySelector('[data-r241-status] [data-r241-k="run"]')
+    const statusRunEl = document.querySelector('[data-r241-status] [data-r241-k="run"]')
+    const statusRunNum = statusRunEl ? statusRunEl.querySelector('b') : null
     const legend = document.querySelector('[data-r259-legend]')
     const rowRun = document.querySelector('[data-rowid="RUN1"]')
     const rowSub = document.querySelector('[data-rowid="SUBONLY"]')
@@ -118,7 +120,8 @@ try {
       footH: foot ? +foot.getBoundingClientRect().height.toFixed(1) : null,
       footOverflow: foot ? foot.scrollWidth - foot.clientWidth : null,
       footText: foot ? foot.textContent.replace(/\s+/g, ' ').trim() : '',
-      statusRun: statusRun ? statusRun.textContent.replace(/\s+/g, '') : null,
+      // 方案 D（纯数字着色）：可见文字是 <b> 数字（单字 display:none 仍在 DOM，textContent 仍带「跑」）。
+      statusRun: statusRunNum ? statusRunNum.textContent.replace(/\s+/g, '') : null,
       bar: bar ? {
         id: bar.getAttribute('data-run-id'), mode: bar.getAttribute('data-run-mode'), view: bar.getAttribute('data-run-view'),
         sub: bar.getAttribute('data-run-sub'), speed: bar.getAttribute('data-run-speed'),
@@ -146,13 +149,13 @@ try {
       && s.metrics.map((m) => m.k).join(',') === 'sub,speed,first,total'
       && s.metrics[0].text === '3' && s.metrics[1].text === '268tok/s'
       && s.metrics[2].text === '≈8.4s' && s.metrics[3].text === '134.7M'
-      && s.statusRun === '跑3' && s.footH === 24 && s.footOverflow === 0 && s.bar.overflow <= 0,
+      && s.statusRun === '3' && s.footH === 24 && s.footOverflow === 0 && s.bar.overflow <= 0,
     JSON.stringify({ bar: s.bar, metrics: s.metrics, pager: s.pager }))
   await page.locator('[data-run-pager]').click({ timeout: 6000 })
   await page.waitForTimeout(350)
   s = await snap()
-  check('1 初始（当前 RUN1 自身在跑）：右侧「跑3」、左侧 runbar 出现且是自身在跑的四枚指标（子1/268 tok/s/≈8.4s/134.7M）',
-    s.statusRun === '跑3' && s.bar !== null && s.bar.id === 'RUN1' && s.bar.mode === 'self'
+  check('1 初始（当前 RUN1 自身在跑）：右侧纯数字「3」（跑3 的单字隐藏）、左侧 runbar 出现且是自身在跑的四枚指标（子1/268 tok/s/≈8.4s/134.7M）',
+    s.statusRun === '3' && s.bar !== null && s.bar.id === 'RUN1' && s.bar.mode === 'self'
       && s.metrics.map((m) => m.k).join(',') === 'sub,speed,first,total'
       && s.metrics[0].text === '1' && s.metrics[1].text.includes('268tok/s')
       && s.metrics[2].text.includes('≈8.4s') && s.metrics[3].text.includes('134.7M')
