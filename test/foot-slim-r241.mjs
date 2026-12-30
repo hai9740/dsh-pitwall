@@ -119,11 +119,16 @@ try {
       const dot = el.querySelector('i')
       const dcs = dot ? getComputedStyle(dot) : null
       const shortEl = el.querySelector('[data-r241-short]')
+      const numEl = el.querySelector('b')
       return { k: el.getAttribute('data-r241-k'), text: el.textContent.trim(), title: el.title,
         dotBg: dcs ? dcs.backgroundColor : null, dotW: dcs ? dcs.width : null,
         shortText: shortEl ? shortEl.textContent.trim() : null, shortColor: shortEl ? getComputedStyle(shortEl).color : null,
+        shortDisplay: shortEl ? getComputedStyle(shortEl).display : null,
+        numText: numEl ? numEl.textContent.trim() : null, numColor: numEl ? getComputedStyle(numEl).color : null,
         fontSize: cs.fontSize }
     }) : []
+    // 方案 D（纯数字着色）：可见文字＝各按钮 <b> 数字（单字 display:none 仍在 DOM，textContent 仍含单字，所以可见串单独取）。
+    const statusVisible = status ? Array.from(status.querySelectorAll('[data-r241-k] b')).map((el) => el.textContent.trim()).join('|') : null
     const visibleToggle = segBtns.find((b) => b.getClientRects().length > 0) || null
     const tcs = visibleToggle ? getComputedStyle(visibleToggle) : null
     const sheet = [...document.styleSheets].find((s) => s.ownerNode && s.ownerNode.getAttribute('data-plugin') === 'dsh-pitwall')
@@ -160,6 +165,7 @@ try {
       footText: foot ? foot.textContent.replace(/\s+/g, ' ').trim() : '',
       footJump: foot ? (() => { const b = foot.querySelector('.dsh-pitwall-jump'); return b ? { text: b.textContent.trim(), title: b.title } : null })() : null,
       statusText: status ? status.textContent.replace(/\s+/g, '').trim() : null,
+      statusVisible,
       statusAria: status ? status.getAttribute('aria-label') : null,
       statusParts,
       segVisible: segBtns.filter((b) => b.getClientRects().length > 0).map((b) => ({ text: b.textContent.trim(), w: +b.getBoundingClientRect().width.toFixed(1), h: +b.getBoundingClientRect().height.toFixed(1), on: b.getAttribute('data-on'), pressed: b.getAttribute('aria-pressed'), title: b.title, toggle: b.getAttribute('data-scope-toggle') })),
@@ -278,15 +284,15 @@ try {
     s.footJump === null && !s.footText.includes('定位当前')
       && pageErrors.length === 0,
     JSON.stringify({ footJump: s.footJump, footText: s.footText }))
-  // R255：圆点并入语义色单字（跑/等/败），去掉「·」分隔；仍须三态齐全、数字在、语义色不同、非全称。
-  check('6 窄版底栏有紧凑状态计数（语义色单字 跑/等/败 + 数字，三态各异色，非全称）',
+  // 方案 D（先生拍板纯数字着色）：单字「跑/等/败」不再显示（display:none），只显示数字，数字本身按语义色着色；仍须三态齐全、三色互异、非全称。
+  check('6 窄版底栏有紧凑状态计数（方案D 纯数字着色：可见数字 1|1|1、数字按语义色着色三色互异、单字隐藏，非全称）',
     s.statusParts.length === 3
       && s.statusParts.map((p) => p.k).join(',') === 'run,wait,fail'
-      && s.statusText === '跑1等1败1'
-      && s.statusParts.every((p) => p.shortText && p.shortText.length === 1 && p.shortColor && p.shortColor !== 'rgba(0, 0, 0, 0)' && /\d/.test(p.text))
-      && new Set(s.statusParts.map((p) => p.shortColor)).size === 3
+      && s.statusVisible === '1|1|1'
+      && s.statusParts.every((p) => p.numText && /\d/.test(p.text) && p.numColor && p.numColor !== 'rgba(0, 0, 0, 0)' && p.shortDisplay === 'none')
+      && new Set(s.statusParts.map((p) => p.numColor)).size === 3
       && !s.footText.includes('待处理') && !s.footText.includes('失败'),
-    JSON.stringify({ statusText: s.statusText, parts: s.statusParts, footText: s.footText }))
+    JSON.stringify({ statusText: s.statusText, statusVisible: s.statusVisible, parts: s.statusParts, footText: s.footText }))
   check('7 紧凑状态计数读屏给全称 aria-label',
     s.statusAria !== null && s.statusAria.includes('在跑') && s.statusAria.includes('待处理') && s.statusAria.includes('失败'),
     JSON.stringify(s.statusAria))
@@ -310,6 +316,10 @@ try {
       && s.segAll[0].text === '本工作区' && s.segAll[0].display === 'none' && s.segAll[0].ariaHidden === 'true' && s.segAll[0].tabIndex === -1
       && s.segAll[1].text === '全部' && s.segAll[1].display === 'none' && s.segAll[1].ariaHidden === 'true' && s.segAll[1].tabIndex === -1,
     JSON.stringify(s.segAll))
+  // 方案 D 后右侧纯数字更窄，「全」微标右移约 28px；上面点待机胶囊留下的鼠标可能正停在它上面（hover 已触发、opacity 已是 1）。
+  // 先把鼠标移出面板再量未 hover 的基线，再 hover 断言轻亮（只修测量起点，不改断言口径）。
+  await page.mouse.move(8, 8)
+  await page.waitForTimeout(400)
   const hoverBefore = await page.locator('.dsh-pitwall-seg button[data-scope-toggle="1"]').evaluate((el) => getComputedStyle(el).opacity)
   await page.locator('.dsh-pitwall-seg button[data-scope-toggle="1"]').hover()
   await page.waitForTimeout(80)
