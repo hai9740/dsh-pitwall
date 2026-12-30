@@ -184,7 +184,7 @@ check('状态色同源：五个 phase 都有 --pw-state，且状态带/状态图
   const iconFn = (CLIENT_SRC.match(/function StatusIcon\(props\) \{[\s\S]*?\n    \}/) || [''])[0]
   if (iconFn === '') throw new Error('找不到 StatusIcon（状态图标组件）')
   if (!iconFn.includes('props.iconStyle') || !iconFn.includes('ICON_SVG[style][eff]') || !iconFn.includes('dangerouslySetInnerHTML')) {
-    throw new Error('StatusIcon 没有按 iconStyle 选四套静态 SVG')
+    throw new Error('StatusIcon 没有按 iconStyle 选五套静态 SVG')
   }
   // R276：SVG 内 id 必须按原 id 唯一生成；旧的删字符清洗会让 a.b 与 ab 撞成同一套 defs id。
   if (!CLIENT_SRC.includes('function iconUid(raw)')) {
@@ -216,20 +216,20 @@ check('状态色同源：五个 phase 都有 --pw-state，且状态带/状态图
   const uidUnique = new Set(uidSuite.map((s) => iconUid(s)))
   if (uidUnique.size !== uidSuite.length) throw new Error('iconUid 1000 个相似会话 id 出现碰撞：' + uidUnique.size + '/' + uidSuite.length)
   const iconMap = (CLIENT_SRC.match(/const ICON_SVG = \{[\s\S]*?\n    \}/) || [''])[0]
-  if (iconMap === '') throw new Error('找不到 ICON_SVG（四套图标表）')
-  for (const style of ['enamel', 'glass', 'clay', 'neon']) {
+  if (iconMap === '') throw new Error('找不到 ICON_SVG（五套图标表）')
+  for (const style of ['enamel', 'glass', 'clay', 'neon', 'halo']) {
     if (!iconMap.includes('      ' + style + ': {')) throw new Error('ICON_SVG 缺风格：' + style)
   }
-  if ((iconMap.match(/<svg /g) || []).length !== 20) throw new Error('ICON_SVG 应为 4 风格 × 5 态 = 20 个 SVG')
-  for (const cls of ['sico-run-spin', 'sico-gl-run-spin', 'sico-cl-run-orbit', 'sico-ne-run-spin', 'sico-wait-l', 'sico-gl-wait-l', 'sico-cl-wait-l', 'sico-ne-wait-l', 'sico-fail-body', 'sico-gl-fail-l', 'sico-cl-fail-a', 'sico-ne-fail-body', 'sico-done-in', 'sico-gl-done-in', 'sico-cl-done-in', 'sico-ne-done-in', 'sico-done-burst', 'sico-gl-done-burst', 'sico-cl-done-burst', 'sico-ne-done-burst']) {
+  if ((iconMap.match(/<svg /g) || []).length !== 25) throw new Error('ICON_SVG 应为 5 风格 × 5 态 = 25 个 SVG')
+  for (const cls of ['sico-run-spin', 'sico-gl-run-spin', 'sico-cl-run-orbit', 'sico-ne-run-spin', 'sico-wait-l', 'sico-gl-wait-l', 'sico-cl-wait-l', 'sico-ne-wait-l', 'sico-fail-body', 'sico-gl-fail-l', 'sico-cl-fail-a', 'sico-ne-fail-body', 'sico-done-in', 'sico-gl-done-in', 'sico-cl-done-in', 'sico-ne-done-in', 'sico-done-burst', 'sico-gl-done-burst', 'sico-cl-done-burst', 'sico-ne-done-burst', 'sico-ha-wait', 'sico-ha-fail', 'sico-ha-idle', 'sico-run-trail', 'sico-idle-drift']) {
     if (!iconMap.includes(cls)) throw new Error('ICON_SVG 缺运动层：' + cls)
   }
   // 材质不是线稿：ENAMEL 必须有香槟金/釉面/镜面/内阴影/扫光五层，并且 run 的环用 evenodd 挖空。
   for (const mat of ['-enamel-metal', '-enamel-fill', '-enamel-gloss', '-enamel-shade', '-enamel-sweep', 'evenodd']) {
     if (!iconMap.includes(mat)) throw new Error('ICON_SVG 缺珐琅材质层：' + mat)
   }
-  // 四选一的持久化：默认 ENAMEL；非法值回退；菜单至少两处（共享网格 + compactFoot 循环）。
-  for (const key of ['enamel', 'glass', 'clay', 'neon']) {
+  // 五选一的持久化：默认 ENAMEL；非法值回退；菜单至少两处（共享网格 + compactFoot 循环）。
+  for (const key of ['enamel', 'glass', 'clay', 'neon', 'halo']) {
     if (!new RegExp("key: '" + key + "'").test(CLIENT_SRC)) throw new Error('ICON_STYLE_LIST 缺选项：' + key)
   }
   for (const needle of ["ICON_STYLE_DEFAULT = 'enamel'", "ICON_STYLE_KEY = 'dsh-pitwall:icon-style'", 'function readIconStyle()', 'return ICON_STYLE_DEFAULT', 'writeIconStyle(']) {
