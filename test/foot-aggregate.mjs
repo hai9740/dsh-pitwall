@@ -1,4 +1,4 @@
-// 窄版底栏「在跑指标默认全量汇总」— 口径与行为
+﻿// 窄版底栏「在跑指标默认全量汇总」— 口径与行为
 //
 // 覆盖：
 //   1 默认汇总：Σ 显示行在跑子智能体、Σ 自身在跑速度、平均首字（任一样本来自历史均值带 ≈）、Σ 所有显示会话 total；
@@ -9,7 +9,7 @@
 //   6 汇总态图例四行汇总口径（value 与可见数字同源）；单条态图例内容不变；
 //   7 264 宽最坏值（12 / 1234 tok/s / ≈10.0s / 999.9M + 12跑3等2败）全部指标仍显示、不溢出；
 //      窗口压窄后按 10/8 → 9/7 → 先藏平均首字 → 再藏总 token 的次序退化，子数/总速度/Σ/右侧计数始终保；
-//   8 底栏 24px、不换行、0 横向溢出；CSS 规则数仍 997。
+//   8 底栏 24px、不换行、0 横向溢出；CSS 规则数 998（R301 拖动期暂停动画 +1）。
 // @browser-group
 import path from 'node:path'
 import { startServer, launch, openBoard } from './harness.mjs'
@@ -371,8 +371,8 @@ try {
       && rowsNarrow.every((r) => r.overflow === 0 && r.barOverflow <= 0)
       && rowsNarrow.every((r) => ['sub,speed,first,total', 'sub,speed,total', 'sub,speed'].includes(r.keys)),
     JSON.stringify(rowsNarrow))
-  check('17 CSS 规则数仍 997；全程 0 pageerror / 0 console.error',
-    s.rules === 997 && pageErrors.length === 0 && consoleErrors.length === 0,
+  check('17 CSS 规则数 998（R301 拖动期暂停动画 +1）；全程 0 pageerror / 0 console.error',
+    s.rules === 998 && pageErrors.length === 0 && consoleErrors.length === 0,
     JSON.stringify({ rules: s.rules, pageErrors: pageErrors.slice(0, 3), consoleErrors: consoleErrors.slice(0, 3) }))
 
   console.log('\nfoot-aggregate 合计 ' + passed + ' / ' + (passed + failed) + ' 条通过，失败 ' + failed + ' 条；截图目录 ' + SHOT_DIR)

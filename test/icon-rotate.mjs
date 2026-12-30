@@ -1,4 +1,4 @@
-// R301 — 图标风格自动轮换（分支 icon-rotate，基于 7f157ca）
+﻿// R301 — 图标风格自动轮换（分支 icon-rotate，基于 7f157ca）
 // 口径：5 套全参与、每 60 秒换一套（不补跳/不累计）、整板统一换；开关 dsh-pitwall:icon-rotate 默认关；
 // 窄版胶囊在「全」左边（compactScopeNode 之前），宽版在表头右键菜单风格五宫格下方；手动选风格把轮换关掉；
 // 切换那一拍胶囊描边亮约 1.2 秒（title 给当前/下一套）；淡入淡出 WAAPI 只动 opacity（140+180ms），只对视口内行、
@@ -447,9 +447,9 @@ try {
     JSON.stringify({ before: { rows: before.rows, iloop: before.iloop, vis: before.visibleDotRows.length, hid: before.hiddenDotRows.length, bodyH: before.bodyH }, calls: animCalls.length, rows: animatedRows.length, bad: animatedBad.length }))
   check('28 满宽 14 行同样整板统一换（W* 全部变 glass）', manyAfter.set.length === 1 && manyAfter.set[0] === 'glass' && manyAfter.stored === 'glass', JSON.stringify(manyAfter))
 
-  check('29 全程 0 pageerror、0 console.error、CSS 规则数仍 997',
+  check('29 全程 0 pageerror、0 console.error、CSS 规则数 998（R301 拖动期暂停动画 +1）',
     pageErrors.length === 0 && consoleErrors.length === 0
-      && (await pages[0].evaluate(() => { const sh = [...document.styleSheets].find((s) => s.ownerNode && s.ownerNode.getAttribute('data-plugin') === 'dsh-pitwall'); return sh ? sh.cssRules.length : -1 })) === 997,
+      && (await pages[0].evaluate(() => { const sh = [...document.styleSheets].find((s) => s.ownerNode && s.ownerNode.getAttribute('data-plugin') === 'dsh-pitwall'); return sh ? sh.cssRules.length : -1 })) === 998,
     JSON.stringify({ pageErrors: pageErrors.slice(0, 3), consoleErrors: consoleErrors.slice(0, 3) }))
 
   console.log('\nR301 图标风格自动轮换合计 ' + passed + ' / ' + (passed + failed) + ' 条通过，失败 ' + failed + ' 条')
