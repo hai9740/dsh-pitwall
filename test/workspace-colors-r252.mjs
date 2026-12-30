@@ -385,8 +385,8 @@ try {
     JSON.stringify({ A1: la1 && la1.ws, A2: la2 && la2.ws, B1: lb1, B2: lb2 }))
   await page.screenshot({ path: path.join(SHOT_DIR, '02-compact-workspace-colors-light.png') })
 
-  check('11 CSS 规则数严格保持 997（不加删 CSS 规则，样式全走行内变量）、0 额外 workspace 网络请求',
-    s.rules === 997 && workspaceRequests.length === 0,
+  check('11 CSS 规则数 998（R301 拖动期暂停动画 +1；本组仍不加删规则、样式全走行内变量）、0 额外 workspace 网络请求',
+    s.rules === 998 && workspaceRequests.length === 0,
     JSON.stringify({ rules: s.rules, workspaceRequests }))
   check('12 全程 0 pageerror、0 hooks 报错', pageErrors.length === 0 && hooksErrors.length === 0, JSON.stringify({ pageErrors, hooksErrors }))
 

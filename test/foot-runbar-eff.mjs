@@ -7,7 +7,7 @@
 //   2 自身 idle/done + 子会话在跑的行进入候选（1/N 可切到它）；
 //   3 这种行走精简形态：只显示子会话数与其中在跑数，不显示速度/首字/token，不落 waiting（等待首字…）；
 //   4 图例同样只列子会话一项；不画速度小火花；title/aria 写明「该会话自身未在跑，子会话在跑 N」；
-//   5 底栏「跑 N」计数与候选同源（同一批行），且 CSS 规则数仍 997。
+//   5 底栏「跑 N」计数与候选同源（同一批行），且 CSS 规则数 998（R301 拖动期暂停动画 +1）。
 // 反假对照（手工）：把 selectRunBarRows 改回 r.phase !== 'run' → 第 1 条的 SUBONLY 行/候选/切主体必红。
 // @browser-group
 import path from 'node:path'
@@ -209,8 +209,8 @@ try {
       && s.bar.expanded === 'true',
     JSON.stringify({ selfBack, legendRows: s.legendRows.map((r) => r.k), pager: s.pager }))
 
-  check('6 底栏仍 24px 单行、0 横向溢出；CSS 规则数仍 997；全程 0 pageerror / 0 console.error',
-    s.footH === 24 && s.footOverflow === 0 && s.bar.overflow <= 0 && s.rules === 997
+  check('6 底栏仍 24px 单行、0 横向溢出；CSS 规则数 998（R301 拖动期暂停动画 +1）；全程 0 pageerror / 0 console.error',
+    s.footH === 24 && s.footOverflow === 0 && s.bar.overflow <= 0 && s.rules === 998
       && pageErrors.length === 0 && consoleErrors.length === 0,
     JSON.stringify({ footH: s.footH, footOverflow: s.footOverflow, barOverflow: s.bar.overflow, rules: s.rules, pageErrors: pageErrors.slice(0, 2), consoleErrors: consoleErrors.slice(0, 2) }))
 

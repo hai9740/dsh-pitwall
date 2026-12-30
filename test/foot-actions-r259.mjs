@@ -191,15 +191,15 @@ try {
       }
       out.push({ k: b.getAttribute('data-r241-jump'), boxH: +r.height.toFixed(1), extH: er ? +er.height.toFixed(1) : null, extW: er ? +er.width.toFixed(1) : null, boxW: +r.width.toFixed(1), probes })
     }
-    // 左缘 2px 处是宽度把手（ew-resize，另一个控件）；拖动空白取底栏最右 2px（右内边距 6px − 命中扩展 3px 之外，仍是 footer 本体）
+    // R301（drag-smooth B5/B6）：窄版不再渲染宽度把手，命中扩展也去掉横向溢出；取底栏最右 2px（右内边距 6px 内、命中扩展之外），应是 footer 本体
     const dragPt = document.elementFromPoint(foot.right - 2, foot.top + foot.height / 2)
     return { parts: out, footH: +foot.height.toFixed(1), dragCursor: dragPt ? getComputedStyle(dragPt).cursor : null, dragIsFoot: dragPt === document.querySelector('.dsh-pitwall-foot') }
   })
-  check('7b R261 命中区：每个计数按钮的透明扩展层高 ≥18px、宽 ≥ 按钮宽+4；在底栏上/中/下三处探测都命中按钮且 cursor=pointer（不再是巴掌）',
-    hit.parts.length === 3 && hit.parts.every((p) => p.extH !== null && p.extH >= 18 && p.extW >= p.boxW + 4
+  check('7b R261/R301 命中区：每个计数按钮的透明扩展层高 ≥18px、宽不横向溢出（≤ 按钮宽+0.5）；在底栏上/中/下三处探测都命中按钮且 cursor=pointer（不再是巴掌）',
+    hit.parts.length === 3 && hit.parts.every((p) => p.extH !== null && p.extH >= 18 && p.extW <= p.boxW + 0.5
       && ['top', 'mid', 'bottom'].every((n) => p.probes[n] && p.probes[n].inside === true && p.probes[n].cursor === 'pointer')),
     JSON.stringify(hit.parts))
-  check('7c R261 拖动区仍在：底栏最右 2px（内边距里、命中扩展之外）仍是 footer（cursor=grab），按住空白/边缘仍可拖动面板',
+  check('7c R261/R301 拖动区仍在：底栏最右 2px（内边距里、命中扩展之外）仍是 footer（cursor=grab），按住空白/边缘仍可拖动面板',
     hit.dragIsFoot === true && hit.dragCursor === 'grab', JSON.stringify({ dragIsFoot: hit.dragIsFoot, dragCursor: hit.dragCursor, footH: hit.footH }))
 
   // ── 8) P0-2 字号：平时数值 10px、单位 8px ─────────────────────────────────────

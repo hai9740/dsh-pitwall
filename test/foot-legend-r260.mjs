@@ -2,8 +2,8 @@
 //
 // 先生选做 P1-5：四枚 8px 图标（bolt/timer/stack/users）要猜；点一下给全称与口径，
 // 不常驻、不占位、不改宽高。Esc / 点外面 / 再点一次 / 「知道了」关闭；Esc 与「知道了」把焦点还给 runbar。
-// 拖动不受影响：runbar 是 role="button" 的 span（不在 startDrag 排除的 button/input/... 里），拖它仍然能挪卡片，
-// 拖完不会误触图例（看 suppressClick）。子智能体 = 0 时图例也不列该项（与可见项一致）。
+// R301（drag-smooth B4）：runbar 是 role="button" 的 span，现在被 startDrag 排除 —— 按它只会点开/关图例，
+// 不再起拖（窄版顶部另有一条 6px 拖动条负责起拖）。子智能体 = 0 时图例也不列该项（与可见项一致）。
 //
 // 反假对照（手工）：把 runbar 的 onClick 去掉（或让 legendNode 不渲染）→ 第 2 条起必红。
 // @browser-group
@@ -197,8 +197,9 @@ try {
   await bar.click()
   await page.waitForTimeout(200)
 
-  // 拖动（用一块新挂载的面板测，避免前面一连串开关/切会话留下的状态干扰）：
-  // 从 runbar 上按住拖到窗口左半边，卡片应换到左侧；拖完不会误开图例（suppressClick）。
+  // R301（drag-smooth B4）：用一块新挂载的面板测 ——
+  // ① 从 runbar 上按住拖：role="button" 已被 startDrag 排除，卡片不动、也不起拖（无 data-dragging）、更不会误开图例；
+  // ② 改从窄版顶部拖动条起拖：卡片真的挪到左侧，拖完不误开图例。
   const opened2nd = await openBoard({
     browser, port: PORT, settle: 1400, hour: 14,
     context: { viewport: { width: 1200, height: 760 }, deviceScaleFactor: 1 },
@@ -216,20 +217,29 @@ try {
   p2.on('pageerror', (err) => pageErrors.push(String(err && err.message ? err.message : err)))
   p2.on('console', (msg) => { if (msg.type() === 'error') consoleErrors.push(msg.text().slice(0, 200)) })
   await p2.waitForTimeout(1000)
-  const d0 = await p2.evaluate(() => { const c = document.querySelector('.dsh-pitwall-card').getBoundingClientRect(); const b = document.querySelector('[data-r253-runbar]').getBoundingClientRect(); return { l: Math.round(c.left), x: b.left + b.width / 2, y: b.top + b.height / 2 } })
+  const d0 = await p2.evaluate(() => { const c = document.querySelector('.dsh-pitwall-card').getBoundingClientRect(); const b = document.querySelector('[data-r253-runbar]').getBoundingClientRect(); const h = document.querySelector('[data-drag-handle]').getBoundingClientRect(); return { l: Math.round(c.left), x: b.left + b.width / 2, y: b.top + b.height / 2, hx: h.left + h.width / 2, hy: h.top + h.height / 2 } })
   await p2.mouse.move(d0.x, d0.y)
   await p2.mouse.down()
   await p2.mouse.move(d0.x - 520, d0.y, { steps: 10 })
   await p2.mouse.up()
+  await p2.waitForTimeout(400)
+  const d1 = await p2.evaluate(() => { const c = document.querySelector('.dsh-pitwall-card').getBoundingClientRect(); return { l: Math.round(c.left), legend: document.querySelector('[data-r259-legend]') !== null, dragging: document.querySelector('.dsh-pitwall-node[data-dragging]') !== null } })
+  check('12 从 runbar（role=button）上按住拖动：不再起拖（无 data-dragging、卡片左缘不动），也不误开图例',
+    d1.legend === false && d1.dragging === false && Math.abs(d1.l - d0.l) < 2,
+    JSON.stringify({ beforeLeft: d0.l, afterLeft: d1.l, legend: d1.legend, dragging: d1.dragging }))
+  await p2.mouse.move(d0.hx, d0.hy)
+  await p2.mouse.down()
+  await p2.mouse.move(d0.hx - 520, d0.hy, { steps: 10 })
+  await p2.mouse.up()
   await p2.waitForTimeout(500)
-  const d1 = await p2.evaluate(() => { const c = document.querySelector('.dsh-pitwall-card').getBoundingClientRect(); return { l: Math.round(c.left), legend: document.querySelector('[data-r259-legend]') !== null } })
-  check('12 从 runbar 上按住拖动（新挂载面板）：卡片真的挪到左侧（左缘变了），拖完不会误开图例',
-    d1.legend === false && Math.abs(d1.l - d0.l) >= 100,
-    JSON.stringify({ beforeLeft: d0.l, afterLeft: d1.l, legend: d1.legend }))
+  const d2 = await p2.evaluate(() => { const c = document.querySelector('.dsh-pitwall-card').getBoundingClientRect(); return { l: Math.round(c.left), legend: document.querySelector('[data-r259-legend]') !== null } })
+  check('12b 从窄版顶部拖动条按住拖动（新挂载面板）：卡片真的挪到左侧（左缘变了），拖完不误开图例',
+    d2.legend === false && Math.abs(d2.l - d0.l) >= 100,
+    JSON.stringify({ beforeLeft: d0.l, afterLeft: d2.l, legend: d2.legend }))
   const after = await snap()
 
-  check('13 CSS 规则数仍 997（<1000，图例全部内联样式、没加规则）、全程 0 pageerror / 0 console.error',
-    after.rules === 997 && pageErrors.length === 0 && consoleErrors.length === 0,
+  check('13 CSS 规则数 998（<1000；R301 拖动期暂停动画 +1，图例全部内联样式没加规则）、全程 0 pageerror / 0 console.error',
+    after.rules === 998 && pageErrors.length === 0 && consoleErrors.length === 0,
     JSON.stringify({ rules: after.rules, pageErrors: pageErrors.slice(0, 2), consoleErrors: consoleErrors.slice(0, 2) }))
 
   console.log('\nR260 指标图例合计 ' + passed + ' / ' + (passed + failed) + ' 条通过，失败 ' + failed + ' 条')

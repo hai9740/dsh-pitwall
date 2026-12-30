@@ -655,8 +655,8 @@ try {
   await page.evaluate((arg) => window.__set(arg.ids, arg.byId, new Map(arg.status)), { ids, byId, status: statusSeed })
   await page.waitForTimeout(300)
   s = await snap()
-  check('20 CSS 规则数保持 997（R282 零新增规则）、0 pageerror、0 hooks 报错、无多余无限循环动画（在跑点主环/核心、提醒脉冲、鲸鱼循环除外）',
-    s.rules === 997 && pageErrors.length === 0 && hooksErrors.length === 0 && s.infinite.length === 0,
+  check('20 CSS 规则数 998（R301 拖动期暂停动画 +1；本组仍零新增规则）、0 pageerror、0 hooks 报错、无多余无限循环动画（在跑点主环/核心、提醒脉冲、鲸鱼循环除外）',
+    s.rules === 998 && pageErrors.length === 0 && hooksErrors.length === 0 && s.infinite.length === 0,
     JSON.stringify({ rules: s.rules, pageErrors, hooksErrors, infinite: s.infinite }))
 } catch (err) {
   check('浏览器场景不抛未捕获异常', false, String(err && err.stack ? err.stack : err))

@@ -122,7 +122,7 @@ try {
     spins.every((v) => v !== null) && spins.length >= 2 && Math.max(...adv) >= 100, JSON.stringify({ spin: spins, advance: adv }))
   check('5 拖尾也在跑（running 列表里有 ico-trail-sway）',
     series.some((s) => s.trail !== null), JSON.stringify(series.map((s) => s.trail)))
-  check('6 CSS 规则数 <1000（R272 新口径；R268–R271 后实测 997）', lite.rules > 0 && lite.rules < 1000, 'rules=' + lite.rules)
+  check('6 CSS 规则数 <1000（R272 新口径；R268–R271 后实测 997；R301 后 998）', lite.rules > 0 && lite.rules < 1000, 'rules=' + lite.rules)
 
   // ── 3) off 档仍然六层全停（不强行动画）────────────────────────────────────────
   const offPage = await mount('off')
