@@ -1,4 +1,4 @@
-﻿// 窄版底栏「在跑指标默认全量汇总」— 口径与行为
+// 窄版底栏「在跑指标默认全量汇总」— 口径与行为
 //
 // 覆盖：
 //   1 默认汇总：Σ 显示行在跑子智能体、Σ 自身在跑速度、平均首字（任一样本来自历史均值带 ≈）、Σ 所有显示会话 total；
@@ -7,8 +7,9 @@
 //   4 只有子会话在跑的行在汇总态进汇总（子数进合计），速度/首字记 0 显示 —，不出「等待首字…」；单条态保留精简形态；
 //   5 所有自身在跑行都没数据时才在平均首字位沿用「等待首字…」；无在跑不渲染汇总条；
 //   6 汇总态图例四行汇总口径（value 与可见数字同源）；单条态图例内容不变；
-//   7 264 宽最坏值（12 / 1234 tok/s / ≈10.0s / 999.9M + 12跑3等2败）全部指标仍显示、不溢出；
-//      窗口压窄后按 10/8 → 9/7 → 先藏平均首字 → 再藏总 token 的次序退化，子数/总速度/Σ/右侧计数始终保；
+//   7 264 宽最坏值（12 / 1234 tok/s / ≈10.0s / 999.9M + 12跑3等2败）在合并三支后的统一退化链下：
+//      底栏含 42×18 自动轮换胶囊 → 第 2 级藏指标图标、第 3 级藏「平均首字」（子 12 / 1234 tok/s / 999.9M 保留），不溢出；
+//      窗口压窄继续第 4 级藏「总 token」→ 第 5 级 9/7 字号 → 第 6 级胶囊收成 18×18；子数/总速度/Σ/范围「全」/右侧计数始终保；
 //   8 底栏 24px、不换行、0 横向溢出；CSS 规则数 998（R301 拖动期暂停动画 +1）。
 // @browser-group
 import path from 'node:path'
@@ -152,7 +153,8 @@ const snap = (page) => page.evaluate(() => {
   const metrics = {}
   if (bar) { for (const el of bar.querySelectorAll('[data-r253-k]')) { const k = el.getAttribute('data-r253-k')
       const b = el.querySelector('b')
-      metrics[k] = { text: el.textContent.replace(/\s+/g, ''), title: el.getAttribute('title') || '', vs: b ? getComputedStyle(b).fontSize : '' }
+      const em = el.querySelector('em')
+      metrics[k] = { text: el.textContent.replace(/\s+/g, ''), title: el.getAttribute('title') || '', vs: b ? getComputedStyle(b).fontSize : '', us: em ? getComputedStyle(em).fontSize : '' }
     } }
   const legendRows = legend ? [...legend.querySelectorAll('[data-legend-k]')].map((el) => {
       const divs = [...el.querySelectorAll('div > div')].map((x) => x.textContent.trim())
@@ -183,6 +185,10 @@ const snap = (page) => page.evaluate(() => {
     scope: (() => { const b = document.querySelector('.dsh-pitwall-card [data-scope-toggle="1"]'); if (!b) return null
       const br = b.getBoundingClientRect()
       return { w: r2(br.width), visible: br.width > 0 && b.getClientRects().length > 0, inside: !!fr && br.left >= fr.left - 0.5 && br.right <= fr.right + 0.5 } })(),
+    fit: foot ? foot.getAttribute('data-fit') : null,
+    pill: (() => { const p = foot ? foot.querySelector('.dsh-pitwall-rotate') : null; if (p === null) return null
+      const pr = p.getBoundingClientRect()
+      return { w: r2(pr.width), h: r2(pr.height), tight: p.getAttribute('data-tight'), text: p.textContent } })(),
     rows: [...document.querySelectorAll('.dsh-pitwall-row')].map((r) => r.getAttribute('data-rowid')),
     rules,
   }
@@ -335,20 +341,26 @@ try {
   /* ═══ D：264 最坏值 + 极窄退化链 ═══ */
   page = await openFixture(D_FX)
   s = await snap(page)
-  check('15 264 宽最坏值（子12 / 1234 tok/s / ≈10.0s / 999.9M）且右侧 跑12等3败2：四枚指标全部显示、无隐藏、不溢出',
-    s.cardW === 264 && s.bar !== null && s.bar.keys === 'sub,speed,first,total'
+  // 合并三支（drag-smooth + foot-aggregate + icon-rotate）后：底栏常驻 42×18「⟳ 自动」胶囊，统一退化链在 264 宽最坏值
+  // 走到第 3 级——指标图标（第 2 级）与「平均首字」（第 3 级）隐藏；子在跑数 / 总速度 / 总 token / Σ / 范围钮 / 三态计数全在。
+  check('15 264 宽最坏值（子12 / 1234 tok/s / ≈10.0s / 999.9M）且右侧 跑12等3败2：合并三支含 42×18 胶囊后统一链退到第 3 级——图标与「平均首字」隐藏，子在跑数/总速度/总 token + Σ + 三态计数仍在、不溢出、底栏仍 24px',
+    s.cardW === 264 && s.bar !== null && s.bar.keys === 'sub,speed,total'
       && s.bar.metrics.sub.text === '12' && s.bar.metrics.speed.text === '1234tok/s'
-      && s.bar.metrics.first.text === '≈10.0s' && s.bar.metrics.total.text === '999.9M'
+      && s.bar.metrics.total.text === '999.9M'
       && s.bar.sub === '12' && s.bar.speed === '1234' && s.bar.ttft === '9990' && s.bar.total === '999900000'
+      && s.bar.metrics.sub.vs === '10px' && s.bar.metrics.speed.us === '8px'
+      && s.fit === '3' && s.pill !== null && s.pill.w === 42 && s.pill.h === 18 && s.pill.tight === null
+      && s.bar.icons === 3 && s.bar.aria.includes('平均首字 ≈10.0s')
       && s.statusText === '跑12等3败2'
       && s.footH === 24 && s.footOverflow === 0 && s.bar.overflow <= 0
       && s.pager !== null && s.pager.text === 'Σ' && s.pager.inside
       && s.statusParts.length === 3 && s.statusParts.every((p) => p.inside) && s.statusRight <= s.contentRight + 0.5,
-    JSON.stringify({ cardW: s.cardW, bar: s.bar && { keys: s.bar.keys, metrics: s.bar.metrics, text: s.bar.text, overflow: s.bar.overflow }, status: s.statusText, footH: s.footH, footOverflow: s.footOverflow, pager: s.pager }))
+    JSON.stringify({ cardW: s.cardW, fit: s.fit, pill: s.pill, bar: s.bar && { keys: s.bar.keys, metrics: s.bar.metrics, text: s.bar.text, overflow: s.bar.overflow, icons: s.bar.icons }, status: s.statusText, footH: s.footH, footOverflow: s.footOverflow, pager: s.pager }))
   await saveShot(page, 'foot-aggregate-03-worst.png')
 
-  // 逐步压窄窗口（卡片宽 = 1200 视口下的 264；room = vw - 210）
-  const widths = [450, 445, 440, 435, 430, 425, 420, 415, 410]
+  // 逐步压窄窗口（卡片宽 = vw - 210，上限 264）。合并三支后统一退化链：第 3 级(图标+平均首字)→第 4 级(总 token)
+  // →第 5 级(9/7 字号)→第 6 级(胶囊 18×18)；从 470 起测才能看到第 3 级（藏「平均首字」）那一拍。
+  const widths = [470, 465, 460, 455, 450, 445, 440, 435, 430, 425, 420, 415, 410]
   const rowsNarrow = []
   let shotFirstHidden = false
   let shotTokenHidden = false
@@ -356,20 +368,26 @@ try {
     await page.setViewportSize({ width: w, height: 760 })
     await page.waitForTimeout(450)
     const n = await snap(page)
-    rowsNarrow.push({ w, cardW: n.cardW, keys: n.bar ? n.bar.keys : '', pager: n.pager ? n.pager.text : null, footH: n.footH, overflow: n.footOverflow, barOverflow: n.bar ? n.bar.overflow : null, sub: n.bar ? n.bar.metrics.sub && n.bar.metrics.sub.text : null, speed: n.bar ? n.bar.metrics.speed && n.bar.metrics.speed.text : null, status: n.statusText, statusOk: n.statusParts.every((p) => p.inside) && n.statusRight <= n.contentRight + 0.5, scopeOk: !!(n.scope && n.scope.visible && n.scope.inside), pause: n.bar ? n.bar.h : 0 })
+    rowsNarrow.push({ w, cardW: n.cardW, fit: n.fit, keys: n.bar ? n.bar.keys : '', pager: n.pager ? n.pager.text : null, footH: n.footH, overflow: n.footOverflow, barOverflow: n.bar ? n.bar.overflow : null, sub: n.bar ? n.bar.metrics.sub && n.bar.metrics.sub.text : null, speed: n.bar ? n.bar.metrics.speed && n.bar.metrics.speed.text : null, vs: n.bar ? n.bar.metrics.speed && n.bar.metrics.speed.vs : null, us: n.bar ? n.bar.metrics.speed && n.bar.metrics.speed.us : null, pillW: n.pill ? n.pill.w : null, pillTight: n.pill ? n.pill.tight : null, status: n.statusText, statusOk: n.statusParts.every((p) => p.inside) && n.statusRight <= n.contentRight + 0.5, scopeOk: !!(n.scope && n.scope.visible && n.scope.inside), pause: n.bar ? n.bar.h : 0 })
     if (!shotFirstHidden && n.bar && n.bar.keys === 'sub,speed,total') { await saveShot(page, 'foot-aggregate-04-narrow-first-hidden.png'); shotFirstHidden = true }
     if (!shotTokenHidden && n.bar && n.bar.keys === 'sub,speed') { await saveShot(page, 'foot-aggregate-05-narrow-token-hidden.png'); shotTokenHidden = true }
   }
-  const at264 = rowsNarrow[0]
+  const at240 = rowsNarrow.find((r) => r.cardW === 240)
   const firstHidden = rowsNarrow.find((r) => r.keys === 'sub,speed,total')
   const bothHidden = rowsNarrow.find((r) => r.keys === 'sub,speed')
-  check('16 窗口压到约 240 以下：10/8→9/7 后先藏「平均首字」，更窄再藏「总 token」；子在跑数 + 总速度 + Σ + 右侧计数始终在',
-    at264.cardW === 240 && firstHidden !== undefined && bothHidden !== undefined
+  const levelsSeen = Array.from(new Set(rowsNarrow.map((r) => r.fit)))
+  check('16 窗口从卡宽 260 压到 200：统一链逐级 3(藏平均首字)→4(藏总 token)→5(9/7 字号)→6(胶囊 18×18)；子在跑数 + 总速度 + Σ + 范围「全」+ 右侧计数始终在、24px/不溢出',
+    at240 !== undefined && firstHidden !== undefined && bothHidden !== undefined
+      && JSON.stringify(levelsSeen) === JSON.stringify(['3', '4', '5', '6'])
+      && bothHidden.cardW < firstHidden.cardW
       && rowsNarrow.every((r) => r.pager === 'Σ' && r.footH === 24 && r.status === '跑12等3败2' && r.statusOk)
       && rowsNarrow.every((r) => r.scopeOk === true)
       && rowsNarrow.every((r) => r.sub === '12' && r.speed && r.speed.includes('1234tok/s'))
       && rowsNarrow.every((r) => r.overflow === 0 && r.barOverflow <= 0)
-      && rowsNarrow.every((r) => ['sub,speed,first,total', 'sub,speed,total', 'sub,speed'].includes(r.keys)),
+      && rowsNarrow.every((r) => ['sub,speed,total', 'sub,speed'].includes(r.keys))
+      && rowsNarrow.filter((r) => r.fit === '3' || r.fit === '4').every((r) => r.vs === '10px' && r.us === '8px' && r.pillW === 42 && r.pillTight === null)
+      && rowsNarrow.filter((r) => r.fit === '5').every((r) => r.vs === '9px' && r.us === '7px' && r.pillW === 42 && r.pillTight === null)
+      && rowsNarrow.filter((r) => r.fit === '6').every((r) => r.vs === '9px' && r.us === '7px' && r.pillW === 18 && r.pillTight === '1'),
     JSON.stringify(rowsNarrow))
   check('17 CSS 规则数 998（R301 拖动期暂停动画 +1）；全程 0 pageerror / 0 console.error',
     s.rules === 998 && pageErrors.length === 0 && consoleErrors.length === 0,

@@ -200,6 +200,7 @@ try {
       statusAria: status ? status.getAttribute('aria-label') : null,
       statusRight: status ? r2(status.getBoundingClientRect().right) : null,
       segVisible, segAll, rules, infinite,
+      fit: foot ? foot.getAttribute('data-fit') : null,
       pager: card ? card.querySelector('[data-run-pager]') !== null : false,
       spark: bar ? bar.querySelector('[data-run-spark]') !== null : false,
       showAllStored: localStorage.getItem('dsh-pitwall:showall'),
@@ -227,15 +228,18 @@ try {
     s.mode === 'compact' && s.cardW === 264 && s.footH === 24 && s.footWrap === 'nowrap' && s.footOverflow === 0
       && s.spare !== null && s.spare >= 2 && s.bar && s.bar.inside && s.bar.h <= 24 && s.bar.scrollOverflow <= 0,
     logSnap(s))
-  check('2 正常场景：指标可见为「图标+数值」——子12（12 个子会话，1 在跑）/ 268 tok/s / ≈8.4s / 134.7M，四枚 8px 图标 aria-hidden，旧文字标签不再占位',
+  // 合并三支后：底栏常驻 42×18「⟳ 自动」胶囊，264 宽正常场景统一退化链停在第 2 级（藏指标图标、数值全留）；
+  // 这是「三件合在一起」的 264 拥挤代价，图标语义仍由 title / aria-label 与 data-r253-k 给出。
+  check('2 正常场景（合并三支 264 宽含 42×18 胶囊）：统一链第 2 级——四枚指标图标隐藏（svg 0×0、aria-hidden），四枚指标数值仍全显示：子12（12 个子会话，1 在跑）/ 268 tok/s / ≈8.4s / 134.7M，10/8 字号，旧文字标签不占位',
     s.bar && s.bar.sub === '12' && s.bar.speed === '268' && s.bar.total === '134680179'
       && s.bar.metrics.sub.text === '12' && s.bar.metrics.speed.text === '268tok/s'
       && s.bar.metrics.first.text === '≈8.4s' && s.bar.metrics.total.text === '134.7M'
       && Object.values(s.bar.metrics).every((m) => m.inside)
-      && s.bar.icons.length === 4 && s.bar.icons.every((i) => i.w === 8 && i.h === 8 && i.hidden === 'true' && i.inside)
+      && s.fit === '2'
+      && s.bar.icons.length === 4 && s.bar.icons.every((i) => i.w === 0 && i.h === 0 && i.hidden === 'true')
       && s.bar.metrics.speed.vs === '10px' && s.bar.metrics.speed.us === '8px' && s.bar.metrics.total.vs === '10px'
       && !/当前在跑|速度|首字|子智能体|总 token/.test(s.bar.text),
-    JSON.stringify({ text: s.bar && s.bar.text, metrics: s.bar && s.bar.metrics, icons: s.bar && s.bar.icons }))
+    JSON.stringify({ fit: s.fit, text: s.bar && s.bar.text, metrics: s.bar && s.bar.metrics, icons: s.bar && s.bar.icons }))
   check('3 正常场景：全称与「平均」仍在 title / aria-label（当前在跑会话指标、子智能体 12（1 在跑）、速度 268 tok/s、平均首字、总 token 134.7M）',
     s.bar && s.bar.aria.includes('当前在跑会话指标') && s.bar.aria.includes('R255 在跑主会话')
       && s.bar.aria.includes('子智能体 12（1 在跑）') && s.bar.aria.includes('速度 268 tok/s')

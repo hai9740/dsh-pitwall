@@ -4,8 +4,8 @@
 //   P0-3：原先 runbar 只会显示「当前在跑行，否则第一枚在跑行」；两条并行时另一个会话的速度/子智能体在底栏永远看不到。
 //         现在列出所有在跑行（当前在跑排第一），底栏后面多一枚 1/N 微标，点一下切到下一个在跑会话的指标——只切指标、不切走当前会话。
 //   P1-4：单个 tok/s 看不出是加速还是掉速；用最近 8 次采样（内存、0 请求）在速度后画 18×8 静态小火花，title 给 最近/峰值/均值。
-//   两者都是「附加物」：宽度不够时先藏它们保住 10/8 字号，仍不够再退 9/7（一个指标数值都不隐藏）——
-//   极端值场景由 test/foot-display-r255 的 worst 断言守（pager/spark 必须被藏）。
+//   合并三支后：底栏统一退化链（barFitLevel 0→6）第 1 级先藏小火花、第 2 级藏指标图标；页码 Σ/1/N 永不藏（foot-aggregate 口径）；
+//   极端值场景由 test/foot-display-r255 与 test/foot-aggregate 的 worst 断言守。
 //
 // 反假对照（手工）：PITWALL_CLIENT=部署前（R262 之前）的 client → 没有 1/N 与火花节点，第 2~7 条会红。
 // @browser-group
@@ -90,6 +90,9 @@ try {
       spark: spark !== null, sparkPts: poly ? String(poly.getAttribute('points')).trim().split(/\s+/).length : 0,
       sparkTitle: spark ? spark.getAttribute('title') || '' : '', sparkHidden: spark ? spark.querySelector('svg').getAttribute('aria-hidden') : null,
       sparkPoints: poly ? poly.getAttribute('points') : null,
+      fit: foot ? foot.getAttribute('data-fit') : null,
+      keys: bar ? [...bar.querySelectorAll('[data-r253-k]')].map((e) => e.getAttribute('data-r253-k')).join(',') : '',
+      fonts: bar ? [...bar.querySelectorAll('b')].map((b) => getComputedStyle(b).fontSize).join('/') + '|' + [...bar.querySelectorAll('em')].map((b) => getComputedStyle(b).fontSize).join('/') : '',
       footH: +fr.height.toFixed(1), footOverflow: foot.scrollWidth - foot.clientWidth, barOverflow: bar ? bar.scrollWidth - bar.clientWidth : null,
       current: window.__current === undefined ? null : window.__current, opened: (window.__opened || []).slice(), rules,
     }
@@ -119,11 +122,15 @@ try {
   }, { ids, byId, status })
   await page.waitForTimeout(1100)
   s = await snap()
-  check('2 速度变化后出现小火花（≥2 个采样点、18×8 SVG、aria-hidden），title 给 最近/峰值/均值；仍是 10/8 字号（附加物没把字挤小）',
-    s.spark === true && s.sparkPts >= 2 && s.sparkHidden === 'true'
-      && /最近速度/.test(s.sparkTitle) && /峰值/.test(s.sparkTitle) && /均值/.test(s.sparkTitle) && /tok\/s/.test(s.sparkTitle)
-      && s.barId === 'R1' && s.speedText === '302tok/s',
-    JSON.stringify({ spark: s.spark, pts: s.sparkPts, title: s.sparkTitle, points: s.sparkPoints, speed: s.speedText }))
+  // 合并三支后 264 宽常驻 42×18「⟳ 自动」胶囊：统一退化链第 1 级先把小火花藏掉（第 2 级再藏指标图标）——
+  // 火花在这个 264 宽度下不出现；速度数值仍更新为 302 tok/s、四枚指标仍在、10/8 字号、页码 1/2 永不藏。
+  check('2 速度变化后（合并三支 264 宽含 42×18 胶囊）：统一链第 1 级先藏小火花、第 2 级藏指标图标——spark 不出现，速度更新为 302 tok/s、四枚指标全留、10/8 字号、页码 1/2 仍在',
+    s.spark === false && s.sparkPts === 0
+      && s.barId === 'R1' && s.speedText === '302tok/s'
+      && s.keys === 'sub,speed,first,total' && s.fit === '2'
+      && s.fonts === '10px/10px/10px/10px|8px'
+      && s.pagerText === '1/2' && s.footH === 24 && s.footOverflow === 0 && s.barOverflow <= 0,
+    JSON.stringify({ spark: s.spark, fit: s.fit, keys: s.keys, fonts: s.fonts, speed: s.speedText, pager: s.pagerText }))
 
   // ── 点 1/2：切到第二个在跑会话的指标（不切走当前会话）─────────────────────────
   const pager = page.locator('[data-run-pager]')

@@ -44,6 +44,7 @@ const React = {
   useLayoutEffect: () => {},
   useRef: (value) => ({ current: value }),
   useCallback: (fn) => fn,
+  useMemo: (fn) => fn(),
 }
 
 const keyHandlers = []
