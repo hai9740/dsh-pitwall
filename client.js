@@ -1389,6 +1389,7 @@ html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitw
         if (x.id !== y.id || x.title !== y.title || x.cwd !== y.cwd || x.updatedAt !== y.updatedAt
           || x.blank !== y.blank || x.origin !== y.origin || x.running !== y.running || x.parentId !== y.parentId) return false
       }
+      if (extraBoardKidsChanged(ab, bb, ai, true)) return false
       return true
     }
     // R244：窄版专用相等函数 —— 流式输出时宿主每帧刷新 updatedAt（±1s 抖动），
@@ -1411,7 +1412,31 @@ html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitw
           || x.blank !== y.blank || x.origin !== y.origin || x.running !== y.running || x.parentId !== y.parentId
           || bucket(x.updatedAt) !== bucket(y.updatedAt)) return false
       }
+      if (extraBoardKidsChanged(ab, bb, ai, false)) return false
       return true
+    }
+    // R281：byId 里不在 ids 中的子会话行（DSH 的 subagentCatalog / retained fallback）现在参与 buildRows 的
+    // 父行相位 / subCounts，所以它们的 running / title / parentId / updatedAt 变化也必须让 selector 失效；
+    // 否则「值对了但 Board 不重渲染」。只比较 origin==='subagent' 的非成员行（其它 byId-only 行 Board 不读）。
+    const boardExtraKid = (obj, k) => { const row = obj[k]
+      return row !== undefined && row !== null && row.origin === 'subagent' ? row : null
+    }
+    function extraBoardKidsChanged(ab, bb, ids, strict) {
+      const inIds = new Set(ids)
+      const keys = new Set(Object.keys(ab))
+      for (const k of Object.keys(bb)) keys.add(k)
+      const bucket = (v) => (typeof v === 'number' && Number.isFinite(v) ? Math.floor(v / 2000) : v)
+      for (const k of keys) {
+        if (inIds.has(k)) continue
+        const x = boardExtraKid(ab, k)
+        const y = boardExtraKid(bb, k)
+        if (x === y) continue
+        if (x === null || y === null) return true
+        if (x.id !== y.id || x.title !== y.title || x.cwd !== y.cwd || x.blank !== y.blank
+          || x.origin !== y.origin || x.running !== y.running || x.parentId !== y.parentId) return true
+        if (strict ? x.updatedAt !== y.updatedAt : bucket(x.updatedAt) !== bucket(y.updatedAt)) return true
+      }
+      return false
     }
     // R213：statusMap 只比 Board 真用到的四个事实（running / pendingInteraction / completionUnread /
     // completionFailed）。pendingInteraction 是对象，按 JSON 比对（很小）。
@@ -2923,7 +2948,10 @@ const PROVIDER_NAME = { opencode: 'OpenCode', workbuddy: 'WorkBuddy', opendesign
       const tally = { run: 0, wait: 0, fail: 0 }
       let demoAssigned = false
       const childrenOf = new Map()
-      for (let ci = 0; ci < ids.length; ci += 1) { const cs = byId[ids[ci]]
+      // DSH 的 byId 除了 Host list 成员（ids）还含 subagentCatalog / retained fallback 行，它们不进 ids。
+      // 只遍历 ids 会漏掉「不在会话列表里、但仍在跑/在等」的子会话 → 父行被误判成空闲。这里按 byId 全量收集
+      // （仅 origin==='subagent' 且 parentId 非空，保持原口径），只在 buildRows 内做一次 O(n)。
+      for (const cs of Object.values(byId)) {
         if (cs === undefined || cs === null || cs.origin !== 'subagent') continue
         const pid = typeof cs.parentId === 'string' ? cs.parentId : ''
         if (pid === '') continue
@@ -2938,6 +2966,14 @@ const PROVIDER_NAME = { opencode: 'OpenCode', workbuddy: 'WorkBuddy', opendesign
         if (st !== undefined && st !== null && st.failed === true) return true
         return kst !== undefined && kst !== null && kst.completionFailed === true
       }
+      // 子会话「在跑」口径与 DSH 自身对齐：statuses.get(id)?.running ?? summaries[id]?.running。
+      // statusMap 里 catalog / retained fallback 行可能没有 running 字段（甚至没有该项），此时回退 byId 行；
+      // statusMap 明确给出 false 时以它为准（与 ?? 一致，false 不回退）。
+      const kidRunningOf = (kidId) => { const kst = statusOf(statusMap, kidId)
+        if (kst !== undefined && kst !== null && kst.running !== undefined && kst.running !== null) return kst.running === true
+        const ksum = byId[kidId]
+        return ksum !== undefined && ksum !== null && ksum.running === true
+      }
       // R278：父行的「失败」只按父会话自身判断（ownPhase 来自 phaseOf：自身 state.failed / status.completionFailed）。
       // 子会话只贡献 wait 与 run，子失败不再上浮成父行 fail——官方默认列表只列主会话、点开父会话只清父自己的
       // completionFailed，子会话的 completionFailed 永远读不掉，上浮会让父行一直挂「失败」。
@@ -2949,7 +2985,7 @@ const PROVIDER_NAME = { opencode: 'OpenCode', workbuddy: 'WorkBuddy', opendesign
             const kidWait = ks !== undefined && ks !== null
               && ks.pendingInteraction !== undefined && ks.pendingInteraction !== null
             if (kidWait) { kw = true; continue }
-            if (ks !== undefined && ks !== null && ks.running === true) kr = true
+            if (kidRunningOf(kids[ki].id)) kr = true
           }
         }
         if (ownPhase === 'wait' || kw) return 'wait'
@@ -3070,7 +3106,7 @@ const PROVIDER_NAME = { opencode: 'OpenCode', workbuddy: 'WorkBuddy', opendesign
               for (let k = 0; k < kids.length; k += 1) { const ks = statusOf(statusMap, kids[k].id)
                 const pending = ks !== undefined && ks !== null && ks.pendingInteraction !== undefined && ks.pendingInteraction !== null
                 if (pending) waiting += 1
-                else if (ks !== undefined && ks !== null && ks.running === true) running += 1
+                else if (kidRunningOf(kids[k].id)) running += 1
                 else if (kidFailedOf(kids[k].id)) failed += 1
                 else if (ks !== undefined && ks !== null) done += 1
                 else unknown += 1
@@ -4843,18 +4879,25 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
       // 否则点开→相位一变、行从 allRows 消失→旧 ack 残留→下次同类事件被吞。过滤只是暂时移出视野：
       // 相位没变就保留 ack（不误清刚点过的确认），相位变了/会话不在了即使不在 allRows 也清。
       // 口径与 buildRows 的 effectivePhaseOf 一致：自相位 + 子会话只贡献 wait / run（R278：子失败不上浮）。
+      // R281：子会话同样按 byId 全量收集（含不进 ids 的 catalog / retained fallback 行），running 口径同
+      // kidRunningOf：statusMap 优先，缺失/undefined 时回退 byId 行的 running。
       const livePhaseById = (() => {
         const allIds = list !== null && list !== undefined && Array.isArray(list.ids) ? list.ids : []
         const byId = list !== null && list !== undefined && list.byId ? list.byId : {}
         const kidsWait = new Set()
         const kidsRun = new Set()
-        for (let i = 0; i < allIds.length; i += 1) { const s = byId[allIds[i]]
+        const kidRunningOfLive = (kidId) => { const kst = statusOf(statusMap, kidId)
+          if (kst !== undefined && kst !== null && kst.running !== undefined && kst.running !== null) return kst.running === true
+          const ksum = byId[kidId]
+          return ksum !== undefined && ksum !== null && ksum.running === true
+        }
+        for (const s of Object.values(byId)) {
           if (s === null || s === undefined || s.origin !== 'subagent') continue
           const pid = typeof s.parentId === 'string' ? s.parentId : ''
           if (pid === '') continue
           const kst = statusOf(statusMap, s.id)
           if (kst !== undefined && kst !== null && kst.pendingInteraction !== undefined && kst.pendingInteraction !== null) { kidsWait.add(pid); continue }
-          if (kst !== undefined && kst !== null && kst.running === true) kidsRun.add(pid)
+          if (kidRunningOfLive(s.id)) kidsRun.add(pid)
         }
         const phases = new Map()
         for (let i = 0; i < allIds.length; i += 1) { const s = byId[allIds[i]]

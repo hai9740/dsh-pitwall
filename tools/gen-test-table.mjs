@@ -178,6 +178,7 @@ const PURPOSE = {
 'anim-restart-persist': '达成/中断动画记忆跨重启端到端：关闭旧 BrowserContext、开新上下文注入 localStorage 快照模拟重启后完成/失败/中断动画记忆仍在，点看后持久消失；含同页断流重连场景（21 项，独立端口 9681）',
 'compact-eff-key': 'R280/R281 窄版排序/分层/行数预算/底栏在跑指标候选与渲染同源（eff = groupPhase ?? phase）：R280 三处 + R281 底栏候选与右侧「跑 N」计数同一批行、自身在跑优先于只有子会话在跑、纯子会话精简形态不落 waiting。纯 Node 12 项，不起浏览器',
 'foot-runbar-eff': 'R281 窄版底栏在跑指标与「跑 N」计数同源：自身 idle/done + 子会话在跑的行进入候选（1/N 可切）；这种行只显示子会话总数与其中在跑数，不报速度/首字/token、不落「等待首字…」、不画火花、图例只列子会话一项；自身在跑四枚指标与图例四项不变。浏览器组 6 项，独立端口 22851',
+'idle-subagent': 'R281 子会话漏判回归（纯 Node）：byId-only 子会话（DSH subagentCatalog / retained fallback，不进 ids）在跑/在等时父行必须上浮——groupPhase、tally、subCounts、children、窄版 A 层与行数预算同一口径；statusMap 缺项或 running===undefined 时回退 byId 行 running（statusMap 明确 false 优先）；非 subagent 的 byId-only 行、无 parentId/孤儿、父自身在跑不重复计票；!showAll 工作区过滤下范围外父行按 hot 保留；sameBoardList / narrow / strict 比较器覆盖 byId-only 子行变化（非子行变化不触发）；源码守卫 childrenOf 与 livePhaseById 都全量扫 byId',
 }
 const lines = []
 lines.push('## 测试清单（自动生成）')
