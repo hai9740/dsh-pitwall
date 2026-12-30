@@ -178,7 +178,10 @@ const PURPOSE = {
 'anim-restart-persist': '达成/中断动画记忆跨重启端到端：关闭旧 BrowserContext、开新上下文注入 localStorage 快照模拟重启后完成/失败/中断动画记忆仍在，点看后持久消失；含同页断流重连场景（21 项，独立端口 9681）',
 'compact-eff-key': 'R280/R281 窄版排序/分层/行数预算/底栏在跑指标候选与渲染同源（eff = groupPhase ?? phase）：R280 三处 + R281 底栏候选与右侧「跑 N」计数同一批行、自身在跑优先于只有子会话在跑、纯子会话精简形态不落 waiting。纯 Node 12 项，不起浏览器',
 'foot-runbar-eff': 'R281 窄版底栏在跑指标与「跑 N」计数同源：自身 idle/done + 子会话在跑的行进入候选（1/N 可切）；这种行只显示子会话总数与其中在跑数，不报速度/首字/token、不落「等待首字…」、不画火花、图例只列子会话一项；自身在跑四枚指标与图例四项不变。浏览器组 6 项，独立端口 22851',
-'idle-subagent': 'R281 子会话漏判回归（纯 Node）：byId-only 子会话（DSH subagentCatalog / retained fallback，不进 ids）在跑/在等时父行必须上浮——groupPhase、tally、subCounts、children、窄版 A 层与行数预算同一口径；statusMap 缺项或 running===undefined 时回退 byId 行 running（statusMap 明确 false 优先）；非 subagent 的 byId-only 行、无 parentId/孤儿、父自身在跑不重复计票；!showAll 工作区过滤下范围外父行按 hot 保留；sameBoardList / narrow / strict 比较器覆盖 byId-only 子行变化（非子行变化不触发）；源码守卫 childrenOf 与 livePhaseById 都全量扫 byId',
+  'idle-subagent': 'R281 子会话漏判回归（纯 Node）：byId-only 子会话（DSH subagentCatalog / retained fallback，不进 ids）在跑/在等时父行必须上浮——groupPhase、tally、subCounts、children、窄版 A 层与行数预算同一口径；statusMap 缺项或 running===undefined 时回退 byId 行 running（statusMap 明确 false 优先）；非 subagent 的 byId-only 行、无 parentId/孤儿、父自身在跑不重复计票；!showAll 工作区过滤下范围外父行按 hot 保留；sameBoardList / narrow / strict 比较器覆盖 byId-only 子行变化（非子行变化不触发）；源码守卫 childrenOf 与 livePhaseById 都全量扫 byId',
+  'drag-smooth': 'R301 窄版拖动三件事（先生：拖不动 / 会卡一下 / 不流畅）：窄卡顶部 6px 拖动条 + 整颗待机胶囊可拖（行/右键/文本选择不受影响）；startDrag 排除 role=button 与 [data-hit]，runbar / 三态数字计数 / pager / 范围微标按下不起拖，窄版不渲染 resizer，命中扩展层只保留上下 ±7px、不再横向溢出；拖动期本面板动画 animation-play-state:paused，图标重吸限定本面板不再全量扫 document',
+  'foot-aggregate': 'R281 窄版底栏在跑指标默认全量汇总（Σ）：Σ 显示行「在跑子智能体数 / 总速度 / 平均首字（缺当前步回退历史均值带 ≈）/ 总 token」；Σ → 1/N 单条 → 回 Σ 循环；统计范围只看窄版实际显示行（A+B，>1h 空闲行不计）；只有子会话在跑的行速度/首字记 0 显示 —、不出「等待首字…」；264 宽最坏值（子12 / 1234 tok/s / ≈10.0s / 999.9M + 三态数字）停在第 3 级（胶囊 18×18、图标隐藏、四枚数值全留），压窄逐级退化、底栏 24px 单行 0 溢出，CSS 规则 998',
+  'icon-rotate': 'R301 图标风格自动轮换：5 套风格全参与、每 60 秒整板统一换一套（不补跳、不累计），开关默认关；窄版轮换胶囊在「全」左边，宽版在表头右键菜单风格五宫格下方；手动选风格即关掉轮换；切换那一拍胶囊描边亮约 1.2 秒（title 给当前/下一套）；淡入淡出 WAAPI 只动 opacity（140+180ms），只对视口内行、fx=off（含 reduced-motion）不播、fx=lite 播、拖动那拍跳过且不补跳；定时器仅在「开 + 非 hidden + 非待机 + 卡片可见」时启用',
 }
 const lines = []
 lines.push('## 测试清单（自动生成）')
