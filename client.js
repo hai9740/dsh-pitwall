@@ -170,6 +170,8 @@ const TL_BLOCK_W = 12 // 底边进度条：blocked=true 时阻塞段占整条宽
 @media (prefers-reduced-motion: reduce) {.${PREFIX}-node {--pw-dur-press: 0s;}}
 .${PREFIX}-node :where(button, [role="button"], [tabindex="0"], a[href]):focus-visible {outline: 2px solid var(--bio-mint, #7FD9B4); outline-offset: var(--pw-focus-offset); border-radius: inherit;}
 .${PREFIX}-node[data-dragging]{transition:none;z-index:60}
+/* R301（drag-smooth C7）：拖动/调宽期间暂停本面板节点内（含伪元素）的所有动画——runwake、状态图标循环、halo 五态呼吸等；松手摘掉 data-dragging 后照常跑，不改 fx=off/lite/full 语义。 */
+.${PREFIX}-node[data-dragging], .${PREFIX}-node[data-dragging] *, .${PREFIX}-node[data-dragging] *::before, .${PREFIX}-node[data-dragging] *::after{animation-play-state:paused!important}
 .${PREFIX}-node[data-active="0"]{pointer-events:none}
 .${PREFIX}-shell{transition:opacity var(--pw-dur-enter) var(--pw-ease-out),transform var(--pw-dur-enter) var(--pw-ease-out);transform-origin:center center}
 .${PREFIX}-node[data-active="0"] .${PREFIX}-shell{opacity:0;transform:scale(.965) translateY(-3px);pointer-events:none;transition:opacity var(--pw-dur-leave) cubic-bezier(.4,0,1,1),transform var(--pw-dur-leave) cubic-bezier(.4,0,1,1)}
@@ -3344,9 +3346,14 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
     let iconSnapSweepRaf = 0
     let iconSnapDpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1
     let iconSnapMql = null
-    function iconSnapAll() { if (typeof document === 'undefined') return
-      const ns = document.querySelectorAll('.' + PREFIX + '-dot .' + PREFIX + '-sico')
+    // R301（drag-smooth C8）：把「重吸」限定在给定根内（本面板卡片/节点），不再 document 全量扫。
+    // 全局 iconSnapAll 只留给 window resize / DPR 变化这类真正全页场合。
+    function iconSnapIn(root) { if (root === null || root === undefined || typeof root.querySelectorAll !== 'function') return
+      const ns = root.querySelectorAll('.' + PREFIX + '-dot .' + PREFIX + '-sico')
       for (let i = 0; i < ns.length; i += 1) queueIconSnap(ns[i])
+    }
+    function iconSnapAll() { if (typeof document === 'undefined') return
+      iconSnapIn(document)
     }
     function armIconSnapDpr() { if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return
       if (iconSnapMql !== null && iconSnapMql.removeEventListener) iconSnapMql.removeEventListener('change', onIconSnapDpr)
@@ -3483,7 +3490,11 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
     }
     if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') { const resnap = function (ev) { const t = ev && ev.target
         const row = t && t.closest ? t.closest('.' + PREFIX + '-row') : null
-        const scope = row || document
+        const card = t && t.closest ? t.closest('.' + PREFIX + '-card') : null
+        const node = t && t.closest ? t.closest('.' + PREFIX + '-node') : null
+        // R301（drag-smooth C8）：只重吸本面板（行 → 卡片 → 节点）里的图标，不再以 document 兜底扫全页。
+        const scope = row || card || node
+        if (scope === null || scope === undefined) return
         const ns = scope.querySelectorAll('.' + PREFIX + '-sico')
         for (let i = 0; i < ns.length; i += 1) queueIconSnap(ns[i]) }
       document.addEventListener('animationend', resnap, true)
@@ -5519,8 +5530,9 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
         place(railRef.current, RAIL_W, sizes.rail, 'rail')
         // R237：待机胶囊的 104×32 直接进 place()，四角 x/y 与卡片同口径，不读 offsetWidth
         place(cardRef.current, standby ? STANDBY_W : cardW, standby ? STANDBY_H : sizes.card, 'card')
-        // crisp 修复：卡片 transform 定位变化（侧栏边距测量完成、宽窄切换等）后重新吸附所有已渲染图标
-        iconSnapAll()
+        // crisp 修复：卡片 transform 定位变化（侧栏边距测量完成、宽窄切换等）后重新吸附本面板卡片内已渲染图标
+        // R301（drag-smooth C8）：限定在本面板 cardRef 内，不再 document 全量扫。
+        iconSnapIn(cardRef.current)
       }, [mode, vw, vh, dock.side, dock.center, dock.top, dock.corner, sidebarEdge, sizes.rail, sizes.card, placeTick, rightbarLeft, panelRightbarLeft, standby, placeCardW])
       // R236：右栏边界用 ResizeObserver / MutationObserver 维护缓存，place() 只读缓存不摸 DOM 几何
       React.useEffect(() => { const sync = () => { const next = measureRightbarLeft()
