@@ -170,6 +170,8 @@ const TL_BLOCK_W = 12 // 底边进度条：blocked=true 时阻塞段占整条宽
 @media (prefers-reduced-motion: reduce) {.${PREFIX}-node {--pw-dur-press: 0s;}}
 .${PREFIX}-node :where(button, [role="button"], [tabindex="0"], a[href]):focus-visible {outline: 2px solid var(--bio-mint, #7FD9B4); outline-offset: var(--pw-focus-offset); border-radius: inherit;}
 .${PREFIX}-node[data-dragging]{transition:none;z-index:60}
+/* R301（drag-smooth C7）：拖动/调宽期间暂停本面板节点内（含伪元素）的所有动画——runwake、状态图标循环、halo 五态呼吸等；松手摘掉 data-dragging 后照常跑，不改 fx=off/lite/full 语义。 */
+.${PREFIX}-node[data-dragging], .${PREFIX}-node[data-dragging] *, .${PREFIX}-node[data-dragging] *::before, .${PREFIX}-node[data-dragging] *::after{animation-play-state:paused!important}
 .${PREFIX}-node[data-active="0"]{pointer-events:none}
 .${PREFIX}-shell{transition:opacity var(--pw-dur-enter) var(--pw-ease-out),transform var(--pw-dur-enter) var(--pw-ease-out);transform-origin:center center}
 .${PREFIX}-node[data-active="0"] .${PREFIX}-shell{opacity:0;transform:scale(.965) translateY(-3px);pointer-events:none;transition:opacity var(--pw-dur-leave) cubic-bezier(.4,0,1,1),transform var(--pw-dur-leave) cubic-bezier(.4,0,1,1)}
@@ -3344,9 +3346,14 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
     let iconSnapSweepRaf = 0
     let iconSnapDpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1
     let iconSnapMql = null
-    function iconSnapAll() { if (typeof document === 'undefined') return
-      const ns = document.querySelectorAll('.' + PREFIX + '-dot .' + PREFIX + '-sico')
+    // R301（drag-smooth C8）：把「重吸」限定在给定根内（本面板卡片/节点），不再 document 全量扫。
+    // 全局 iconSnapAll 只留给 window resize / DPR 变化这类真正全页场合。
+    function iconSnapIn(root) { if (root === null || root === undefined || typeof root.querySelectorAll !== 'function') return
+      const ns = root.querySelectorAll('.' + PREFIX + '-dot .' + PREFIX + '-sico')
       for (let i = 0; i < ns.length; i += 1) queueIconSnap(ns[i])
+    }
+    function iconSnapAll() { if (typeof document === 'undefined') return
+      iconSnapIn(document)
     }
     function armIconSnapDpr() { if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return
       if (iconSnapMql !== null && iconSnapMql.removeEventListener) iconSnapMql.removeEventListener('change', onIconSnapDpr)
@@ -3483,7 +3490,11 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
     }
     if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') { const resnap = function (ev) { const t = ev && ev.target
         const row = t && t.closest ? t.closest('.' + PREFIX + '-row') : null
-        const scope = row || document
+        const card = t && t.closest ? t.closest('.' + PREFIX + '-card') : null
+        const node = t && t.closest ? t.closest('.' + PREFIX + '-node') : null
+        // R301（drag-smooth C8）：只重吸本面板（行 → 卡片 → 节点）里的图标，不再以 document 兜底扫全页。
+        const scope = row || card || node
+        if (scope === null || scope === undefined) return
         const ns = scope.querySelectorAll('.' + PREFIX + '-sico')
         for (let i = 0; i < ns.length; i += 1) queueIconSnap(ns[i]) }
       document.addEventListener('animationend', resnap, true)
@@ -5238,12 +5249,12 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
             },
             // R261：命中区扩展 —— 按钮盒仍只有 9px 字那么高（≈10px），底栏 24px 里其余地方全是 grab 拖动区，鼠标稍偏就是巴掌、点不到。
             // 不改盒模型（不 padding、不 margin）：按钮里放一个绝对定位的透明 <i> 当「命中扩展层」——
-            // 上下各伸出 7px（盖满底栏 20px 内高）、左右各伸出 3px（与相邻计数在 2px 间隙里相接/微重叠，没有死区）；
-            // 不占布局、不改宽度、文字位置不变；cursor 从按钮继承 pointer，点击/键盘仍落在按钮上。
+            // 上下各伸出 7px（盖满底栏 20px 内高）；R301（drag-smooth B6）起左右改为 0：不再横向溢出到相邻计数之间/底栏空隙，
+            // 底栏里的空隙仍是可按住拖动面板的 foot 本体。不占布局、不改宽度、文字位置不变；点击/键盘仍落在按钮上。
             style: { position: 'relative', display: 'inline-flex', alignItems: 'center', gap: '1px', flex: 'none', whiteSpace: 'nowrap', lineHeight: '1', margin: '0', padding: '0', border: '0', background: 'transparent', font: 'inherit', color: 'inherit', cursor: 'pointer' } },
             h('span', { 'data-r241-short': key, style: { fontSize: '9px', fontWeight: 600, lineHeight: '1', color: DOT[key] } }, short),
             h('b', { style: { fontSize: '9px', fontWeight: 600, lineHeight: '1', color: 'var(--dsw-alias-label-primary,#222)', fontVariantNumeric: 'tabular-nums', letterSpacing: '-.02em' } }, String(num)),
-            h('i', { 'aria-hidden': 'true', 'data-hit': key, style: { position: 'absolute', left: '-3px', right: '-3px', top: '-7px', bottom: '-7px' } })))
+            h('i', { 'aria-hidden': 'true', 'data-hit': key, style: { position: 'absolute', left: '0', right: '0', top: '-7px', bottom: '-7px' } })))
           aria.push(String(num) + ' ' + full)
         }
         push('run', chipCounts.run || 0, '跑', t('running'))
@@ -5411,7 +5422,7 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
           },
           style: { position: 'relative', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flex: 'none', margin: '0', padding: '0', border: '0', background: 'transparent', font: 'inherit', fontSize: '9px', lineHeight: '1', color: 'var(--dsw-alias-label-secondary,#8a8f98)', fontVariantNumeric: 'tabular-nums', cursor: 'pointer', whiteSpace: 'nowrap' } },
           h('span', null, pagerText),
-          h('i', { 'aria-hidden': 'true', style: { position: 'absolute', left: '-3px', right: '-3px', top: '-7px', bottom: '-7px' } }))
+          h('i', { 'aria-hidden': 'true', style: { position: 'absolute', left: '0', right: '0', top: '-7px', bottom: '-7px' } }))
       }
       // R259（P0-2）：指标字号自适应。平时数值 10px / 单位 8px；整行放不下（最坏值：子12·1035 tok/s·≈10.0s·999.9M·12跑3等2败）
       // 时整组退回 9px / 7px —— 一个指标都不隐藏，只是字小一号。用 layout effect 在绘制前量：先用大号量，
@@ -5519,8 +5530,9 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
         place(railRef.current, RAIL_W, sizes.rail, 'rail')
         // R237：待机胶囊的 104×32 直接进 place()，四角 x/y 与卡片同口径，不读 offsetWidth
         place(cardRef.current, standby ? STANDBY_W : cardW, standby ? STANDBY_H : sizes.card, 'card')
-        // crisp 修复：卡片 transform 定位变化（侧栏边距测量完成、宽窄切换等）后重新吸附所有已渲染图标
-        iconSnapAll()
+        // crisp 修复：卡片 transform 定位变化（侧栏边距测量完成、宽窄切换等）后重新吸附本面板卡片内已渲染图标
+        // R301（drag-smooth C8）：限定在本面板 cardRef 内，不再 document 全量扫。
+        iconSnapIn(cardRef.current)
       }, [mode, vw, vh, dock.side, dock.center, dock.top, dock.corner, sidebarEdge, sizes.rail, sizes.card, placeTick, rightbarLeft, panelRightbarLeft, standby, placeCardW])
       // R236：右栏边界用 ResizeObserver / MutationObserver 维护缓存，place() 只读缓存不摸 DOM 几何
       React.useEffect(() => { const sync = () => { const next = measureRightbarLeft()
@@ -6380,15 +6392,34 @@ if (item.row.phase === 'wait' && avatarCount < 3) { avatarIds.add(item.row.id)
         const right = Math.max(EDGE, vw - w - EDGE)
         return { left, right }
       }
-      const startDrag = (event) => { if (event.button !== 0) return
+      // R301（drag-smooth）：按下起拖的排除表。B4 把 [role="button"] / [data-hit] 也算「控件」——
+      // runbar（span role=button）与三态/分页/范围微标的命中层一律纯点击，不再被误判成拖动。
+      // 例外：满宽表头标题 .pwp-h（role=button）是 R209 既有拖动面（interaction-r209 / corner-dock-r231 / perf-r213 都按它测），只保留这一处；
+      // compact 底栏的 role=button 全部排除。待机胶囊由外层容器 force 起拖（见 shell 的 onPointerDown）。
+      const dragBlockedBy = (target) => { if (target === null || target === undefined || typeof target.closest !== 'function') return false
+        const hit = target.closest('button, input, textarea, select, a, [role="button"], [data-hit]')
+        if (hit === null) return false
+        if (typeof hit.matches === 'function' && hit.matches('.' + PREFIX + '-head .' + PREFIX + '-h')) return false
+        return true
+      }
+      const startDrag = (event, opts) => { if (event.button !== 0) return
         const target = event.target
-        if (target !== null && target !== undefined && typeof target.closest === 'function'
-          && target.closest('button, input, textarea, select, a') !== null) return
+        if (opts !== 'standby' && dragBlockedBy(target)) return
         const host = event.currentTarget
         const node = host !== null && host !== undefined && typeof host.closest === 'function'
           ? host.closest('.' + PREFIX + '-node')
           : null
         if (node === null || node === undefined) return
+        // R301：顶部 6px 拖动条贴着卡片最上缘、待机胶囊只有 104×32 —— 按下后第一帧往上/往外甩就可能离开节点，
+        // 而 moveDrag 要等超过阈值才 setPointerCapture。这两个新拖动面在按下时就把指针捕获到自身
+        // （handle 捕在拖动条、standby 捕在胶囊按钮）：move/up 仍冒泡到节点；无位移的点击目标不变（胶囊仍展开）。
+        // 老表头/底栏/rail 维持原「阈值后才捕获」，满宽标题的点击开菜单、底栏双击复位一律不动。
+        if (opts === 'capture' || opts === 'standby') { try {
+            const cap = opts === 'standby' && target !== null && target !== undefined && typeof target.closest === 'function'
+              ? target.closest('.' + PREFIX + '-standby')
+              : host
+            if (cap !== null && cap !== undefined && typeof cap.setPointerCapture === 'function') cap.setPointerCapture(event.pointerId)
+          } catch (_) {} }
         const box = node.getBoundingClientRect()
         const bounds = boundsFor(box.width)
         dragRef.current = { pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, offsetX: event.clientX - box.left, offsetY: event.clientY - box.top, w: box.width, h: box.height, moved: false, node, bounds, lastX: box.left, lastY: box.top, originX: box.left, originY: box.top, snapSide: '', samples: [], }
@@ -7054,13 +7085,16 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
       const compactScopeNode = h('div', { key: 'scope', className: PREFIX + '-seg', role: 'group', 'aria-label': t('scopeGroup'), style: { flex: '0 0 auto', marginLeft: 'auto', marginRight: '0', padding: '0', gap: '0', border: '0', background: 'transparent', alignItems: 'center' }, },
         h('button', { type: 'button', style: { display: 'none' }, 'data-on': showAll ? undefined : '1', 'aria-pressed': showAll ? 'false' : 'true', 'aria-hidden': 'true', tabIndex: -1, onClick: () => scopeTo('workspace') }, t('scopeWorkspace')),
         h('button', { type: 'button', style: { display: 'none' }, 'data-on': showAll ? '1' : undefined, 'aria-pressed': showAll ? 'true' : 'false', 'aria-hidden': 'true', tabIndex: -1, onClick: () => scopeTo('all') }, t('scopeAll')),
-        h('button', { type: 'button', 'data-scope-toggle': '1', 'data-on': showAll ? '1' : undefined, 'aria-pressed': showAll ? 'true' : 'false', style: { position: 'relative', boxSizing: 'border-box', minWidth: '16px', width: '20px', maxWidth: '22px', minHeight: '0', height: '14px', padding: '0', border: '0', borderStyle: 'none', borderWidth: '0', borderRadius: '0', background: 'transparent', backgroundColor: 'transparent', backgroundImage: 'none', boxShadow: 'none', fontSize: '9px', lineHeight: '14px', textAlign: 'center', color: compactScopeColor, opacity: '.78', fontWeight: 600, cursor: 'pointer', transition: 'opacity var(--pw-dur-1) linear,color var(--pw-dur-1) linear' }, title: showAll ? '当前：' + t('scopeAll') + ' · 点击切' + t('scopeWorkspace') : '当前：' + t('scopeWorkspace') + ' · 点击切' + t('scopeAll'), 'aria-label': showAll ? '当前：' + t('scopeAll') + ' · 点击切' + t('scopeWorkspace') : '当前：' + t('scopeWorkspace') + ' · 点击切' + t('scopeAll'), onMouseEnter: (e) => { e.currentTarget.style.opacity = '1'; e.currentTarget.style.color = 'var(--dsw-alias-brand-primary,#1476ff)' }, onMouseLeave: (e) => { e.currentTarget.style.opacity = '.78'; e.currentTarget.style.color = compactScopeColor }, onClick: () => scopeTo(showAll ? 'workspace' : 'all') }, showAll ? '全' : '本', h('i', { 'aria-hidden': 'true', 'data-hit': 'scope', style: { position: 'absolute', left: '-2px', right: '-2px', top: '-3px', bottom: '-3px' } })))
+        h('button', { type: 'button', 'data-scope-toggle': '1', 'data-on': showAll ? '1' : undefined, 'aria-pressed': showAll ? 'true' : 'false', style: { position: 'relative', boxSizing: 'border-box', minWidth: '16px', width: '20px', maxWidth: '22px', minHeight: '0', height: '14px', padding: '0', border: '0', borderStyle: 'none', borderWidth: '0', borderRadius: '0', background: 'transparent', backgroundColor: 'transparent', backgroundImage: 'none', boxShadow: 'none', fontSize: '9px', lineHeight: '14px', textAlign: 'center', color: compactScopeColor, opacity: '.78', fontWeight: 600, cursor: 'pointer', transition: 'opacity var(--pw-dur-1) linear,color var(--pw-dur-1) linear' }, title: showAll ? '当前：' + t('scopeAll') + ' · 点击切' + t('scopeWorkspace') : '当前：' + t('scopeWorkspace') + ' · 点击切' + t('scopeAll'), 'aria-label': showAll ? '当前：' + t('scopeAll') + ' · 点击切' + t('scopeWorkspace') : '当前：' + t('scopeWorkspace') + ' · 点击切' + t('scopeAll'), onMouseEnter: (e) => { e.currentTarget.style.opacity = '1'; e.currentTarget.style.color = 'var(--dsw-alias-brand-primary,#1476ff)' }, onMouseLeave: (e) => { e.currentTarget.style.opacity = '.78'; e.currentTarget.style.color = compactScopeColor }, onClick: () => scopeTo(showAll ? 'workspace' : 'all') }, showAll ? '全' : '本', h('i', { 'aria-hidden': 'true', 'data-hit': 'scope', style: { position: 'absolute', left: '0', right: '0', top: '-3px', bottom: '-3px' } })))
       const standbyButton = h('button', { type: 'button', className: PREFIX + '-standby', 'data-standby': '1', title: t('compactQuiet'), 'aria-label': t('standbyAria'), onContextMenu: onHeadMenu, onClick: (event) => { if (suppressClick.current) { suppressClick.current = false
           return
         }
         setStandbyDismissed(true)
       }, }, h('i', { className: PREFIX + '-standby-dot', 'aria-hidden': 'true' }), h('span', { className: PREFIX + '-standby-txt' }, t('standbyLabel')))
-      const cardNode = h('div', Object.assign({ className: PREFIX + '-node', 'data-boot': Date.now() - BOOT_AT < 2500 ? '1' : undefined, 'data-skin': skin === 'none' ? undefined : skin, 'data-hour': hourKind() || undefined, ref: cardRef, 'data-dragging': resizing ? '1' : undefined, 'data-active': cardVisible ? '1' : '0', 'data-build': BUILD, 'data-fx': fx, 'data-alert': alertInfo.kind === '' ? undefined : alertInfo.kind, 'data-standby': standby ? '1' : undefined, 'aria-hidden': cardVisible ? undefined : 'true', inert: cardVisible ? undefined : '', }, nodeHandlers), h('div', { className: PREFIX + '-shell' }, standby ? standbyButton : h('div', { className: PREFIX + '-card', 'data-density': density, 'data-mode': mode, 'data-tight': cardW < 420 ? '1' : undefined, 'data-narrow': cardW < 260 ? '1' : undefined, 'data-panel-flash': panelFlash ? '1' : undefined, 'data-dragging': resizing ? '1' : undefined, 'data-dock': dock.side, role: 'complementary', 'aria-label': t('title') }, ...(skin !== 'none' && skin !== 'deepseek' ? [h('span', { className: 'bio-corner', 'data-at': 'tl', 'aria-hidden': 'true', key: 'sk-c1' }), h('span', { className: 'bio-corner', 'data-at': 'tr', 'aria-hidden': 'true', key: 'sk-c2' }), h('span', { className: 'bio-corner', 'data-at': 'bl', 'aria-hidden': 'true', key: 'sk-c3' }), h('span', { className: 'bio-corner', 'data-at': 'br', 'aria-hidden': 'true', key: 'sk-c4' }), h('span', { className: 'bio-holo', 'aria-hidden': 'true', key: 'sk-holo' }, h('i')), h('span', { className: 'bio-gloss', 'aria-hidden': 'true', key: 'sk-gloss' }, h('i')), h('span', { className: 'bio-aurora', 'aria-hidden': 'true', key: 'sk-aurora' }, h('i'), h('i')), h('span', { className: 'bio-panel-flash', 'aria-hidden': 'true', key: 'sk-pflash' }), ] : []), h('i', { className: PREFIX + '-resizer', role: 'separator', 'aria-orientation': 'vertical', 'aria-label': t('resizeLabel'), 'aria-valuemin': 240, 'aria-valuemax': DRAG_MAX_W, 'aria-valuenow': Math.round(cardW), tabIndex: 0, title: t('resizeTip'), onPointerDown: startResize, onDoubleClick: onResizerDoubleClick, onKeyDown: onResizerKeyDown, }), mode === 'full'
+      // R301（drag-smooth A/B）：窄版不许把整卡/行做成拖动面，只在卡片顶部「已有 6px 内边距」上覆盖一条 6px 高拖动条——
+      // 绝对定位不占布局 → 卡片高度/行高/标签位置一字不动，也不压到第一行（6px 正好是 .body 的顶部 padding）。
+      // 待机胶囊外层 shell 整颗可拖（force），未移动的点击仍走 button 的 onClick 展开；点按排重沿用 suppressClick。
+      const cardNode = h('div', Object.assign({ className: PREFIX + '-node', 'data-boot': Date.now() - BOOT_AT < 2500 ? '1' : undefined, 'data-skin': skin === 'none' ? undefined : skin, 'data-hour': hourKind() || undefined, ref: cardRef, 'data-dragging': resizing ? '1' : undefined, 'data-active': cardVisible ? '1' : '0', 'data-build': BUILD, 'data-fx': fx, 'data-alert': alertInfo.kind === '' ? undefined : alertInfo.kind, 'data-standby': standby ? '1' : undefined, 'aria-hidden': cardVisible ? undefined : 'true', inert: cardVisible ? undefined : '', }, nodeHandlers), h('div', { className: PREFIX + '-shell', onPointerDown: standby ? (event) => startDrag(event, 'standby') : undefined }, standby ? standbyButton : h('div', { className: PREFIX + '-card', 'data-density': density, 'data-mode': mode, 'data-tight': cardW < 420 ? '1' : undefined, 'data-narrow': cardW < 260 ? '1' : undefined, 'data-panel-flash': panelFlash ? '1' : undefined, 'data-dragging': resizing ? '1' : undefined, 'data-dock': dock.side, role: 'complementary', 'aria-label': t('title') }, ...(skin !== 'none' && skin !== 'deepseek' ? [h('span', { className: 'bio-corner', 'data-at': 'tl', 'aria-hidden': 'true', key: 'sk-c1' }), h('span', { className: 'bio-corner', 'data-at': 'tr', 'aria-hidden': 'true', key: 'sk-c2' }), h('span', { className: 'bio-corner', 'data-at': 'bl', 'aria-hidden': 'true', key: 'sk-c3' }), h('span', { className: 'bio-corner', 'data-at': 'br', 'aria-hidden': 'true', key: 'sk-c4' }), h('span', { className: 'bio-holo', 'aria-hidden': 'true', key: 'sk-holo' }, h('i')), h('span', { className: 'bio-gloss', 'aria-hidden': 'true', key: 'sk-gloss' }, h('i')), h('span', { className: 'bio-aurora', 'aria-hidden': 'true', key: 'sk-aurora' }, h('i'), h('i')), h('span', { className: 'bio-panel-flash', 'aria-hidden': 'true', key: 'sk-pflash' }), ] : []), mode !== 'compact' ? h('i', { className: PREFIX + '-resizer', role: 'separator', 'aria-orientation': 'vertical', 'aria-label': t('resizeLabel'), 'aria-valuemin': 240, 'aria-valuemax': DRAG_MAX_W, 'aria-valuenow': Math.round(cardW), tabIndex: 0, title: t('resizeTip'), onPointerDown: startResize, onDoubleClick: onResizerDoubleClick, onKeyDown: onResizerKeyDown, }) : null, mode === 'compact' ? h('div', { key: 'drag-handle', className: PREFIX + '-draghandle', 'data-drag-handle': 'compact', 'aria-hidden': 'true', title: t('drag'), onPointerDown: (event) => startDrag(event, 'capture'), style: { position: 'absolute', top: '0', left: '0', right: '0', height: '6px', zIndex: 5, cursor: 'grab', touchAction: 'none', userSelect: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'transparent' } }, h('i', { 'aria-hidden': 'true', style: { display: 'block', width: '26px', height: '2px', borderRadius: '2px', background: 'var(--dsw-alias-label-secondary,#8a8f98)', opacity: '.38' } })) : null, mode === 'full'
               ? h('i', { className: PREFIX + '-hresizer', role: 'separator', 'aria-orientation': 'horizontal', 'aria-label': t('hresizeLabel'), 'aria-valuemin': DRAG_MIN_H, 'aria-valuemax': Math.max(DRAG_MIN_H, Math.round(vh - 20)), 'aria-valuenow': Math.round(dragH > 0 ? dragH : (sizes.card || 0)), tabIndex: 0, title: t('hresizeTip'), onPointerDown: startHeightResize, onDoubleClick: onHeightResizerDoubleClick, onKeyDown: onHeightResizerKeyDown, })
               : null, renaming !== null && renaming !== undefined
               ? h('div', { className: PREFIX + '-rename', key: 'rename' }, h('input', { type: 'text', autoFocus: true, value: renaming.value, maxLength: 120, 'aria-label': t('menuRename'), onChange: (e) => setRenaming({ id: renaming.id, title: renaming.title, value: e.target.value }), onKeyDown: (e) => { if (e.key === 'Enter') { e.preventDefault(); commitRename(true) }

@@ -168,7 +168,7 @@ let ctx
 try {
   // ═══════════════════════════════════════════════════════════════════════
   // 场景 1：达成 S1 跨重启 + isCurrent 冷启动不误删 + K3 旧 ack 不压恢复提醒 +
-  //         庆祝重播挂载且 data-fresh 不变 + CSS 997 + 官方侧栏已读（信号 A）清除 + 再重启不复活
+  //         庆祝重播挂载且 data-fresh 不变 + CSS 998（R301 拖动期暂停动画 1 条） + 官方侧栏已读（信号 A）清除 + 再重启不复活
   // ═══════════════════════════════════════════════════════════════════════
   const s1Ids = ['S1', 'R0']
   const s1ById = mkById(s1Ids, 120000) // updatedAt 2 分钟前（>90s，不走原生 doneFresh）
@@ -217,8 +217,8 @@ try {
   check('S1-3 重启后 readingReady=true（官方 unread 仍全 false、reading 空）：S1 持续 data-phase=done、.bio-unread 与 data-alert=done/.rowalert 提醒都在（旧 alert-ack 已被 K3 清掉）',
     s1Rest.rows.S1 && s1Rest.rows.S1.phase === 'done' && s1Rest.rows.S1.unreadDot && s1Rest.rows.S1.alert === 'done' && s1Rest.rows.S1.rowalert && (!ackAfterK3 || ackAfterK3.indexOf('done|S1') < 0) && s1RestLs.S1 !== undefined,
     brief({ s1: s1Rest.rows.S1, ack: ackAfterK3 }))
-  check('S1-4 开场庆祝重播 DOM（.bio-clear/.bio-ultra/.bio-burst）挂载、超 90s 恢复行 data-fresh 保持 null、CSS 规则总数仍 997',
-    s1Rest.rows.S1 && s1Rest.rows.S1.ultra && s1Rest.rows.S1.clear && s1Rest.rows.S1.burst && s1Rest.rows.S1.fresh === null && s1Rest.rules === 997,
+  check('S1-4 开场庆祝重播 DOM（.bio-clear/.bio-ultra/.bio-burst）挂载、超 90s 恢复行 data-fresh 保持 null、CSS 规则总数仍 998（R301）',
+    s1Rest.rows.S1 && s1Rest.rows.S1.ultra && s1Rest.rows.S1.clear && s1Rest.rows.S1.burst && s1Rest.rows.S1.fresh === null && s1Rest.rules === 998,
     brief({ fresh: s1Rest.rows.S1 && s1Rest.rows.S1.fresh, ultra: s1Rest.rows.S1 && s1Rest.rows.S1.ultra, rules: s1Rest.rules }))
   await p2.page.locator('.dsh-pitwall-card').screenshot({ path: path.join(SHOT_DIR, '01-s1-restored-after-restart.png') })
 

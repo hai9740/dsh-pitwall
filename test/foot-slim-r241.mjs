@@ -367,11 +367,14 @@ try {
   const beforeDrag = await page.evaluate(() => {
     const f = document.querySelector('.dsh-pitwall-foot').getBoundingClientRect()
     const n = document.querySelector('.dsh-pitwall-card').getBoundingClientRect()
-    // R261：计数按钮与范围微标都有了命中扩展层（上下/左右各多出几 px），原来写死的几个取样点现在落在按钮上。
+    // R261：计数按钮与范围微标都有了命中扩展层，原来写死的几个取样点现在落在按钮上。
     // 拖动必须从 footer 本体开始 —— 扫一遍底栏中线，找第一个 elementFromPoint 就是 footer 的 x（runbar 与范围微标之间的 auto 空白等）。
+    // R301（drag-smooth B5）：窄版不再渲染 resizer，最左 6px padding 现在也是 footer，但离卡片左缘只有 1px；
+    // 本测试一次 move 跨 560px / 14 步（每步 40px），从最左 padding 起拖第一步就离开节点，收不到 pointermove。
+    // 因此从「距左缘 40px」开始扫，保证起拖点在底栏内部、不在最左/最右的贴边 padding。
     const footEl = document.querySelector('.dsh-pitwall-foot')
     let pick = null
-    for (let x = Math.ceil(f.left + 1); x <= f.right - 1; x += 1) {
+    for (let x = Math.ceil(f.left + 40); x <= f.right - 40; x += 1) {
       const hit = document.elementFromPoint(x, f.top + f.height / 2)
       if (hit === footEl) { pick = { x, y: f.top + f.height / 2, hit: 'dsh-pitwall-foot' }; break }
     }

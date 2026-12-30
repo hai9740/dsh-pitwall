@@ -287,7 +287,7 @@ const ruleShape = await (async () => {
   await t.ctx.close()
   return out
 })()
-check('R234 运行时样式表规则数 <1000（R272 新口径；R268–R271 后实测 997）', ruleShape.rules > 0 && ruleShape.rules < 1000, JSON.stringify(ruleShape))
+check('R234 运行时样式表规则数 <1000（R272 新口径；R268–R271 后实测 997；R301 后 998）', ruleShape.rules > 0 && ruleShape.rules < 1000, JSON.stringify(ruleShape))
 
 await browser.close()
 server.close()

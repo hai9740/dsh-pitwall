@@ -356,7 +356,7 @@ try {
 
   // ── 7. 预算与稳定性 ────────────────────────────────────────────────────────────
   s = await snap()
-  check('15 CSS 规则数 <1000（R272 新口径；R268–R271 后实测 997）、底栏内无无限循环动画、0 pageerror、0 console.error',
+  check('15 CSS 规则数 <1000（R272 新口径；R268–R271 后实测 997；R301 拖动期暂停动画后 998）、底栏内无无限循环动画、0 pageerror、0 console.error',
     s.rules > 0 && s.rules < 1000 && s.infinite === 0 && pageErrors.length === 0 && consoleErrors.length === 0,
     JSON.stringify({ rules: s.rules, infinite: s.infinite, pageErrors, consoleErrors }))
   console.log('\nR255 合计 ' + passed + ' / ' + (passed + failed) + ' 条通过，失败 ' + failed + ' 条')
