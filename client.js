@@ -727,8 +727,8 @@ const TL_BLOCK_W = 12 // 底边进度条：blocked=true 时阻塞段占整条宽
 [data-skin]:not([data-skin="none"]) .dsh-pitwall-row[data-phase="done"] .dsh-pitwall-dot[data-done="1"]{width:8px;height:8px}
 [data-skin]:not([data-skin="none"]) .dsh-pitwall-foot{border-top:1px solid var(--bio-hair);padding-top:7px;font-size:10.5px;color:var(--bio-ink-2,var(--bio-ink)); background:linear-gradient(180deg, transparent, rgba(0,0,0,.10));}
 [data-skin]:not([data-skin="none"]) .dsh-pitwall-foot b{color:var(--bio-ink-2);font-weight:500}
-[data-skin]:not([data-skin="none"]) .dsh-pitwall-more{color:var(--bio-ink-2);border-radius:6px;padding:1px 5px;border:1px solid transparent}
-[data-skin]:not([data-skin="none"]) .dsh-pitwall-more:hover{color:var(--bio-mint-2);background:var(--bio-mint-soft);border-color:var(--bio-mint-line)}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-foot .dsh-pitwall-more{color:var(--bio-ink-2);border-radius:6px;padding:1px 5px;border:1px solid transparent}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-foot .dsh-pitwall-more:hover{color:var(--bio-mint-2);background:var(--bio-mint-soft);border-color:var(--bio-mint-line)}
 .bio-flap{display:inline-flex;gap:1px;vertical-align:-2px}
 .bio-flap span{position:relative;display:inline-block;overflow:hidden; width:8px;height:13px;line-height:13px;text-align:center; font-variant-numeric:tabular-nums;}
 .bio-flap span i{position:absolute;left:0;right:0;display:block;font-style:normal;transition:transform .38s var(--bio-ease-out)}
@@ -907,10 +907,10 @@ const TL_BLOCK_W = 12 // 底边进度条：blocked=true 时阻塞段占整条宽
 [data-skin]:not([data-skin="none"]) .dsh-pitwall-undo{color:var(--bio-mint);opacity:.95;font-size:9.5px;letter-spacing:.02em; box-shadow:inset 0 -1px 0 rgba(127,217,180,.45);}
 [data-skin]:not([data-skin="none"]) .dsh-pitwall-undo:hover{opacity:1;color:var(--bio-mint-2)}
 [data-skin]:not([data-skin="none"]) .dsh-pitwall-foot-break{flex:0 0 100%;height:0;margin:0;order:5;}
-[data-skin]:not([data-skin="none"]) .dsh-pitwall-fold, [data-skin]:not([data-skin="none"]) .dsh-pitwall-top, [data-skin]:not([data-skin="none"]) .dsh-pitwall-jump, [data-skin]:not([data-skin="none"]) .dsh-pitwall-undo, [data-skin]:not([data-skin="none"]) .dsh-pitwall-skin{order:6;}
-[data-skin]:not([data-skin="none"]) .dsh-pitwall-skin{flex:none;width:24px;height:24px;margin:-3px;padding:0;border-radius:5px;cursor:pointer; border:1px solid var(--bio-mint-line,rgba(127,217,180,.28)); background:var(--bio-mint-soft,rgba(127,217,180,.10)); color:var(--bio-mint,#7FD9B4);font-size:11px;line-height:1; transition:background var(--pw-dur-2) var(--pw-ease-out),color var(--pw-dur-2) var(--pw-ease-out);}
-[data-skin]:not([data-skin="none"]) .dsh-pitwall-skin:hover{background:var(--bio-mint-soft,rgba(127,217,180,.18));color:var(--bio-mint-2,#A8E8CA);}
-[data-skin]:not([data-skin="none"]) .dsh-pitwall-skin:focus-visible{outline:2px solid var(--bio-mint,#7FD9B4);outline-offset:var(--pw-focus-offset-tight);}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-fold, [data-skin]:not([data-skin="none"]) .dsh-pitwall-top, [data-skin]:not([data-skin="none"]) .dsh-pitwall-jump, [data-skin]:not([data-skin="none"]) .dsh-pitwall-undo, [data-skin]:not([data-skin="none"]) .dsh-pitwall-foot .dsh-pitwall-skin{order:6;}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-foot .dsh-pitwall-skin{flex:none;width:24px;height:24px;margin:-3px;padding:0;border-radius:5px;cursor:pointer; border:1px solid var(--bio-mint-line,rgba(127,217,180,.28)); background:var(--bio-mint-soft,rgba(127,217,180,.10)); color:var(--bio-mint,#7FD9B4);font-size:11px;line-height:1; transition:background var(--pw-dur-2) var(--pw-ease-out),color var(--pw-dur-2) var(--pw-ease-out);}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-foot .dsh-pitwall-skin:hover{background:var(--bio-mint-soft,rgba(127,217,180,.18));color:var(--bio-mint-2,#A8E8CA);}
+[data-skin]:not([data-skin="none"]) .dsh-pitwall-foot .dsh-pitwall-skin:focus-visible{outline:2px solid var(--bio-mint,#7FD9B4);outline-offset:var(--pw-focus-offset-tight);}
 [data-skin]:not([data-skin="none"]) .dsh-pitwall-atgroup{color:var(--bio-mint);opacity:.62;font-size:9.5px;letter-spacing:.02em;}
 [data-skin]:not([data-skin="none"]) .dsh-pitwall-todaybtn{cursor:pointer;background:none;border:0;padding:0;font:inherit;color:inherit; border-radius:5px;}
 [data-skin]:not([data-skin="none"]) .dsh-pitwall-todaybtn:hover b{color:var(--bio-mint-2)}
@@ -7295,6 +7295,11 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
           }
         }, onClick: (event) => { if (event.target === event.currentTarget) setKeysOpen(false)
         }, }, h('div', { className: PREFIX + '-keys-panel' }, h('div', { className: PREFIX + '-keys-head' }, t('keyHelpTitle'), h('button', { type: 'button', className: PREFIX + '-keys-x', 'aria-label': t('collapse'), onClick: () => setKeysOpen(false), }, h(IconClose))), KEYS.map((row, i) => h('div', { key: 'k' + i, className: PREFIX + '-keys-row' }, h('kbd', { className: PREFIX + '-keys-k' }, row[0]), h('span', null, row[1])))))
+      // 菜单「管理」区：换肤 / 图标风格整行文字项（显示当前值；◐ / ✦ 仅作字形前缀）
+      const menuSkinName = (() => { const cur = SKIN_LIST.find((x) => x.key === skin)
+        return cur === undefined ? (skin === 'none' ? t('skinNone') : skin) : t(cur.labelKey)
+      })()
+      const menuIconName = iconStyleLabel(t, iconStyle)
       const menuNode = menu === null || menu.kind === 'row' ? null : h('div', { className: PREFIX + '-menu', ref: menuRef, 'data-skin': skin === 'none' ? undefined : skin, 'data-hour': hourKind() || undefined, style: { left: menu.x, top: menu.y }, role: 'menu', tabIndex: -1, 'aria-label': t('menuLabel'), onKeyDown: onMenuKeyDown, }, h('button', { type: 'button', role: 'menuitem', onClick: () => exportCsv('view'), }, t('menuExportCsv') + ' · ' + String(rows.length)), h('button', { type: 'button', role: 'menuitem', onClick: () => exportCsv('all'), }, t('menuExportAll')), h('button', { type: 'button', role: 'menuitem', onClick: () => exportCsv('week'), }, t('menuExportWeek')), h('button', { type: 'button', role: 'menuitem', onClick: () => exportCsv('month'), }, t('menuExportMonth')), h('div', { className: PREFIX + '-menu-sep', role: 'separator', 'aria-hidden': 'true' }), mode === 'compact' ? h(React.Fragment, null, h('button', { type: 'button', role: 'menuitem', 'data-r239-refresh': '1', onClick: refreshFromMenu, }, t('refresh')), h('button', { type: 'button', role: 'menuitem', 'data-r239-width': '1', onClick: () => { setWidthPref('full')
             writeWidthPref('full')
             setDragW(0)
@@ -7336,30 +7341,28 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
           )),
         ),
           h('div', { className: PREFIX + '-menu-label', 'aria-hidden': 'true' }, t('menuIconStyle')),
-          h('div', { className: PREFIX + '-skingrid', role: 'group', 'aria-label': t('menuIconStyle'), style: { gridTemplateColumns: 'repeat(5,minmax(40px,1fr))' } }, ICON_STYLE_LIST.map((it) => h('button', { key: 'is-' + it.key, type: 'button', role: 'menuitemradio', className: PREFIX + '-skinbtn ' + PREFIX + '-iconbtn', 'data-on': iconStyle === it.key ? '1' : undefined, 'data-icon-style-opt': it.key, 'aria-checked': iconStyle === it.key ? 'true' : 'false', title: t(it.labelKey), style: { background: iconStyle === it.key ? undefined : it.dot + '14', borderColor: it.dot + '3d', }, onClick: () => { setIconStyle(it.key)
+          h('div', { className: PREFIX + '-skingrid', role: 'group', 'aria-label': t('menuIconStyle'), style: { gridTemplateColumns: 'repeat(5,minmax(46px,1fr))' } }, ICON_STYLE_LIST.map((it) => h('button', { key: 'is-' + it.key, type: 'button', role: 'menuitemradio', className: PREFIX + '-skinbtn ' + PREFIX + '-iconbtn', 'data-on': iconStyle === it.key ? '1' : undefined, 'data-icon-style-opt': it.key, 'aria-checked': iconStyle === it.key ? 'true' : 'false', title: t(it.labelKey), style: { background: iconStyle === it.key ? undefined : it.dot + '14', borderColor: it.dot + '3d', }, onClick: () => { setIconStyle(it.key)
               writeIconStyle(it.key)
               closeMenu()
             }, }, h('span', { className: PREFIX + '-skinprev ' + PREFIX + '-iconprev', 'aria-hidden': 'true' }, h(StatusIcon, { eff: 'run', uid: 'menu-' + it.key, iconStyle: it.key })), h('span', { className: PREFIX + '-skinname' }, t(it.labelKey)))))
         , compactFoot ? h(React.Fragment, null,
           h('div', { className: PREFIX + '-menu-sep', role: 'separator', 'aria-hidden': 'true' }),
           h('div', { className: PREFIX + '-menu-label', 'aria-hidden': 'true' }, t('menuGroupManage')),
-          // R238：窄版底栏瘦身，低频管理入口原样迁进表头右键菜单（类名/文案/title/回调沿用底栏）
-          h('button', { type: 'button', role: 'menuitem', className: PREFIX + '-skin', title: t('menuSkin') + ' · ' + (() => { const cur = SKIN_LIST.find((x) => x.key === skin)
-              return cur === undefined ? skin : t(cur.labelKey)
-            })(), 'aria-label': t('menuSkin') + ' · ' + (() => { const cur = SKIN_LIST.find((x) => x.key === skin)
-              return cur === undefined ? skin : t(cur.labelKey)
-            })(), onClick: () => { const idx = SKIN_LIST.findIndex((x) => x.key === skin)
+          // R238：窄版底栏瘦身，低频管理入口迁进表头右键菜单（行为/回调沿用底栏；菜单里用整行文字项，不再复用小方钮样式）
+          h('button', { type: 'button', role: 'menuitem', className: PREFIX + '-more', title: t('menuSkin') + ' · ' + menuSkinName, 'aria-label': t('menuSkin') + ' · ' + menuSkinName,
+            onClick: () => { const idx = SKIN_LIST.findIndex((x) => x.key === skin)
               const next = SKIN_LIST[(idx + 1) % SKIN_LIST.length]
               setSkin(next.key)
               try { window.localStorage.setItem(SKIN_KEY, next.key) } catch (_) {}
               closeMenu()
-            }, }, '◐'),
-          h('button', { type: 'button', role: 'menuitem', className: PREFIX + '-skin ' + PREFIX + '-iconstyle', 'data-icon-style-opt': 'cycle', title: t('menuIconStyle') + ' · ' + iconStyleLabel(t, iconStyle), 'aria-label': t('menuIconStyle') + ' · ' + iconStyleLabel(t, iconStyle), onClick: () => { const idx = ICON_STYLE_LIST.findIndex((x) => x.key === iconStyle)
+            }, }, h('span', { className: PREFIX + '-skin', title: t('menuSkin') + ' · ' + menuSkinName, 'aria-hidden': 'true' }, '◐'), ' ' + t('menuSkin') + ' · ' + menuSkinName),
+          h('button', { type: 'button', role: 'menuitem', className: PREFIX + '-more', 'data-icon-style-opt': 'cycle', title: t('menuIconStyle') + ' · ' + menuIconName, 'aria-label': t('menuIconStyle') + ' · ' + menuIconName,
+            onClick: () => { const idx = ICON_STYLE_LIST.findIndex((x) => x.key === iconStyle)
               const next = ICON_STYLE_LIST[(idx + 1) % ICON_STYLE_LIST.length]
               setIconStyle(next.key)
               writeIconStyle(next.key)
               closeMenu()
-            }, }, '✦'),
+            }, }, h('span', { className: PREFIX + '-skin ' + PREFIX + '-iconstyle', title: t('menuIconStyle') + ' · ' + menuIconName, 'aria-hidden': 'true' }, '✦'), ' ' + t('menuIconStyle') + ' · ' + menuIconName),
           archivedIds.size > 0
             ? h('button', { type: 'button', role: 'menuitem', className: PREFIX + '-more ' + PREFIX + '-archived', title: t('archiveRestoreHint'), ref: archiveBtnRef, 'aria-expanded': archiveOpen ? 'true' : 'false', onClick: () => { closeMenu()
                 toggleArchivePanel()
