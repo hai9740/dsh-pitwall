@@ -3827,7 +3827,7 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
         if (i > 0 && subNodes.length > 0) subNodes.push(' · ')
         subNodes.push(part.tone === ''
           ? part.text
-          : h('b', { 'data-tone': part.tone }, part.text))
+          : h('b', { key: 'sb' + i, 'data-tone': part.tone }, part.text))
       }
       const subFull = subParts.map((p) => p.text).filter((x) => x !== '').join(' · ')
       const _subBase = (function () { if (baseTag === '' || subFull === '') return subFull
@@ -4275,7 +4275,12 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
       const [runPick, setRunPick] = React.useState(0)
       const [sparkState, setSparkState] = React.useState({ id: '', pts: [] })
       // 宽度不够时先退回 9/7 字号；仍不够再把「小火花 + 1/N 微标」这类附加物藏掉（一个指标都不隐藏）
-      const [barExtraHidden, setBarExtraHidden] = React.useState(false)
+      // R301：底栏新增「自动轮换」胶囊（约 42×18）后，264px 窄卡更紧：分级退化只减装饰、不减数据——
+      // 0 默认(10/8+附加物) → 1 藏附加物 → 2 退回 9/7 → 3 胶囊收成 18×18 图标（title 仍给当前/下一套）
+      // → 4 再藏指标图标（数值/title/aria 一个不少）。级别受数据签名驱动，数据一变从 0 重新量。
+      const [barFitLevel, setBarFitLevel] = React.useState(0)
+      const barExtraHidden = barFitLevel >= 1
+      const barIconsHidden = barFitLevel >= 4
       const toggleKids = (rid) => { setOpenKids((old) => { const next = Object.assign({}, old)
           if (next[rid] === true) delete next[rid]
           else next[rid] = true
@@ -5352,7 +5357,7 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
         // 图标语义：users=子智能体、bolt=解码速度、timer=首字耗时、stack=累计 token；全称仍由 title 与 aria-label 给出。
         // R259（P0-2）：数值 9→10px、单位 7→8px（一眼更好读）；挤的时候整组自动退回 9/7（见下面的 fit 效果），不隐藏任何数据。
         const metric = (key, icon, value, unit, tip) => h('span', { key: key, 'data-r253-k': key, title: tip, style: { display: 'inline-flex', alignItems: 'center', gap: '1px', flex: 'none', whiteSpace: 'nowrap', lineHeight: '1' } },
-          h('span', { 'aria-hidden': 'true', style: { display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flex: 'none', color: 'var(--dsw-alias-label-secondary,#8a8f98)', opacity: .82 } }, icon),
+          h('span', { 'aria-hidden': 'true', 'data-run-ico': '1', style: { display: barIconsHidden ? 'none' : 'inline-flex', alignItems: 'center', justifyContent: 'center', flex: 'none', color: 'var(--dsw-alias-label-secondary,#8a8f98)', opacity: .82 } }, icon),
           h('b', { style: { fontSize: '10px', fontWeight: 600, lineHeight: '1', color: 'var(--dsw-alias-label-primary,#222)', fontVariantNumeric: 'tabular-nums', letterSpacing: '-.02em' } }, value),
           unit !== '' ? h('em', { style: { fontSize: '8px', fontStyle: 'normal', lineHeight: '1', color: 'var(--dsw-alias-label-secondary,#8a8f98)', opacity: .85, letterSpacing: '-.01em' } }, unit) : null)
         // P1-4：速度趋势小火花——只用内存里最近 8 次采样（0 新请求）；挤的时候（barExtraHidden）不画。
@@ -5441,9 +5446,9 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
           h('span', null, pagerText),
           h('i', { 'aria-hidden': 'true', style: { position: 'absolute', left: '-3px', right: '-3px', top: '-7px', bottom: '-7px' } }))
       }
-      // R259（P0-2）：指标字号自适应。平时数值 10px / 单位 8px；整行放不下（最坏值：子12·1035 tok/s·≈10.0s·999.9M·12跑3等2败）
-      // 时整组退回 9px / 7px —— 一个指标都不隐藏，只是字小一号。用 layout effect 在绘制前量：先用大号量，
-      // scrollWidth 溢出才缩小；内容没变（签名相同）不重复量，也不动 DOM。
+      // R259/R301：指标字号自适应 + 自动轮换胶囊入底栏后的分级退化。平时数值 10px / 单位 8px；
+      // 放不下时逐级让一步（0 默认 → 1 藏火花/页码 → 2 字号 9/7 → 3 胶囊收成图标 → 4 指标图标让位），
+      // 指标数值/全称（title+aria）/状态计数一个都不丢。用 layout effect 在绘制前量，内容没变不重复量。
       React.useLayoutEffect(() => {
         const card = cardRef.current
         const foot = card !== null && card !== undefined ? card.querySelector('.' + PREFIX + '-foot') : null
@@ -5451,16 +5456,18 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
         if (foot === null || foot === undefined || bar === null || bar === undefined) { footFitRef.current = ''
           return
         }
-        // R263：附加物（小火花 + 1/N 微标）与字号共用一份宽度预算：数据一变先重新给附加物机会，
-        // 溢出就逐级退（10/8 → 9/7 → 藏附加物）；指标数值一个都不藏。
+        // R263：附加物（小火花 + 1/N 微标）与字号共用一份宽度预算：数据一变先重新给附加物机会。
         const extrasPresent = runPageCount > 1 || (runSelf && sparkState.id === runRow.id && sparkState.pts.length >= 2)
-        const baseSig = bar.textContent + '|' + String(runPageCount) + '|' + (mode || '')
+        // R301：状态计数（跑N等N败N）增减也会改变可用宽度，必须进签名，否则从「跑1」切到「跑1等1败1」会沿用旧结论不重排。
+        const statusEl = foot.querySelector('[data-r241-status="1"]')
+        const statusSig = statusEl !== null && statusEl !== undefined ? statusEl.textContent : ''
+        const baseSig = bar.textContent + '|' + String(runPageCount) + '|' + (mode || '') + '|' + statusSig
         if (dataBaseRef.current !== baseSig) { dataBaseRef.current = baseSig
-          if (barExtraHidden) { setBarExtraHidden(false); footFitRef.current = ''
+          if (barFitLevel > 0) { setBarFitLevel(0); footFitRef.current = ''
             return
           }
         }
-        const sig = baseSig + '|' + (barExtraHidden ? '1' : '0')
+        const sig = baseSig + '|' + String(barFitLevel)
         if (footFitRef.current === sig) return
         footFitRef.current = sig
         const vals = bar.querySelectorAll('b')
@@ -5469,14 +5476,17 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
           for (let i = 0; i < units.length; i += 1) units[i].style.fontSize = u
         }
         const over = () => bar.scrollWidth > bar.clientWidth + 0.5 || foot.scrollWidth > foot.clientWidth + 0.5
-        setSizes('10px', '8px')
-        // R263：优先保住 10/8 的可读性 —— 先藏「小火花 / 1/N」这类附加物，还不够再退字号（9/7）。
-        if (over() && !barExtraHidden && extrasPresent) { setBarExtraHidden(true); footFitRef.current = ''
-          return
-        }
+        setSizes(barFitLevel >= 2 ? '9px' : '10px', barFitLevel >= 2 ? '7px' : '8px')
         // 注意：runbar 是 flex: 0 1 auto + min-width:0 + overflow:hidden —— 挤的时候是**它自己被压缩**（scrollWidth > clientWidth），
         // 外层 foot 的 scrollWidth 不一定涨；所以两处都要看。
-        if (over()) setSizes('9px', '7px')
+        // 每级只让一步，让完由下一次 layout effect 再量。没有附加物时跳过第 1 级（藏了也没变化）。
+        if (over() && barFitLevel < 4) {
+          let next = barFitLevel + 1
+          if (next === 1 && !extrasPresent) next = 2
+          setBarFitLevel(next)
+          footFitRef.current = ''
+          return
+        }
       })
       // R260（P1-5）：图例的开关副作用——离开窄版 / 没有在跑行就收起；打开时点外面或按 Esc 关闭（Esc 后焦点回 runbar）。
       React.useEffect(() => { if (!compactFoot || runRow === null || runRow === undefined) setLegendOpen(false) }, [compactFoot, runRow === null || runRow === undefined])
@@ -7112,9 +7122,11 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
         for (const a of iconFadeAnimsRef.current) { try { a.cancel() } catch (_) {} }
         iconFadeAnimsRef.current = []
       }, [])
+      const iconRotateTight = barFitLevel >= 3
       const iconRotateButton = h('button', {
         key: 'icon-rotate', type: 'button', className: PREFIX + '-rotate',
         'data-icon-rotate': iconRotate ? '1' : '0',
+        'data-tight': iconRotateTight ? '1' : undefined,
         'data-pulse': iconPulse ? '1' : undefined,
         'aria-pressed': iconRotate ? 'true' : 'false',
         'aria-label': t('menuIconRotate') + ' · ' + (iconRotate ? t('iconRotateOn') : t('iconRotateOff')) + ' · ' + iconRotateTipText,
@@ -7122,14 +7134,14 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
         onClick: (event) => { if (event !== null && event !== undefined && typeof event.stopPropagation === 'function') event.stopPropagation()
           toggleIconRotate()
         },
-        style: { display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '2px', flex: '0 0 auto', boxSizing: 'border-box', height: '18px', minWidth: '43px', padding: '0 5px', margin: '0',
+        style: { display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '1px', flex: '0 0 auto', boxSizing: 'border-box', height: '18px', minWidth: iconRotateTight ? '18px' : '42px', width: iconRotateTight ? '18px' : undefined, padding: iconRotateTight ? '0' : '0 3px', margin: '0',
           border: '1px solid ' + (iconRotate || iconPulse ? 'var(--dsw-alias-brand-primary,#1476ff)' : 'var(--dsw-alias-border-l2,rgba(0,0,0,.16))'),
           borderRadius: '999px', background: iconRotate ? 'var(--pw-tint-soft)' : 'transparent',
           color: iconRotate || iconPulse ? 'var(--dsw-alias-brand-primary,#1476ff)' : 'var(--dsw-alias-label-secondary,#8a8f98)',
           boxShadow: iconPulse ? '0 0 0 2px var(--pw-tint-line)' : 'none',
           font: 'inherit', fontSize: '9px', fontWeight: 600, lineHeight: '1', whiteSpace: 'nowrap', cursor: 'pointer',
           opacity: iconRotate ? '.95' : '.78', touchAction: 'none' },
-      }, h('span', { 'aria-hidden': 'true', style: { fontSize: '11px', lineHeight: '1', display: 'inline-block' } }, '⟳'), h('span', null, t('iconRotateAuto')))
+      }, h('span', { 'aria-hidden': 'true', style: { fontSize: iconRotateTight ? '12px' : '10px', lineHeight: '1', display: 'inline-block' } }, '⟳'), iconRotateTight ? null : h('span', null, t('iconRotateAuto')))
       const railNode = h('div', Object.assign({ className: PREFIX + '-node', 'data-boot': Date.now() - BOOT_AT < 2500 ? '1' : undefined, 'data-skin': skin === 'none' ? undefined : skin, 'data-hour': hourKind() || undefined, ref: railRef, 'data-active': cardVisible ? '0' : '1', 'data-dragging': resizing ? '1' : undefined, 'data-fx': fx, 'data-alert': alertInfo.kind === '' ? undefined : alertInfo.kind, 'aria-hidden': cardVisible ? 'true' : undefined, inert: cardVisible ? '' : undefined, role: 'group', 'aria-label': t('expand') + ' · ' + String(railCounts.run) + ' ' + t('running') + ' · ' + String(railCounts.wait) + ' ' + t('waiting')
             + (railCounts.fail > 0 ? ' · ' + String(railCounts.fail) + ' ' + t('fail') : '')
             + (tokenSum > 0 ? ' · ' + formatTokens(tokenSum) + ' ' + t('tokens') : ''), title: undefined, onPointerDown: startDrag, onContextMenu: onHeadMenu, onClick: () => { if (suppressClick.current) { suppressClick.current = false
@@ -7436,7 +7448,7 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
                   : trashItems.map((item, index) => { const label = item.title !== '' ? item.title : t('newSession') + ' · ' + item.id.slice(-8)
                     return h('div', { key: 'tp-' + item.id, className: PREFIX + '-archivepop-row' }, h('span', { className: PREFIX + '-archivepop-title', title: item.title !== '' ? item.title : item.id }, label), h('button', { type: 'button', className: PREFIX + '-archivepop-btn', autoFocus: index === 0, 'aria-label': t('trashRestoreOne') + ' ' + label, onClick: () => restoreTrashIds([item.id]), }, t('trashRestoreOne')), )
                   }), )
-                : null, h('div', Object.assign({ className: PREFIX + '-foot' }, compactFoot ? { role: 'toolbar', 'aria-label': t('title'), title: t('drag'), tabIndex: 0, onPointerDown: startDrag, onDoubleClick: resetDock, onContextMenu: onCompactFootMenu, onKeyDown: onHeadKeyDown, style: { flexWrap: 'nowrap', padding: '2px 6px', gap: '2.5px', fontSize: '9px', lineHeight: '1', height: '24px', boxSizing: 'border-box', overflow: 'hidden', cursor: 'grab', touchAction: 'none', userSelect: 'none' } } : {}), compactFoot ? (runBarNode !== null ? [runBarNode, runPagerNode, iconRotateButton, compactScopeNode] : [iconRotateButton, compactScopeNode]) : null, compactFoot ? null : h(React.Fragment, null, undo === null || undo === undefined
+                : null, h('div', Object.assign({ className: PREFIX + '-foot' }, compactFoot ? { role: 'toolbar', 'aria-label': t('title'), title: t('drag'), tabIndex: 0, 'data-fit': String(barFitLevel), onPointerDown: startDrag, onDoubleClick: resetDock, onContextMenu: onCompactFootMenu, onKeyDown: onHeadKeyDown, style: { flexWrap: 'nowrap', padding: '2px 6px', gap: '2.5px', fontSize: '9px', lineHeight: '1', height: '24px', boxSizing: 'border-box', overflow: 'hidden', cursor: 'grab', touchAction: 'none', userSelect: 'none' } } : {}), compactFoot ? (runBarNode !== null ? [runBarNode, runPagerNode, iconRotateButton, compactScopeNode] : [iconRotateButton, compactScopeNode]) : null, compactFoot ? null : h(React.Fragment, null, undo === null || undo === undefined
                 ? null
                 : h('button', { type: 'button', className: PREFIX + '-more ' + PREFIX + '-undo', title: t('undoTip'), onClick: () => { undo.restore()
                     setUndo(null)
