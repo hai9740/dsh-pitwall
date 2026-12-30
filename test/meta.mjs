@@ -287,11 +287,11 @@ check('无限动画只给 wait / fail，不在跑的行不许常驻动', () => {
     // 但这是用户明确要的视觉标识，且只动 transform；原本「在跑不许动」的顾虑
     // 是怕 7 个会话同时呼吸成噪音，而旋转环语义清晰、不算噪音。
     if (selector.includes('pwp-dot[data-run') || selector.includes('dsh-pitwall-dot[data-run')) continue
-    // R273：四套图标在 wait/fail/done/idle 都有了持续微动，但只给“实际渲染行”每类前 ICON_LOOP_LIMIT=3 行：
-    // Board 计算 iconLoopIds → Row/CompactRow 写 data-iloop="1"；CSS 只匹配带这个属性的行。
+    // R273：四套图标在 wait/fail/done/idle 都有了持续微动；R300 起渲染桶上限放到 ICON_LOOP_LIMIT=999：
+    // Board 计算 iconLoopIds → Row/CompactRow 写 data-iloop="1"，crisp 修复后由视口门控（IntersectionObserver，root=卡片滚动容器 + 160px 余量）摘掉屏幕外行的属性。
     // done（root 余辉）+ idle（四套自身微动）的无限动画只有带 [data-iloop="1"] + data-phase + .pwp-sico 才放行。
     if (selector.includes('[data-iloop="1"]') && /data-phase="(?:done|idle)"/.test(selector) && selector.includes('.pwp-sico')) continue
-    // wait/fail 的 data-iloop 循环由下面的 allowed(data-phase wait/fail) 放行；full 追加层仍带 dot[data-run] 由上面放行。
+    // wait/fail 的 data-iloop 循环由下面的 allowed(data-phase wait/fail) 放行；full 追加层仍带 dot[data-run] 由上面放行（crisp 后另加 data-ilfull="1" 只给视口内前 3 条 run 行）。
     // 第 152 轮：在跑行的能量横扫（.row[data-phase="run"]::before）。
     // 为什么放行：它是「在跑」这一档唯一的整行级信号，先生明确要更夸张；
     // 成本上限明确 —— 同一时刻在跑的行最多 1 屏（面板高度封顶，实测最多 7~9 行），
@@ -338,15 +338,15 @@ check('无限动画只给 wait / fail，不在跑的行不许常驻动', () => {
   }
 })
 
-check('R273 图标常驻循环限额：每类实际渲染行最多 3 行（data-iloop），且有代码级桶计数', () => {
-  if (!/const ICON_LOOP_LIMIT = 3/.test(CLIENT_SRC)) throw new Error('缺 ICON_LOOP_LIMIT = 3')
+check('R273/R300 图标常驻循环：已渲染行带 data-iloop（ICON_LOOP_LIMIT=999 渲染桶上限 + 视口门控），且有代码级桶计数', () => {
+  if (!/const ICON_LOOP_LIMIT = 999/.test(CLIENT_SRC)) throw new Error('缺 ICON_LOOP_LIMIT = 999')
   for (const needle of ['iconLoopIds.add(item.row.id)', 'iconLoopSeen[ep] = n + 1', 'if (n >= ICON_LOOP_LIMIT) continue', 'iconLoop: iconLoopIds.has(item.row.id)']) {
     if (!CLIENT_SRC.includes(needle)) throw new Error('缺每类渲染行桶计数：' + needle)
   }
   if ((CLIENT_SRC.match(/'data-iloop': iconLoop === true \? '1' : undefined/g) || []).length !== 2) {
     throw new Error('Row / CompactRow 没有都写 data-iloop')
   }
-  // 所有挂在 .sico 上的常驻循环（除 run 主信号外）都必须带 data-iloop="1"；否则未限额的行也会动。
+  // 所有挂在 .sico 上的常驻循环都必须带 data-iloop="1"（crisp 后 run 的呼吸/旋转/拖尾也按视口门控）；否则屏幕外的行也会动。
   const cssNoComment = CSS_SRC.replace(/\/\*[\s\S]*?\*\//g, '')
   const blocks = [...cssNoComment.matchAll(/([^{}]+)\{([^{}]*animation:[^{}]*infinite[^{}]*)\}/g)]
   for (const b of blocks) {
@@ -364,7 +364,7 @@ check('R273 图标常驻循环限额：每类实际渲染行最多 3 行（data-
   for (const needle of ['.pwp-row[data-iloop="1"][data-phase="wait"] .pwp-dot .pwp-sico-wait-l', '.pwp-row[data-iloop="1"][data-phase="fail"] .pwp-dot .pwp-sico-fail-body', '.pwp-row[data-iloop="1"][data-phase="done"] .pwp-dot:not([data-fresh="1"]) .pwp-sico-done-burst', '.pwp-row[data-iloop="1"][data-phase="idle"] .pwp-dot .pwp-sico-idle-drift']) {
     if (!CSS_SRC.includes(needle)) throw new Error('缺 data-iloop 绑定的状态循环：' + needle)
   }
-  console.log('    （图标常驻循环：每类实际渲染行前 3 行；wait/fail/done/idle 全带 data-iloop，run 活动信号是例外）')
+  console.log('    （图标常驻循环：已渲染行（渲染桶上限 ICON_LOOP_LIMIT=999）+ 视口门控 data-iloop；run 呼吸/旋转/拖尾也带 data-iloop；full 追加层只给视口内前 3 条 run 行 data-ilfull）')
 })
 
 check('状态带只在 wait / fail 动（在跑静态）', () => {

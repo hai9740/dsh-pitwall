@@ -138,7 +138,7 @@ try {
       // R268/R271：提醒脉冲（≤3 行）与鲸鱼循环（≤3 条）是设计内的无限动画，由 meta.mjs 守上限；
       // 这里只放过这两类，其他装饰/呼吸类仍禁止常驻。
       if (el.closest && el.closest('.dsh-pitwall-rowalert, .bio-burst-loop') !== null) return false
-      // R276：状态图标（.sico 及其内部层）的常驻动画是设计内动效；run 全行 + 非 run 每类前 3 行由 meta.mjs 守住。
+      // R276：状态图标（.sico 及其内部层）的常驻动画是设计内动效；crisp 起按行 data-iloop 视口门控（视口内/临近视口的已渲染行，ICON_LOOP_LIMIT=999 为渲染桶上限），full 额外层只给视口内前 3 条 run 行（data-ilfull），由 meta.mjs 守住。
       if (el.closest && el.closest('.dsh-pitwall-sico') !== null) return false
       const a = getComputedStyle(el).animationName
       return a && a !== 'none' && /infinite/.test(getComputedStyle(el).animationIterationCount)
@@ -259,7 +259,7 @@ try {
       // R268/R271：提醒脉冲（≤3 行）与鲸鱼循环（≤3 条）是设计内的无限动画，由 meta.mjs 守上限；
       // 这里只放过这两类，其他装饰/呼吸类仍禁止常驻。
       if (el.closest && el.closest('.dsh-pitwall-rowalert, .bio-burst-loop') !== null) return false
-      // R276：状态图标（.sico 及其内部层）的常驻动画是设计内动效；run 全行 + 非 run 每类前 3 行由 meta.mjs 守住。
+      // R276：状态图标（.sico 及其内部层）的常驻动画是设计内动效；crisp 起按行 data-iloop 视口门控（视口内/临近视口的已渲染行，ICON_LOOP_LIMIT=999 为渲染桶上限），full 额外层只给视口内前 3 条 run 行（data-ilfull），由 meta.mjs 守住。
       if (el.closest && el.closest('.dsh-pitwall-sico') !== null) return false
       const a = getComputedStyle(el).animationName
       return a && a !== 'none' && /infinite/.test(getComputedStyle(el).animationIterationCount)
