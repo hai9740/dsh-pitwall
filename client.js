@@ -5295,11 +5295,14 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
         : [h('span', { className: PREFIX + '-cardbadge', 'aria-hidden': 'true', key: 'sk-cardbadge' }, alertLabelText)]
       const runBadgeNode = h('span', { className: PREFIX + '-badge', style: { flexDirection: 'row', gap: 4 } }, h('i', { style: { background: DOT.run, marginBottom: 0 } }), h('b', { style: { fontWeight: 500 } }, String(chipCounts.run) + ' ' + t('running')))
       // R241：窄版状态带用紧凑短标取代全称计数（读屏仍给全称）。
-      // R255：去掉独立圆点与「·」分隔符——语义色单字本身就是标签（跑/等/败），紧跟数字，三态合计省约 30px 给在跑指标。
+      // R255：去掉独立圆点与「·」分隔符——语义色单字本身就是标签（跑/等/败），紧跟数字。
+      // 方案 D（纯数字着色）：单字不再显示（保留 data-r241-short 节点并把 short 设为 display:none），
+      // 只显示按语义色着色的数字（跑=DOT.run / 等=DOT.wait / 败=DOT.fail），顺序固定 跑→等→败、组内 gap 3px；
+      // 右侧宽度从约 50px 降到约 22px，264 宽普通值回到 fit=2、四枚指标小图标可见。语义（title/aria 全称）不变。
       const compactStatusNode = (() => {
         const parts = []
         const aria = []
-        // R259（P0-1）：点「跑 / 等 / 败」跳到下一条同状态会话（再点下一条、循环）。
+        // R259（P0-1）：点三态数字跳到下一条同状态会话（再点下一条、循环）。
         // 候选＝当前 allRows 里有效相位（groupPhase ?? phase）等于该状态的会话，顺序同列表；
         // 走同一个 openRow（含 R248 的完成行保持、不可切换时的 flash）。
         const jump = (key) => { const list = []
@@ -5327,8 +5330,8 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
             // 上下各伸出 7px（盖满底栏 20px 内高）；R301（drag-smooth B6）起左右改为 0：不再横向溢出到相邻计数之间/底栏空隙，
             // 底栏里的空隙仍是可按住拖动面板的 foot 本体。不占布局、不改宽度、文字位置不变；点击/键盘仍落在按钮上。
             style: { position: 'relative', display: 'inline-flex', alignItems: 'center', gap: '1px', flex: 'none', whiteSpace: 'nowrap', lineHeight: '1', margin: '0', padding: '0', border: '0', background: 'transparent', font: 'inherit', color: 'inherit', cursor: 'pointer' } },
-            h('span', { 'data-r241-short': key, style: { fontSize: '9px', fontWeight: 600, lineHeight: '1', color: DOT[key] } }, short),
-            h('b', { style: { fontSize: '9px', fontWeight: 600, lineHeight: '1', color: 'var(--dsw-alias-label-primary,#222)', fontVariantNumeric: 'tabular-nums', letterSpacing: '-.02em' } }, String(num)),
+            h('span', { 'data-r241-short': key, 'aria-hidden': 'true', style: { display: 'none' } }, short),
+            h('b', { style: { fontSize: '9px', fontWeight: 600, lineHeight: '1', color: DOT[key], fontVariantNumeric: 'tabular-nums', letterSpacing: '-.02em' } }, String(num)),
             h('i', { 'aria-hidden': 'true', 'data-hit': key, style: { position: 'absolute', left: '0', right: '0', top: '-7px', bottom: '-7px' } })))
           aria.push(String(num) + ' ' + full)
         }
@@ -5340,7 +5343,7 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
             h('span', { style: { fontSize: '9px', fontWeight: 600, lineHeight: '1', color: DOT.idle } }, '闲')))
           aria.push(t('idle'))
         }
-        return h('span', { 'data-r241-status': '1', role: 'group', 'aria-label': aria.join(' '), style: { display: 'inline-flex', alignItems: 'center', gap: '2px', flex: 'none', flexWrap: 'nowrap', whiteSpace: 'nowrap', lineHeight: '1' } }, parts)
+        return h('span', { 'data-r241-status': '1', role: 'group', 'aria-label': aria.join(' '), style: { display: 'inline-flex', alignItems: 'center', gap: '3px', flex: 'none', flexWrap: 'nowrap', whiteSpace: 'nowrap', lineHeight: '1' } }, parts)
       })()
       // R254：窄版在跑指标并入底栏（不再单独占一行）。只在 compact 且有在跑行时出现。
       // R230/R233：窄版两层可见集合（A 重点 + B 1 小时内）先算好，底栏汇总与候选都只看这批真实显示的行。
