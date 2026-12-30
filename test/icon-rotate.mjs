@@ -171,11 +171,12 @@ try {
   check('4 默认关（不写 key 时）：无 60000 定时器、胶囊为关闭态、aria-pressed=false、key 保持未写',
     s.storedRotate === null && s.intervalStarts === 0 && s.ticked === false && s.pill && s.pill.on === '0' && s.pill.pressed === 'false',
     JSON.stringify({ stored: s.storedRotate, starts: s.intervalStarts, pill: s.pill && { on: s.pill.on, pressed: s.pill.pressed } }))
-  // 方案B（先生拍板）：放不下时先把轮换胶囊收成 18×18 的「⟳」（第 2 级），仍留在底栏「全」左边（compactScopeNode 之前）；
-  // 这里 264 宽 4 行 1 在跑的夹具刚好停在第 2 级：胶囊 18×18、data-tight=1、title 仍完整（开/关（60 秒）+ 当前→下一套 + 点击开关）。
-  check('5 窄版胶囊按方案B第 2 级收成 18×18 的「⟳」（data-tight=1），在底栏「全」左边（compactScopeNode 之前）；title 仍完整（关（60 秒）/当前→下一套/点击开启）、aria-pressed/aria 保持，关闭态偏灰/描边淡',
-    s.pill && s.pill.text === '⟳' && s.pill.tight === '1' && s.pill.w === 18 && Math.abs(s.pill.h - 18) <= 0.5
-      && s.fit === '2'
+  // 方案B（先生拍板）：放不下时先把轮换胶囊收成 18×18 的「⟳」（第 2 级），仍留在底栏「全」左边（compactScopeNode 之前）。
+  // 方案 D（右侧三态纯数字着色，省约 28px）后：264 宽 4 行（跑1等1败1）夹具不再走到第 2 级，胶囊保持完整 42×18「⟳ 自动」（data-tight=null、fit 0/1）。
+  // 18×18「⟳」的第 2 级仍由 foot-display-r255（264 普通值 fit=2）与 foot-aggregate（最坏值 fit=3）守。
+  check('5 窄版胶囊（方案D 后 264 宽 4 行夹具不再需要收胶囊）：保持完整 42×18「⟳ 自动」（data-tight=null、fit 未到第 2 级），在底栏「全」左边（compactScopeNode 之前）；title 仍完整（关（60 秒）/当前→下一套/点击开启）、aria-pressed/aria 保持，关闭态偏灰/描边淡',
+    s.pill && s.pill.text === '⟳自动' && s.pill.tight === null && s.pill.w === 42 && Math.abs(s.pill.h - 18) <= 0.5
+      && (s.fit === '0' || s.fit === '1')
       && s.pill.right <= s.seg.left + 0.5
       && /自动轮换 · 关（60 秒）/.test(s.pill.title) && /当前：鎏金珐琅 → 下一套：琉璃/.test(s.pill.title) && /点击开启/.test(s.pill.title)
       && s.pill.aria.includes('当前：鎏金珐琅 → 下一套：琉璃') && s.pill.pressed === 'false'
@@ -228,10 +229,10 @@ try {
     inCalls.length >= 1 && inCalls.every((c) => c.cls.indexOf('dsh-pitwall-dot') >= 0 && JSON.stringify(c.kf) === JSON.stringify([0, 1]) && (c.iterations === undefined || c.iterations === 1))
       && s.styles.length === 1 && s.styles[0] === 'glass' && s.storedStyle === 'glass',
     JSON.stringify({ in: inCalls.length, styles: s.styles, stored: s.storedStyle }))
-  check('11 切换那一拍 18×18 胶囊描边亮起（data-pulse=1 + 品牌色描边、data-tight=1），title 的「当前／下一套」跟着变（开（60 秒）+ 点击关闭）',
+  check('11 切换那一拍胶囊描边亮起（data-pulse=1 + 品牌色描边；方案D 后保持完整 42×18，不再收成 18×18），title 的「当前／下一套」跟着变（开（60 秒）+ 点击关闭）',
     s.pill.pulse === '1' && s.pill.border === 'rgb(20, 118, 255)' && /自动轮换 · 开（60 秒）/.test(s.pill.title)
       && /当前：琉璃 → 下一套：果冻软胶/.test(s.pill.title) && /点击关闭/.test(s.pill.title)
-      && s.pill.tight === '1' && s.pill.w === 18 && Math.abs(s.pill.h - 18) <= 0.5,
+      && s.pill.tight === null && s.pill.w === 42 && Math.abs(s.pill.h - 18) <= 0.5,
     JSON.stringify({ pulse: s.pill.pulse, border: s.pill.border, title: s.pill.title, w: s.pill.w }))
   await page.waitForTimeout(1100)
   s = await snap()
