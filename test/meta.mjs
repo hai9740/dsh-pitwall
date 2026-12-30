@@ -287,7 +287,7 @@ check('无限动画只给 wait / fail，不在跑的行不许常驻动', () => {
     // 但这是用户明确要的视觉标识，且只动 transform；原本「在跑不许动」的顾虑
     // 是怕 7 个会话同时呼吸成噪音，而旋转环语义清晰、不算噪音。
     if (selector.includes('pwp-dot[data-run') || selector.includes('dsh-pitwall-dot[data-run')) continue
-    // R273：四套图标在 wait/fail/done/idle 都有了持续微动，但只给“实际渲染行”每类前 ICON_LOOP_LIMIT=3 行：
+    // R273：四套图标在 wait/fail/done/idle 都有了持续微动；R300 起放开限额——全部已渲染行（ICON_LOOP_LIMIT=999）都挂常驻循环：
     // Board 计算 iconLoopIds → Row/CompactRow 写 data-iloop="1"；CSS 只匹配带这个属性的行。
     // done（root 余辉）+ idle（四套自身微动）的无限动画只有带 [data-iloop="1"] + data-phase + .pwp-sico 才放行。
     if (selector.includes('[data-iloop="1"]') && /data-phase="(?:done|idle)"/.test(selector) && selector.includes('.pwp-sico')) continue
@@ -338,8 +338,8 @@ check('无限动画只给 wait / fail，不在跑的行不许常驻动', () => {
   }
 })
 
-check('R273 图标常驻循环限额：每类实际渲染行最多 3 行（data-iloop），且有代码级桶计数', () => {
-  if (!/const ICON_LOOP_LIMIT = 3/.test(CLIENT_SRC)) throw new Error('缺 ICON_LOOP_LIMIT = 3')
+check('R273/R300 图标常驻循环：全部已渲染行（ICON_LOOP_LIMIT=999）都带 data-iloop，且有代码级桶计数', () => {
+  if (!/const ICON_LOOP_LIMIT = 999/.test(CLIENT_SRC)) throw new Error('缺 ICON_LOOP_LIMIT = 999')
   for (const needle of ['iconLoopIds.add(item.row.id)', 'iconLoopSeen[ep] = n + 1', 'if (n >= ICON_LOOP_LIMIT) continue', 'iconLoop: iconLoopIds.has(item.row.id)']) {
     if (!CLIENT_SRC.includes(needle)) throw new Error('缺每类渲染行桶计数：' + needle)
   }
@@ -364,7 +364,7 @@ check('R273 图标常驻循环限额：每类实际渲染行最多 3 行（data-
   for (const needle of ['.pwp-row[data-iloop="1"][data-phase="wait"] .pwp-dot .pwp-sico-wait-l', '.pwp-row[data-iloop="1"][data-phase="fail"] .pwp-dot .pwp-sico-fail-body', '.pwp-row[data-iloop="1"][data-phase="done"] .pwp-dot:not([data-fresh="1"]) .pwp-sico-done-burst', '.pwp-row[data-iloop="1"][data-phase="idle"] .pwp-dot .pwp-sico-idle-drift']) {
     if (!CSS_SRC.includes(needle)) throw new Error('缺 data-iloop 绑定的状态循环：' + needle)
   }
-  console.log('    （图标常驻循环：每类实际渲染行前 3 行；wait/fail/done/idle 全带 data-iloop，run 活动信号是例外）')
+  console.log('    （图标常驻循环：全部已渲染行（ICON_LOOP_LIMIT=999）；wait/fail/done/idle 全带 data-iloop，run 活动信号是例外）')
 })
 
 check('状态带只在 wait / fail 动（在跑静态）', () => {
