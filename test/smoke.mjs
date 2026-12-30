@@ -1361,14 +1361,14 @@ const CSS_SRC = code.split('${PREFIX}').join('pwp')
 }
 
 // 9) 已达成要有**常驻**形状（不能只靠动画——那台机器动画不重绘）
-// R275：状态图标四套风格（ENAMEL/GLASS/JELLY/NEON）共用同一张 ICON_SVG 表；完成态 = 齿边印章/滴+✓/软胶球+✓/灯管✓。
+// R275/R277：状态图标五套风格（ENAMEL/GLASS/JELLY/NEON/HALO）共用同一张 ICON_SVG 表；完成态 = 齿边印章/滴+✓/软胶球+✓/灯管✓/月相珠环✓。
 // fresh 的光环只是各风格 done-burst 的一次性叠层（1 次、动效档可关），不承担辨识。
 {
   const iconFn = (code.match(/function StatusIcon\(props\) \{[\s\S]*?\n    \}/) || [''])[0]
   if (iconFn === '') throw new Error('找不到 StatusIcon（状态图标组件）')
-  if (!iconFn.includes('props.iconStyle') || !iconFn.includes('ICON_SVG[style][eff]')) throw new Error('StatusIcon 没有按 iconStyle 选四套 SVG')
+  if (!iconFn.includes('props.iconStyle') || !iconFn.includes('ICON_SVG[style][eff]')) throw new Error('StatusIcon 没有按 iconStyle 选五套 SVG')
   const iconMap = (code.match(/const ICON_SVG = \{[\s\S]*?\n    \}/) || [''])[0]
-  if (iconMap === '') throw new Error('找不到 ICON_SVG（四套图标表）')
+  if (iconMap === '') throw new Error('找不到 ICON_SVG（五套图标表）')
   if (!iconMap.includes('M5.05 8.28L7.16 10.38L11.15 5.98')) throw new Error('完成态缺静态金✓路径')
   if (!/done-burst\\?"[\s\S]{0,140}?opacity=\\?"0\\?"/.test(iconMap)) throw new Error('完成态光环层应默认隐藏（只在 fresh 时播一次）')
   const burst = (CSS_SRC.match(/sico-(?:gl-|cl-|ne-)?done-burst[^{]*\{[^}]*animation:[^}]*1 both[^}]*\}/) || [''])[0]
@@ -1432,12 +1432,12 @@ console.log('✓ 状态徽章已移除，等待时长并入副标题，且状态
 }
 
 // 10) 状态区分要有静态形状，不能只靠动画
-// R275：四套材质各有五态不同剪影：ENAMEL 圆环/双柱/切角盾/齿边印章/眠月；GLASS 光弧/双滴/碎璃/水滴/星月；
-// JELLY 果冻环/双胶柱/交叉胶X/胶球/胶枕；NEON 灯弧/双竖管/交叉管/封套✓/月牙管。动画只加在运动层。
+// R275/R277：五套材质各有五态不同剪影：ENAMEL 圆环/双柱/切角盾/齿边印章/眠月；GLASS 光弧/双滴/碎璃/水滴/星月；
+// JELLY 果冻环/双胶柱/交叉胶X/胶球/胶枕；NEON 灯弧/双竖管/交叉管/封套✓/月牙管；HALO 缺口环+光珠/四瓣花结/断环裂纹/月相点环✓/新月星。动画只加在运动层。
 {
   const iconMap = (code.match(/const ICON_SVG = \{[\s\S]*?\n    \}/) || [''])[0]
-  if (iconMap === '') throw new Error('找不到 ICON_SVG（四套图标表）')
-  if ((iconMap.match(/<svg /g) || []).length !== 20) throw new Error('ICON_SVG 应为 4 风格 × 5 态 = 20 个 SVG')
+  if (iconMap === '') throw new Error('找不到 ICON_SVG（五套图标表）')
+  if ((iconMap.match(/<svg /g) || []).length !== 25) throw new Error('ICON_SVG 应为 5 风格 × 5 态 = 25 个 SVG')
   const shapes = [
     ['ENAMEL run 圆环', 'M1.75 5.95A6.55 6.55 0 0 1 8 1.45', 'sico-run-spin'],
     ['ENAMEL done 金✓', 'M5.05 8.28L7.16 10.38L11.15 5.98', 'sico-done-in'],
@@ -1447,6 +1447,11 @@ console.log('✓ 状态徽章已移除，等待时长并入副标题，且状态
     ['JELLY idle 胶枕', 'sico-cl-idle-breathe', 'M4.3 4.55H11.7'],
     ['NEON fail X 灯管', 'M5.15 5.15L10.85 10.85M10.85 5.15L5.15 10.85', 'sico-ne-fail-body'],
     ['NEON idle 月牙管', 'M6.35 5.95A2.85 2.85 0 1 0 9.55 10.15', 'sico-ne-idle-breathe'],
+    ['HALO run 缺口环', '23.4 11.16', 'sico-run-spin'],
+    ['HALO wait 四瓣花结', 'M8 8C8.1 5.7 9.6 4.1 11.9 4C11.8 6.3 10.3 7.9 8 8Z', 'sico-ha-wait'],
+    ['HALO fail 断环', '11.4 4.4 6.8 4.4', 'sico-ha-fail'],
+    ['HALO done ✓', 'M5.15 8.1L7.05 10L10.95 6.0', 'sico-done-in'],
+    ['HALO idle 新月', 'M9.7 2.7C6.5 3.6 4.6 6.3 4.9 9.3', 'sico-ha-idle'],
   ]
   for (const [name, a, b] of shapes) {
     if (!iconMap.includes(a) || !iconMap.includes(b)) throw new Error(name + ' 缺静态形状（动画不跑也认得出）')
@@ -1506,7 +1511,26 @@ console.log('✓ 状态徽章已移除，等待时长并入副标题，且状态
   for (const needle of ["'--pw-icon-dur': iconDurMs + 'ms'", "'--pw-icon-boost': String(iconBoost)", "'data-iloop': iconLoop === true ? '1' : undefined"]) {
     if (!code.includes(needle)) throw new Error('缺行内速度/限额变量：' + needle)
   }
-  console.log('✓ 四套材质 × 五态有静态形状；run 速度驱动常驻（呼吸/旋转/拖尾/软胶）；wait/fail 常驻循环只给 data-iloop 前 3 行；done 常驻只动光环、fresh 一次性；idle 各素材专属')
+  // R277：第五套「月晕细线」halo —— 4 个关键帧 + 4 条规则（run 覆盖通用呼吸；wait/fail/idle 走 iloop 限额）；0%/100% 接缝字面相等。
+  const haloBlock = (iconMap.match(/      halo: \{[\s\S]*?\n      \},/) || [''])[0]
+  if (haloBlock === '') throw new Error('ICON_SVG 缺 halo 风格')
+  for (const cls of ['sico-run-spin', 'sico-run-trail', 'sico-done-in', 'sico-done-burst', 'sico-idle-drift', 'sico-ha-wait', 'sico-ha-fail', 'sico-ha-idle']) {
+    if (!haloBlock.includes(cls)) throw new Error('HALO SVG 缺运动层：' + cls)
+  }
+  for (const kf of ['ico-ha-breath', 'ico-ha-wait', 'ico-ha-fail', 'ico-ha-idle']) {
+    if (!code.includes('@keyframes ${PREFIX}-' + kf + '{')) throw new Error('缺 halo 关键帧：' + kf)
+  }
+  const haloRunRule = (CSS_SRC.match(/\.pwp-dot\[data-run="1"\] \.pwp-sico\[data-icon-style="halo"\]\{[^}]*\}/) || [''])[0]
+  if (!/ico-ha-breath 4s/.test(haloRunRule) || !/\binfinite\b/.test(haloRunRule) || !/data-run="1"/.test(haloRunRule)) throw new Error('halo run 缺 4s 呼吸覆盖规则（data-run + ico-ha-breath 4s + infinite）')
+  for (const [ph, kf] of [['wait', 'ico-ha-wait'], ['fail', 'ico-ha-fail'], ['idle', 'ico-ha-idle']]) {
+    const re = new RegExp('\\[data-iloop="1"\\]\\[data-phase="' + ph + '"\\][^{}]*\\.pwp-sico-ha-' + ph + '\\{animation:[^}]*' + kf + ' 4s[^}]*infinite')
+    if (!re.test(CSS_SRC)) throw new Error('halo ' + ph + ' 缺 4s + iloop 规则')
+  }
+  for (const ends of ['ico-ha-breath{0%,100%{transform:scale(1.078);opacity:.93}', 'ico-ha-wait{0%,100%{transform:scale(.94) rotate(-8deg);opacity:.74}', 'ico-ha-idle{0%,100%{transform:translate(0,0) scale(.97);opacity:.72}']) {
+    if (!code.includes('@keyframes ${PREFIX}-' + ends)) throw new Error('halo 关键帧接缝端值不对：' + ends.slice(0, 24))
+  }
+  if (!code.includes('@keyframes ${PREFIX}-ico-ha-fail{0%,100%{transform:scale(1) rotate(0deg);opacity:1}') || !code.includes('100%{transform:scale(1);opacity:1}}')) throw new Error('halo fail 关键帧接缝端值不对')
+  console.log('✓ 五套材质 × 五态有静态形状；run 速度驱动常驻（呼吸/旋转/拖尾/软胶）；wait/fail 常驻循环只给 data-iloop 前 3 行；done 常驻只动光环、fresh 一次性；idle 各素材专属；halo 4 个关键帧 + 4 条规则（run 覆盖 / iloop 限额 / 接缝相等）')
 }
 
 // 11) 轮询要按活跃度自适应：全都安静时别每 8 秒去扫 240 个会话
