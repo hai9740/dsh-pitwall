@@ -127,13 +127,14 @@ try {
   }, { ids, byId, status })
   await page.waitForTimeout(1100)
   s = await snap()
-  // 方案B：264 宽常驻 42×18「⟳ 自动」胶囊——统一退化链第 1 级先藏小火花、第 2 级把胶囊收成 18×18「⟳」（不藏图标）——
-  // 火花在这个 264 宽度下不出现；速度数值仍更新为 302 tok/s、四枚指标图标与数值全留、10/8 字号、页码 1/2 永不藏。
-  check('2 速度变化后（264 宽）：方案B统一链走到第 2 级——第 1 级先藏小火花、第 2 级把轮换胶囊收成 18×18「⟳」（data-tight=1），四枚指标小图标（4 枚可见）与数值全留、10/8 字号、页码 1/2 仍在',
+  // 方案B：264 宽常驻 42×18「⟳ 自动」胶囊——统一退化链第 1 级先藏小火花、第 2 级把胶囊收成 18×18「⟳」（不藏图标）。
+  // 方案 D（右侧三态纯数字着色，省约 28px）后：这个 264 宽度只走到第 1 级（藏小火花），胶囊保持完整 42×18「⟳ 自动」（tight=null），
+  // 第 2 级 18×18「⟳」由 foot-display-r255（264 普通值 fit=2）与 foot-aggregate（最坏值 fit=3）守。
+  check('2 速度变化后（264 宽）：方案D 后统一链只走到第 1 级（藏小火花）；胶囊保持完整 42×18「⟳ 自动」（data-tight=null），四枚指标小图标（4 枚可见）与数值全留、10/8 字号、页码 1/2 仍在',
     s.spark === false && s.sparkPts === 0
       && s.barId === 'R1' && s.speedText === '302tok/s'
-      && s.keys === 'sub,speed,first,total' && s.fit === '2'
-      && s.pill !== null && s.pill.w === 18 && s.pill.h === 18 && s.pill.tight === '1' && s.pill.text === '⟳'
+      && s.keys === 'sub,speed,first,total' && s.fit === '1'
+      && s.pill !== null && s.pill.w === 42 && s.pill.h === 18 && s.pill.tight === null && s.pill.text === '⟳自动'
       && s.icoTotal === 4 && s.icoVisible === 4
       && s.fonts === '10px/10px/10px/10px|8px'
       && s.pagerText === '1/2' && s.footH === 24 && s.footOverflow === 0 && s.barOverflow <= 0,
