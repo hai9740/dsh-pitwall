@@ -1456,14 +1456,14 @@ console.log('✓ 状态徽章已移除，等待时长并入副标题，且状态
   for (const [name, a, b] of shapes) {
     if (!iconMap.includes(a) || !iconMap.includes(b)) throw new Error(name + ' 缺静态形状（动画不跑也认得出）')
   }
-  // R273/v5：run 是速度驱动常驻（呼吸 + 旋转 + 拖尾 + 软胶挤压，全部 run 行）；
-  // wait/fail/done/idle 的常驻循环只给 data-iloop="1"（全部已渲染行，ICON_LOOP_LIMIT=999 封顶）。
+  // R273/v5：run 是速度驱动常驻（呼吸 + 旋转 + 拖尾 + 软胶挤压，视口内 run 行）；
+  // crisp 修复后所有常驻循环（含 run）都按行 data-iloop="1" 门控——视口内/临近视口的已渲染行才带（渲染桶上限仍是 ICON_LOOP_LIMIT=999）。
   const ruleMatches = (name) => [...CSS_SRC.matchAll(new RegExp('\\.pwp-' + name + '(?=[,{])[^{}]*\\{[^}]*\\}', 'g'))].map((m) => m[0])
   const hasInfiniteRule = (name) => ruleMatches(name).some((b) => /\binfinite\b/.test(b))
   for (const name of ['sico-run-spin', 'sico-gl-run-spin', 'sico-cl-run-orbit', 'sico-cl-run-jelly', 'sico-ne-run-spin']) {
     if (!hasInfiniteRule(name)) throw new Error('run 缺常驻动画：' + name)
   }
-  // v5：run 整枚慢呼吸（.sico）与拖尾轻摆（4 个 trail 类），与旋转同属 run 活动信号（data-run，不受 iloop 限）。
+  // v5：run 整枚慢呼吸（.sico）与拖尾轻摆（4 个 trail 类），与旋转同属 run 活动信号（data-run + 行 data-iloop，按视口门控）。
   const runBreath = (CSS_SRC.match(/\.pwp-dot\[data-run="1"\] \.pwp-sico\{[^}]*ico-run-breath[^}]*\}/) || [''])[0]
   if (runBreath === '' || !/\binfinite\b/.test(runBreath)) throw new Error('run 缺整枚呼吸动画（ico-run-breath，data-run）')
   for (const name of ['sico-run-trail', 'sico-gl-run-trail', 'sico-cl-run-trail', 'sico-ne-run-trail']) {
@@ -1482,7 +1482,7 @@ console.log('✓ 状态徽章已移除，等待时长并入副标题，且状态
     if (!hasInfiniteRule(name)) throw new Error('fail 缺周期常驻动画：' + name)
     if (!new RegExp('\\[data-iloop="1"\\]\\[data-phase="fail"\\][^{}]*\\.pwp-' + name + '[,{]').test(CSS_SRC)) throw new Error('fail 周期动画未按 data-iloop 限额：' + name)
   }
-  // done 常驻（v5）：只动四套 done-burst 光环，fresh 行不叠；.sico 根不再有动画。
+  // done 常驻（v5）：只动四套 done-burst 光环，fresh 行不叠（halo 另有独立的 ha-done-aura 层，fresh 也呼吸）；.sico 根不再有动画。
   if (!ruleMatches('sico-done-burst').some((b) => /ico-done-halo/.test(b) && /\binfinite\b/.test(b) && /:not\(\[data-fresh="1"\]\)/.test(b) && /data-iloop="1"/.test(b))) {
     throw new Error('done 缺常驻光环动画（data-iloop + :not([data-fresh]) + infinite）')
   }
@@ -1530,7 +1530,7 @@ console.log('✓ 状态徽章已移除，等待时长并入副标题，且状态
     if (!code.includes('@keyframes ${PREFIX}-' + ends)) throw new Error('halo 关键帧接缝端值不对：' + ends.slice(0, 24))
   }
   if (!code.includes('@keyframes ${PREFIX}-ico-ha-fail{0%,100%{transform:scale(1) rotate(0deg);opacity:1}') || !code.includes('100%{transform:scale(1);opacity:1}}')) throw new Error('halo fail 关键帧接缝端值不对')
-  console.log('✓ 五套材质 × 五态有静态形状；run 速度驱动常驻（呼吸/旋转/拖尾/软胶）；wait/fail 常驻循环只给 data-iloop（全部已渲染行，ICON_LOOP_LIMIT=999）；done 常驻只动光环、fresh 一次性；idle 各素材专属；halo 4 个关键帧 + 4 条常驻规则 + 3 条 B 档叠加（run 覆盖 / iloop / 接缝相等）')
+  console.log('✓ 五套材质 × 五态有静态形状；run 速度驱动常驻（呼吸/旋转/拖尾/软胶，视口内）；全部常驻循环按行 data-iloop 视口门控（渲染桶上限 ICON_LOOP_LIMIT=999）；done 常驻只动光环、fresh 一次性（halo 的 fresh 行经独立 aura 层呼吸）；idle 各素材专属；halo 4 个关键帧 + 常驻规则 + 3 条 B 档叠加（run 覆盖 / iloop / 接缝相等）')
 }
 
 // 11) 轮询要按活跃度自适应：全都安静时别每 8 秒去扫 240 个会话

@@ -1083,11 +1083,12 @@ html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitw
 
 .${PREFIX}-row[data-loop="1"] .bio-burst:not(.bio-burst-loop) .b-whale{display:none}
 
-/* v5 状态图标动效（R273 升级）：连续速度曲线 run + 节拍化 wait/fail + 余辉光环 + 材质专属 idle。
-   - run（全部 run 行）：ico-run-pulse 20 点速度曲线（周期 --pw-icon-dur，由真实 spdRate 决定）；
+/* v5 状态图标动效（R273 升级；crisp 修复：常驻循环按视口门控）：连续速度曲线 run + 节拍化 wait/fail + 余辉光环 + 材质专属 idle。
+   - run（视口内 / 临近视口的 run 行，data-iloop="1"）：ico-run-pulse 20 点速度曲线（周期 --pw-icon-dur，由真实 spdRate 决定）；
      .sico 2.5D 慢呼吸；四套拖尾 2.5D 轻摆；软胶整环 2D 挤压；GLASS 呼吸/拖尾半拍滞后。
-   - wait / fail / done / idle：全部已渲染行（ICON_LOOP_LIMIT=999 封顶）都带 data-iloop="1"，每行都有常驻循环。
-   - done fresh 仍是一次性 done-in + burst；常驻 done 只动光环（.sico-*-done-burst），✓ 本体不动。
+   - wait / fail / done / idle：只有视口内 / 临近视口的已渲染行带 data-iloop="1"（JS 侧 IntersectionObserver 门控；ICON_LOOP_LIMIT=999 仍是渲染桶计数上限），屏幕外的行摘掉属性停止常驻循环。
+   - done fresh 仍是一次性 done-in + burst（不挂 data-iloop，摘/挂行不会重播）；常驻 done 只动光环（.sico-*-done-burst），✓ 本体不动；halo 的 fresh 行经独立的 ha-done-aura 层也呼吸。
+   - full 额外层（外轨/流光/闪烁）：只给 data-ilfull="1" 的视口内前 3 条 run 行。
    - 所有循环 0%/100% 等价；关键帧只动 transform/opacity（不写 var()/时间函数）；off/reduced 全停；stall 冻结全部 run 层；不用 filter。 */
 .${PREFIX}-dot{overflow:visible}
 .${PREFIX}-dot::before, .${PREFIX}-dot::after, .${PREFIX}-dot > i, .${PREFIX}-dot > i::before, .${PREFIX}-dot > i::after{content:none!important;display:none!important}
@@ -1122,13 +1123,13 @@ html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitw
 @keyframes ${PREFIX}-ico-idle-star{0%,100%{opacity:.45;transform:scale(.92)}14%{opacity:1;transform:scale(1.08)}26%{opacity:.6;transform:scale(.97)}40%{opacity:.95;transform:scale(1.04)}56%{opacity:.5;transform:scale(.93)}70%{opacity:.68;transform:scale(.99)}}
 @keyframes ${PREFIX}-ico-idle-ne{0%,100%{opacity:1;transform:scaleY(1)}22%{opacity:.88;transform:scaleY(.992)}30%{opacity:.97}36%{opacity:.82}48%{opacity:1;transform:scaleY(1.008)}64%{opacity:.9}}
 @keyframes ${PREFIX}-ico-ne-flicker{0%,5%{opacity:1}5.5%,7%{opacity:.45}7.5%,30%{opacity:1}30.5%,31.5%{opacity:.62}32%,100%{opacity:1}}
-/* run：旋转周期 D（spdRate），呼吸/拖尾 2.5D，软胶 2D；GLASS 半拍滞后。全部 run 行（活动信号，iloop 例外）。 */
-.${PREFIX}-dot[data-run="1"] .${PREFIX}-sico{animation:${PREFIX}-ico-run-breath calc(var(--pw-icon-dur,1150ms) * var(--pw-mo-breathe)) var(--pw-mo-breath) infinite;will-change:transform,opacity}
-.${PREFIX}-dot[data-run="1"] .${PREFIX}-sico-run-spin, .${PREFIX}-dot[data-run="1"] .${PREFIX}-sico-gl-run-spin, .${PREFIX}-dot[data-run="1"] .${PREFIX}-sico-cl-run-orbit, .${PREFIX}-dot[data-run="1"] .${PREFIX}-sico-ne-run-spin{animation:${PREFIX}-ico-run-pulse var(--pw-icon-dur,calc(1.15s * var(--pw-run-mult,1))) linear infinite;will-change:transform}
-.${PREFIX}-dot[data-run="1"] .${PREFIX}-sico-cl-run-jelly{animation:${PREFIX}-ico-cl-jelly calc(var(--pw-icon-dur,calc(1.15s * var(--pw-run-mult,1))) * var(--pw-mo-jelly)) var(--pw-mo-breath) infinite;will-change:transform}
-.${PREFIX}-dot[data-run="1"] .${PREFIX}-sico-run-trail, .${PREFIX}-dot[data-run="1"] .${PREFIX}-sico-gl-run-trail, .${PREFIX}-dot[data-run="1"] .${PREFIX}-sico-cl-run-trail, .${PREFIX}-dot[data-run="1"] .${PREFIX}-sico-ne-run-trail{opacity:calc(.2 + var(--pw-icon-boost,.32) * .75);animation:${PREFIX}-ico-trail-sway calc(var(--pw-icon-dur,1150ms) * var(--pw-mo-breathe)) var(--pw-mo-breath) infinite;will-change:transform}
-.${PREFIX}-dot[data-run="1"] .${PREFIX}-sico[data-icon-style="glass"]{animation-delay:calc(var(--pw-icon-dur,1150ms) * -.5)}
-.${PREFIX}-dot[data-run="1"] .${PREFIX}-sico-gl-run-trail{animation-delay:calc(var(--pw-icon-dur,1150ms) * -.45)}
+/* run：旋转周期 D（spdRate），呼吸/拖尾 2.5D，软胶 2D；GLASS 半拍滞后。视口内 run 行（data-iloop="1"）才起循环。 */
+.${PREFIX}-row[data-iloop="1"] .${PREFIX}-dot[data-run="1"] .${PREFIX}-sico{animation:${PREFIX}-ico-run-breath calc(var(--pw-icon-dur,1150ms) * var(--pw-mo-breathe)) var(--pw-mo-breath) infinite;will-change:transform,opacity}
+.${PREFIX}-row[data-iloop="1"] .${PREFIX}-dot[data-run="1"] .${PREFIX}-sico-run-spin, .${PREFIX}-row[data-iloop="1"] .${PREFIX}-dot[data-run="1"] .${PREFIX}-sico-gl-run-spin, .${PREFIX}-row[data-iloop="1"] .${PREFIX}-dot[data-run="1"] .${PREFIX}-sico-cl-run-orbit, .${PREFIX}-row[data-iloop="1"] .${PREFIX}-dot[data-run="1"] .${PREFIX}-sico-ne-run-spin{animation:${PREFIX}-ico-run-pulse var(--pw-icon-dur,calc(1.15s * var(--pw-run-mult,1))) linear infinite;will-change:transform}
+.${PREFIX}-row[data-iloop="1"] .${PREFIX}-dot[data-run="1"] .${PREFIX}-sico-cl-run-jelly{animation:${PREFIX}-ico-cl-jelly calc(var(--pw-icon-dur,calc(1.15s * var(--pw-run-mult,1))) * var(--pw-mo-jelly)) var(--pw-mo-breath) infinite;will-change:transform}
+.${PREFIX}-row[data-iloop="1"] .${PREFIX}-dot[data-run="1"] .${PREFIX}-sico-run-trail, .${PREFIX}-row[data-iloop="1"] .${PREFIX}-dot[data-run="1"] .${PREFIX}-sico-gl-run-trail, .${PREFIX}-row[data-iloop="1"] .${PREFIX}-dot[data-run="1"] .${PREFIX}-sico-cl-run-trail, .${PREFIX}-row[data-iloop="1"] .${PREFIX}-dot[data-run="1"] .${PREFIX}-sico-ne-run-trail{opacity:calc(.2 + var(--pw-icon-boost,.32) * .75);animation:${PREFIX}-ico-trail-sway calc(var(--pw-icon-dur,1150ms) * var(--pw-mo-breathe)) var(--pw-mo-breath) infinite;will-change:transform}
+.${PREFIX}-row[data-iloop="1"] .${PREFIX}-dot[data-run="1"] .${PREFIX}-sico[data-icon-style="glass"]{animation-delay:calc(var(--pw-icon-dur,1150ms) * -.5)}
+.${PREFIX}-row[data-iloop="1"] .${PREFIX}-dot[data-run="1"] .${PREFIX}-sico-gl-run-trail{animation-delay:calc(var(--pw-icon-dur,1150ms) * -.45)}
 /* wait：每侧一条（共 8 条）；cl/ne 左右共用同一关键帧，右件负延迟半周期。 */
 .${PREFIX}-row[data-iloop="1"][data-phase="wait"] .${PREFIX}-dot .${PREFIX}-sico-wait-l{animation:${PREFIX}-ico-en-wait-l 2.4s var(--pw-mo-breath) infinite;will-change:transform}
 .${PREFIX}-row[data-iloop="1"][data-phase="wait"] .${PREFIX}-dot .${PREFIX}-sico-wait-r{animation:${PREFIX}-ico-en-wait-r 2.4s var(--pw-mo-breath) infinite;will-change:transform}
@@ -1152,19 +1153,19 @@ html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitw
 .${PREFIX}-dot[data-done="1"][data-fresh="1"] .${PREFIX}-sico-cl-done-in{animation:${PREFIX}-ico-cl-done-in .80s var(--pw-mo-settle) 1 both;will-change:transform,opacity}
 .${PREFIX}-dot[data-done="1"][data-fresh="1"] .${PREFIX}-sico-ne-done-in{animation:${PREFIX}-ico-ne-done-in .64s var(--pw-mo-settle) 1 both;will-change:transform,opacity}
 .${PREFIX}-dot[data-done="1"][data-fresh="1"] .${PREFIX}-sico-done-burst, .${PREFIX}-dot[data-done="1"][data-fresh="1"] .${PREFIX}-sico-gl-done-burst, .${PREFIX}-dot[data-done="1"][data-fresh="1"] .${PREFIX}-sico-cl-done-burst, .${PREFIX}-dot[data-done="1"][data-fresh="1"] .${PREFIX}-sico-ne-done-burst{animation:${PREFIX}-ico-burst .74s cubic-bezier(.16,1,.3,1) 1 both;will-change:transform,opacity}
-/* done 常驻（1 条）：只动光环；fresh 行不叠光环；.sico 根不再有动画。 */
+/* done 常驻（1 条）：只动光环；fresh 行不叠这套光环（一次性 burst 不重播）；.sico 根不再有动画。 */
 .${PREFIX}-row[data-iloop="1"][data-phase="done"] .${PREFIX}-dot:not([data-fresh="1"]) .${PREFIX}-sico-done-burst, .${PREFIX}-row[data-iloop="1"][data-phase="done"] .${PREFIX}-dot:not([data-fresh="1"]) .${PREFIX}-sico-gl-done-burst, .${PREFIX}-row[data-iloop="1"][data-phase="done"] .${PREFIX}-dot:not([data-fresh="1"]) .${PREFIX}-sico-cl-done-burst, .${PREFIX}-row[data-iloop="1"][data-phase="done"] .${PREFIX}-dot:not([data-fresh="1"]) .${PREFIX}-sico-ne-done-burst{animation:${PREFIX}-ico-done-halo var(--pw-mo-halo) var(--pw-mo-breath) infinite;will-change:transform,opacity}
 /* idle（4 条）：各材质各自动作；ENAMEL 只动星点，GLASS 只动星芒，CLAY 复用 jelly，NEON 低频 hum。 */
 .${PREFIX}-row[data-iloop="1"][data-phase="idle"] .${PREFIX}-dot .${PREFIX}-sico-idle-drift{animation:${PREFIX}-ico-idle 6.4s var(--pw-mo-breath) infinite;will-change:transform,opacity}
 .${PREFIX}-row[data-iloop="1"][data-phase="idle"] .${PREFIX}-dot .${PREFIX}-sico-gl-idle-star{animation:${PREFIX}-ico-idle-star 4s var(--pw-mo-breath) infinite;will-change:transform,opacity}
 .${PREFIX}-row[data-iloop="1"][data-phase="idle"] .${PREFIX}-dot .${PREFIX}-sico-cl-idle-breathe{animation:${PREFIX}-ico-cl-jelly 3.4s var(--pw-mo-breath) infinite;will-change:transform}
 .${PREFIX}-row[data-iloop="1"][data-phase="idle"] .${PREFIX}-dot .${PREFIX}-sico-ne-idle-breathe{animation:${PREFIX}-ico-idle-ne 3.8s var(--pw-mo-breath) infinite;will-change:transform,opacity}
-/* 月晕细线（halo）：五态专属动效，4 条规则 + 4 个关键帧；净规则数 0（与删除的 8 个死关键帧置换）。 */
-.${PREFIX}-dot[data-run="1"] .${PREFIX}-sico[data-icon-style="halo"]{animation:${PREFIX}-ico-ha-breath 4s var(--pw-mo-breath) infinite;will-change:transform,opacity}
+/* 月晕细线（halo）：五态专属动效；7 条规则 + 4 个关键帧；净规则数 0（与删除的 8 个死关键帧置换）。fresh done 经独立的 ha-done-aura 层也常驻呼吸（done-in/burst 在别的层上照播）。 */
+.${PREFIX}-row[data-iloop="1"] .${PREFIX}-dot[data-run="1"] .${PREFIX}-sico[data-icon-style="halo"]{animation:${PREFIX}-ico-ha-breath 4s var(--pw-mo-breath) infinite;will-change:transform,opacity}
 .${PREFIX}-row[data-iloop="1"][data-phase="wait"] .${PREFIX}-dot .${PREFIX}-sico-ha-wait{animation:${PREFIX}-ico-ha-wait 4s var(--pw-mo-breath) infinite;will-change:transform,opacity}
 .${PREFIX}-row[data-iloop="1"][data-phase="fail"] .${PREFIX}-dot .${PREFIX}-sico-ha-fail{animation:${PREFIX}-ico-ha-fail 4s var(--pw-mo-settle) infinite;will-change:transform,opacity}
 .${PREFIX}-row[data-iloop="1"][data-phase="idle"] .${PREFIX}-dot .${PREFIX}-sico-ha-idle{animation:${PREFIX}-ico-ha-idle 4s var(--pw-mo-breath) infinite;will-change:transform,opacity}
-.${PREFIX}-row[data-iloop="1"][data-phase="done"] .${PREFIX}-dot:not([data-fresh="1"]) .${PREFIX}-sico-ha-done-aura{animation:${PREFIX}-ico-ha-idle 4s var(--pw-mo-breath) infinite;will-change:transform,opacity}
+.${PREFIX}-row[data-iloop="1"][data-phase="done"] .${PREFIX}-dot .${PREFIX}-sico-ha-done-aura{animation:${PREFIX}-ico-ha-idle 4s var(--pw-mo-breath) infinite;will-change:transform,opacity}
 .${PREFIX}-row[data-iloop="1"][data-phase="wait"] .${PREFIX}-dot .${PREFIX}-sico-ha-wait-ring{animation:${PREFIX}-ico-ha-wait 4s var(--pw-mo-breath) -1.5s infinite;will-change:transform,opacity}
 .${PREFIX}-row[data-iloop="1"][data-phase="idle"] .${PREFIX}-dot .${PREFIX}-sico-ha-idle-stars{animation:${PREFIX}-ico-idle-star 4s var(--pw-mo-breath) -2s infinite;will-change:transform,opacity}
 @keyframes ${PREFIX}-ico-ha-breath{0%,100%{transform:scale(1.1);opacity:.93}25%{transform:scale(1.28);opacity:1}75%{transform:scale(1);opacity:.85}}
@@ -1174,9 +1175,9 @@ html:not([style*="color-scheme: dark"]) body:not([data-ds-dark-theme]) .dsh-pitw
 /* stall：冻结全部 run 层（旋转/jelly/外轨/灯丝 + 新增呼吸与四套拖尾），颜色仍转琥珀。 */
 .${PREFIX}-row[data-stall="1"] .${PREFIX}-dot[data-run="1"]{color:var(--bio-amber,var(--dsw-alias-state-warn-primary,#f5a524))}
 .${PREFIX}-row[data-stall="1"] .${PREFIX}-dot[data-run="1"] .${PREFIX}-sico, .${PREFIX}-row[data-stall="1"] .${PREFIX}-dot[data-run="1"] .${PREFIX}-sico-run-spin, .${PREFIX}-row[data-stall="1"] .${PREFIX}-dot[data-run="1"] .${PREFIX}-sico-gl-run-spin, .${PREFIX}-row[data-stall="1"] .${PREFIX}-dot[data-run="1"] .${PREFIX}-sico-cl-run-orbit, .${PREFIX}-row[data-stall="1"] .${PREFIX}-dot[data-run="1"] .${PREFIX}-sico-cl-run-jelly, .${PREFIX}-row[data-stall="1"] .${PREFIX}-dot[data-run="1"] .${PREFIX}-sico-ne-run-spin, .${PREFIX}-row[data-stall="1"] .${PREFIX}-dot[data-run="1"] .${PREFIX}-sico-run-trail, .${PREFIX}-row[data-stall="1"] .${PREFIX}-dot[data-run="1"] .${PREFIX}-sico-gl-run-trail, .${PREFIX}-row[data-stall="1"] .${PREFIX}-dot[data-run="1"] .${PREFIX}-sico-cl-run-trail, .${PREFIX}-row[data-stall="1"] .${PREFIX}-dot[data-run="1"] .${PREFIX}-sico-ne-run-trail, .${PREFIX}-row[data-stall="1"] .${PREFIX}-dot[data-run="1"] .${PREFIX}-sico-full-orbit, .${PREFIX}-row[data-stall="1"] .${PREFIX}-dot[data-run="1"] .${PREFIX}-sico-gl-full-flow, .${PREFIX}-row[data-stall="1"] .${PREFIX}-dot[data-run="1"] .${PREFIX}-sico-cl-full-glint, .${PREFIX}-row[data-stall="1"] .${PREFIX}-dot[data-run="1"] .${PREFIX}-sico-ne-run-flicker{animation:none!important}
-/* full 追加（只前 3 条 iloop 的 run）：外轨/流光/糖光绕行 + NEON 灯丝 flicker。 */
-.${PREFIX}-node[data-fx="full"] .${PREFIX}-row[data-iloop="1"] .${PREFIX}-dot[data-run="1"] .${PREFIX}-sico-full-orbit, .${PREFIX}-node[data-fx="full"] .${PREFIX}-row[data-iloop="1"] .${PREFIX}-dot[data-run="1"] .${PREFIX}-sico-gl-full-flow, .${PREFIX}-node[data-fx="full"] .${PREFIX}-row[data-iloop="1"] .${PREFIX}-dot[data-run="1"] .${PREFIX}-sico-cl-full-glint{opacity:.55;animation:${PREFIX}-spin 2.4s linear infinite reverse;will-change:transform}
-.${PREFIX}-node[data-fx="full"] .${PREFIX}-row[data-iloop="1"] .${PREFIX}-dot[data-run="1"] .${PREFIX}-sico-ne-run-flicker{animation:${PREFIX}-ico-ne-flicker 3.4s steps(1,end) infinite;will-change:opacity}
+/* full 追加（只给视口内前 3 条 run 行，data-ilfull="1"）：外轨/流光/糖光绕行 + NEON 灯丝 flicker。 */
+.${PREFIX}-node[data-fx="full"] .${PREFIX}-row[data-ilfull="1"][data-iloop="1"] .${PREFIX}-dot[data-run="1"] .${PREFIX}-sico-full-orbit, .${PREFIX}-node[data-fx="full"] .${PREFIX}-row[data-ilfull="1"][data-iloop="1"] .${PREFIX}-dot[data-run="1"] .${PREFIX}-sico-gl-full-flow, .${PREFIX}-node[data-fx="full"] .${PREFIX}-row[data-ilfull="1"][data-iloop="1"] .${PREFIX}-dot[data-run="1"] .${PREFIX}-sico-cl-full-glint{opacity:.55;animation:${PREFIX}-spin 2.4s linear infinite reverse;will-change:transform}
+.${PREFIX}-node[data-fx="full"] .${PREFIX}-row[data-ilfull="1"][data-iloop="1"] .${PREFIX}-dot[data-run="1"] .${PREFIX}-sico-ne-run-flicker{animation:${PREFIX}-ico-ne-flicker 3.4s steps(1,end) infinite;will-change:opacity}
 `
     const zh = DICT.zh
     const en = DICT.en
@@ -3335,9 +3336,36 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
     }
     // R300（icon-crisp）：图标盒原点整数对齐——.sico 绝对定位，实测 A 行 x=.5 / done 行 y=.5 / 紧凑行 y=.3125~.8125。
     // 不改 .dot / 行高 / 标题 x：用一个 rAF 批量读一次（getComputedStyle + rect），再批量写 --pw-sico-sx/sy 两个变量（CSS 里 left/top 加 var）。
+    // crisp 修复：目标改按**设备像素**取整（DPR 1.25/1.5 下 CSS 整数仍落在半设备像素上）；DPR 变化（跨屏/系统缩放）时重吸；
+    // 观察目标（row/card/sico）在元素卸载后扫除并 unobserve，不再泄漏。
     const iconSnapQueue = new Set()
+    const iconSnapTargets = new Set()
     let iconSnapRaf = 0
+    let iconSnapSweepRaf = 0
+    let iconSnapDpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1
+    let iconSnapMql = null
+    function iconSnapAll() { if (typeof document === 'undefined') return
+      const ns = document.querySelectorAll('.' + PREFIX + '-dot .' + PREFIX + '-sico')
+      for (let i = 0; i < ns.length; i += 1) queueIconSnap(ns[i])
+    }
+    function armIconSnapDpr() { if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return
+      if (iconSnapMql !== null && iconSnapMql.removeEventListener) iconSnapMql.removeEventListener('change', onIconSnapDpr)
+      iconSnapMql = null
+      try { iconSnapMql = window.matchMedia('(resolution: ' + iconSnapDpr + 'dppx)') } catch (_) { iconSnapMql = null; return }
+      if (iconSnapMql !== null && iconSnapMql.addEventListener) iconSnapMql.addEventListener('change', onIconSnapDpr)
+    }
+    function onIconSnapDpr() { const d = (typeof window !== 'undefined' && window.devicePixelRatio) || 1
+      if (d === iconSnapDpr) return
+      iconSnapDpr = d
+      armIconSnapDpr()
+      iconSnapAll()
+    }
     function flushIconSnap() { iconSnapRaf = 0
+      const dprNow = (typeof window !== 'undefined' && window.devicePixelRatio) || 1
+      if (dprNow !== iconSnapDpr) { iconSnapDpr = dprNow
+        armIconSnapDpr()
+        iconSnapAll() }
+      const d = Math.min(4, dprNow)
       const list = Array.from(iconSnapQueue)
       iconSnapQueue.clear()
       const todo = []
@@ -3354,33 +3382,105 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
         const sy = parseFloat(el.style.getPropertyValue('--pw-sico-sy')) || 0
         const x0 = rect.left + rect.width / 2 - el.offsetWidth * ax / 2
         const y0 = rect.top + rect.height / 2 - el.offsetHeight * ay / 2
-        todo.push([el, sx + (Math.round(x0) - x0) / ax, sy + (Math.round(y0) - y0) / ay])
+        const tx = Math.round(x0 * d) / d
+        const ty = Math.round(y0 * d) / d
+        todo.push([el, sx + (tx - x0) / ax, sy + (ty - y0) / ay])
       }
       for (const t of todo) { t[0].style.setProperty('--pw-sico-sx', t[1].toFixed(3) + 'px'); t[0].style.setProperty('--pw-sico-sy', t[2].toFixed(3) + 'px') }
     }
     let iconSnapRO = null
     let iconSnapIO = null
-    function watchIconSnap(el) { if (typeof ResizeObserver === 'function') {
+    function watchIconSnap(el) { if (!el || !el.getAttribute) return
+      const row = el.closest ? el.closest('.' + PREFIX + '-row') : null
+      const card = el.closest ? el.closest('.' + PREFIX + '-card') : null
+      if (typeof ResizeObserver === 'function') {
         if (iconSnapRO === null) iconSnapRO = new ResizeObserver(function () { const ns = document.querySelectorAll('.' + PREFIX + '-dot .' + PREFIX + '-sico')
             for (let i = 0; i < ns.length; i += 1) queueIconSnap(ns[i]) })
-        const row = el.closest ? el.closest('.' + PREFIX + '-row') : null
-        const card = el.closest ? el.closest('.' + PREFIX + '-card') : null
-        if (row) iconSnapRO.observe(row)
-        if (card) iconSnapRO.observe(card)
+        if (row) { iconSnapRO.observe(row); iconSnapTargets.add(row) }
+        if (card) { iconSnapRO.observe(card); iconSnapTargets.add(card) }
       }
       // 视口外（content-visibility:auto 跳过的紧凑行）挂载时 offsetParent=null 吸不到 → 进视口时 IntersectionObserver 再吸一次
       if (typeof IntersectionObserver === 'function') { if (iconSnapIO === null) iconSnapIO = new IntersectionObserver(function (entries) { for (const e of entries) { if (e.isIntersecting) queueIconSnap(e.target) } })
-        iconSnapIO.observe(el) }
+        iconSnapIO.observe(el); iconSnapTargets.add(el) }
     }
-    function queueIconSnap(el) { if (!el) return
+    // crisp 修复：ref 的 null 分支（组件卸载 / key 重挂载）触发 rAF 扫除——只对已脱离文档的观察目标 unobserve。
+    // 用 rAF 延迟是因为 React 卸载时 ref(null) 可能早于 DOM 节点真正移除；同一次渲染内的 ref 抖动（节点仍连接）不会误解除。
+    function sweepIconSnapTargets() { iconSnapSweepRaf = 0
+      for (const t of Array.from(iconSnapTargets)) { if (t && t.isConnected) continue
+        if (iconSnapRO !== null) { try { iconSnapRO.unobserve(t) } catch (_) {} }
+        if (iconSnapIO !== null) { try { iconSnapIO.unobserve(t) } catch (_) {} }
+        iconSnapTargets.delete(t)
+        iconSnapQueue.delete(t) }
+      sweepIconLoopRows() }
+    function scheduleIconSweep() { if (iconSnapSweepRaf) return
+      if (typeof requestAnimationFrame !== 'function') { sweepIconSnapTargets(); return }
+      iconSnapSweepRaf = requestAnimationFrame(sweepIconSnapTargets) }
+    function queueIconSnap(el) { if (!el) { scheduleIconSweep(); return }
       watchIconSnap(el)
       iconSnapQueue.add(el)
       if (iconSnapRaf) return
       if (typeof requestAnimationFrame !== 'function') { flushIconSnap(); return }
       iconSnapRaf = requestAnimationFrame(flushIconSnap)
     }
-    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') { window.addEventListener('resize', function () { const ns = document.querySelectorAll('.' + PREFIX + '-dot .' + PREFIX + '-sico')
-      for (let i = 0; i < ns.length; i += 1) queueIconSnap(ns[i]) }) }
+    // crisp 修复：图标常驻循环的视口门控。只给视口内 / 临近视口（卡片滚动容器 rootMargin 160px）的已渲染行保留 data-iloop="1"；
+    // 屏幕外摘掉 → CSS 里 [data-iloop="1"] 门控的无限循环停止（一次性 done-in/burst 不挂 data-iloop，摘/挂不会重播）。
+    // full 档额外层（外轨/流光/闪烁）只给视口内前 3 条 run 行（data-ilfull="1"，由本管理器维护，React 不写该属性）。
+    const iconLoopRows = new Set()
+    const iconLoopVisible = new Set()
+    let iconLoopIO = null
+    let iconLoopRoot = null
+    let iconLoopPublishRaf = 0
+    function iconLoopPublish() { iconLoopPublishRaf = 0
+      if (typeof document === 'undefined') return
+      const vis = []
+      for (const el of iconLoopVisible) { if (el && el.isConnected && iconLoopRows.has(el)) vis.push(el) }
+      vis.sort(function (a, b) { return (a.compareDocumentPosition(b) & 4) ? -1 : 1 })
+      const keep = new Set(vis)
+      const full = new Set()
+      let n = 0
+      for (let i = 0; i < vis.length; i += 1) { const el = vis[i]
+        if (el.getAttribute('data-iloop') !== '1') el.setAttribute('data-iloop', '1')
+        if (el.getAttribute('data-phase') === 'run' && n < 3) { full.add(el); n += 1 } }
+      for (const el of iconLoopRows) { if (keep.has(el)) continue
+        if (el.getAttribute('data-iloop') !== null) el.removeAttribute('data-iloop')
+        if (el.getAttribute('data-ilfull') !== null) el.removeAttribute('data-ilfull') }
+      for (const el of iconLoopRows) { if (full.has(el)) { if (el.getAttribute('data-ilfull') !== '1') el.setAttribute('data-ilfull', '1') } else if (el.getAttribute('data-ilfull') !== null) el.removeAttribute('data-ilfull') }
+    }
+    function scheduleIconLoopPublish() { if (iconLoopPublishRaf) return
+      if (typeof requestAnimationFrame !== 'function') { iconLoopPublish(); return }
+      iconLoopPublishRaf = requestAnimationFrame(iconLoopPublish) }
+    function watchIconLoopRow(el) { if (!el || !el.getAttribute || iconLoopRows.has(el)) return
+      iconLoopRows.add(el)
+      if (typeof IntersectionObserver !== 'function') { iconLoopVisible.add(el); scheduleIconLoopPublish(); return }
+      // root 用卡片滚动容器（.pwp-body）：rootMargin 160px 在容器裁剪边缘外再留 ~3 行的余量，滚动时不闪；
+      // 比窗口级 root 更精确——容器外的几百行不会被算进视口。
+      const root = el.closest ? el.closest('.' + PREFIX + '-body') : null
+      if (iconLoopIO === null || iconLoopRoot !== root || (root !== null && !root.isConnected)) {
+        if (iconLoopIO !== null) { try { iconLoopIO.disconnect() } catch (_) {} }
+        iconLoopRoot = root
+        iconLoopIO = new IntersectionObserver(function (entries) {
+          for (let i = 0; i < entries.length; i += 1) { const e = entries[i]
+            if (e.isIntersecting) iconLoopVisible.add(e.target)
+            else iconLoopVisible.delete(e.target) }
+          scheduleIconLoopPublish() }, { root: root, rootMargin: '160px 0px 160px 0px', threshold: 0 })
+        for (const r of iconLoopRows) { if (r && r.isConnected) iconLoopIO.observe(r) }
+      }
+      iconLoopIO.observe(el)
+    }
+    function sweepIconLoopRows() {
+      for (const el of Array.from(iconLoopRows)) { if (el && el.isConnected) continue
+        if (iconLoopIO !== null) { try { iconLoopIO.unobserve(el) } catch (_) {} }
+        iconLoopVisible.delete(el)
+        iconLoopRows.delete(el) }
+      if (iconLoopRows.size > 0 || iconLoopVisible.size > 0) scheduleIconLoopPublish() }
+    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+      window.addEventListener('resize', iconSnapAll)
+      iconSnapDpr = window.devicePixelRatio || 1
+      armIconSnapDpr()
+      // CDP / 部分环境下 DPR 变化不发 resize 也不发 matchMedia change：低频兜底轮询（只读 devicePixelRatio，不摸 DOM）
+      if (typeof window.setInterval === 'function') { window.setInterval(function () { const d = (typeof window !== 'undefined' && window.devicePixelRatio) || 1
+        if (d !== iconSnapDpr) onIconSnapDpr() }, 700) }
+    }
     if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') { const resnap = function (ev) { const t = ev && ev.target
         const row = t && t.closest ? t.closest('.' + PREFIX + '-row') : null
         const scope = row || document
@@ -3394,7 +3494,7 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
       const size = style === 'glass' ? 18 : style === 'clay' ? 18 : style === 'halo' ? 16 : 17
       const csize = style === 'halo' ? 16 : 15
       const html = ICON_SVG[style][eff].replace(/__UID__/g, rawId)
-      return h('span', { className: PREFIX + '-sico ' + PREFIX + '-sico-' + style, 'data-icon-style': style, 'aria-hidden': 'true', ref: queueIconSnap, style: { '--pw-ico': size + 'px', '--pw-ico-m': (-size / 2) + 'px', '--pw-ico-c': csize + 'px', '--pw-ico-cm': (-csize / 2) + 'px' }, dangerouslySetInnerHTML: { __html: html } })
+      return h('span', { key: style + ':' + size, className: PREFIX + '-sico ' + PREFIX + '-sico-' + style, 'data-icon-style': style, 'aria-hidden': 'true', ref: queueIconSnap, style: { '--pw-ico': size + 'px', '--pw-ico-m': (-size / 2) + 'px', '--pw-ico-c': csize + 'px', '--pw-ico-cm': (-csize / 2) + 'px' }, dangerouslySetInnerHTML: { __html: html } })
     }
     function EcgLine(props) { return h('svg', { className: PREFIX + '-ecg', 'data-on': props.active ? '1' : undefined, width: 34, height: 14, viewBox: '0 0 44 14', fill: 'none', stroke: 'currentColor', strokeWidth: 1.3, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': 'true', }, h('path', { pathLength: 100, d: 'M0 8h9l2.5-6 3 12 3-9 2 3h5' }))
     }
@@ -5419,6 +5519,8 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
         place(railRef.current, RAIL_W, sizes.rail, 'rail')
         // R237：待机胶囊的 104×32 直接进 place()，四角 x/y 与卡片同口径，不读 offsetWidth
         place(cardRef.current, standby ? STANDBY_W : cardW, standby ? STANDBY_H : sizes.card, 'card')
+        // crisp 修复：卡片 transform 定位变化（侧栏边距测量完成、宽窄切换等）后重新吸附所有已渲染图标
+        iconSnapAll()
       }, [mode, vw, vh, dock.side, dock.center, dock.top, dock.corner, sidebarEdge, sizes.rail, sizes.card, placeTick, rightbarLeft, panelRightbarLeft, standby, placeCardW])
       // R236：右栏边界用 ResizeObserver / MutationObserver 维护缓存，place() 只读缓存不摸 DOM 几何
       React.useEffect(() => { const sync = () => { const next = measureRightbarLeft()
@@ -7129,8 +7231,8 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
                           } }, t('ackAllDone'))
                       : h(mode === 'compact' ? CompactRow : Row, { key: item.row.id, bootIndex: index, row: Object.assign({}, item.row, { hlKey: search }), narrow: mode !== 'rail', compactW: mode === 'compact', compactRow: item.compactRow === true, workspaceSnapshot, workspaceColorMap: workspaceColors, t, iconStyle: iconStyle, iconLoop: iconLoopIds.has(item.row.id), beam: skin !== 'none' && fx !== 'off' && beamIds.has(item.row.id), unread: skin !== 'none' && fx !== 'off' && unreadIds.has(item.row.id), loopFx: loopIds.has(item.row.id), whaleState: whaleStateIds.has(item.row.id), remind: alertKindById.get(item.row.id), remindPulse: alertPulseIds.has(item.row.id), avatar: skin !== 'none' && avatarIds.has(item.row.id), flip: skin !== 'none' && fx === 'full', fx: fx, loading: !tokenReady, onOpen: openRow, onFocus: (id) => setFocusId(id), onMenu: onRowMenu, kidsOpen: openKids[item.row.id] === true, onToggleKids: mode === 'rail' ? null : toggleKids, tabIndex: focusIndex < 0
                       ? (item.row.id === ((grouped.find((x) => x.kind === 'row') || {}).row || {}).id ? 0 : -1)
-                      : (item.row.id === focusId ? 0 : -1), registerRow: (id, el) => { if (el === null || el === undefined) rowEls.current.delete(id)
-                      else rowEls.current.set(id, el)
+                      : (item.row.id === focusId ? 0 : -1), registerRow: (id, el) => { if (el === null || el === undefined) { rowEls.current.delete(id); scheduleIconSweep() }
+                      else { rowEls.current.set(id, el); watchIconLoopRow(el) }
                     }, }))), ), archiveOpen && archivedIds.size > 0
                 ? h('div', { className: PREFIX + '-archivepop', role: 'group', 'aria-label': t('archivePanelTitle'), }, h('div', { className: PREFIX + '-archivepop-head' }, h('span', { className: PREFIX + '-archivepop-heading' }, t('archiveN') + ' ' + String(archivedIds.size)), h('button', { type: 'button', className: PREFIX + '-archivepop-all', onClick: unarchiveAll, }, t('archiveRestoreAll')), ), archivedItems === null
                   ? h('div', { className: PREFIX + '-archivepop-empty' }, t('archiveLoading'))
