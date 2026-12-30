@@ -6380,10 +6380,19 @@ if (item.row.phase === 'wait' && avatarCount < 3) { avatarIds.add(item.row.id)
         const right = Math.max(EDGE, vw - w - EDGE)
         return { left, right }
       }
-      const startDrag = (event) => { if (event.button !== 0) return
+      // R301（drag-smooth）：按下起拖的排除表。B4 把 [role="button"] / [data-hit] 也算「控件」——
+      // runbar（span role=button）与三态/分页/范围微标的命中层一律纯点击，不再被误判成拖动。
+      // 例外：满宽表头标题 .pwp-h（role=button）是 R209 既有拖动面（interaction-r209 / corner-dock-r231 / perf-r213 都按它测），只保留这一处；
+      // compact 底栏的 role=button 全部排除。待机胶囊由外层容器 force 起拖（见 shell 的 onPointerDown）。
+      const dragBlockedBy = (target) => { if (target === null || target === undefined || typeof target.closest !== 'function') return false
+        const hit = target.closest('button, input, textarea, select, a, [role="button"], [data-hit]')
+        if (hit === null) return false
+        if (typeof hit.matches === 'function' && hit.matches('.' + PREFIX + '-head .' + PREFIX + '-h')) return false
+        return true
+      }
+      const startDrag = (event, opts) => { if (event.button !== 0) return
         const target = event.target
-        if (target !== null && target !== undefined && typeof target.closest === 'function'
-          && target.closest('button, input, textarea, select, a') !== null) return
+        if (opts !== 'standby' && dragBlockedBy(target)) return
         const host = event.currentTarget
         const node = host !== null && host !== undefined && typeof host.closest === 'function'
           ? host.closest('.' + PREFIX + '-node')
