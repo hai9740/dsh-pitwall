@@ -77,10 +77,18 @@ try {
     const foot = document.querySelector('.dsh-pitwall-foot')
     const rows = [...document.querySelectorAll('.dsh-pitwall-row')].map((r) => ({ id: r.getAttribute('data-rowid'), phase: r.getAttribute('data-phase') }))
     const st = document.querySelector('[data-r241-status]')
-    const parts = st ? [...st.querySelectorAll('[data-r241-k]')].map((el) => ({
-      k: el.getAttribute('data-r241-k'), tag: el.tagName, text: el.textContent.trim(), title: el.title, aria: el.getAttribute('aria-label') || '',
-      jump: el.getAttribute('data-r241-jump'), role: el.getAttribute('role'), type: el.getAttribute('type'),
-    })) : []
+    const parts = st ? [...st.querySelectorAll('[data-r241-k]')].map((el) => {
+      const numEl = el.querySelector('b')
+      const shortEl = el.querySelector('[data-r241-short]')
+      return {
+        k: el.getAttribute('data-r241-k'), tag: el.tagName, text: el.textContent.trim(), title: el.title, aria: el.getAttribute('aria-label') || '',
+        jump: el.getAttribute('data-r241-jump'), role: el.getAttribute('role'), type: el.getAttribute('type'),
+        // 方案 D（纯数字着色）：可见文字是 <b> 数字，数字本身按语义色着色；单字 display:none 仍在 DOM（textContent 仍带单字）。
+        num: numEl ? numEl.textContent.trim() : '', numColor: numEl ? getComputedStyle(numEl).color : '',
+        shortDisplay: shortEl ? getComputedStyle(shortEl).display : null,
+      }
+    }) : []
+    const statusVisible = st ? [...st.querySelectorAll('[data-r241-k] b')].map((b) => b.textContent.trim()).join('|') : null
     const metrics = {}
     for (const el of document.querySelectorAll('.dsh-pitwall-runbar [data-r253-k]')) {
       const k = el.getAttribute('data-r253-k')
@@ -90,7 +98,7 @@ try {
     const fr = foot ? foot.getBoundingClientRect() : null
     const barR = bar ? bar.getBoundingClientRect() : null
     return {
-      statusText: st ? st.textContent.replace(/\s+/g, '').trim() : null, statusRole: st ? st.getAttribute('role') : null, statusAria: st ? st.getAttribute('aria-label') : null,
+      statusText: st ? st.textContent.replace(/\s+/g, '').trim() : null, statusVisible, statusRole: st ? st.getAttribute('role') : null, statusAria: st ? st.getAttribute('aria-label') : null,
       parts, rows, opened: (window.__opened || []).slice(),
       metrics, barId: bar ? bar.getAttribute('data-run-id') : null, barIcons: bar ? bar.querySelectorAll('svg').length : 0,
       barText: bar ? bar.textContent.replace(/\s+/g, ' ').trim() : '', barAria: bar ? bar.getAttribute('aria-label') || '' : '', barOverflow: bar ? bar.scrollWidth - bar.clientWidth : null,
@@ -104,7 +112,7 @@ try {
   check('0 默认汇总态：Σ 速度 268、平均首字 ≈8.4s、总 token 134.7M（含等待/失败/空闲可见行），子在跑=0 整枚不显示，页码 Σ',
     s.barId === '' && s.metrics.sub === undefined && s.metrics.speed && s.metrics.speed.text === '268tok/s'
       && s.metrics.first && s.metrics.first.text === '≈8.4s' && s.metrics.total && s.metrics.total.text === '134.7M'
-      && s.barAria.includes('在跑指标汇总') && s.statusText === '跑2等2败1',
+      && s.barAria.includes('在跑指标汇总') && s.statusVisible === '2|2|1',
     JSON.stringify({ metrics: s.metrics, aria: s.barAria.slice(0, 120) }))
   await page.locator('[data-run-pager]').click({ timeout: 6000 })
   await page.waitForTimeout(400)
@@ -113,18 +121,20 @@ try {
   const runIds = s.rows.filter((r) => r.phase === 'run').map((r) => r.id)
   const failIds = s.rows.filter((r) => r.phase === 'fail').map((r) => r.id)
 
-  // ── 1) 夹具：三态都在，计数为 跑2等2败1 ───────────────────────────────────────
-  check('1 夹具：窄版有 2 等我 / 2 在跑 / 1 失败行，底栏计数 跑2等2败1；所有计数都可以点',
-    s.statusText === '跑2等2败1' && waitIds.length === 2 && runIds.length === 2 && failIds.length === 1 && s.parts.length === 3
+  // ── 1) 夹具：三态都在，计数为可见数字 2|2|1（跑2等2败1 的单字隐藏）────────────────
+  check('1 夹具：窄版有 2 等我 / 2 在跑 / 1 失败行，底栏计数为可见数字 2|2|1；所有计数都可以点',
+    s.statusVisible === '2|2|1' && waitIds.length === 2 && runIds.length === 2 && failIds.length === 1 && s.parts.length === 3
       && s.parts.every((p) => p.tag === 'BUTTON' && p.type === 'button' && p.role === null && p.jump === p.k && s.statusRole === 'group'),
     JSON.stringify({ status: s.statusText, waitIds, runIds, failIds, parts: s.parts.map((p) => ({ k: p.k, tag: p.tag, jump: p.jump, role: p.role, type: p.type })), statusRole: s.statusRole }))
 
-  // ── 2) 按钮外观与无障碍：文本不变、title/aria 带可点提示 ─────────────────────
-  check('2 计数按钮外观不变（仍是 9px 单字+数字，文本 跑2/等2/败1），title 与 aria-label 都写「点击跳到下一条」',
-    s.parts.map((p) => p.text).join('|') === '跑2|等2|败1'
+  // ── 2) 按钮外观与无障碍：方案 D 纯数字着色（数字 2/2/1 各自语义色、单字隐藏），title/aria 带可点提示 ─────
+  check('2 计数按钮（方案D 纯数字着色）：只显示数字 2|2|1、数字各按语义色着色三色互异、单字隐藏；title 与 aria-label 都写「点击跳到下一条」',
+    s.parts.map((p) => p.num).join('|') === '2|2|1'
+      && s.parts.every((p) => p.numColor && p.numColor !== 'rgba(0, 0, 0, 0)' && p.shortDisplay === 'none')
+      && new Set(s.parts.map((p) => p.numColor)).size === 3
       && s.parts[0].title === '2 在跑 · 点击跳到下一条' && s.parts[1].title === '2 待处理 · 点击跳到下一条' && s.parts[2].title === '1 失败 · 点击跳到下一条'
       && s.parts.every((p) => p.aria.endsWith('· 点击跳到下一条') && /^\d+ (在跑|待处理|失败) · 点击跳到下一条$/.test(p.aria)),
-    JSON.stringify({ parts: s.parts.map((p) => ({ text: p.text, title: p.title, aria: p.aria })), groupAria: s.statusAria }))
+    JSON.stringify({ parts: s.parts.map((p) => ({ num: p.num, numColor: p.numColor, shortDisplay: p.shortDisplay, title: p.title, aria: p.aria })), groupAria: s.statusAria }))
 
   // ── 3) 点「等2」三次：按列表顺序走完两条再绕回第一条 ─────────────────────────
   const waitBtn = page.locator('.dsh-pitwall-foot [data-r241-jump="wait"]')
@@ -141,7 +151,7 @@ try {
   let s3 = await snap()
   const jump3 = s3.opened[s3.opened.length - 1]
   check('3 点「等2」依次打开列表里的两条等我会话，第三次绕回第一条（循环）；且状态计数本身不变',
-    jump1 === waitIds[0] && jump2 === waitIds[1] && jump3 === waitIds[0] && s3.opened.length === 3 && s3.statusText === '跑2等2败1',
+    jump1 === waitIds[0] && jump2 === waitIds[1] && jump3 === waitIds[0] && s3.opened.length === 3 && s3.statusVisible === '2|2|1',
     JSON.stringify({ waitIds, jumps: [jump1, jump2, jump3], opened: s3.opened }))
 
   // ── 4) 点「跑2」两次：走两条在跑会话，不误入等我/失败 ─────────────────────────
