@@ -219,6 +219,26 @@ try {
   await noDragAt('8 pointerdown 落在三态计数的命中扩展层 [data-hit] 上：不启动拖动', '.dsh-pitwall-foot [data-r241-jump="run"] [data-hit]')
   await noDragAt('9 pointerdown 落在 pager（1/N）上：不启动拖动', '.dsh-pitwall-foot [data-run-pager]')
   await noDragAt('10 pointerdown 落在 scope（全/本）上：不启动拖动', '.dsh-pitwall-foot [data-scope-toggle="1"]')
+  await noDragAt('10b pointerdown 落在行上：整卡/行仍不是拖动面（行点击/右键/文本选择不被抢）', '.dsh-pitwall-row')
+  const blankPt = await page.evaluate(() => {
+    const body = document.querySelector('.dsh-pitwall-body')
+    const b = body.getBoundingClientRect()
+    const x = b.left + b.width / 2
+    const y = b.bottom - 2
+    const hit = document.elementFromPoint(x, y)
+    return { x, y, tag: hit ? hit.tagName : '', cls: hit ? (typeof hit.className === 'string' ? hit.className : '') : '', isBody: hit === body }
+  })
+  await page.mouse.move(blankPt.x, blankPt.y)
+  await page.mouse.down()
+  await page.waitForTimeout(40)
+  const blankDown = await page.evaluate(() => { const c = document.querySelector('.dsh-pitwall-card'); return { drag: c.closest('.dsh-pitwall-node').getAttribute('data-dragging') === '1', left: Math.round(c.getBoundingClientRect().left) } })
+  await page.mouse.move(blankPt.x - 80, blankPt.y)
+  await page.mouse.up()
+  await page.waitForTimeout(80)
+  const blankUp = await page.evaluate(() => { const c = document.querySelector('.dsh-pitwall-card'); return { left: Math.round(c.getBoundingClientRect().left) } })
+  check('10c 卡片主体空白（body 底部 padding）按下不启动拖动（整卡主体仍不是拖动面）',
+    blankPt.isBody === true && blankDown.drag === false && blankUp.left === blankDown.left,
+    JSON.stringify({ pt: blankPt, down: blankDown, up: blankUp }))
 
   // ── 命中层几何：只上下扩，不横向溢出；底栏空隙可按下起拖 ────────────────────────
   const geo = await page.evaluate(() => {
