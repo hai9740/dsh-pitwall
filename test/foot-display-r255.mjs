@@ -1,9 +1,11 @@
-// R255 — 窄版底栏重做：图标+数值（速度带 tok/s）、语义色单字状态计数、范围微标（独占端口 9487）
+// R255 — 窄版底栏重做：图标+数值（速度带 tok/s）、状态计数、范围微标（独占端口 9487）
 // 先生原话（2026-12-26）：「底栏显示不全，再优化，以更好的形式展示，能看懂，精简文字信息，采用合适元素」。
 // 背景：R254 把在跑指标并进 264px 窄卡 24px 底栏后，与范围微标、状态计数同挤一行，
 // runbar 被压到 198px，末尾「总134.7M」在「总」字后被 overflow:hidden 裁掉。
 // R255：四个文字标签换 8px 图标 + 9px 数值（速度带 7px tok/s 单位）；去掉「当前在跑」文字（留 5px 绿点）与「·」分隔符；
 // 状态计数去掉独立圆点，语义色移到单字「跑/等/败」上；范围微标 marginLeft:auto 贴右。
+// 方案 D（先生拍板纯数字着色）：状态计数只显示数字、数字本身按语义色着色（单字隐藏不占位），右侧约 50px→22px，
+// 264 普通值（跑1等1败1）回到 fit=2、四枚指标小图标 4/4 可见；最坏单条 1/12 停在第 3 级（四枚数值全留、图标让位）。
 // 本组守住：正常 / 三态 / 极端值（子12·1035 tok/s·≈12.3s·999.9M·12跑3等2败）/ 缺数据 / 无在跑，全部单行 24px、0 裁切；
 // 全称仍由 title / aria-label 给出；范围微标与隐藏兼容钮、持久化、右键菜单、Shift+F10 不回归；CSS 规则数 <1000。
 // @browser-group
@@ -156,16 +158,22 @@ try {
           inside: er.left >= br.left - 0.5 && er.right <= br.right + 0.5 && er.right <= contentRight + 0.5 && er.left >= contentLeft - 0.5 }
       }
       const icons = Array.from(bar.querySelectorAll('svg')).map((s) => { const r = s.getBoundingClientRect(); return { w: r2(r.width), h: r2(r.height), hidden: s.getAttribute('aria-hidden'), inside: r.right <= br.right + 0.5 } })
+      const icoVisible = Array.from(bar.querySelectorAll('[data-run-ico]')).filter((el) => el.getClientRects().length > 0).length
       barInfo = { id: bar.getAttribute('data-run-id'), wait: bar.getAttribute('data-run-wait'), sub: bar.getAttribute('data-run-sub'), speed: bar.getAttribute('data-run-speed'), ttft: bar.getAttribute('data-run-ttft'), total: bar.getAttribute('data-run-total'),
         aria: bar.getAttribute('aria-label') || '', title: bar.getAttribute('title') || '', text: bar.textContent.replace(/\s+/g, ' ').trim(),
-        w: r2(br.width), naturalW: r2(naturalW), h: r2(br.height), right: r2(br.right), metrics, icons,
+        w: r2(br.width), naturalW: r2(naturalW), h: r2(br.height), right: r2(br.right), metrics, icons, icoVisible,
         inside: br.left >= contentLeft - 0.5 && br.right <= contentRight + 0.5, scrollOverflow: bar.scrollWidth - bar.clientWidth,
         flex: getComputedStyle(bar).flex, overflow: getComputedStyle(bar).overflow, whiteSpace: getComputedStyle(bar).whiteSpace }
     }
     const statusParts = status ? Array.from(status.querySelectorAll('[data-r241-k]')).map((el) => {
       const sr = el.getBoundingClientRect()
       const shortEl = el.querySelector('[data-r241-short]')
-      return { k: el.getAttribute('data-r241-k'), text: el.textContent.trim(), title: el.title, short: shortEl ? shortEl.textContent.trim() : '', color: shortEl ? getComputedStyle(shortEl).color : '', right: r2(sr.right), inside: sr.right <= contentRight + 0.5 && sr.left >= contentLeft - 0.5 }
+      const numEl = el.querySelector('b')
+      // 方案 D（纯数字着色）：可见文字是 <b> 里的数字且数字本身按语义色着色；单字 data-r241-short 保留在 DOM 但 display:none + aria-hidden。
+      return { k: el.getAttribute('data-r241-k'), text: el.textContent.trim(), title: el.title,
+        num: numEl ? numEl.textContent.trim() : '', numColor: numEl ? getComputedStyle(numEl).color : '', numSize: numEl ? getComputedStyle(numEl).fontSize : '',
+        short: shortEl ? shortEl.textContent.trim() : '', shortDisplay: shortEl ? getComputedStyle(shortEl).display : '', shortHidden: shortEl ? shortEl.getAttribute('aria-hidden') : null,
+        right: r2(sr.right), inside: sr.right <= contentRight + 0.5 && sr.left >= contentLeft - 0.5 }
     }) : []
     const segVisible = segBtns.filter((b) => b.getClientRects().length > 0).map((b) => {
       const r = b.getBoundingClientRect(); const s = getComputedStyle(b)
@@ -199,6 +207,8 @@ try {
       statusText: status ? status.textContent.replace(/\s+/g, '').trim() : null,
       statusAria: status ? status.getAttribute('aria-label') : null,
       statusRight: status ? r2(status.getBoundingClientRect().right) : null,
+      statusW: status ? r2(status.getBoundingClientRect().width) : null,
+      statusGap: status ? getComputedStyle(status).columnGap : null,
       segVisible, segAll, rules, infinite,
       fit: foot ? foot.getAttribute('data-fit') : null,
       pager: card ? card.querySelector('[data-run-pager]') !== null : false,
@@ -257,41 +267,53 @@ try {
   // ── 2. 三态计数（1 跑 / 1 等 / 1 败）下仍不裁 ─────────────────────────────────
   await apply('three', runIds)
   s = await snap()
-  check('4 三态计数：跑1等1败1（语义色单字+数字、顺序 run/wait/fail、三色互异），title/aria 仍给全称 + 可点提示，不出现「待处理/失败」全称',
-    s.bar && s.statusText === '跑1等1败1' && s.statusParts.length === 3
+  // 方案 D（先生拍板纯数字着色）：可见文字只剩数字（1|1|1），数字本身按 DOT.run/wait/fail 着色，顺序固定 跑→等→败，组内 gap 3px；
+  // 单字「跑/等/败」节点保留在 DOM 但 display:none + aria-hidden（不再显示）。
+  check('4 三态计数（方案D 纯数字着色）：只显示数字 1|1|1（单字隐藏）、顺序 run/wait/fail、数字各按语义色着色三色互异、9px、组内 gap 3px；title/aria 仍给全称 + 可点提示，不出现「待处理/失败」全称',
+    s.bar && s.statusParts.length === 3
       && s.statusParts.map((p) => p.k).join(',') === 'run,wait,fail'
-      && s.statusParts.every((p) => /^[跑等败]$/.test(p.short) && /\d/.test(p.text) && p.color && p.color !== 'rgba(0, 0, 0, 0)' && p.inside)
-      && new Set(s.statusParts.map((p) => p.color)).size === 3
+      && s.statusParts.map((p) => p.num).join('|') === '1|1|1'
+      && s.statusParts.every((p) => /^\d+$/.test(p.num) && /\d/.test(p.text) && p.numSize === '9px' && p.numColor && p.numColor !== 'rgba(0, 0, 0, 0)' && p.inside
+        && p.shortDisplay === 'none' && p.shortHidden === 'true')
+      && new Set(s.statusParts.map((p) => p.numColor)).size === 3
+      && s.statusGap === '3px'
       && s.statusParts[0].title === '1 在跑 · 点击跳到下一条' && s.statusParts[1].title === '1 待处理 · 点击跳到下一条' && s.statusParts[2].title === '1 失败 · 点击跳到下一条'
       && (s.statusAria || '').includes('1 在跑') && (s.statusAria || '').includes('1 待处理') && (s.statusAria || '').includes('1 失败')
       && !s.footText.includes('待处理') && !s.footText.includes('失败'),
     JSON.stringify({ status: s.statusText, parts: s.statusParts, aria: s.statusAria }))
-  check('5 三态计数：指标组没被压缩（自然宽=实占宽）、各指标与状态都完整落在底栏内容区，仍有富余',
+  // 方案 D 的收益：右侧三态由原版约 50px 降到约 22px，264 宽普通值（1 在跑 + 1 待 + 1 败）从第 3 级回到第 2 级，4 枚指标小图标 4/4 可见。
+  check('5 三态计数（方案D）：右侧纯数字宽 ≤26px → 264 普通值 fit=2（胶囊 18×18、四枚指标小图标 4/4 可见）、指标组没被压缩（自然宽=实占宽）、各指标与状态都完整落在底栏内容区，仍有富余',
     s.bar && Math.abs(s.bar.naturalW - s.bar.w) <= 0.6 && s.bar.scrollOverflow <= 0 && s.spare !== null && s.spare >= 2
+      && s.fit === '2' && s.bar.icons.length === 4 && s.bar.icoVisible === 4
+      && s.statusW !== null && s.statusW <= 26
       && Object.values(s.bar.metrics).every((m) => m.inside) && s.statusParts.every((p) => p.inside)
       && s.statusRight <= s.contentRight + 0.5,
-    logSnap(s))
+    logSnap(s) + ' statusW=' + s.statusW + ' icoVisible=' + (s.bar && s.bar.icoVisible))
 
   // ── 3. 极端值：子 12 / 1035 tok/s / ≈10.0s / 999.9M / 12 跑 3 等 2 败 ──────────
   await apply('worst', allIds)
   s = await snap()
-  check('6 极端宽度（单条 1/12，264px）：子12 / 1035 tok/s / 999.9M 与状态 12跑3等2败——切换钮 1/12 永不藏、火花被藏；方案B统一链走到第 4 级（先缩胶囊→藏图标→藏「平均首字」），剩余指标 10/8、自然宽=实占宽、0 裁切、预算仍 ≥0',
+  // 方案 D：右侧纯数字省约 28px，最坏单条 1/12 从第 4 级回到第 3 级（先缩胶囊→藏图标），四枚数值全留（≈10.0s 不再被藏）。
+  check('6 极端宽度（单条 1/12，264px）：子12 / 1035 tok/s / ≈10.0s / 999.9M 与状态纯数字 12|3|2——切换钮 1/12 永不藏、火花被藏；方案D 统一链停在第 3 级（胶囊 18×18→藏图标），四枚数值全留、指标 10/8、自然宽=实占宽、0 裁切、预算仍 ≥0',
     s.bar && s.bar.sub === '12' && s.bar.speed === '1035' && s.bar.total === '999900000'
-      && Object.keys(s.bar.metrics).join(',') === 'sub,speed,total'
-      && s.fit === '4'
+      && Object.keys(s.bar.metrics).join(',') === 'sub,speed,first,total'
+      && s.fit === '3'
       && s.bar.metrics.sub.text === '12' && s.bar.metrics.speed.text === '1035tok/s'
-      && s.bar.metrics.total.text === '999.9M'
-      && s.bar.text === '121035tok/s999.9M'
+      && s.bar.metrics.first.text === '≈10.0s' && s.bar.metrics.total.text === '999.9M'
+      && s.bar.text === '121035tok/s≈10.0s999.9M'
       && Math.abs(s.bar.naturalW - s.bar.w) <= 0.6 && s.bar.scrollOverflow <= 0 && s.bar.inside
       && Object.values(s.bar.metrics).every((m) => m.inside) && s.bar.icons.every((i) => i.inside)
+      && s.bar.icons.length === 4 && s.bar.icoVisible === 0 && s.pill !== null && s.pill.w === 18 && s.pill.h === 18 && s.pill.tight === '1'
       && s.bar.metrics.total.vs === '10px' && s.bar.metrics.speed.us === '8px'
       && s.pager === true && s.spark === false
       && s.spare !== null && s.spare >= 0 && s.footOverflow === 0 && s.footH === 24,
-    logSnap(s))
-  check('7 极端值：状态 跑12等3败2 完整显示且都在底栏内、右缘贴齐内容区；title 全称 + 可点提示含 12 在跑 / 3 待处理 / 2 失败',
-    s.statusText === '跑12等3败2' && s.statusParts.length === 3
-      && s.statusParts.map((p) => p.text).join('|') === '跑12|等3|败2'
-      && s.statusParts.every((p) => p.inside) && s.statusRight <= s.contentRight + 0.5 && s.contentRight - s.statusRight <= 1
+    logSnap(s) + ' fit=' + s.fit + ' icoVisible=' + (s.bar && s.bar.icoVisible))
+  check('7 极端值：状态纯数字 12|3|2 完整显示（单字隐藏、数字三色互异）且都在底栏内、右缘贴齐内容区；title 全称 + 可点提示含 12 在跑 / 3 待处理 / 2 失败',
+    s.statusParts.length === 3
+      && s.statusParts.map((p) => p.num).join('|') === '12|3|2'
+      && s.statusParts.every((p) => p.inside && p.shortDisplay === 'none' && p.numColor && p.numColor !== 'rgba(0, 0, 0, 0)')
+      && new Set(s.statusParts.map((p) => p.numColor)).size === 3
+      && s.statusRight <= s.contentRight + 0.5 && s.contentRight - s.statusRight <= 1
       && s.statusParts[0].title === '12 在跑 · 点击跳到下一条' && s.statusParts[1].title === '3 待处理 · 点击跳到下一条' && s.statusParts[2].title === '2 失败 · 点击跳到下一条'
       && (s.statusAria || '').includes('12 在跑') && (s.statusAria || '').includes('3 待处理') && (s.statusAria || '').includes('2 失败'),
     JSON.stringify({ status: s.statusText, parts: s.statusParts, right: s.statusRight, contentRight: s.contentRight, aria: s.statusAria }))
@@ -314,9 +336,10 @@ try {
   // ── 5. 无在跑：指标带不渲染，底栏回到范围微标 + 状态计数，仍 24px ──────────────
   await apply('none', baseIds)
   s = await snap()
-  check('10 无在跑：不渲染指标带；底栏仍 24px，范围微标 + 状态「等1败1」可见、无「定位当前」',
+  check('10 无在跑：不渲染指标带；底栏仍 24px，范围微标 + 状态纯数字 1|1（等、败）可见（单字隐藏）、无「定位当前」',
     s.bar === null && s.footH === 24 && s.footOverflow === 0 && s.hasJump === false && !s.footText.includes('定位当前')
-      && s.statusText === '等1败1' && s.statusParts.length === 2 && s.statusParts.every((p) => p.inside)
+      && s.statusParts.length === 2 && s.statusParts.map((p) => p.k).join(',') === 'wait,fail' && s.statusParts.map((p) => p.num).join('|') === '1|1'
+      && s.statusParts.every((p) => p.inside && p.shortDisplay === 'none')
       && s.segVisible.length === 1 && s.segVisible[0].text === '全' && s.spare !== null && s.spare >= 20,
     JSON.stringify({ bar: s.bar, footH: s.footH, status: s.statusText, spare: s.spare, cardH: s.cardH }))
 
