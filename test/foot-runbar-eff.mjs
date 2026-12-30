@@ -120,7 +120,7 @@ try {
       footText: foot ? foot.textContent.replace(/\s+/g, ' ').trim() : '',
       statusRun: statusRun ? statusRun.textContent.replace(/\s+/g, '') : null,
       bar: bar ? {
-        id: bar.getAttribute('data-run-id'), mode: bar.getAttribute('data-run-mode'),
+        id: bar.getAttribute('data-run-id'), mode: bar.getAttribute('data-run-mode'), view: bar.getAttribute('data-run-view'),
         sub: bar.getAttribute('data-run-sub'), speed: bar.getAttribute('data-run-speed'),
         ttft: bar.getAttribute('data-run-ttft'), total: bar.getAttribute('data-run-total'),
         wait: bar.getAttribute('data-run-wait'), expanded: bar.getAttribute('aria-expanded'),
@@ -139,7 +139,18 @@ try {
     try { await page.locator('.dsh-pitwall-card').screenshot({ path: path.join(SHOT_DIR, name) }) } catch (_) {}
   }
 
+  // 默认汇总态：先核对汇总，再点 Σ 进单条；下面 1–6 条单条断言照旧验证。
   let s = await snap()
+  check('0 默认汇总态：Σ 在跑子智能体 3（RUN1 1 + SUBONLY 1 + SUBWAIT 1，共 4）、Σ 自身速度 268 tok/s（SUBONLY 的历史 250 不算）、平均首字 ≈8.4s、总 token 134.7M（含空闲 IDLE1 800）；页码 Σ',
+    s.bar !== null && s.bar.view === 'sum' && s.bar.mode === 'sum' && s.bar.id === '' && s.pager === 'Σ'
+      && s.metrics.map((m) => m.k).join(',') === 'sub,speed,first,total'
+      && s.metrics[0].text === '3' && s.metrics[1].text === '268tok/s'
+      && s.metrics[2].text === '≈8.4s' && s.metrics[3].text === '134.7M'
+      && s.statusRun === '跑3' && s.footH === 24 && s.footOverflow === 0 && s.bar.overflow <= 0,
+    JSON.stringify({ bar: s.bar, metrics: s.metrics, pager: s.pager }))
+  await page.locator('[data-run-pager]').click({ timeout: 6000 })
+  await page.waitForTimeout(350)
+  s = await snap()
   check('1 初始（当前 RUN1 自身在跑）：右侧「跑3」、左侧 runbar 出现且是自身在跑的四枚指标（子1/268 tok/s/≈8.4s/134.7M）',
     s.statusRun === '跑3' && s.bar !== null && s.bar.id === 'RUN1' && s.bar.mode === 'self'
       && s.metrics.map((m) => m.k).join(',') === 'sub,speed,first,total'
@@ -194,8 +205,15 @@ try {
     JSON.stringify({ bar: s.bar, metrics: s.metrics, pager: s.pager }))
   await shot('03-subwait.png')
 
-  // 再切回 RUN1：自身在跑的原有行为不变（四枚指标 + 图例四项）
+  // 末页后再点回汇总 Σ；再点 Σ 进单条 RUN1（1/3）：自身在跑的原有行为不变（四枚指标 + 图例四项）
   await pager.click({ timeout: 6000 })
+  await page.waitForTimeout(350)
+  s = await snap()
+  const backSum = s.pager === 'Σ' && s.bar.view === 'sum' && s.bar.mode === 'sum'
+    && s.metrics.map((m) => m.k).join(',') === 'sub,speed,first,total'
+    && s.metrics[0].text === '3' && s.metrics[1].text === '268tok/s'
+    && s.metrics[2].text === '≈8.4s' && s.metrics[3].text === '134.7M'
+  await page.locator('[data-run-pager]').click({ timeout: 6000 })
   await page.waitForTimeout(350)
   s = await snap()
   const selfBack = s.bar !== null && s.bar.id === 'RUN1' && s.bar.mode === 'self'
@@ -203,11 +221,11 @@ try {
   await page.locator('[data-r253-runbar]').click({ timeout: 6000 })
   await page.waitForTimeout(300)
   s = await snap()
-  check('5 切回自身在跑（RUN1）：四枚指标与图例四项（子/速度/首字/总 token）照旧，1/3 复归',
-    selfBack && s.legendRows.map((r) => r.k).join(',') === 'sub,speed,first,total'
+  check('5 末页再点回汇总（Σ，总子数 3 / 速度 268 / ≈8.4s / 134.7M）；再点 Σ 进单条 RUN1：四枚指标与图例四项（子/速度/首字/总 token）照旧，1/3 复归',
+    backSum && selfBack && s.legendRows.map((r) => r.k).join(',') === 'sub,speed,first,total'
       && s.legendText.includes('速度') && s.legendText.includes('首字') && s.legendText.includes('总 token')
       && s.bar.expanded === 'true',
-    JSON.stringify({ selfBack, legendRows: s.legendRows.map((r) => r.k), pager: s.pager }))
+    JSON.stringify({ backSum, selfBack, legendRows: s.legendRows.map((r) => r.k), pager: s.pager }))
 
   check('6 底栏仍 24px 单行、0 横向溢出；CSS 规则数仍 997；全程 0 pageerror / 0 console.error',
     s.footH === 24 && s.footOverflow === 0 && s.bar.overflow <= 0 && s.rules === 997

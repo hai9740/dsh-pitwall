@@ -9,7 +9,7 @@
 // @browser-group
 import { startServer, launch, openBoard } from './harness.mjs'
 
-const PORT = 9502
+const PORT = Number(process.env.R260_PORT || 9502)
 const NOW = Date.now()
 const M = 60000
 const ids = ['W1', 'R1', 'R2', 'S1']
@@ -89,6 +89,7 @@ try {
       barHaspopup: bar ? bar.getAttribute('aria-haspopup') : null, barExpanded: bar ? bar.getAttribute('aria-expanded') : null, barControls: bar ? bar.getAttribute('aria-controls') : null,
       barLabel: bar ? bar.getAttribute('aria-label') || '' : '', barTitle: bar ? bar.getAttribute('title') || '' : '', barOpenAttr: bar ? bar.getAttribute('data-legend-open') : null,
       barId: bar ? bar.getAttribute('data-run-id') : null, barCursor: bar ? getComputedStyle(bar).cursor : null,
+      pager: (() => { const p = document.querySelector('[data-run-pager]'); return p ? p.textContent.trim() : null })(),
       legend: lg ? { role: lg.getAttribute('role'), label: lg.getAttribute('aria-label'), id: lg.id, rect: lgR, hit, scrollH: lg.scrollHeight, clientH: lg.clientHeight } : null,
       rows, legendText: lg ? lg.textContent.replace(/\s+/g, ' ').trim() : '',
       card: card ? R(card) : null, foot: foot ? R(foot) : null, node: node ? R(node) : null, rules,
@@ -96,7 +97,17 @@ try {
     }
   })
 
+  // 默认汇总态：先核对汇总，再点 Σ 进单条；下面 1–13 条单条图例断言照旧验证（单条态图例内容不变）。
   let s = await snap()
+  check('0 默认汇总态：页码 Σ、bar 说明为「在跑指标汇总」并带子 1（共 1）/总速度 268 tok/s/平均首字 ≈8.4s/总 token 134.7M；尚未打开图例',
+    s.pager === 'Σ' && s.barId === '' && s.barLabel.includes('在跑指标汇总')
+      && s.barLabel.includes('子智能体 1（共 1）') && s.barLabel.includes('总速度 268 tok/s')
+      && s.barLabel.includes('平均首字 ≈8.4s') && s.barLabel.includes('总 token 134.7M')
+      && s.legend === null,
+    JSON.stringify({ pager: s.pager, barId: s.barId, label: s.barLabel.slice(0, 160) }))
+  await page.locator('[data-run-pager]').click({ timeout: 6000 })
+  await page.waitForTimeout(400)
+  s = await snap()
   const cardH0 = s.card.h
   check('1 初始：runbar 是可聚焦的 role=button（aria-haspopup=dialog、aria-expanded=false、无 aria-controls），title===aria 且带「点击查看指标说明」；无图例节点',
     s.barRole === 'button' && s.barTab === 0 && s.barHaspopup === 'dialog' && s.barExpanded === 'false' && s.barControls === null && s.barOpenAttr === null

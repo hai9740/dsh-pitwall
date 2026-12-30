@@ -5617,7 +5617,10 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
         }
         // 附加物只剩小火花（切换钮永不藏）；数据/宽度变了先重新给它一次机会。
         const sparkPresent = runSingle === true && runSelf && sparkState.id === runRow.id && sparkState.pts.length >= 2
-        const baseSig = runBarFullKey + '|' + String(runPageCount) + '|' + (mode || '') + '|' + (runSingle === true ? 'single' : 'sum') + '|' + runPagerText + '|' + String(placeCardW)
+        // 右侧计数（跑/等/败）、范围钮文案、异常小标也会改变整行宽度：一并进签名，计数一变就重新量。
+        const footEnvSig = String(chipCounts.run || 0) + '/' + String(chipCounts.wait || 0) + '/' + String(chipCounts.fail || 0)
+          + '|' + (showAll ? '1' : '0') + '|' + String(failStreak) + '|' + (buildMismatch || '')
+        const baseSig = runBarFullKey + '|' + String(runPageCount) + '|' + (mode || '') + '|' + (runSingle === true ? 'single' : 'sum') + '|' + runPagerText + '|' + String(placeCardW) + '|' + footEnvSig + '|' + (sparkPresent ? '1' : '0')
         const viewWidthSig = String(placeCardW) + '|' + (runSingle === true ? 'single' : 'sum') + '|' + (mode || '')
         if (barFitBaseRef.current !== viewWidthSig) { barFitBaseRef.current = viewWidthSig
           if (barDegrade !== 0 || barExtraHidden) { setBarDegrade(0); setBarExtraHidden(false); footFitRef.current = ''

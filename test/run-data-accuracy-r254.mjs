@@ -185,7 +185,7 @@ try {
     return bar.getAttribute('data-run-speed') === '268' && typeof m.speed === 'string' && m.speed.includes('268') && m.speed.includes('tok/s')
       && /^≈8\.4s$/.test(m.first || '') && (bar.getAttribute('aria-label') || '').includes('平均首字')
       && firstTitle.includes('平均首字') && firstTitle.includes('8.4s')
-      && bar.getAttribute('data-run-total') === '134680179' && typeof m.total === 'string' && /M/.test(m.total)
+      && bar.getAttribute('data-run-total') === '134680979' && typeof m.total === 'string' && /M/.test(m.total)
   }, null, { timeout: 10000, polling: 100 }).catch(() => {})
   let s = await snap()
   check('C1 指标并入底栏一行（inFoot=true），速度用 decode ≈268 tok/s（不显示 total 差虚高）',
@@ -195,9 +195,15 @@ try {
   check('C2 首字 firstTokenAt=0 → 回退历史均值：可见 ≈8.4s，title 与 aria 标「平均首字」',
     s.metrics && /^≈8\.4s$/.test(s.metrics.first) && s.aria.includes('平均首字') && s.firstTitle.includes('平均首字') && s.firstTitle.includes('8.4s'),
     JSON.stringify({ first: s.metrics && s.metrics.first, firstTitle: s.firstTitle, aria: s.aria.slice(0, 160) }))
-  check('C3 总 token 仍是会话累计（134.7M），总量口径没被改坏',
-    s.total === '134680179' && s.metrics && /M/.test(s.metrics.total), JSON.stringify({ total: s.total, metric: s.metrics && s.metrics.total }))
-  check('C4 全程无 pageerror', pageErrors.length === 0, JSON.stringify(pageErrors))
+  check('C3 默认汇总态总 token = 所有可见会话 total 之和（A1 134680179 + 空闲 B1 800 = 134680979），可见仍 134.7M',
+    s.total === '134680979' && s.metrics && /M/.test(s.metrics.total), JSON.stringify({ total: s.total, metric: s.metrics && s.metrics.total }))
+  await page.locator('[data-run-pager]').click({ timeout: 6000 })
+  await page.waitForTimeout(350)
+  s = await snap()
+  check('C4 点 Σ 进单条 A1：总 token 回到该会话自身累计 134680179（134.7M），速度/首字口径不变',
+    s.total === '134680179' && s.metrics && /M/.test(s.metrics.total) && s.metrics.speed.includes('268') && /^≈8\.4s$/.test(s.metrics.first),
+    JSON.stringify({ total: s.total, metrics: s.metrics }))
+  check('C5 全程无 pageerror', pageErrors.length === 0, JSON.stringify(pageErrors))
   console.log('\nR254 合计 ' + passed + ' / ' + (passed + failed) + ' 条通过，失败 ' + failed + ' 条')
 } catch (err) {
   check('专项执行不抛未捕获异常', false, String(err && err.stack ? err.stack : err))

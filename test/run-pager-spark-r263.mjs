@@ -11,7 +11,7 @@
 // @browser-group
 import { startServer, launch, openBoard } from './harness.mjs'
 
-const PORT = 9504
+const PORT = Number(process.env.R263_PORT || 9504)
 const NOW = Date.now()
 const M = 60000
 const ids = ['R1', 'R2', 'S1', 'I1']
@@ -95,7 +95,15 @@ try {
     }
   })
 
+  // 默认汇总态：先核对汇总，再点 Σ 进单条；下面 1–8 条单条/分页断言按新规则调整。
   let s = await snap()
+  check('0 默认汇总态：Σ 总速度 780 tok/s（R1 268 + R2 512）、平均首字 ≈8.4s、总 token 137.1M（含空闲 I1 800）；子在跑=0 不显示，页码 Σ',
+    s.barId === '' && s.barText.includes('780tok/s') && s.barText.includes('≈8.4s') && s.barText.includes('137.1M')
+      && s.pagerText === 'Σ' && s.footH === 24 && s.footOverflow === 0 && s.barOverflow <= 0,
+    JSON.stringify({ barId: s.barId, barText: s.barText, pager: s.pagerText }))
+  await page.locator('[data-run-pager]').click({ timeout: 6000 })
+  await page.waitForTimeout(400)
+  s = await snap()
   check('1 两条在跑会话时底部出现「1/2」微标：文本 1/2、cursor=pointer、落在底栏内、title/aria 说明可切换（不切走当前会话）',
     s.pagerText === '1/2' && s.pagerCursor === 'pointer' && s.pagerInside === true
       && (s.pagerTitle || '').includes('切换在跑会话') && (s.pagerAria || '').includes('不切走当前会话')
@@ -132,7 +140,13 @@ try {
   await pager.click({ timeout: 6000 })
   await page.waitForTimeout(300)
   s = await snap()
-  check('5 再点一次回到 R1（pager 1/2），R1 的指标回来', s.barId === 'R1' && s.pagerText === '1/2' && s.speedText === '302tok/s', JSON.stringify({ barId: s.barId, pager: s.pagerText, speed: s.speedText }))
+  const backSum = s.pagerText === 'Σ' && s.barId === '' && s.barText.includes('814tok/s')
+  await pager.click({ timeout: 6000 })
+  await page.waitForTimeout(300)
+  s = await snap()
+  check('5 末页后再点回汇总（Σ，总速度 814 tok/s = R1 302 + R2 512）；再点 Σ 进单条回到 R1（pager 1/2，302 tok/s）',
+    backSum && s.barId === 'R1' && s.pagerText === '1/2' && s.speedText === '302tok/s',
+    JSON.stringify({ backSum, barId: s.barId, pager: s.pagerText, speed: s.speedText }))
 
   await pager.focus()
   await page.keyboard.press('Enter')
