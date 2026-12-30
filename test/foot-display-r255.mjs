@@ -203,6 +203,9 @@ try {
       fit: foot ? foot.getAttribute('data-fit') : null,
       pager: card ? card.querySelector('[data-run-pager]') !== null : false,
       spark: bar ? bar.querySelector('[data-run-spark]') !== null : false,
+      pill: (() => { const p = foot ? foot.querySelector('.dsh-pitwall-rotate') : null; if (p === null) return null
+        const pr = p.getBoundingClientRect()
+        return { w: r2(pr.width), h: r2(pr.height), tight: p.getAttribute('data-tight'), text: p.textContent } })(),
       showAllStored: localStorage.getItem('dsh-pitwall:showall'),
       hasJump: !!(foot && foot.querySelector('.dsh-pitwall-jump')),
     }
@@ -228,18 +231,19 @@ try {
     s.mode === 'compact' && s.cardW === 264 && s.footH === 24 && s.footWrap === 'nowrap' && s.footOverflow === 0
       && s.spare !== null && s.spare >= 2 && s.bar && s.bar.inside && s.bar.h <= 24 && s.bar.scrollOverflow <= 0,
     logSnap(s))
-  // 合并三支后：底栏常驻 42×18「⟳ 自动」胶囊，264 宽正常场景统一退化链停在第 2 级（藏指标图标、数值全留）；
-  // 这是「三件合在一起」的 264 拥挤代价，图标语义仍由 title / aria-label 与 data-r253-k 给出。
-  check('2 正常场景（合并三支 264 宽含 42×18 胶囊）：统一链第 2 级——四枚指标图标隐藏（svg 0×0、aria-hidden），四枚指标数值仍全显示：子12（12 个子会话，1 在跑）/ 268 tok/s / ≈8.4s / 134.7M，10/8 字号，旧文字标签不占位',
+  // 方案B（先生拍板）：264 宽正常场景（右侧只有「跑1」）统一退化链停在第 2 级——先把 42×18 胶囊收成 18×18「⟳」，
+  // 指标小图标与四枚数值全部保住（第 3 级才藏图标）。
+  check('2 正常场景（264 宽）：方案B统一链第 2 级——胶囊收成 18×18「⟳」（data-tight=1），四枚指标小图标仍在（svg 8×8 可见、aria-hidden），四枚指标数值全显示：子12（12 个子会话，1 在跑）/ 268 tok/s / ≈8.4s / 134.7M，10/8 字号，旧文字标签不占位',
     s.bar && s.bar.sub === '12' && s.bar.speed === '268' && s.bar.total === '134680179'
       && s.bar.metrics.sub.text === '12' && s.bar.metrics.speed.text === '268tok/s'
       && s.bar.metrics.first.text === '≈8.4s' && s.bar.metrics.total.text === '134.7M'
       && Object.values(s.bar.metrics).every((m) => m.inside)
       && s.fit === '2'
-      && s.bar.icons.length === 4 && s.bar.icons.every((i) => i.w === 0 && i.h === 0 && i.hidden === 'true')
+      && s.pill !== null && s.pill.w === 18 && s.pill.h === 18 && s.pill.tight === '1' && s.pill.text === '⟳'
+      && s.bar.icons.length === 4 && s.bar.icons.every((i) => i.w === 8 && i.h === 8 && i.hidden === 'true' && i.inside)
       && s.bar.metrics.speed.vs === '10px' && s.bar.metrics.speed.us === '8px' && s.bar.metrics.total.vs === '10px'
       && !/当前在跑|速度|首字|子智能体|总 token/.test(s.bar.text),
-    JSON.stringify({ fit: s.fit, text: s.bar && s.bar.text, metrics: s.bar && s.bar.metrics, icons: s.bar && s.bar.icons }))
+    JSON.stringify({ fit: s.fit, pill: s.pill, text: s.bar && s.bar.text, metrics: s.bar && s.bar.metrics, icons: s.bar && s.bar.icons }))
   check('3 正常场景：全称与「平均」仍在 title / aria-label（当前在跑会话指标、子智能体 12（1 在跑）、速度 268 tok/s、平均首字、总 token 134.7M）',
     s.bar && s.bar.aria.includes('当前在跑会话指标') && s.bar.aria.includes('R255 在跑主会话')
       && s.bar.aria.includes('子智能体 12（1 在跑）') && s.bar.aria.includes('速度 268 tok/s')
@@ -271,9 +275,10 @@ try {
   // ── 3. 极端值：子 12 / 1035 tok/s / ≈10.0s / 999.9M / 12 跑 3 等 2 败 ──────────
   await apply('worst', allIds)
   s = await snap()
-  check('6 极端宽度（单条 1/12，264px）：子12 / 1035 tok/s / 999.9M 与状态 12跑3等2败——切换钮 1/12 永不藏、火花被藏；四枚放不下时按退化链先藏「平均首字」，剩余指标回到 10/8、自然宽=实占宽、0 裁切、预算仍 ≥0',
+  check('6 极端宽度（单条 1/12，264px）：子12 / 1035 tok/s / 999.9M 与状态 12跑3等2败——切换钮 1/12 永不藏、火花被藏；方案B统一链走到第 4 级（先缩胶囊→藏图标→藏「平均首字」），剩余指标 10/8、自然宽=实占宽、0 裁切、预算仍 ≥0',
     s.bar && s.bar.sub === '12' && s.bar.speed === '1035' && s.bar.total === '999900000'
       && Object.keys(s.bar.metrics).join(',') === 'sub,speed,total'
+      && s.fit === '4'
       && s.bar.metrics.sub.text === '12' && s.bar.metrics.speed.text === '1035tok/s'
       && s.bar.metrics.total.text === '999.9M'
       && s.bar.text === '121035tok/s999.9M'
