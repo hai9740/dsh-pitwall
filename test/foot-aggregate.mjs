@@ -350,11 +350,15 @@ try {
   // 逐步压窄窗口（卡片宽 = 1200 视口下的 264；room = vw - 210）
   const widths = [450, 445, 440, 435, 430, 425, 420, 415, 410]
   const rowsNarrow = []
+  let shotFirstHidden = false
+  let shotTokenHidden = false
   for (const w of widths) {
     await page.setViewportSize({ width: w, height: 760 })
     await page.waitForTimeout(450)
     const n = await snap(page)
     rowsNarrow.push({ w, cardW: n.cardW, keys: n.bar ? n.bar.keys : '', pager: n.pager ? n.pager.text : null, footH: n.footH, overflow: n.footOverflow, barOverflow: n.bar ? n.bar.overflow : null, sub: n.bar ? n.bar.metrics.sub && n.bar.metrics.sub.text : null, speed: n.bar ? n.bar.metrics.speed && n.bar.metrics.speed.text : null, status: n.statusText, statusOk: n.statusParts.every((p) => p.inside) && n.statusRight <= n.contentRight + 0.5, scopeOk: !!(n.scope && n.scope.visible && n.scope.inside), pause: n.bar ? n.bar.h : 0 })
+    if (!shotFirstHidden && n.bar && n.bar.keys === 'sub,speed,total') { await saveShot(page, 'foot-aggregate-04-narrow-first-hidden.png'); shotFirstHidden = true }
+    if (!shotTokenHidden && n.bar && n.bar.keys === 'sub,speed') { await saveShot(page, 'foot-aggregate-05-narrow-token-hidden.png'); shotTokenHidden = true }
   }
   const at264 = rowsNarrow[0]
   const firstHidden = rowsNarrow.find((r) => r.keys === 'sub,speed,total')
@@ -367,15 +371,6 @@ try {
       && rowsNarrow.every((r) => r.overflow === 0 && r.barOverflow <= 0)
       && rowsNarrow.every((r) => ['sub,speed,first,total', 'sub,speed,total', 'sub,speed'].includes(r.keys)),
     JSON.stringify(rowsNarrow))
-  await saveShot(page, 'foot-aggregate-04-narrow-first-hidden.png')
-  if (bothHidden) {
-    for (const w of widths.slice().reverse()) {
-      await page.setViewportSize({ width: w, height: 760 })
-      await page.waitForTimeout(350)
-      const n = await snap(page)
-      if (n.bar && n.bar.keys === 'sub,speed') { await saveShot(page, 'foot-aggregate-05-narrow-token-hidden.png'); break }
-    }
-  }
   check('17 CSS 规则数仍 997；全程 0 pageerror / 0 console.error',
     s.rules === 997 && pageErrors.length === 0 && consoleErrors.length === 0,
     JSON.stringify({ rules: s.rules, pageErrors: pageErrors.slice(0, 3), consoleErrors: consoleErrors.slice(0, 3) }))
