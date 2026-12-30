@@ -4327,12 +4327,13 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
       // 底栏在跑指标：默认汇总（Σ）；点切换钮进单条 1/N，末页后再点回汇总。
       const [runSingle, setRunSingle] = React.useState(false)
       // R301（三支合并）：底栏分级退化统一成一条链（唯一状态 barFitLevel）——
-      // 0 默认 → 1 藏小火花 → 2 藏指标小图标 → 3 藏「平均首字」→ 4 藏「总 token」→ 5 数值/单位退回 9/7 → 6 胶囊收成 18×18「⟳」。
+      // 方案 B（先生拍板）：先缩轮换胶囊再动数据——
+      // 0 默认 → 1 藏小火花 → 2 自动轮换胶囊收成 18×18「⟳」→ 3 藏指标小图标 → 4 藏「平均首字」→ 5 藏「总 token」→ 6 数值/单位退回 9/7。
       // 全程保住：子在跑数、总速度、Σ/1/N 切换钮、范围钮「全」、右侧跑/等/败三态计数；不换行、不撑高底栏（24px）、不横向裁切。
       // 级别只在结构/状态/宽度变化时回到 0；流式 token/速度每拍变化只在当前级别重测，避免每秒抖闪。
       const [barFitLevel, setBarFitLevel] = React.useState(0)
       const barExtraHidden = barFitLevel >= 1
-      const barIconsHidden = barFitLevel >= 2
+      const barIconsHidden = barFitLevel >= 3
       const toggleKids = (rid) => { setOpenKids((old) => { const next = Object.assign({}, old)
           if (next[rid] === true) delete next[rid]
           else next[rid] = true
@@ -5516,8 +5517,8 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
         if (runAggregate) {
           if (aggSub > 0) parts.push(metric('sub', IconUsers(), aggSubText, '', aggSubTip))
           parts.push(metric('speed', IconBolt(), aggSpeed !== null ? String(aggSpeed) : '—', aggSpeed !== null ? t('speedUnit') : '', t('aggSpeedLabel') + ' ' + aggSpeedText))
-          if (barFitLevel < 3) parts.push(metric('first', IconTimer(), aggFirstText, '', aggFirstTip))
-          if (barFitLevel < 4) parts.push(metric('total', IconStack(), aggTotalText, '', t('totalTokensTip') + ' ' + aggTotalText))
+          if (barFitLevel < 4) parts.push(metric('first', IconTimer(), aggFirstText, '', aggFirstTip))
+          if (barFitLevel < 5) parts.push(metric('total', IconStack(), aggTotalText, '', t('totalTokensTip') + ' ' + aggTotalText))
         } else if (selfRun) {
           if (subs > 0) parts.push(metric('sub', IconUsers(), String(subs), '', subTip))
           if (waiting) parts.push(h('span', { key: 'wait', 'data-run-wait': '1', style: { fontSize: '9px', lineHeight: '1', color: 'var(--dsw-alias-label-secondary,#8a8f98)', whiteSpace: 'nowrap', flex: 'none' } }, t('runWaiting')))
@@ -5525,8 +5526,8 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
           if (!waiting && spark !== null) parts.push(h('span', { key: 'spark', 'data-run-spark': '1', title: spark.tip, style: { display: 'inline-flex', alignItems: 'center', flex: 'none' } },
             h('svg', { width: 18, height: 8, viewBox: '0 0 18 8', 'aria-hidden': 'true', focusable: 'false' },
               h('polyline', { points: spark.poly, fill: 'none', stroke: 'var(--dsw-alias-label-secondary,#8a8f98)', strokeWidth: 1.5, strokeLinejoin: 'round', strokeLinecap: 'round', opacity: .95 }))))
-          if (!waiting && barFitLevel < 3) parts.push(metric('first', IconTimer(), firstText, '', firstTitle))
-          if (!waiting && barFitLevel < 4) parts.push(metric('total', IconStack(), totalText, '', t('totalTokensTip') + ' ' + totalText))
+          if (!waiting && barFitLevel < 4) parts.push(metric('first', IconTimer(), firstText, '', firstTitle))
+          if (!waiting && barFitLevel < 5) parts.push(metric('total', IconStack(), totalText, '', t('totalTokensTip') + ' ' + totalText))
         } else {
           // R281：只有子会话在跑——精简形态只给子会话总数与其中在跑数。
           parts.push(metric('sub', IconUsers(), String(subs), subRun > 0 ? '（' + String(subRun) + ' ' + t('running') + '）' : '', subTip))
@@ -5648,10 +5649,10 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
         // R301（drag-smooth C8）：限定在本面板 cardRef 内，不再 document 全量扫。
         iconSnapIn(cardRef.current)
       }, [mode, vw, vh, dock.side, dock.center, dock.top, dock.corner, sidebarEdge, sizes.rail, sizes.card, placeTick, rightbarLeft, panelRightbarLeft, standby, placeCardW])
-      // R259/R301（三支合并）：底栏分级退化的唯一量布局处（统一链）——
+      // R259/R301（三支合并）：底栏分级退化的唯一量布局处（统一链；方案 B：先缩胶囊再动数据）——
       // 0 默认(10/8 + 小火花 + 指标图标 + 平均首字 + 总 token + 42×18 胶囊)
-      // → 1 藏小火花 → 2 藏指标小图标 → 3 藏「平均首字」→ 4 藏「总 token」
-      // → 5 数值/单位退回 9/7 → 6 自动轮换胶囊收成 18×18「⟳」。
+      // → 1 藏小火花 → 2 自动轮换胶囊收成 18×18「⟳」→ 3 藏指标小图标 → 4 藏「平均首字」
+      // → 5 藏「总 token」→ 6 数值/单位退回 9/7。
       // 全程保住：子在跑数、总速度、Σ/1/N 切换钮、范围钮「全」、右侧跑/等/败三态计数；不换行、不撑高（24px）、不横向裁切。
       // 级别只在结构/状态/宽度变化时回到 0；流式 token/速度每拍变化只在当前级别重测，避免每秒抖闪。
       React.useLayoutEffect(() => {
@@ -5664,6 +5665,7 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
         // 附加物/可藏项是否真的存在：不存在的那一级直接跳过，避免「让了一步却没变化」白烧一次重排
         const sparkPresent = runSingle === true && runSelf && sparkState.id === runRow.id && sparkState.pts.length >= 2
         const iconsPresent = bar.querySelectorAll('[data-run-ico]').length > 0
+        const pillPresent = foot.querySelector('[data-icon-rotate]') !== null
         const statusEl = foot.querySelector('[data-r241-status="1"]')
         const statusSig = statusEl !== null && statusEl !== undefined ? statusEl.textContent : ''
         const structSig = String(runRow !== null && runRow !== undefined ? runRow.id : '') + '|' + String(runPageCount) + '|' + (mode || '')
@@ -5686,7 +5688,7 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
           for (let i = 0; i < units.length; i += 1) units[i].style.fontSize = u
         }
         const over = () => bar.scrollWidth > bar.clientWidth + 0.5 || foot.scrollWidth > foot.clientWidth + 0.5
-        setSizes(barFitLevel >= 5 ? '9px' : '10px', barFitLevel >= 5 ? '7px' : '8px')
+        setSizes(barFitLevel >= 6 ? '9px' : '10px', barFitLevel >= 6 ? '7px' : '8px')
         // 注意：runbar 是 flex: 0 1 auto + min-width:0 + overflow:hidden —— 挤的时候是**它自己被压缩**（scrollWidth > clientWidth），
         // 外层 foot 的 scrollWidth 不一定涨；所以两处都要看。
         if (!over()) return
@@ -5697,13 +5699,16 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
           if (next === 1 && !sparkPresent) { next = 2
             continue
           }
-          if (next === 2 && !iconsPresent) { next = 3
+          if (next === 2 && !pillPresent) { next = 3
             continue
           }
-          if (next === 3 && !runBarHasFirst) { next = 4
+          if (next === 3 && !iconsPresent) { next = 4
             continue
           }
-          if (next === 4 && !runBarHasTotal) { next = 5
+          if (next === 4 && !runBarHasFirst) { next = 5
+            continue
+          }
+          if (next === 5 && !runBarHasTotal) { next = 6
             continue
           }
           break
@@ -7284,7 +7289,7 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
         for (const a of iconFadeAnimsRef.current) { try { a.cancel() } catch (_) {} }
         iconFadeAnimsRef.current = []
       }, [])
-      const iconRotateTight = barFitLevel >= 6
+      const iconRotateTight = barFitLevel >= 2
       const iconRotateButton = h('button', {
         key: 'icon-rotate', type: 'button', className: PREFIX + '-rotate',
         'data-icon-rotate': iconRotate ? '1' : '0',
