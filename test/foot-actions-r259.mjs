@@ -9,7 +9,7 @@
 // @browser-group
 import { startServer, launch, openBoard } from './harness.mjs'
 
-const PORT = 9500
+const PORT = Number(process.env.R259_PORT || 9500)
 const NOW = Date.now()
 const M = 60000
 const ids = ['W1', 'W2', 'F1', 'R1', 'R2', 'I1', 'S1']
@@ -99,7 +99,16 @@ try {
     }
   })
 
+  // 默认汇总态：先核对汇总（子=0 不占位），再点 Σ 进单条，后面 1–10 条单条断言照旧验证。
   let s = await snap()
+  check('0 默认汇总态：Σ 速度 268、平均首字 ≈8.4s、总 token 134.7M（含等待/失败/空闲可见行），子在跑=0 整枚不显示，页码 Σ',
+    s.barId === '' && s.metrics.sub === undefined && s.metrics.speed && s.metrics.speed.text === '268tok/s'
+      && s.metrics.first && s.metrics.first.text === '≈8.4s' && s.metrics.total && s.metrics.total.text === '134.7M'
+      && s.barAria.includes('在跑指标汇总') && s.statusText === '跑2等2败1',
+    JSON.stringify({ metrics: s.metrics, aria: s.barAria.slice(0, 120) }))
+  await page.locator('[data-run-pager]').click({ timeout: 6000 })
+  await page.waitForTimeout(400)
+  s = await snap()
   const waitIds = s.rows.filter((r) => r.phase === 'wait').map((r) => r.id)
   const runIds = s.rows.filter((r) => r.phase === 'run').map((r) => r.id)
   const failIds = s.rows.filter((r) => r.phase === 'fail').map((r) => r.id)

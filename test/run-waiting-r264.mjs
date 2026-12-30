@@ -76,7 +76,26 @@ try {
     }
   })
 
+  // 默认汇总态：A1 自身在跑但完全没数据 → 首字位沿用「等待首字…」，子 1（C1 在跑）进合计，速度 —，总 token 含可见空闲 B1 800。
+  await page.waitForFunction(() => {
+    const bar = document.querySelector('[data-r253-runbar]')
+    const pager = document.querySelector('[data-run-pager]')
+    if (!bar || !pager || bar.getAttribute('data-run-view') !== 'sum') return false
+    const m = Object.fromEntries(Array.from(bar.querySelectorAll('[data-r253-k]')).map((el) => [el.getAttribute('data-r253-k'), el.textContent.trim()]))
+    return m.sub === '1' && m.speed === '—' && m.first === '等待首字…' && m.total === '800'
+  }, null, { timeout: 10000, polling: 100 }).catch(() => {})
   let s = await snap()
+  check('0 默认汇总态：子 1 / 速度 — / 平均首字「等待首字…」/ 总 token 800（含空闲 B1）；页码 Σ，不落单条 waiting 形态',
+    s.bar && s.bar.wait === '1' && s.bar.text.includes('等待首字…')
+      && Object.keys(s.bar.metrics).join(',') === 'sub,speed,first,total'
+      && s.bar.metrics.sub === '1' && s.bar.metrics.speed === '—'
+      && s.bar.metrics.first === '等待首字…' && s.bar.metrics.total === '800'
+      && s.bar.aria.includes('在跑指标汇总') && s.bar.aria.includes('等待首字…')
+      && s.footH === 24,
+    JSON.stringify({ bar: s.bar, footH: s.footH }))
+  await page.locator('[data-run-pager]').click({ timeout: 6000 })
+  await page.waitForTimeout(400)
+  s = await snap()
   check('1 在跑但 total=0、无 decode/ttft：不显示 — — 0，显示「等待首字…」；子智能体 1 仍显示',
     s.bar && s.bar.wait === '1' && s.bar.id === 'A1' && s.bar.text.includes('等待首字…')
       && Object.keys(s.bar.metrics).join(',') === 'sub' && s.bar.metrics.sub.includes('1')

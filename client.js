@@ -100,6 +100,45 @@ function compactRowLimit(rows) { let active = 0
       }
       return cur.concat(own, subOnly)
     }
+    // 窄版底栏「汇总」：只对实际显示的窄版行（A+B，含缓存过滤后的可见行）做 O(可见行数) 纯算术，
+    // 不读 DOM/布局、不加定时器。速度只加自身在跑（phase==='run'）的行；首字样本只取自身在跑且有值的行
+    // （当前步优先，缺值回退历史均值并记 ttftFromAvg）；总 token 含所有显示行的 state.total。
+    function summarizeRunRows(rows) {
+      const out = { count: 0, ownCount: 0, subRunning: 0, subTotal: 0, speedSum: 0, speedSamples: 0, ttftSumMs: 0, ttftSamples: 0, ttftFromAvg: false, totalSum: 0, ownTotalSum: 0 }
+      if (!Array.isArray(rows)) return out
+      for (let i = 0; i < rows.length; i += 1) { const r = rows[i]
+        if (r === null || r === undefined) continue
+        out.count += 1
+        const st = r.state !== undefined && r.state !== null ? r.state : null
+        const sc = r.subCounts !== undefined && r.subCounts !== null ? r.subCounts : null
+        if (sc !== null) {
+          if (typeof sc.running === 'number' && sc.running > 0) out.subRunning += sc.running
+          if (typeof sc.total === 'number' && sc.total > 0) out.subTotal += sc.total
+        }
+        const total = st !== null && typeof st.total === 'number' && st.total > 0 ? st.total : 0
+        out.totalSum += total
+        if (r.phase !== 'run') continue
+        out.ownCount += 1
+        out.ownTotalSum += total
+        if (st !== null && typeof st.spdRate === 'number' && Number.isFinite(st.spdRate) && st.spdRate > 0) { out.speedSum += st.spdRate
+          out.speedSamples += 1
+        }
+        const step = st !== null && st.step !== null && st.step !== undefined ? st.step : null
+        const cur = step !== null && typeof step.startedAt === 'number' && typeof step.firstTokenAt === 'number'
+          && step.startedAt > 0 && step.firstTokenAt >= step.startedAt && step.firstTokenAt - step.startedAt > 0
+          ? step.firstTokenAt - step.startedAt : 0
+        const avg = st !== null && st.ttft !== null && st.ttft !== undefined && typeof st.ttft === 'object'
+          && typeof st.ttft.ms === 'number' && typeof st.ttft.steps === 'number' && st.ttft.ms > 0 && st.ttft.steps > 0
+          ? Math.round(st.ttft.ms / st.ttft.steps) : 0
+        if (cur > 0) { out.ttftSumMs += cur
+          out.ttftSamples += 1
+        } else if (avg > 0) { out.ttftSumMs += avg
+          out.ttftSamples += 1
+          out.ttftFromAvg = true
+        }
+      }
+      return out
+    }
     // R233：官方 sessionStatus.readingReady 是 HostObservable<boolean>（getSnapshot/subscribe），不是裸 boolean。
     // 兼容红线：老测试桩 / 旧宿主没有 readingReady（或无 getSnapshot）时一律视为已就绪 true；只有严格 false 才算未就绪。
     function readReadingReady(svc) { if (svc === null || svc === undefined) return true
@@ -160,7 +199,7 @@ const TL_BLOCK_W = 12 // 底边进度条：blocked=true 时阻塞段占整条宽
     const SNAP_EDGE = 56
     const SNAP_CENTER = 76
     const DRAG_THRESHOLD = 4
-    const DICT = { zh: {title: '会话看板', empty: '这里还很安静 —— 开个新会话，它就会出现在这儿', scopeWorkspace: '本工作区', scopeAll: '全部', scopeWorkspaceTip: '只看当前会话所在目录的会话（点开别区的会话会跟着换）', scopeAllTip: '所有工作区的会话都显示（默认）', collapse: '收起', refresh: '刷新', csvScopeView: '当前视图', csvScopeAll: '全部', csvScopeWeek: '本周完成', csvScopeMonth: '本月完成', csvStateWait: '待处理', csvStateFail: '失败', csvStateRun: '在跑', csvStateDone: '已完成', csvStateIdle: '空闲', refreshing: '正在刷新…', refreshed: '已更新', refreshFailed: '刷新没成功', expand: '展开', drag: '拖动', running: '在跑', waiting: '待处理', approval: '待批准', approvalPlan: '待批准计划', allowOnce: '允许一次', allowOnceHint: '允许一次 —— 这次工具调用放行，会话继续跑', rejectOnceHint: '拒绝 —— 这次工具调用失败，会话继续（不会中止整轮）', stopTurn: '停止这一轮', stopTurnHint: '停止 —— 只中止这一轮，队列还在；停止不可撤销，只能重新发一句', stopConfirm: '再点一次停止（不可撤销）', stopping: '停止中…', rejectOnce: '拒绝', answerFailed: '没答上，去会话里处理', stopFailed: '停止没送达', stopTimeout: '已送达，但没停下来', question: '待回答', interaction: '待处理', confirm: '待确认', choice: '待选择', done: '已达成', idle: '空闲', todayDone: '今日完成', jumpCurrent: '定位当前', atGroupTip: '你现在滚动到的分组', undoHide: '已隐藏', undoPin: '已置顶', undoPinFull: '已置顶（满 8 条，最早一条已取消）', undoAction: '撤销', undoTip: '回到操作之前（4 秒内有效）', jumpCurrentTip: '滚到当前会话那一行并高亮一下', jumpMissing: '当前会话不在当前筛选里，先切回「全部」再找', todayDoneTip: '只看今天完成的（再点一次回到全部）', weekDone: '本周完成', weekDoneTip: '只看本周一以来完成的（再点一次回到全部）', filterWeek: '本周完成', monthDone: '本月完成', monthDoneTip: '只看本月完成的（再点一次回到全部）', filterMonth: '本月完成', periodTip: '切换统计周期：今日 → 本周 → 本月', filterToday: '今日完成', now: '刚刚', timeTip: '最后更新', minutes: ' 分钟前', hours: ' 小时前', days: ' 天前', newSession: '新会话', init: '会话资源未就绪', tokens: 'tok', speedApprox: '约', speedUnit: 'tok/s', speedTip: '吞吐', speedLevel: '档位', subShort: '子', speedShort: '速度', firstShort: '首字', totalShort: '总', currentRun: '当前在跑', runMetricsAria: '当前在跑会话指标', runSubsOnlyAria: '该会话自身未在跑，子会话在跑', subagentTip: '子智能体', firstTokenTip: '首字耗时', firstTokenAvgTip: '平均首字（历史步骤均值）', totalTokensTip: '总 token', noFirstToken: '尚未首字', runWaiting: '等待首字…', hint: '可拖动 · / 搜索 · Esc 收起 · 右键表头：导出 / 换肤 · 右键会话行：周期标签', previewTitle: '要你管的', previewRunning: '在跑', previewDone: '已达成', previewEmpty: '暂时没有要你管的', previewMore: '还有', previewNeedHidden: '个要你管的没列出', more: '另有', cannotSwitch: '该会话不可切换', menuLeft: '贴左', menuRight: '贴右', menuDockToggle: '一键换边', menuDockToLeft: '挪到左边', menuDockToRight: '挪到右边', menuCenter: '垂直居中', menuReset: '复位位置', menuDensity: '紧凑密度', menuSkin: '主题皮肤', menuIconStyle: '图标风格', iconEnamel: '鎏金珐琅', iconGlass: '琉璃', iconClay: '果冻软胶', iconNeon: '霓虹灯管', iconHalo: '月晕细线', menuLabel: '操作菜单', skinNone: '原版', skinDeepseek: '深海', skinBiotech: '薄荷', skinJade: '深绿', skinCyber: '赛博', skinSafety: '安全', skinPatina: '铜绿', skinNight: '夜巡', skinIndigo: '靛蓝', menuFx: '动效', fxFull: '完整', fxLite: '轻量', fxOff: '关闭', fxSlowHint: '这台机器偏慢，可在右键菜单把动效切「轻量」', menuWidthFull: '宽版（344）', menuWidthCompact: '窄版', menuDemoWait: '演示等我态', menuDemoDone: '演示达成特效', menuDemoFail: '演示失败态', menuOpen: '打开会话', menuRename: '重命名这条', renameFailed: '改名没成功', renameUnsupported: '这个环境不支持改名', menuCopyTitle: '复制标题', menuCopyPath: '复制目录路径', menuCopyId: '复制会话 ID', menuCopyDetail: '复制完整信息（token/模型/计划）', menuCopyEvents: '复制最近事件', menuHide: '隐藏这条', menuHideOthers: '隐藏其它', menuArchive: '归档这条', menuUnarchive: '取消归档', archiveN: '已归档', archiveRestore: '取消归档', archiveRestored: '已取消归档', archiveRestoreHint: '点开已归档清单，逐条或全部取消归档（文件一直都在，没删过）', archivePanelTitle: '已归档会话', archiveLoading: '正在读取归档清单…', archiveEmpty: '没有读到归档清单，稍后再点一次', archiveRestoreAll: '全部取消归档', archiveBusy: '这个会话还在跑，先把它的活停下来再归档', archiveFailed: '归档没成功', archiveUnavailable: '这个宿主不支持归档', menuTrash: '移入回收站', menuTrashConfirm: '再点一次移入回收站', trashN: '回收站', trashRestore: '全部还原', trashRestoreOne: '还原', trashRestoreHint: '点开回收站清单，逐条或全部还原（文件一直在，没删过）', trashPanelTitle: '回收站', trashRestoreAllConfirm: '再点一次全部还原', trashRestored: '已还原', trashed: '已移入回收站', trashFailed: '移入回收站没成功', trashRestoreFailed: '还原没成功', trashBusy: '这条会话正在跑（或就是当前会话），先停下再移入回收站', trashUnverified: '无法确认这条会话是否在跑（缺少投影），先刷新再试', menuExportCsv: '导出当前视图', menuExportAll: '导出全部（不受筛选）', menuExportWeek: '导出本周完成', menuExportMonth: '导出本月完成', csvState: '状态', csvTitle: '标题', csvWait: '等了', csvTokens: 'token', csvCwd: '目录', csvId: '会话ID', csvDone: '已导出', csvCopied: '宿主禁止下载，CSV 已复制到剪贴板', menuGroupCopy: '复制', menuGroupManage: '管理', menuGroupDanger: '危险操作', menuGroupArchive: '归档 / 清理', menuHideOthersConfirm: '再点一次确认隐藏', copiedOk: '已复制', copyFailed: '复制失败（剪贴板被挡）', hiddenN: '已隐藏', hiddenRestore: '恢复', hiddenRestoreHint: '把右键藏起来的会话都放回来', hiddenRestored: '已全部恢复', otherScope: '其他工作区', offline: '连不上宿主', offlineHint: '轮询连续失败，显示的可能不是最新数据；宿主恢复后会自动接上', otherScopeHint: '当前只看本工作区；点一下看全部', demoTag: '演示', srWaiting: '个会话待处理', srDone: '个已完成', groupWait: '要你管', groupFail: '失败了', groupRun: '正在跑', groupDone: '✦ 已达成', remindDone: '新达成', remindWait: '待处理', remindFail: '失败', remindBadgeDone: '新', remindBadgeNeed: '!', ackAllDone: '一键已完成', ackAllDoneTip: '把整个已达成组标为已读并清空（不动其他组）', ackAllDoneAria: '一键已完成：清空整个已达成组', undoAck: '已清空已达成', groupPinned: '★ 置顶', groupPinnedFold: '收起置顶', groupPinnedUnfold: '展开置顶', menuPin: '置顶这条', menuUnpin: '取消置顶', menuMarkUnread: '标为未读（稍后再看）', menuMarkRead: '标为已读', groupIdle: '更早', groupPeriodic: '周期任务', groupPeriodicFold: '收起周期任务', groupPeriodicUnfold: '展开周期任务', periodDay: '每天', periodWeek: '每周', periodMonth: '每月', periodQuarter: '每季', periodYear: '每年', periodCustom: '自定义', periodNone: '未标注', menuPeriod: '周期标签', menuPeriodClear: '清除周期标签', periodViewOn: '周期优先', periodShort: '周期', periodViewOff: '按状态', periodViewOnHint: '周期任务收进一个可折叠组，置顶组仍然保留', periodViewOffHint: '关闭周期分组，回到按状态分组', periodViewNeedsFull: '展开成全宽后才能按周期分组', periodTagged: '已打周期标签', periodCleared: '已清除周期标签', periodAutoHint: '自动识别', periodEvidence: '依据', periodGroupAll: '按周期分组', staleBadge: '需刷新', staleHint: '服务端已更新，本页还在用旧模块，刷新或重启 DSH 后生效', ctxLabel: '上下文占用', actThinking: '思考中', actActive: '进行中', jumpNextHint: '点击跳到下一条', legendTitle: '在跑指标说明', legendClose: '知道了', legendOpenHint: '点击查看指标说明', menuMore: '更多…', menuLess: '收起更多', runPagerTip: '点击切换在跑会话的指标（不切走当前会话）', runSparkTip: '最近速度', runSparkPeak: '峰值', runSparkAvg: '均值', legendFirstLabel: '平均首字', legendSubDesc: '当前在跑会话的子智能体数，括号内是在跑数', legendSpeedDesc: '解码速度 = 输出 token ÷ 解码耗时（sessionStats 累计均值，不含首字等待与缓存读）', legendFirstAvgDesc: '当前步没有首字时间时，显示本会话历史已完成步骤的平均值（带 ≈）', legendFirstDesc: '当前步从发出请求到第一个 token 的耗时', legendTotalDesc: '本会话累计 token（含缓存读）', actStreaming: '输出中', actStalled: '卡住了', actSlow: '久无响应', actTools: '跑工具', vErrored: '有工具报错', vAborted: '被中止', vInterrupted: '被打断', srFailed: '个失败', loading: '加载中', bootLoading: '正在连接会话语料', fail: '失败', filterAll: '全部', railFilterTip: '点数字切筛选', railExpandTip: '点数字展开面板', railMoreTip: '还有几条没画出来，点开看全部', railMoreAria: '还有几条没显示，点开看全部', markAll: '全', markWait: '管', markRun: '跑', markFail: '败', filterWait: '等我', filterRun: '在跑', filterFail: '失败', filterEmpty: '这个筛选下空空的', searchPlaceholder: '搜标题/目录 · @pin 置顶 · @done 完成', searchEmpty: '没找到，换个词试试？', clearSearch: '清空搜索', clearFilter: '看全部', showMore: '展开', showLess: '收起', allShown: '已全部展开 · 收起', resizeLabel: '调整面板宽度', resizeTip: '左右拖动调宽（双击恢复自动宽度）', widthAuto: '宽度已恢复自动', widthNow: '宽度', scrollHint: '列表可滚动，上下滚轮看全部', hresizeLabel: '调整面板高度', hresizeTip: '上下拖动调高（双击恢复自动高度）', heightAuto: '高度已恢复自动', heightNow: '高度', hitCwd: '目录', hitBranch: '分支', hitId: 'ID', keyHelpTitle: '快捷键', filterGroup: '会话筛选', scopeGroup: '显示范围', titleShort: '看板', keyHelp: '打开/关闭本表', keySearch: '聚焦搜索框', keyCollapse: '收起 / 关浮层', keyMove: '在列表里移动', keyPage: '整屏翻页（PageUp / PageDown）', keyOpen: '打开选中会话', keyMenu: '更多操作（复制 / 置顶 / 隐藏）', keyReset: '把面板位置复位', keyHeadMenu: '导出 / 位置 / 外观都在这里', toTopTip: '回到列表顶部', planTag: '计划', todosTag: '待办', compactQuiet: '当前没有进行中或待处理的对话', readingSyncing: '正在同步阅读状态…', standbyLabel: '空闲', standbyAria: '会话看板待机态 · 当前没有进行中或待处理的对话，点击展开完整看板', menuCornerPos: '停靠位置', menuCornerTl: '左上', menuCornerTr: '右上', menuCornerBl: '左下', menuCornerBr: '右下', compactRecent: '最近 1 小时'}, en: {title: 'Session board', empty: 'Quiet in here — start a session and it will show up', scopeWorkspace: 'This workspace', scopeAll: 'All', scopeWorkspaceTip: 'Only sessions in the current session’s directory (follows the session you open)', scopeAllTip: 'Sessions from every workspace (default)', collapse: 'Collapse', refresh: 'Refresh', csvScopeView: 'view', csvScopeAll: 'all', csvScopeWeek: 'week-done', csvScopeMonth: 'month-done', csvStateWait: 'Waiting', csvStateFail: 'Failed', csvStateRun: 'Running', csvStateDone: 'Done', csvStateIdle: 'Idle', refreshing: 'Refreshing…', refreshed: 'Updated', refreshFailed: 'Refresh failed', expand: 'Expand', drag: 'Drag', running: 'Running', waiting: 'Needs you', approval: 'Approval', approvalPlan: 'Plan review', allowOnce: 'Allow once', allowOnceHint: 'Allow once — this tool call runs, the turn continues', rejectOnceHint: 'Reject — this tool call fails, the turn continues (not aborted)', stopTurn: 'Stop this turn', stopTurnHint: 'Stop — aborts this turn only, the queue stays; cannot be undone', stopConfirm: 'Click again to stop (cannot be undone)', stopping: 'Stopping…', rejectOnce: 'Reject', answerFailed: 'Could not answer', stopFailed: 'Stop did not reach the host', stopTimeout: 'Delivered, but did not stop', question: 'Question', interaction: 'Needs you', confirm: 'Confirm', choice: 'Choose', done: 'Achieved', idle: 'Idle', todayDone: 'Done today', jumpCurrent: 'Find current', atGroupTip: 'Group you are currently scrolled to', undoHide: 'Hidden', undoPin: 'Pinned', undoPinFull: 'Pinned (max 8 — oldest unpinned)', undoAction: 'Undo', undoTip: 'Restore to before the action (4s)', jumpCurrentTip: 'Scroll to the current session and flash it', jumpMissing: 'Current session is filtered out; switch back to All first', todayDoneTip: 'Show only what was finished today (click again for all)', weekDone: 'Done this week', weekDoneTip: 'Show only what was finished since Monday (click again for all)', filterWeek: 'Done this week', monthDone: 'Done this month', monthDoneTip: 'Show only what was finished this month (click again for all)', filterMonth: 'Done this month', periodTip: 'Switch period: today → week → month', filterToday: 'Done today', now: 'just now', timeTip: 'Last updated', minutes: 'm ago', hours: 'h ago', days: 'd ago', newSession: 'New session', init: 'Session services unavailable', tokens: 'tok', speedApprox: '~', speedUnit: 'tok/s', speedTip: 'Throughput', speedLevel: 'level', subShort: 'sub', speedShort: 'speed', firstShort: 'first', totalShort: 'total', currentRun: 'Running now', runMetricsAria: 'Running session metrics', runSubsOnlyAria: 'This session is not running itself; subagents running', subagentTip: 'Subagents', firstTokenTip: 'Time to first token', firstTokenAvgTip: 'Average first-token time (history mean)', totalTokensTip: 'Total tokens', noFirstToken: 'No first token yet', runWaiting: 'Waiting for first token…', hint: 'Drag · / search · Esc collapse · right-click header: export / theme · right-click a row: period tag', previewTitle: 'Needs you', previewRunning: 'Running', previewDone: 'Done', previewEmpty: 'Nothing needs you right now', previewMore: 'more', previewNeedHidden: 'need you, not listed', more: 'more', cannotSwitch: 'This session cannot be opened', menuLeft: 'Dock left', menuRight: 'Dock right', menuDockToggle: 'Switch side', menuDockToLeft: 'Move to left', menuDockToRight: 'Move to right', menuCenter: 'Center vertically', menuReset: 'Reset position', menuDensity: 'Compact density', menuSkin: 'Theme', menuIconStyle: 'Icon style', iconEnamel: 'Enamel', iconGlass: 'Glass', iconClay: 'Jelly', iconNeon: 'Neon', iconHalo: 'Halo', menuLabel: 'Actions', skinNone: 'Original', skinDeepseek: 'Deep sea', skinBiotech: 'Mint', skinJade: 'Deep green', skinCyber: 'Cyber', skinSafety: 'Safety', skinPatina: 'Patina', skinNight: 'Night', skinIndigo: 'Indigo', menuFx: 'Effects', fxFull: 'full', fxLite: 'lite', fxOff: 'off', fxSlowHint: 'This machine is slow — switch Effects to lite in the right-click menu', menuWidthFull: 'Wide (344)', menuWidthCompact: 'Narrow', menuDemoWait: 'Demo waiting state', menuDemoDone: 'Demo achieve effect', menuDemoFail: 'Demo failure state', menuOpen: 'Open session', menuRename: 'Rename', renameFailed: 'Rename failed', renameUnsupported: 'Rename is not available here', menuCopyTitle: 'Copy title', menuCopyPath: 'Copy folder path', menuCopyId: 'Copy session ID', menuCopyDetail: 'Copy full details (tokens/model/plan)', menuCopyEvents: 'Copy recent events', menuHide: 'Hide this one', menuHideOthers: 'Hide others', menuArchive: 'Archive this one', menuUnarchive: 'Unarchive', archiveN: 'Archived', archiveRestore: 'Unarchive', archiveRestored: 'Unarchived', archiveRestoreHint: 'Open the archived list and unarchive one by one or all (files were never deleted)', archivePanelTitle: 'Archived sessions', archiveLoading: 'Loading archived sessions…', archiveEmpty: 'Could not load the archived list; try again', archiveRestoreAll: 'Unarchive all', archiveBusy: 'This session is still running; stop it before archiving', archiveFailed: 'Archive failed', archiveUnavailable: 'This host does not support archiving', menuTrash: 'Move to trash', menuTrashConfirm: 'Click again to move to trash', trashN: 'Trash', trashRestore: 'Restore all', trashRestoreOne: 'Restore', trashRestoreHint: 'Open the trash list to restore one or all (files were never deleted)', trashPanelTitle: 'Trash', trashRestoreAllConfirm: 'Click again to restore all', trashRestored: 'Restored', trashed: 'Moved to trash', trashFailed: 'Move to trash failed', trashRestoreFailed: 'Restore failed', trashBusy: 'This session is running (or is the current one); stop it before moving to trash', trashUnverified: 'Cannot verify whether this session is running (projection missing); refresh and retry', menuExportCsv: 'Export current view', menuExportAll: 'Export all (ignore filter)', menuExportWeek: 'Export this week', menuExportMonth: 'Export this month', csvState: 'State', csvTitle: 'Title', csvWait: 'Waiting', csvTokens: 'Tokens', csvCwd: 'Directory', csvId: 'Session ID', csvDone: 'Exported', csvCopied: 'Download blocked, CSV copied to clipboard', menuGroupCopy: 'Copy', menuGroupManage: 'Manage', menuGroupDanger: 'Dangerous', menuGroupArchive: 'Archive / cleanup', menuHideOthersConfirm: 'Click again to confirm', copiedOk: 'Copied', copyFailed: 'Copy failed (clipboard blocked)', hiddenN: 'Hidden', hiddenRestore: 'Restore', hiddenRestoreHint: 'Bring back every session you hid', hiddenRestored: 'All restored', otherScope: 'other workspace', offline: 'Host unreachable', offlineHint: 'Polling keeps failing; what you see may be stale. It reconnects automatically.', otherScopeHint: 'Showing this workspace only; click to see all', demoTag: 'DEMO', srWaiting: ' sessions waiting', srDone: ' done', groupWait: 'Needs you', groupFail: 'Failed', groupRun: 'Running', groupDone: '✦ Achieved', remindDone: 'Newly done', remindWait: 'Needs you', remindFail: 'Failed', remindBadgeDone: 'New', remindBadgeNeed: '!', ackAllDone: 'Clear achieved', ackAllDoneTip: 'Mark the whole Achieved group as read and clear it', ackAllDoneAria: 'Clear the whole Achieved group', undoAck: 'Cleared achieved', groupPinned: '★ Pinned', groupPinnedFold: 'Collapse pinned', groupPinnedUnfold: 'Expand pinned', menuPin: 'Pin this session', menuUnpin: 'Unpin', menuMarkUnread: 'Mark unread (review later)', menuMarkRead: 'Mark read', groupIdle: 'Earlier', groupPeriodic: 'Cycle tasks', groupPeriodicFold: 'Collapse cycle tasks', groupPeriodicUnfold: 'Expand cycle tasks', periodDay: 'Daily', periodWeek: 'Weekly', periodMonth: 'Monthly', periodQuarter: 'Quarterly', periodYear: 'Yearly', periodCustom: 'Custom', periodNone: 'No cycle', menuPeriod: 'Cycle tag', menuPeriodClear: 'Clear cycle tag', periodViewOn: 'Cycles first', periodShort: 'Cycle', periodViewOff: 'By state', periodViewOnHint: 'Keep cycles in one collapsible group; pinned stays on top', periodViewOffHint: 'Back to grouping by state', periodViewNeedsFull: 'Expand to full width to group by cycle', periodTagged: 'Cycle tag set', periodCleared: 'Cycle tag cleared', periodAutoHint: 'auto-detected', periodEvidence: 'evidence', periodGroupAll: 'Group by cycle', staleBadge: 'Reload', staleHint: 'Server updated; this page still runs the old module. Refresh or restart DSH.', ctxLabel: 'Context used', actThinking: 'Thinking', actActive: 'In progress', jumpNextHint: 'Click to jump to next', legendTitle: 'Running metrics explained', legendClose: 'Got it', legendOpenHint: 'Click for metric explanations', menuMore: 'More…', menuLess: 'Show less', runPagerTip: 'Click to switch the running session shown in the metrics (does not change your current session)', runSparkTip: 'Recent speed', runSparkPeak: 'Peak', runSparkAvg: 'Avg', legendFirstLabel: 'Avg first token', legendSubDesc: 'Subagents of the running session; parentheses = how many are running', legendSpeedDesc: 'Decode speed = output tokens / decode time (cumulative sessionStats mean; excludes first-token wait and cache reads)', legendFirstAvgDesc: 'When the current step has no first-token time, shows the session average over completed steps (marked ~)', legendFirstDesc: 'Time from request to first token for the current step', legendTotalDesc: 'Cumulative tokens of this session (includes cache reads)', actStreaming: 'Writing', actStalled: 'Stalled', actSlow: 'No response', actTools: 'Tools', vErrored: 'Tool errors', vAborted: 'Aborted', vInterrupted: 'Interrupted', srFailed: ' failed', loading: 'loading', bootLoading: 'Connecting to session data', fail: 'Failed', filterAll: 'All', railFilterTip: 'Click the number to switch filter', railExpandTip: 'Click the number to expand', railMoreTip: 'More sessions not drawn — open the panel', railMoreAria: 'more sessions not shown, open the panel', markAll: 'A', markWait: 'W', markRun: 'R', markFail: 'F', filterWait: 'Needs you', filterRun: 'Running', filterFail: 'Failed', filterEmpty: 'Nothing in this filter', searchPlaceholder: 'Title/path · @pin pinned · @done done', searchEmpty: 'No match — try another word?', clearSearch: 'Clear search', clearFilter: 'Show all', showMore: 'Show', showLess: 'Less', allShown: 'All shown · less', resizeLabel: 'Resize panel width', resizeTip: 'Drag left/right to resize (double-click to reset width)', widthAuto: 'Width reset to auto', widthNow: 'Width', scrollHint: 'Scroll the list to see everything', hresizeLabel: 'Resize panel height', hresizeTip: 'Drag up/down to resize height (double-click to reset height)', heightAuto: 'Height reset to auto', heightNow: 'Height', hitCwd: 'dir', hitBranch: 'branch', hitId: 'ID', keyHelpTitle: 'Shortcuts', filterGroup: 'Session filters', scopeGroup: 'Scope', titleShort: 'Board', keyHelp: 'Toggle this list', keySearch: 'Focus search', keyCollapse: 'Collapse / close', keyMove: 'Move in list', keyPage: 'Page up / down', keyOpen: 'Open selected session', keyMenu: 'More actions', keyReset: 'Reset panel position', keyHeadMenu: 'Export / position / look all live here', toTopTip: 'Scroll back to top', planTag: 'Plan', todosTag: 'Todo', compactQuiet: 'No running or pending conversations', readingSyncing: 'Syncing reading status…', standbyLabel: 'Idle', standbyAria: 'Session board standby · No running or pending conversations, click to expand', menuCornerPos: 'Position', menuCornerTl: 'Top left', menuCornerTr: 'Top right', menuCornerBl: 'Bottom left', menuCornerBr: 'Bottom right', compactRecent: 'Last hour'}, }
+    const DICT = { zh: {title: '会话看板', empty: '这里还很安静 —— 开个新会话，它就会出现在这儿', scopeWorkspace: '本工作区', scopeAll: '全部', scopeWorkspaceTip: '只看当前会话所在目录的会话（点开别区的会话会跟着换）', scopeAllTip: '所有工作区的会话都显示（默认）', collapse: '收起', refresh: '刷新', csvScopeView: '当前视图', csvScopeAll: '全部', csvScopeWeek: '本周完成', csvScopeMonth: '本月完成', csvStateWait: '待处理', csvStateFail: '失败', csvStateRun: '在跑', csvStateDone: '已完成', csvStateIdle: '空闲', refreshing: '正在刷新…', refreshed: '已更新', refreshFailed: '刷新没成功', expand: '展开', drag: '拖动', running: '在跑', waiting: '待处理', approval: '待批准', approvalPlan: '待批准计划', allowOnce: '允许一次', allowOnceHint: '允许一次 —— 这次工具调用放行，会话继续跑', rejectOnceHint: '拒绝 —— 这次工具调用失败，会话继续（不会中止整轮）', stopTurn: '停止这一轮', stopTurnHint: '停止 —— 只中止这一轮，队列还在；停止不可撤销，只能重新发一句', stopConfirm: '再点一次停止（不可撤销）', stopping: '停止中…', rejectOnce: '拒绝', answerFailed: '没答上，去会话里处理', stopFailed: '停止没送达', stopTimeout: '已送达，但没停下来', question: '待回答', interaction: '待处理', confirm: '待确认', choice: '待选择', done: '已达成', idle: '空闲', todayDone: '今日完成', jumpCurrent: '定位当前', atGroupTip: '你现在滚动到的分组', undoHide: '已隐藏', undoPin: '已置顶', undoPinFull: '已置顶（满 8 条，最早一条已取消）', undoAction: '撤销', undoTip: '回到操作之前（4 秒内有效）', jumpCurrentTip: '滚到当前会话那一行并高亮一下', jumpMissing: '当前会话不在当前筛选里，先切回「全部」再找', todayDoneTip: '只看今天完成的（再点一次回到全部）', weekDone: '本周完成', weekDoneTip: '只看本周一以来完成的（再点一次回到全部）', filterWeek: '本周完成', monthDone: '本月完成', monthDoneTip: '只看本月完成的（再点一次回到全部）', filterMonth: '本月完成', periodTip: '切换统计周期：今日 → 本周 → 本月', filterToday: '今日完成', now: '刚刚', timeTip: '最后更新', minutes: ' 分钟前', hours: ' 小时前', days: ' 天前', newSession: '新会话', init: '会话资源未就绪', tokens: 'tok', speedApprox: '约', speedUnit: 'tok/s', speedTip: '吞吐', speedLevel: '档位', subShort: '子', speedShort: '速度', firstShort: '首字', totalShort: '总', currentRun: '当前在跑', runMetricsAria: '当前在跑会话指标', runSubsOnlyAria: '该会话自身未在跑，子会话在跑', subagentTip: '子智能体', firstTokenTip: '首字耗时', firstTokenAvgTip: '平均首字（历史步骤均值）', totalTokensTip: '总 token', noFirstToken: '尚未首字', runWaiting: '等待首字…', hint: '可拖动 · / 搜索 · Esc 收起 · 右键表头：导出 / 换肤 · 右键会话行：周期标签', previewTitle: '要你管的', previewRunning: '在跑', previewDone: '已达成', previewEmpty: '暂时没有要你管的', previewMore: '还有', previewNeedHidden: '个要你管的没列出', more: '另有', cannotSwitch: '该会话不可切换', menuLeft: '贴左', menuRight: '贴右', menuDockToggle: '一键换边', menuDockToLeft: '挪到左边', menuDockToRight: '挪到右边', menuCenter: '垂直居中', menuReset: '复位位置', menuDensity: '紧凑密度', menuSkin: '主题皮肤', menuIconStyle: '图标风格', iconEnamel: '鎏金珐琅', iconGlass: '琉璃', iconClay: '果冻软胶', iconNeon: '霓虹灯管', iconHalo: '月晕细线', menuLabel: '操作菜单', skinNone: '原版', skinDeepseek: '深海', skinBiotech: '薄荷', skinJade: '深绿', skinCyber: '赛博', skinSafety: '安全', skinPatina: '铜绿', skinNight: '夜巡', skinIndigo: '靛蓝', menuFx: '动效', fxFull: '完整', fxLite: '轻量', fxOff: '关闭', fxSlowHint: '这台机器偏慢，可在右键菜单把动效切「轻量」', menuWidthFull: '宽版（344）', menuWidthCompact: '窄版', menuDemoWait: '演示等我态', menuDemoDone: '演示达成特效', menuDemoFail: '演示失败态', menuOpen: '打开会话', menuRename: '重命名这条', renameFailed: '改名没成功', renameUnsupported: '这个环境不支持改名', menuCopyTitle: '复制标题', menuCopyPath: '复制目录路径', menuCopyId: '复制会话 ID', menuCopyDetail: '复制完整信息（token/模型/计划）', menuCopyEvents: '复制最近事件', menuHide: '隐藏这条', menuHideOthers: '隐藏其它', menuArchive: '归档这条', menuUnarchive: '取消归档', archiveN: '已归档', archiveRestore: '取消归档', archiveRestored: '已取消归档', archiveRestoreHint: '点开已归档清单，逐条或全部取消归档（文件一直都在，没删过）', archivePanelTitle: '已归档会话', archiveLoading: '正在读取归档清单…', archiveEmpty: '没有读到归档清单，稍后再点一次', archiveRestoreAll: '全部取消归档', archiveBusy: '这个会话还在跑，先把它的活停下来再归档', archiveFailed: '归档没成功', archiveUnavailable: '这个宿主不支持归档', menuTrash: '移入回收站', menuTrashConfirm: '再点一次移入回收站', trashN: '回收站', trashRestore: '全部还原', trashRestoreOne: '还原', trashRestoreHint: '点开回收站清单，逐条或全部还原（文件一直在，没删过）', trashPanelTitle: '回收站', trashRestoreAllConfirm: '再点一次全部还原', trashRestored: '已还原', trashed: '已移入回收站', trashFailed: '移入回收站没成功', trashRestoreFailed: '还原没成功', trashBusy: '这条会话正在跑（或就是当前会话），先停下再移入回收站', trashUnverified: '无法确认这条会话是否在跑（缺少投影），先刷新再试', menuExportCsv: '导出当前视图', menuExportAll: '导出全部（不受筛选）', menuExportWeek: '导出本周完成', menuExportMonth: '导出本月完成', csvState: '状态', csvTitle: '标题', csvWait: '等了', csvTokens: 'token', csvCwd: '目录', csvId: '会话ID', csvDone: '已导出', csvCopied: '宿主禁止下载，CSV 已复制到剪贴板', menuGroupCopy: '复制', menuGroupManage: '管理', menuGroupDanger: '危险操作', menuGroupArchive: '归档 / 清理', menuHideOthersConfirm: '再点一次确认隐藏', copiedOk: '已复制', copyFailed: '复制失败（剪贴板被挡）', hiddenN: '已隐藏', hiddenRestore: '恢复', hiddenRestoreHint: '把右键藏起来的会话都放回来', hiddenRestored: '已全部恢复', otherScope: '其他工作区', offline: '连不上宿主', offlineHint: '轮询连续失败，显示的可能不是最新数据；宿主恢复后会自动接上', otherScopeHint: '当前只看本工作区；点一下看全部', demoTag: '演示', srWaiting: '个会话待处理', srDone: '个已完成', groupWait: '要你管', groupFail: '失败了', groupRun: '正在跑', groupDone: '✦ 已达成', remindDone: '新达成', remindWait: '待处理', remindFail: '失败', remindBadgeDone: '新', remindBadgeNeed: '!', ackAllDone: '一键已完成', ackAllDoneTip: '把整个已达成组标为已读并清空（不动其他组）', ackAllDoneAria: '一键已完成：清空整个已达成组', undoAck: '已清空已达成', groupPinned: '★ 置顶', groupPinnedFold: '收起置顶', groupPinnedUnfold: '展开置顶', menuPin: '置顶这条', menuUnpin: '取消置顶', menuMarkUnread: '标为未读（稍后再看）', menuMarkRead: '标为已读', groupIdle: '更早', groupPeriodic: '周期任务', groupPeriodicFold: '收起周期任务', groupPeriodicUnfold: '展开周期任务', periodDay: '每天', periodWeek: '每周', periodMonth: '每月', periodQuarter: '每季', periodYear: '每年', periodCustom: '自定义', periodNone: '未标注', menuPeriod: '周期标签', menuPeriodClear: '清除周期标签', periodViewOn: '周期优先', periodShort: '周期', periodViewOff: '按状态', periodViewOnHint: '周期任务收进一个可折叠组，置顶组仍然保留', periodViewOffHint: '关闭周期分组，回到按状态分组', periodViewNeedsFull: '展开成全宽后才能按周期分组', periodTagged: '已打周期标签', periodCleared: '已清除周期标签', periodAutoHint: '自动识别', periodEvidence: '依据', periodGroupAll: '按周期分组', staleBadge: '需刷新', staleHint: '服务端已更新，本页还在用旧模块，刷新或重启 DSH 后生效', ctxLabel: '上下文占用', actThinking: '思考中', actActive: '进行中', jumpNextHint: '点击跳到下一条', legendTitle: '在跑指标说明', legendClose: '知道了', legendOpenHint: '点击查看指标说明', menuMore: '更多…', menuLess: '收起更多', runPagerTip: '点击切换在跑会话的指标（不切走当前会话）', runSparkTip: '最近速度', runSparkPeak: '峰值', runSparkAvg: '均值', legendFirstLabel: '平均首字', legendSubDesc: '当前在跑会话的子智能体数，括号内是在跑数', legendSpeedDesc: '解码速度 = 输出 token ÷ 解码耗时（sessionStats 累计均值，不含首字等待与缓存读）', legendFirstAvgDesc: '当前步没有首字时间时，显示本会话历史已完成步骤的平均值（带 ≈）', legendFirstDesc: '当前步从发出请求到第一个 token 的耗时', legendTotalDesc: '本会话累计 token（含缓存读）', aggSpeedLabel: '总速度', runAggregateAria: '在跑指标汇总', runAggPagerTip: '汇总所有显示行 · 点击查看单条在跑会话指标（不切走当前会话）', legendAggSubDesc: '所有显示行里正在跑的子智能体总数', legendAggSpeedDesc: '所有自身在跑会话的解码速度之和（sessionStats 累计均值；只有子会话在跑的行记 0，不含首字等待与缓存读）', legendAggFirstDesc: '自身在跑且有首字数据会话的平均值；当前步优先，缺失时用历史均值（带 ≈）', legendAggTotalDesc: '所有显示会话的累计 token 之和（含缓存读）', actStreaming: '输出中', actStalled: '卡住了', actSlow: '久无响应', actTools: '跑工具', vErrored: '有工具报错', vAborted: '被中止', vInterrupted: '被打断', srFailed: '个失败', loading: '加载中', bootLoading: '正在连接会话语料', fail: '失败', filterAll: '全部', railFilterTip: '点数字切筛选', railExpandTip: '点数字展开面板', railMoreTip: '还有几条没画出来，点开看全部', railMoreAria: '还有几条没显示，点开看全部', markAll: '全', markWait: '管', markRun: '跑', markFail: '败', filterWait: '等我', filterRun: '在跑', filterFail: '失败', filterEmpty: '这个筛选下空空的', searchPlaceholder: '搜标题/目录 · @pin 置顶 · @done 完成', searchEmpty: '没找到，换个词试试？', clearSearch: '清空搜索', clearFilter: '看全部', showMore: '展开', showLess: '收起', allShown: '已全部展开 · 收起', resizeLabel: '调整面板宽度', resizeTip: '左右拖动调宽（双击恢复自动宽度）', widthAuto: '宽度已恢复自动', widthNow: '宽度', scrollHint: '列表可滚动，上下滚轮看全部', hresizeLabel: '调整面板高度', hresizeTip: '上下拖动调高（双击恢复自动高度）', heightAuto: '高度已恢复自动', heightNow: '高度', hitCwd: '目录', hitBranch: '分支', hitId: 'ID', keyHelpTitle: '快捷键', filterGroup: '会话筛选', scopeGroup: '显示范围', titleShort: '看板', keyHelp: '打开/关闭本表', keySearch: '聚焦搜索框', keyCollapse: '收起 / 关浮层', keyMove: '在列表里移动', keyPage: '整屏翻页（PageUp / PageDown）', keyOpen: '打开选中会话', keyMenu: '更多操作（复制 / 置顶 / 隐藏）', keyReset: '把面板位置复位', keyHeadMenu: '导出 / 位置 / 外观都在这里', toTopTip: '回到列表顶部', planTag: '计划', todosTag: '待办', compactQuiet: '当前没有进行中或待处理的对话', readingSyncing: '正在同步阅读状态…', standbyLabel: '空闲', standbyAria: '会话看板待机态 · 当前没有进行中或待处理的对话，点击展开完整看板', menuCornerPos: '停靠位置', menuCornerTl: '左上', menuCornerTr: '右上', menuCornerBl: '左下', menuCornerBr: '右下', compactRecent: '最近 1 小时'}, en: {title: 'Session board', empty: 'Quiet in here — start a session and it will show up', scopeWorkspace: 'This workspace', scopeAll: 'All', scopeWorkspaceTip: 'Only sessions in the current session’s directory (follows the session you open)', scopeAllTip: 'Sessions from every workspace (default)', collapse: 'Collapse', refresh: 'Refresh', csvScopeView: 'view', csvScopeAll: 'all', csvScopeWeek: 'week-done', csvScopeMonth: 'month-done', csvStateWait: 'Waiting', csvStateFail: 'Failed', csvStateRun: 'Running', csvStateDone: 'Done', csvStateIdle: 'Idle', refreshing: 'Refreshing…', refreshed: 'Updated', refreshFailed: 'Refresh failed', expand: 'Expand', drag: 'Drag', running: 'Running', waiting: 'Needs you', approval: 'Approval', approvalPlan: 'Plan review', allowOnce: 'Allow once', allowOnceHint: 'Allow once — this tool call runs, the turn continues', rejectOnceHint: 'Reject — this tool call fails, the turn continues (not aborted)', stopTurn: 'Stop this turn', stopTurnHint: 'Stop — aborts this turn only, the queue stays; cannot be undone', stopConfirm: 'Click again to stop (cannot be undone)', stopping: 'Stopping…', rejectOnce: 'Reject', answerFailed: 'Could not answer', stopFailed: 'Stop did not reach the host', stopTimeout: 'Delivered, but did not stop', question: 'Question', interaction: 'Needs you', confirm: 'Confirm', choice: 'Choose', done: 'Achieved', idle: 'Idle', todayDone: 'Done today', jumpCurrent: 'Find current', atGroupTip: 'Group you are currently scrolled to', undoHide: 'Hidden', undoPin: 'Pinned', undoPinFull: 'Pinned (max 8 — oldest unpinned)', undoAction: 'Undo', undoTip: 'Restore to before the action (4s)', jumpCurrentTip: 'Scroll to the current session and flash it', jumpMissing: 'Current session is filtered out; switch back to All first', todayDoneTip: 'Show only what was finished today (click again for all)', weekDone: 'Done this week', weekDoneTip: 'Show only what was finished since Monday (click again for all)', filterWeek: 'Done this week', monthDone: 'Done this month', monthDoneTip: 'Show only what was finished this month (click again for all)', filterMonth: 'Done this month', periodTip: 'Switch period: today → week → month', filterToday: 'Done today', now: 'just now', timeTip: 'Last updated', minutes: 'm ago', hours: 'h ago', days: 'd ago', newSession: 'New session', init: 'Session services unavailable', tokens: 'tok', speedApprox: '~', speedUnit: 'tok/s', speedTip: 'Throughput', speedLevel: 'level', subShort: 'sub', speedShort: 'speed', firstShort: 'first', totalShort: 'total', currentRun: 'Running now', runMetricsAria: 'Running session metrics', runSubsOnlyAria: 'This session is not running itself; subagents running', subagentTip: 'Subagents', firstTokenTip: 'Time to first token', firstTokenAvgTip: 'Average first-token time (history mean)', totalTokensTip: 'Total tokens', noFirstToken: 'No first token yet', runWaiting: 'Waiting for first token…', hint: 'Drag · / search · Esc collapse · right-click header: export / theme · right-click a row: period tag', previewTitle: 'Needs you', previewRunning: 'Running', previewDone: 'Done', previewEmpty: 'Nothing needs you right now', previewMore: 'more', previewNeedHidden: 'need you, not listed', more: 'more', cannotSwitch: 'This session cannot be opened', menuLeft: 'Dock left', menuRight: 'Dock right', menuDockToggle: 'Switch side', menuDockToLeft: 'Move to left', menuDockToRight: 'Move to right', menuCenter: 'Center vertically', menuReset: 'Reset position', menuDensity: 'Compact density', menuSkin: 'Theme', menuIconStyle: 'Icon style', iconEnamel: 'Enamel', iconGlass: 'Glass', iconClay: 'Jelly', iconNeon: 'Neon', iconHalo: 'Halo', menuLabel: 'Actions', skinNone: 'Original', skinDeepseek: 'Deep sea', skinBiotech: 'Mint', skinJade: 'Deep green', skinCyber: 'Cyber', skinSafety: 'Safety', skinPatina: 'Patina', skinNight: 'Night', skinIndigo: 'Indigo', menuFx: 'Effects', fxFull: 'full', fxLite: 'lite', fxOff: 'off', fxSlowHint: 'This machine is slow — switch Effects to lite in the right-click menu', menuWidthFull: 'Wide (344)', menuWidthCompact: 'Narrow', menuDemoWait: 'Demo waiting state', menuDemoDone: 'Demo achieve effect', menuDemoFail: 'Demo failure state', menuOpen: 'Open session', menuRename: 'Rename', renameFailed: 'Rename failed', renameUnsupported: 'Rename is not available here', menuCopyTitle: 'Copy title', menuCopyPath: 'Copy folder path', menuCopyId: 'Copy session ID', menuCopyDetail: 'Copy full details (tokens/model/plan)', menuCopyEvents: 'Copy recent events', menuHide: 'Hide this one', menuHideOthers: 'Hide others', menuArchive: 'Archive this one', menuUnarchive: 'Unarchive', archiveN: 'Archived', archiveRestore: 'Unarchive', archiveRestored: 'Unarchived', archiveRestoreHint: 'Open the archived list and unarchive one by one or all (files were never deleted)', archivePanelTitle: 'Archived sessions', archiveLoading: 'Loading archived sessions…', archiveEmpty: 'Could not load the archived list; try again', archiveRestoreAll: 'Unarchive all', archiveBusy: 'This session is still running; stop it before archiving', archiveFailed: 'Archive failed', archiveUnavailable: 'This host does not support archiving', menuTrash: 'Move to trash', menuTrashConfirm: 'Click again to move to trash', trashN: 'Trash', trashRestore: 'Restore all', trashRestoreOne: 'Restore', trashRestoreHint: 'Open the trash list to restore one or all (files were never deleted)', trashPanelTitle: 'Trash', trashRestoreAllConfirm: 'Click again to restore all', trashRestored: 'Restored', trashed: 'Moved to trash', trashFailed: 'Move to trash failed', trashRestoreFailed: 'Restore failed', trashBusy: 'This session is running (or is the current one); stop it before moving to trash', trashUnverified: 'Cannot verify whether this session is running (projection missing); refresh and retry', menuExportCsv: 'Export current view', menuExportAll: 'Export all (ignore filter)', menuExportWeek: 'Export this week', menuExportMonth: 'Export this month', csvState: 'State', csvTitle: 'Title', csvWait: 'Waiting', csvTokens: 'Tokens', csvCwd: 'Directory', csvId: 'Session ID', csvDone: 'Exported', csvCopied: 'Download blocked, CSV copied to clipboard', menuGroupCopy: 'Copy', menuGroupManage: 'Manage', menuGroupDanger: 'Dangerous', menuGroupArchive: 'Archive / cleanup', menuHideOthersConfirm: 'Click again to confirm', copiedOk: 'Copied', copyFailed: 'Copy failed (clipboard blocked)', hiddenN: 'Hidden', hiddenRestore: 'Restore', hiddenRestoreHint: 'Bring back every session you hid', hiddenRestored: 'All restored', otherScope: 'other workspace', offline: 'Host unreachable', offlineHint: 'Polling keeps failing; what you see may be stale. It reconnects automatically.', otherScopeHint: 'Showing this workspace only; click to see all', demoTag: 'DEMO', srWaiting: ' sessions waiting', srDone: ' done', groupWait: 'Needs you', groupFail: 'Failed', groupRun: 'Running', groupDone: '✦ Achieved', remindDone: 'Newly done', remindWait: 'Needs you', remindFail: 'Failed', remindBadgeDone: 'New', remindBadgeNeed: '!', ackAllDone: 'Clear achieved', ackAllDoneTip: 'Mark the whole Achieved group as read and clear it', ackAllDoneAria: 'Clear the whole Achieved group', undoAck: 'Cleared achieved', groupPinned: '★ Pinned', groupPinnedFold: 'Collapse pinned', groupPinnedUnfold: 'Expand pinned', menuPin: 'Pin this session', menuUnpin: 'Unpin', menuMarkUnread: 'Mark unread (review later)', menuMarkRead: 'Mark read', groupIdle: 'Earlier', groupPeriodic: 'Cycle tasks', groupPeriodicFold: 'Collapse cycle tasks', groupPeriodicUnfold: 'Expand cycle tasks', periodDay: 'Daily', periodWeek: 'Weekly', periodMonth: 'Monthly', periodQuarter: 'Quarterly', periodYear: 'Yearly', periodCustom: 'Custom', periodNone: 'No cycle', menuPeriod: 'Cycle tag', menuPeriodClear: 'Clear cycle tag', periodViewOn: 'Cycles first', periodShort: 'Cycle', periodViewOff: 'By state', periodViewOnHint: 'Keep cycles in one collapsible group; pinned stays on top', periodViewOffHint: 'Back to grouping by state', periodViewNeedsFull: 'Expand to full width to group by cycle', periodTagged: 'Cycle tag set', periodCleared: 'Cycle tag cleared', periodAutoHint: 'auto-detected', periodEvidence: 'evidence', periodGroupAll: 'Group by cycle', staleBadge: 'Reload', staleHint: 'Server updated; this page still runs the old module. Refresh or restart DSH.', ctxLabel: 'Context used', actThinking: 'Thinking', actActive: 'In progress', jumpNextHint: 'Click to jump to next', legendTitle: 'Running metrics explained', legendClose: 'Got it', legendOpenHint: 'Click for metric explanations', menuMore: 'More…', menuLess: 'Show less', runPagerTip: 'Click to switch the running session shown in the metrics (does not change your current session)', runSparkTip: 'Recent speed', runSparkPeak: 'Peak', runSparkAvg: 'Avg', legendFirstLabel: 'Avg first token', legendSubDesc: 'Subagents of the running session; parentheses = how many are running', legendSpeedDesc: 'Decode speed = output tokens / decode time (cumulative sessionStats mean; excludes first-token wait and cache reads)', legendFirstAvgDesc: 'When the current step has no first-token time, shows the session average over completed steps (marked ~)', legendFirstDesc: 'Time from request to first token for the current step', legendTotalDesc: 'Cumulative tokens of this session (includes cache reads)', aggSpeedLabel: 'Total speed', runAggregateAria: 'Running metrics aggregate', runAggPagerTip: 'Totals for visible rows · click for one running session (does not change your current session)', legendAggSubDesc: 'Running subagents summed across all visible rows', legendAggSpeedDesc: 'Decode speed summed across sessions running on their own (sessionStats cumulative mean; rows with only subagents running count 0; excludes first-token wait and cache reads)', legendAggFirstDesc: 'Average over sessions running on their own with first-token data; current step first, else session history (marked ~)', legendAggTotalDesc: 'Cumulative tokens summed across all visible sessions (includes cache reads)', actStreaming: 'Writing', actStalled: 'Stalled', actSlow: 'No response', actTools: 'Tools', vErrored: 'Tool errors', vAborted: 'Aborted', vInterrupted: 'Interrupted', srFailed: ' failed', loading: 'loading', bootLoading: 'Connecting to session data', fail: 'Failed', filterAll: 'All', railFilterTip: 'Click the number to switch filter', railExpandTip: 'Click the number to expand', railMoreTip: 'More sessions not drawn — open the panel', railMoreAria: 'more sessions not shown, open the panel', markAll: 'A', markWait: 'W', markRun: 'R', markFail: 'F', filterWait: 'Needs you', filterRun: 'Running', filterFail: 'Failed', filterEmpty: 'Nothing in this filter', searchPlaceholder: 'Title/path · @pin pinned · @done done', searchEmpty: 'No match — try another word?', clearSearch: 'Clear search', clearFilter: 'Show all', showMore: 'Show', showLess: 'Less', allShown: 'All shown · less', resizeLabel: 'Resize panel width', resizeTip: 'Drag left/right to resize (double-click to reset width)', widthAuto: 'Width reset to auto', widthNow: 'Width', scrollHint: 'Scroll the list to see everything', hresizeLabel: 'Resize panel height', hresizeTip: 'Drag up/down to resize height (double-click to reset height)', heightAuto: 'Height reset to auto', heightNow: 'Height', hitCwd: 'dir', hitBranch: 'branch', hitId: 'ID', keyHelpTitle: 'Shortcuts', filterGroup: 'Session filters', scopeGroup: 'Scope', titleShort: 'Board', keyHelp: 'Toggle this list', keySearch: 'Focus search', keyCollapse: 'Collapse / close', keyMove: 'Move in list', keyPage: 'Page up / down', keyOpen: 'Open selected session', keyMenu: 'More actions', keyReset: 'Reset panel position', keyHeadMenu: 'Export / position / look all live here', toTopTip: 'Scroll back to top', planTag: 'Plan', todosTag: 'Todo', compactQuiet: 'No running or pending conversations', readingSyncing: 'Syncing reading status…', standbyLabel: 'Idle', standbyAria: 'Session board standby · No running or pending conversations, click to expand', menuCornerPos: 'Position', menuCornerTl: 'Top left', menuCornerTr: 'Top right', menuCornerBl: 'Bottom left', menuCornerBr: 'Bottom right', compactRecent: 'Last hour'}, }
     const CSS = `.${PREFIX}-node{--pw-tint:rgba(20,118,255,.14); --pw-tint-soft:rgba(20,118,255,.07); --pw-tint-line:rgba(20,118,255,.28); --pw-tint:color-mix(in srgb,var(--dsw-alias-brand-primary,#1476ff) 14%,transparent); --pw-tint-soft:color-mix(in srgb,var(--dsw-alias-brand-primary,#1476ff) 7%,transparent); --pw-tint-line:color-mix(in srgb,var(--dsw-alias-brand-primary,#1476ff) 28%,transparent); --pw-scroll-thumb:rgba(138,143,152,.42); --pw-scroll-thumb-hover:rgba(138,143,152,.68); --pw-scroll-thumb:color-mix(in srgb,var(--dsw-alias-label-secondary,#8a8f98) 42%,transparent); --pw-scroll-thumb-hover:color-mix(in srgb,var(--dsw-alias-label-secondary,#8a8f98) 68%,transparent); --bio-celebrate:255,211,122; --bio-amber:#C9A87C; --bio-rose:#C98A8F; --bio-cyan:#8FB9C9; --bio-mint:#7FD9B4; --bio-ink-2:#9AA9A4; --bio-ink-3:#87948D;}
 @supports not (color: color-mix(in srgb, red, blue)) {.${PREFIX}-node{--pw-tint:rgba(20,118,255,.14); --pw-tint-soft:rgba(20,118,255,.07); --pw-tint-line:rgba(20,118,255,.28); --pw-scroll-thumb:rgba(138,143,152,.42); --pw-scroll-thumb-hover:rgba(138,143,152,.68);}}
 .${PREFIX}-node{--pw-dur-1:120ms;--pw-dur-enter:230ms;--pw-dur-leave:130ms;--pw-dur-2:180ms;--pw-dur-3:260ms;--pw-dur-4:320ms; --pw-ease-std:cubic-bezier(.2,0,0,1); --pw-ease-out:cubic-bezier(.2,.8,.2,1); --pw-ease-settle:cubic-bezier(.18,.86,.26,1); --pw-ease-press:cubic-bezier(.2,.8,.2,1); --pw-ease-return:cubic-bezier(.2,.9,.34,1.16); --pw-dur-press:45ms; --pw-focus-offset:3px; --pw-focus-offset-tight:2px; --pw-caret-box:13px; position:fixed;left:0;top:0;z-index:40;box-sizing:border-box;font:inherit; will-change:transform;transition:transform var(--pw-dur-4) var(--pw-ease-settle);}
@@ -4263,6 +4302,7 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
       // R259：底栏指标字号自适应（10/8 好读；放不下时退回 9/7）——记上一次量过的内容签名，内容没变不重复量
       const footFitRef = React.useRef('')
       const dataBaseRef = React.useRef('')
+      const barFitBaseRef = React.useRef('')
       // R260（P1-5）：在跑指标「图例」浮层——点 runbar（或聚焦后 Enter/Space）展开；Esc / 点外面 / 再点一次收起
       const [legendOpen, setLegendOpen] = React.useState(false)
       const runBarRef = React.useRef(null)
@@ -4270,6 +4310,9 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
       // R263（P0-3 / P1-4）：多枚在跑会话时可以切换指标主体（1/N 微标，不切走当前会话）；速度趋势小火花（内存采样，0 新请求）
       const [runPick, setRunPick] = React.useState(0)
       const [sparkState, setSparkState] = React.useState({ id: '', pts: [] })
+      // 底栏在跑指标：默认汇总（Σ）；点切换钮进单条 1/N，末页后再点回汇总。barDegrade：0 全显示 / 1 藏平均首字 / 2 再藏总 token。
+      const [runSingle, setRunSingle] = React.useState(false)
+      const [barDegrade, setBarDegrade] = React.useState(0)
       // 宽度不够时先退回 9/7 字号；仍不够再把「小火花 + 1/N 微标」这类附加物藏掉（一个指标都不隐藏）
       const [barExtraHidden, setBarExtraHidden] = React.useState(false)
       const toggleKids = (rid) => { setOpenKids((old) => { const next = Object.assign({}, old)
@@ -5268,12 +5311,41 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
         return h('span', { 'data-r241-status': '1', role: 'group', 'aria-label': aria.join(' '), style: { display: 'inline-flex', alignItems: 'center', gap: '2px', flex: 'none', flexWrap: 'nowrap', whiteSpace: 'nowrap', lineHeight: '1' } }, parts)
       })()
       // R254：窄版在跑指标并入底栏（不再单独占一行）。只在 compact 且有在跑行时出现。
+      // R230/R233：窄版两层可见集合（A 重点 + B 1 小时内）先算好，底栏汇总与候选都只看这批真实显示的行。
+      // 仅窄版维护「上次 readingReady=true 的可见项」缓存（带原 compactRow 标记，避免重连期间行高/形态闪变）；
+      // 未就绪期间按当前 allRows 过滤掉已删除会话 id，列表不塌成空态；满宽/窄条不读也不污染缓存。
+      let narrowItems = null
+      if (mode === 'compact') { const readyItems = compactTiers.a.map((row) => ({ row, compactRow: false })).concat(compactTiers.b.map((row) => ({ row, compactRow: true })))
+        if (narrowLiveReady) { narrowCacheRef.current = readyItems; narrowItems = readyItems }
+        else if (narrowCacheRef.current !== null) { const alive = new Set(allRows.map((row) => row.id))
+          narrowItems = narrowCacheRef.current.filter((it) => alive.has(it.row.id))
+        } else narrowItems = readyItems
+      }
       // R263（P0-3）：列出所有在跑行（当前在跑排第一），底栏指标可以「1/N」切换主体——只切指标，不切走当前会话。
       // R281：候选与右侧「跑 N」计数同源（有效相位 eff = groupPhase ?? phase），自身在跑优先于只有子会话在跑。
-      const runRows = selectRunBarRows(allRows)
+      // 汇总口径：候选/汇总都只取窄版实际显示的行，不拿 allRows 里没显示的行凑数。
+      const visibleRunRows = mode === 'compact' && narrowItems !== null ? narrowItems.map((it) => it.row) : allRows
+      const runRows = selectRunBarRows(visibleRunRows)
       const runPageCount = runRows.length
       const runPage = runPageCount > 1 ? ((runPick % runPageCount) + runPageCount) % runPageCount : 0
       const runRow = runRows.length > 0 ? runRows[runPage] : null
+      // 汇总签名只用行字段（绝不用每次新建的 allRows 数组身份）；可见行/字段没变时 useMemo 直接复用上次纯算术结果。
+      const runAggSig = (() => { if (mode !== 'compact') return ''
+        const parts = []
+        for (let i = 0; i < visibleRunRows.length; i += 1) { const r = visibleRunRows[i]
+          if (r === null || r === undefined) continue
+          const st = r.state !== undefined && r.state !== null ? r.state : null
+          const sc = r.subCounts !== undefined && r.subCounts !== null ? r.subCounts : null
+          const tt = st !== null && st.ttft !== undefined && st.ttft !== null ? st.ttft : null
+          const step = st !== null && st.step !== undefined && st.step !== null ? st.step : null
+          const eff = r.groupPhase !== undefined && r.groupPhase !== null ? r.groupPhase : r.phase
+          parts.push(r.id + ':' + eff + ':' + r.phase + ':' + (st !== null ? String(st.spdRate) : '') + ':' + (st !== null ? String(st.total) : '') + ':' + (tt !== null ? String(tt.ms) + '/' + String(tt.steps) : '') + ':' + (step !== null ? String(step.startedAt) + '/' + String(step.firstTokenAt) : '') + ':' + (sc !== null ? String(sc.running) : '') + ':' + (sc !== null ? String(sc.total) : ''))
+        }
+        return parts.join('|')
+      })()
+      const runAgg = React.useMemo(() => summarizeRunRows(visibleRunRows), [runAggSig])
+      const runAggregate = runSingle !== true
+      const runAggWaiting = runAggregate && runAgg.ownCount > 0 && runAgg.ownTotalSum === 0 && runAgg.speedSamples === 0 && runAgg.ttftSamples === 0
       // R281：只有自身相位是 run 的行才有自己的速度/首字/累计 token；其余（idle/done + 子会话在跑）走精简形态。
       const runSelf = runRow !== null && runRow !== undefined && runRow.phase === 'run'
       // P1-4：当前主体的速度（与 runbar 同源，取已是解码优先的 spdRate）；用于内存采样画小火花
@@ -5283,15 +5355,18 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
         return rs !== null && typeof rs.spdRate === 'number' && Number.isFinite(rs.spdRate) && rs.spdRate > 0 ? Math.round(rs.spdRate) : null
       })()
       React.useEffect(() => {
-        if (runSpeedNow === null || runRow === null || runRow === undefined) return
+        if (runSingle !== true || runSpeedNow === null || runRow === null || runRow === undefined) return
         setSparkState((old) => {
           const same = old.id === runRow.id
           const pts = same ? old.pts : []
           if (same && pts.length > 0 && pts[pts.length - 1].v === runSpeedNow) return old
           return { id: runRow.id, pts: pts.concat([{ v: runSpeedNow, t: Date.now() }]).slice(-8) }
         })
-      }, [runSpeedNow, runRow !== null && runRow !== undefined ? runRow.id : ''])
+      }, [runSingle, runSpeedNow, runRow !== null && runRow !== undefined ? runRow.id : ''])
       let legendNode = null
+      let runBarFullKey = ''
+      let runBarHasFirst = false
+      let runBarHasTotal = false
       const runBarNode = (() => {
         if (!compactFoot || runRow === null || runRow === undefined) return null
         const selfRun = runSelf
@@ -5320,16 +5395,31 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
         const waiting = selfRun && total === 0 && speed === null && ttft <= 0 && avgTtft <= 0
         const runTitle = runRow.title !== '' ? runRow.title : runRow.id
         const subTip = t('subagentTip') + ' ' + String(subs) + (subRun > 0 ? '（' + String(subRun) + ' ' + t('running') + '）' : '')
+        // 汇总态显示值：与可见数字同源（速度只加自身在跑的行，首字平均任一样本来自历史均值就带 ≈）。
+        const aggSub = runAgg.subRunning
+        const aggSpeed = runAgg.speedSamples > 0 ? Math.round(runAgg.speedSum) : null
+        const aggFirstMs = runAgg.ttftSamples > 0 ? Math.round(runAgg.ttftSumMs / runAgg.ttftSamples) : 0
+        const aggFirstText = runAggWaiting ? t('runWaiting') : (runAgg.ttftSamples > 0 ? (runAgg.ttftFromAvg ? '≈' : '') + firstTokenLabel(aggFirstMs) : '—')
+        const aggSpeedText = aggSpeed !== null ? String(aggSpeed) + ' ' + t('speedUnit') : '—'
+        const aggTotalText = runAgg.totalSum > 0 ? formatTokens(runAgg.totalSum) : '0'
+        const aggSubText = String(aggSub)
+        const aggSubTip = t('subagentTip') + ' ' + String(aggSub) + (runAgg.subTotal > 0 ? '（共 ' + String(runAgg.subTotal) + '）' : '')
+        const aggFirstTip = runAggWaiting ? t('runWaiting') : (runAgg.ttftFromAvg && runAgg.ttftSamples > 0 ? t('firstTokenAvgTip') + ' ' + aggFirstText : t('legendFirstLabel') + ' ' + aggFirstText)
         // R259（P0-2）：子智能体 = 0 时整项不渲染（跟计数不画 0 同一逻辑：0 不占位），aria/title 也一并省掉这一项。
-        const aria = selfRun
-          ? t('runMetricsAria') + ' ' + runTitle
-            + (subs > 0 ? ' · ' + subTip : '')
-            + (waiting ? ' · ' + t('runWaiting')
-              : ' · ' + t('speedShort') + ' ' + speedText
-                + ' · ' + firstTip + ' ' + firstText
-                + ' · ' + t('totalTokensTip') + ' ' + totalText)
-          // R281：自身未在跑、只有子会话在跑——title/aria 明说，不报速度/首字/token。
-          : t('runSubsOnlyAria') + ' ' + String(subRun) + (subs > 0 ? ' · ' + subTip : '')
+        const aria = runAggregate
+          ? t('runAggregateAria') + (aggSub > 0 ? ' · ' + aggSubTip : '')
+            + ' · ' + t('aggSpeedLabel') + ' ' + aggSpeedText
+            + ' · ' + t('legendFirstLabel') + ' ' + aggFirstText
+            + ' · ' + t('totalTokensTip') + ' ' + aggTotalText
+          : (selfRun
+            ? t('runMetricsAria') + ' ' + runTitle
+              + (subs > 0 ? ' · ' + subTip : '')
+              + (waiting ? ' · ' + t('runWaiting')
+                : ' · ' + t('speedShort') + ' ' + speedText
+                  + ' · ' + firstTip + ' ' + firstText
+                  + ' · ' + t('totalTokensTip') + ' ' + totalText)
+            // R281：自身未在跑、只有子会话在跑——title/aria 明说，不报速度/首字/token。
+            : t('runSubsOnlyAria') + ' ' + String(subRun) + (subs > 0 ? ' · ' + subTip : ''))
         const firstTitle = ttftFromAvg ? t('firstTokenAvgTip') + ' ' + firstTokenLabel(avgTtft) : t('firstTokenTip') + ' ' + firstText
         // R255：可见层用「8px 图标 + 数值（速度带 tok/s 单位）」替代「子/速度/首字/总」四个文字标签；
         // 图标语义：users=子智能体、bolt=解码速度、timer=首字耗时、stack=累计 token；全称仍由 title 与 aria-label 给出。
@@ -5338,9 +5428,9 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
           h('span', { 'aria-hidden': 'true', style: { display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flex: 'none', color: 'var(--dsw-alias-label-secondary,#8a8f98)', opacity: .82 } }, icon),
           h('b', { style: { fontSize: '10px', fontWeight: 600, lineHeight: '1', color: 'var(--dsw-alias-label-primary,#222)', fontVariantNumeric: 'tabular-nums', letterSpacing: '-.02em' } }, value),
           unit !== '' ? h('em', { style: { fontSize: '8px', fontStyle: 'normal', lineHeight: '1', color: 'var(--dsw-alias-label-secondary,#8a8f98)', opacity: .85, letterSpacing: '-.01em' } }, unit) : null)
-        // P1-4：速度趋势小火花——只用内存里最近 8 次采样（0 新请求）；挤的时候（barExtraHidden）不画。
+        // P1-4：速度趋势小火花——只用内存里最近 8 次采样（0 新请求）；挤的时候（barExtraHidden）不画；汇总态不画。
         const spark = (() => {
-          if (!selfRun || barExtraHidden || sparkState.id !== runRow.id || sparkState.pts.length < 2) return null
+          if (runAggregate || !selfRun || barExtraHidden || sparkState.id !== runRow.id || sparkState.pts.length < 2) return null
           const pts = sparkState.pts.slice(-8)
           const vals = pts.map((p) => p.v)
           const min = Math.min.apply(null, vals)
@@ -5355,7 +5445,7 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
           return { poly, tip }
         })()
         // R260（P1-5）：图例浮层——四枚小图标不再靠猜：点一下给全称 + 当前值 + 口径说明。
-        // 内容与可见项一致（子=0 不列）；不常驻、不占位，打开时才建这个节点。
+        // 汇总态固定四行汇总口径（value 与可见数字同源）；单条态内容不变（子=0 不列）。
         if (legendOpen) {
           const row = (key, icon, label, value, desc) => h('div', { key: key, 'data-legend-k': key, style: { display: 'flex', alignItems: 'flex-start', gap: '6px', padding: '3px 0' } },
             h('span', { 'aria-hidden': 'true', style: { flex: 'none', marginTop: '2px', display: 'inline-flex', color: 'var(--dsw-alias-label-secondary,#8a8f98)' } }, icon),
@@ -5373,16 +5463,50 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
             h('div', { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '2px' } },
               h('span', { style: { fontSize: '10px', fontWeight: 700 } }, t('legendTitle')),
               h('button', { type: 'button', onClick: closeLegend, style: { margin: '0', padding: '2px 6px', border: '0', background: 'transparent', font: 'inherit', fontSize: '10px', lineHeight: '1', color: 'var(--dsw-alias-label-secondary,#8a8f98)', cursor: 'pointer' } }, t('legendClose'))),
-            subs > 0 ? row('sub', IconUsers(), t('subagentTip'), String(subs) + (subRun > 0 ? '（' + String(subRun) + ' ' + t('running') + '）' : ''), t('legendSubDesc')) : null,
-            // R281：只有子会话在跑的行，图例只列子会话这一项，不列速度/首字/总 token。
-            selfRun ? row('speed', IconBolt(), t('speedShort'), speedText, t('legendSpeedDesc')) : null,
-            selfRun ? row('first', IconTimer(), ttftFromAvg ? t('legendFirstLabel') : t('firstTokenTip'), firstText, ttftFromAvg ? t('legendFirstAvgDesc') : t('legendFirstDesc')) : null,
-            selfRun ? row('total', IconStack(), t('totalTokensTip'), totalText, t('legendTotalDesc')) : null)
+            runAggregate
+              ? [row('sub', IconUsers(), t('subagentTip'), aggSubText, t('legendAggSubDesc')),
+                row('speed', IconBolt(), t('aggSpeedLabel'), aggSpeedText, t('legendAggSpeedDesc')),
+                row('first', IconTimer(), t('legendFirstLabel'), aggFirstText, t('legendAggFirstDesc')),
+                row('total', IconStack(), t('totalTokensTip'), aggTotalText, t('legendAggTotalDesc'))]
+              : [subs > 0 ? row('sub', IconUsers(), t('subagentTip'), String(subs) + (subRun > 0 ? '（' + String(subRun) + ' ' + t('running') + '）' : ''), t('legendSubDesc')) : null,
+                // R281：只有子会话在跑的行，图例只列子会话这一项，不列速度/首字/总 token。
+                selfRun ? row('speed', IconBolt(), t('speedShort'), speedText, t('legendSpeedDesc')) : null,
+                selfRun ? row('first', IconTimer(), ttftFromAvg ? t('legendFirstLabel') : t('firstTokenTip'), firstText, ttftFromAvg ? t('legendFirstAvgDesc') : t('legendFirstDesc')) : null,
+                selfRun ? row('total', IconStack(), t('totalTokensTip'), totalText, t('legendTotalDesc')) : null])
         }
         const barLabel = aria + ' · ' + t('legendOpenHint')
+        runBarHasFirst = runAggregate ? true : (selfRun && !waiting)
+        runBarHasTotal = runAggregate ? true : (selfRun && !waiting)
+        runBarFullKey = runAggregate
+          ? 'sum|' + aggSubText + '|' + (aggSpeed !== null ? String(aggSpeed) : '') + '|' + aggFirstText + '|' + aggTotalText + '|' + (runAggWaiting ? '1' : '0')
+          : 'one|' + runRow.id + '|' + (selfRun ? 's' : 'u') + '|' + subs + '|' + subRun + '|' + speedText + '|' + firstText + '|' + totalText + '|' + (waiting ? '1' : '0')
+        const parts = []
+        parts.push(h('i', { key: 'run', 'aria-hidden': 'true', style: { width: '5px', height: '5px', borderRadius: '50%', flex: 'none', background: DOT.run, boxShadow: '0 0 0 2px color-mix(in srgb, ' + DOT.run + ' 18%, transparent)' } }))
+        if (runAggregate) {
+          if (aggSub > 0) parts.push(metric('sub', IconUsers(), aggSubText, '', aggSubTip))
+          parts.push(metric('speed', IconBolt(), aggSpeed !== null ? String(aggSpeed) : '—', aggSpeed !== null ? t('speedUnit') : '', t('aggSpeedLabel') + ' ' + aggSpeedText))
+          if (barDegrade < 1) parts.push(metric('first', IconTimer(), aggFirstText, '', aggFirstTip))
+          if (barDegrade < 2) parts.push(metric('total', IconStack(), aggTotalText, '', t('totalTokensTip') + ' ' + aggTotalText))
+        } else if (selfRun) {
+          if (subs > 0) parts.push(metric('sub', IconUsers(), String(subs), '', subTip))
+          if (waiting) parts.push(h('span', { key: 'wait', 'data-run-wait': '1', style: { fontSize: '9px', lineHeight: '1', color: 'var(--dsw-alias-label-secondary,#8a8f98)', whiteSpace: 'nowrap', flex: 'none' } }, t('runWaiting')))
+          else parts.push(metric('speed', IconBolt(), speed !== null ? String(Math.round(speed)) : '—', speed !== null ? t('speedUnit') : '', t('speedShort') + ' ' + speedText))
+          if (!waiting && spark !== null) parts.push(h('span', { key: 'spark', 'data-run-spark': '1', title: spark.tip, style: { display: 'inline-flex', alignItems: 'center', flex: 'none' } },
+            h('svg', { width: 18, height: 8, viewBox: '0 0 18 8', 'aria-hidden': 'true', focusable: 'false' },
+              h('polyline', { points: spark.poly, fill: 'none', stroke: 'var(--dsw-alias-label-secondary,#8a8f98)', strokeWidth: 1.5, strokeLinejoin: 'round', strokeLinecap: 'round', opacity: .95 }))))
+          if (!waiting && barDegrade < 1) parts.push(metric('first', IconTimer(), firstText, '', firstTitle))
+          if (!waiting && barDegrade < 2) parts.push(metric('total', IconStack(), totalText, '', t('totalTokensTip') + ' ' + totalText))
+        } else {
+          // R281：只有子会话在跑——精简形态只给子会话总数与其中在跑数。
+          parts.push(metric('sub', IconUsers(), String(subs), subRun > 0 ? '（' + String(subRun) + ' ' + t('running') + '）' : '', subTip))
+        }
+        const dataAttrs = runAggregate
+          ? { 'data-r253-runbar': '1', 'data-run-id': '', 'data-run-mode': 'sum', 'data-run-view': 'sum', 'data-run-sub': String(aggSub), 'data-run-speed': aggSpeed !== null ? String(aggSpeed) : '', 'data-run-ttft': runAgg.ttftSamples > 0 ? String(aggFirstMs) : '', 'data-run-total': String(runAgg.totalSum), 'data-run-wait': runAggWaiting ? '1' : undefined, 'data-run-first-avg': runAgg.ttftFromAvg && runAgg.ttftSamples > 0 ? '1' : undefined }
+          : { 'data-r253-runbar': '1', 'data-run-id': runRow.id, 'data-run-mode': selfRun ? 'self' : 'subs', 'data-run-view': 'single', 'data-run-sub': String(subs), 'data-run-speed': selfRun && speed !== null ? String(Math.round(speed)) : '', 'data-run-ttft': selfRun && ttft > 0 ? String(ttft) : '', 'data-run-total': selfRun ? String(total) : '', 'data-run-wait': waiting ? '1' : undefined, 'data-run-first-avg': ttftFromAvg ? '1' : undefined }
         // R254：不单独成行，直接作为底栏左侧的指标组（与状态计数同一行；不再带自己的边框/底色）。
         // R255：组内 gap 4→2.5px、去掉「·」分隔符与「当前在跑」文字（保留 5px 绿色在跑点），三态/极端值下也整组放得下。
-        return h('span', { key: 'runbar', ref: runBarRef, className: PREFIX + '-runbar', 'data-r253-runbar': '1', 'data-run-id': runRow.id, 'data-run-mode': selfRun ? 'self' : 'subs', 'data-run-sub': String(subs), 'data-run-speed': selfRun && speed !== null ? String(Math.round(speed)) : '', 'data-run-ttft': selfRun && ttft > 0 ? String(ttft) : '', 'data-run-total': selfRun ? String(total) : '', 'data-run-wait': waiting ? '1' : undefined, role: 'button', tabIndex: 0, 'aria-haspopup': 'dialog', 'aria-expanded': legendOpen ? 'true' : 'false', 'aria-controls': legendOpen ? PREFIX + '-legend' : undefined, 'data-legend-open': legendOpen ? '1' : undefined, 'aria-label': barLabel, title: barLabel,
+        return h('span', Object.assign({ key: 'runbar', ref: runBarRef, className: PREFIX + '-runbar' }, dataAttrs, {
+          role: 'button', tabIndex: 0, 'aria-haspopup': 'dialog', 'aria-expanded': legendOpen ? 'true' : 'false', 'aria-controls': legendOpen ? PREFIX + '-legend' : undefined, 'data-legend-open': legendOpen ? '1' : undefined, 'aria-label': barLabel, title: barLabel,
           onClick: (event) => { if (suppressClick.current) return
             if (event !== null && event !== undefined && typeof event.stopPropagation === 'function') event.stopPropagation()
             setLegendOpen((v) => !v)
@@ -5395,74 +5519,33 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
               setLegendOpen(false)
             }
           },
-          style: { flex: '0 1 auto', minWidth: '0', display: 'inline-flex', alignItems: 'center', gap: '2.5px', height: '24px', boxSizing: 'border-box', padding: '0', fontSize: '9px', lineHeight: '1', color: 'var(--dsw-alias-label-secondary,#8a8f98)', whiteSpace: 'nowrap', overflow: 'hidden', cursor: 'pointer' } }, [
-          h('i', { key: 'run', 'aria-hidden': 'true', style: { width: '5px', height: '5px', borderRadius: '50%', flex: 'none', background: DOT.run, boxShadow: '0 0 0 2px color-mix(in srgb, ' + DOT.run + ' 18%, transparent)' } }),
-          selfRun
-            ? (subs > 0 ? metric('sub', IconUsers(), String(subs), '', subTip) : null)
-            // R281：只有子会话在跑——精简形态只给子会话总数与其中在跑数。
-            : metric('sub', IconUsers(), String(subs), subRun > 0 ? '（' + String(subRun) + ' ' + t('running') + '）' : '', subTip),
-          selfRun ? (waiting ? h('span', { key: 'wait', 'data-run-wait': '1', style: { fontSize: '9px', lineHeight: '1', color: 'var(--dsw-alias-label-secondary,#8a8f98)', whiteSpace: 'nowrap', flex: 'none' } }, t('runWaiting'))
-            : metric('speed', IconBolt(), speed !== null ? String(Math.round(speed)) : '—', speed !== null ? t('speedUnit') : '', t('speedShort') + ' ' + speedText)) : null,
-          selfRun && !waiting && spark !== null ? h('span', { key: 'spark', 'data-run-spark': '1', title: spark.tip, style: { display: 'inline-flex', alignItems: 'center', flex: 'none' } },
-            h('svg', { width: 18, height: 8, viewBox: '0 0 18 8', 'aria-hidden': 'true', focusable: 'false' },
-              h('polyline', { points: spark.poly, fill: 'none', stroke: 'var(--dsw-alias-label-secondary,#8a8f98)', strokeWidth: 1.5, strokeLinejoin: 'round', strokeLinecap: 'round', opacity: .95 }))) : null,
-          selfRun && !waiting ? metric('first', IconTimer(), firstText, '', firstTitle) : null,
-          selfRun && !waiting ? metric('total', IconStack(), totalText, '', t('totalTokensTip') + ' ' + totalText) : null,
-        ])
+          style: { flex: '0 1 auto', minWidth: '0', display: 'inline-flex', alignItems: 'center', gap: '1.8px', height: '24px', boxSizing: 'border-box', padding: '0', fontSize: '9px', lineHeight: '1', color: 'var(--dsw-alias-label-secondary,#8a8f98)', whiteSpace: 'nowrap', overflow: 'hidden', cursor: 'pointer' },
+        }), parts)
       })()
-      // R263（P0-3）：在跑 ≥2 时给一枚「1/N」微标——点一下切到下一个在跑会话的指标（只切指标，不切走当前会话）；
-      // 与「小火花」一样属于附加物：宽度不够时先退字号、仍不够再藏掉，绝不隐藏任何指标数值。
+      // R263（P0-3）：页码位与汇总/单条合一 —— 默认显示「Σ」（汇总），点一下进单条「1/N」，末页后再点回汇总。
+      // 这枚切换钮永不随 barExtraHidden 隐藏（否则进了单条回不了汇总）；附加物只藏小火花。
       let runPagerNode = null
-      if (compactFoot && runPageCount > 1 && !barExtraHidden) {
-        const pagerText = String(runPage + 1) + '/' + String(runPageCount)
-        const pagerTip = pagerText + ' · ' + t('runPagerTip')
-        runPagerNode = h('button', { key: 'pager', type: 'button', 'data-run-pager': '1', title: pagerTip, 'aria-label': pagerTip,
+      let runPagerText = ''
+      if (compactFoot && runPageCount > 0) {
+        runPagerText = runAggregate ? 'Σ' : String(runPage + 1) + '/' + String(runPageCount)
+        const pagerTip = runPagerText + ' · ' + (runAggregate ? t('runAggPagerTip') : t('runPagerTip'))
+        runPagerNode = h('button', { key: 'pager', type: 'button', 'data-run-pager': '1', 'data-run-view': runAggregate ? 'sum' : 'single', title: pagerTip, 'aria-label': pagerTip,
           onClick: (event) => { if (event !== null && event !== undefined && typeof event.stopPropagation === 'function') event.stopPropagation()
-            setRunPick((v) => (v + 1) % runPageCount)
+            if (runAggregate) { setRunPick(0); setRunSingle(true)
+              return
+            }
+            const next = (runPage + 1) % Math.max(1, runPageCount)
+            if (next === 0) { setRunSingle(false); setRunPick(0) } else setRunPick(next)
           },
           style: { position: 'relative', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flex: 'none', margin: '0', padding: '0', border: '0', background: 'transparent', font: 'inherit', fontSize: '9px', lineHeight: '1', color: 'var(--dsw-alias-label-secondary,#8a8f98)', fontVariantNumeric: 'tabular-nums', cursor: 'pointer', whiteSpace: 'nowrap' } },
-          h('span', null, pagerText),
+          h('span', null, runPagerText),
           h('i', { 'aria-hidden': 'true', style: { position: 'absolute', left: '0', right: '0', top: '-7px', bottom: '-7px' } }))
       }
-      // R259（P0-2）：指标字号自适应。平时数值 10px / 单位 8px；整行放不下（最坏值：子12·1035 tok/s·≈10.0s·999.9M·12跑3等2败）
-      // 时整组退回 9px / 7px —— 一个指标都不隐藏，只是字小一号。用 layout effect 在绘制前量：先用大号量，
-      // scrollWidth 溢出才缩小；内容没变（签名相同）不重复量，也不动 DOM。
-      React.useLayoutEffect(() => {
-        const card = cardRef.current
-        const foot = card !== null && card !== undefined ? card.querySelector('.' + PREFIX + '-foot') : null
-        const bar = foot !== null && foot !== undefined ? foot.querySelector('.' + PREFIX + '-runbar') : null
-        if (foot === null || foot === undefined || bar === null || bar === undefined) { footFitRef.current = ''
-          return
-        }
-        // R263：附加物（小火花 + 1/N 微标）与字号共用一份宽度预算：数据一变先重新给附加物机会，
-        // 溢出就逐级退（10/8 → 9/7 → 藏附加物）；指标数值一个都不藏。
-        const extrasPresent = runPageCount > 1 || (runSelf && sparkState.id === runRow.id && sparkState.pts.length >= 2)
-        const baseSig = bar.textContent + '|' + String(runPageCount) + '|' + (mode || '')
-        if (dataBaseRef.current !== baseSig) { dataBaseRef.current = baseSig
-          if (barExtraHidden) { setBarExtraHidden(false); footFitRef.current = ''
-            return
-          }
-        }
-        const sig = baseSig + '|' + (barExtraHidden ? '1' : '0')
-        if (footFitRef.current === sig) return
-        footFitRef.current = sig
-        const vals = bar.querySelectorAll('b')
-        const units = bar.querySelectorAll('em')
-        const setSizes = (v, u) => { for (let i = 0; i < vals.length; i += 1) vals[i].style.fontSize = v
-          for (let i = 0; i < units.length; i += 1) units[i].style.fontSize = u
-        }
-        const over = () => bar.scrollWidth > bar.clientWidth + 0.5 || foot.scrollWidth > foot.clientWidth + 0.5
-        setSizes('10px', '8px')
-        // R263：优先保住 10/8 的可读性 —— 先藏「小火花 / 1/N」这类附加物，还不够再退字号（9/7）。
-        if (over() && !barExtraHidden && extrasPresent) { setBarExtraHidden(true); footFitRef.current = ''
-          return
-        }
-        // 注意：runbar 是 flex: 0 1 auto + min-width:0 + overflow:hidden —— 挤的时候是**它自己被压缩**（scrollWidth > clientWidth），
-        // 外层 foot 的 scrollWidth 不一定涨；所以两处都要看。
-        if (over()) setSizes('9px', '7px')
-      })
       // R260（P1-5）：图例的开关副作用——离开窄版 / 没有在跑行就收起；打开时点外面或按 Esc 关闭（Esc 后焦点回 runbar）。
       React.useEffect(() => { if (!compactFoot || runRow === null || runRow === undefined) setLegendOpen(false) }, [compactFoot, runRow === null || runRow === undefined])
+      // 离开窄版 / 没有在跑行时回到默认汇总态（下次再出现汇总条时从 Σ 开始）。
+      React.useEffect(() => { if ((!compactFoot || runPageCount === 0) && (runSingle || runPick !== 0)) { setRunSingle(false); setRunPick(0) }
+      }, [compactFoot, runPageCount, runSingle, runPick])
       React.useEffect(() => { if (!legendOpen) return undefined
         const onDown = (event) => { const tgt = event.target
           try { if (legendElRef.current !== null && legendElRef.current.contains(tgt)) return
@@ -5534,6 +5617,61 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
         // R301（drag-smooth C8）：限定在本面板 cardRef 内，不再 document 全量扫。
         iconSnapIn(cardRef.current)
       }, [mode, vw, vh, dock.side, dock.center, dock.top, dock.corner, sidebarEdge, sizes.rail, sizes.card, placeTick, rightbarLeft, panelRightbarLeft, standby, placeCardW])
+      // R259（P0-2）：指标字号自适应。平时数值 10px / 单位 8px；整行放不下先退 9px / 7px。
+      // 仍放不下（约 240 以下的极窄态）：先藏「平均首字」、再藏「总 token」；子在跑数 + 总速度 + 切换钮 + 右侧计数始终保。
+      // 这是唯一量布局的地方（放在 place 之后，宽度先落到 DOM 再量）：签名带上汇总/单条状态、汇总文本、页码（Σ / 1/N）与卡片宽度。
+      React.useLayoutEffect(() => {
+        const card = cardRef.current
+        const foot = card !== null && card !== undefined ? card.querySelector('.' + PREFIX + '-foot') : null
+        const bar = foot !== null && foot !== undefined ? foot.querySelector('.' + PREFIX + '-runbar') : null
+        if (foot === null || foot === undefined || bar === null || bar === undefined) { footFitRef.current = ''
+          return
+        }
+        // 附加物只剩小火花（切换钮永不藏）；数据/宽度变了先重新给它一次机会。
+        const sparkPresent = runSingle === true && runSelf && sparkState.id === runRow.id && sparkState.pts.length >= 2
+        // 右侧计数（跑/等/败）、范围钮文案、异常小标也会改变整行宽度：一并进签名，计数一变就重新量。
+        const footEnvSig = String(chipCounts.run || 0) + '/' + String(chipCounts.wait || 0) + '/' + String(chipCounts.fail || 0)
+          + '|' + (showAll ? '1' : '0') + '|' + String(failStreak) + '|' + (buildMismatch || '')
+        const baseSig = runBarFullKey + '|' + String(runPageCount) + '|' + (mode || '') + '|' + (runSingle === true ? 'single' : 'sum') + '|' + runPagerText + '|' + String(placeCardW) + '|' + footEnvSig + '|' + (sparkPresent ? '1' : '0')
+        const viewWidthSig = String(placeCardW) + '|' + (runSingle === true ? 'single' : 'sum') + '|' + (mode || '')
+        if (barFitBaseRef.current !== viewWidthSig) { barFitBaseRef.current = viewWidthSig
+          if (barDegrade !== 0 || barExtraHidden) { setBarDegrade(0); setBarExtraHidden(false); footFitRef.current = ''
+            return
+          }
+          footFitRef.current = ''
+        } else if (dataBaseRef.current !== baseSig) {
+          if (barExtraHidden) { setBarExtraHidden(false); footFitRef.current = ''
+            return
+          }
+        }
+        dataBaseRef.current = baseSig
+        const sig = baseSig + '|' + (barExtraHidden ? '1' : '0') + '|' + String(barDegrade)
+        if (footFitRef.current === sig) return
+        footFitRef.current = sig
+        const vals = bar.querySelectorAll('b')
+        const units = bar.querySelectorAll('em')
+        const setSizes = (v, u) => { for (let i = 0; i < vals.length; i += 1) vals[i].style.fontSize = v
+          for (let i = 0; i < units.length; i += 1) units[i].style.fontSize = u
+        }
+        const over = () => bar.scrollWidth > bar.clientWidth + 0.5 || foot.scrollWidth > foot.clientWidth + 0.5
+        setSizes('10px', '8px')
+        // 先保 10/8：只藏小火花（切换钮不藏），还不够退 9/7。
+        if (over() && !barExtraHidden && sparkPresent) { setBarExtraHidden(true); footFitRef.current = ''
+          return
+        }
+        // 注意：runbar 是 flex: 0 1 auto + min-width:0 + overflow:hidden —— 挤的时候是**它自己被压缩**（scrollWidth > clientWidth），
+        // 外层 foot 的 scrollWidth 不一定涨；所以两处都要看。
+        if (over()) setSizes('9px', '7px')
+        // 极窄退化链：先藏平均首字（degrade=1），再藏总 token（degrade=2）；子在跑数/总速度/切换钮留着。
+        if (over()) {
+          if (barDegrade < 1 && runBarHasFirst) { setBarDegrade(1); footFitRef.current = ''
+            return
+          }
+          if (barDegrade < 2 && runBarHasTotal) { setBarDegrade(2); footFitRef.current = ''
+            return
+          }
+        }
+      })
       // R236：右栏边界用 ResizeObserver / MutationObserver 维护缓存，place() 只读缓存不摸 DOM 几何
       React.useEffect(() => { const sync = () => { const next = measureRightbarLeft()
           setRightbarLeft((prev) => (prev === next ? prev : next))
@@ -5969,17 +6107,6 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
       }
       for (let gri = 0; gri < periodAll.length; gri += 1) { const gp = periodAll[gri].groupPhase !== undefined && periodAll[gri].groupPhase !== null ? periodAll[gri].groupPhase : periodAll[gri].phase
         if (gp === 'run') groupRunCounts.periodic = (groupRunCounts.periodic || 0) + 1
-      }
-      // R230：窄版两层集合（A 重点 + B 1 小时内）与 R233 实时 readingReady 已在 place() 前提早算好，此处共用。
-      // R233：仅窄版维护「上次 readingReady=true 的可见项」缓存（带原 compactRow 标记，避免重连期间行高/形态闪变）；
-      // 未就绪期间按当前 allRows 过滤掉已删除会话 id，列表不塌成空态；满宽/窄条不读也不污染缓存。
-      // 缓存判定读实时快照（防外部状态同步流同步清 status 时 React state 还没落、把空结果写进缓存）
-      let narrowItems = null
-      if (mode === 'compact') { const readyItems = compactTiers.a.map((row) => ({ row, compactRow: false })).concat(compactTiers.b.map((row) => ({ row, compactRow: true })))
-        if (narrowLiveReady) { narrowCacheRef.current = readyItems; narrowItems = readyItems }
-        else if (narrowCacheRef.current !== null) { const alive = new Set(allRows.map((row) => row.id))
-          narrowItems = narrowCacheRef.current.filter((it) => alive.has(it.row.id))
-        } else narrowItems = readyItems
       }
       let periodRows = []
       let restRows = []
@@ -7082,7 +7209,7 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
       // R241：窄版范围切换改「全/本」轻量微标，与状态带融为一体；保留「1 枚可见 + 2 枚隐藏兼容钮」结构
       const compactScopeColor = showAll ? 'var(--dsw-alias-brand-primary,#1476ff)' : 'var(--dsw-alias-label-secondary,#8a8f98)'
       // R255：范围钮 marginLeft 改 auto —— 指标在左、范围+状态贴右；指标短时中间留白，不再全部挤在左端。
-      const compactScopeNode = h('div', { key: 'scope', className: PREFIX + '-seg', role: 'group', 'aria-label': t('scopeGroup'), style: { flex: '0 0 auto', marginLeft: 'auto', marginRight: '0', padding: '0', gap: '0', border: '0', background: 'transparent', alignItems: 'center' }, },
+      const compactScopeNode = h('div', { key: 'scope', className: PREFIX + '-seg', role: 'group', 'aria-label': t('scopeGroup'), style: { display: 'flex', flex: '0 0 auto', marginLeft: 'auto', marginRight: '0', padding: '0', gap: '0', border: '0', background: 'transparent', alignItems: 'center' }, },
         h('button', { type: 'button', style: { display: 'none' }, 'data-on': showAll ? undefined : '1', 'aria-pressed': showAll ? 'false' : 'true', 'aria-hidden': 'true', tabIndex: -1, onClick: () => scopeTo('workspace') }, t('scopeWorkspace')),
         h('button', { type: 'button', style: { display: 'none' }, 'data-on': showAll ? '1' : undefined, 'aria-pressed': showAll ? 'true' : 'false', 'aria-hidden': 'true', tabIndex: -1, onClick: () => scopeTo('all') }, t('scopeAll')),
         h('button', { type: 'button', 'data-scope-toggle': '1', 'data-on': showAll ? '1' : undefined, 'aria-pressed': showAll ? 'true' : 'false', style: { position: 'relative', boxSizing: 'border-box', minWidth: '16px', width: '20px', maxWidth: '22px', minHeight: '0', height: '14px', padding: '0', border: '0', borderStyle: 'none', borderWidth: '0', borderRadius: '0', background: 'transparent', backgroundColor: 'transparent', backgroundImage: 'none', boxShadow: 'none', fontSize: '9px', lineHeight: '14px', textAlign: 'center', color: compactScopeColor, opacity: '.78', fontWeight: 600, cursor: 'pointer', transition: 'opacity var(--pw-dur-1) linear,color var(--pw-dur-1) linear' }, title: showAll ? '当前：' + t('scopeAll') + ' · 点击切' + t('scopeWorkspace') : '当前：' + t('scopeWorkspace') + ' · 点击切' + t('scopeAll'), 'aria-label': showAll ? '当前：' + t('scopeAll') + ' · 点击切' + t('scopeWorkspace') : '当前：' + t('scopeWorkspace') + ' · 点击切' + t('scopeAll'), onMouseEnter: (e) => { e.currentTarget.style.opacity = '1'; e.currentTarget.style.color = 'var(--dsw-alias-brand-primary,#1476ff)' }, onMouseLeave: (e) => { e.currentTarget.style.opacity = '.78'; e.currentTarget.style.color = compactScopeColor }, onClick: () => scopeTo(showAll ? 'workspace' : 'all') }, showAll ? '全' : '本', h('i', { 'aria-hidden': 'true', 'data-hit': 'scope', style: { position: 'absolute', left: '0', right: '0', top: '-3px', bottom: '-3px' } })))
@@ -7600,7 +7727,7 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
         return fallback[key] !== undefined ? fallback[key] : key
       }
     }
-    return { inject: ['slots', 'locale', 'sessions', 'uiSession', 'uiSession:sessionStatus'], __test: { shouldCompactRow, computeSidebarRight, cardWidthOf, PHASE_ORDER, makeLocalizer, DICT, waitLabel, firstTokenLabel, shouldRetryPrimary, ROUTE_RETRY_MS, buildRows, modeOf, COMPACT_W, COMPACT_ROWS, compactRowLimit, selectRunBarRows, groupRows, activityOf, verdictOf, ctxRatio, readHidden, writeHidden, copyText, csvEscape, HIDDEN_KEY, Row, writeRouteUrl, postJson, getJson, sameIdSet, sameStateMap, ACTIVE_ARCHIVED, ARCHIVE_AVAILABLE, runSpeedLevel, speedRateOf, readStatePayload, SPEED_BOUNDS, SPEED_MULT, tokenTip, makeLocalizer, READING_RESERVE, migrateScopeDefaultV2, SCOPE_KEY, SCOPE_DEFAULT_V2_KEY, compactTierRows, sortCompactUrgent, readReadingReady, isCornerKey, normCorner, cornerSideOf, cornerPosOf, readDock, writeDock, normWorkspacePath, pathInsideWorkspace, sameWorkspaces, sameBoardList, sameBoardListStrict, sameBoardListNarrow, workspaceScopeOf, workspaceNameOf, workspaceColorOf, workspaceColorMapOf, wsColorCiede2000, shortWorkspaceLabel, workspaceLabelPosOf, measureTextPx, WS_LABEL_ROW_TEXT_W, WS_LABEL_SAFE_GAP, inWorkspaceScope, cornerRightLine, rightPanelLeftOf, PENDING_DONE_KEY, ALERT_ACK_KEY, PENDING_DONE_MAX, ALERT_ACK_MAX, readPendingDone, writePendingDone, readAlertAcks, writeAlertAcks, readIconStyle, writeIconStyle, ICON_STYLE_KEY, ICON_STYLE_LIST, iconRunCycleMs, iconRunBoost, ICON_LOOP_LIMIT, ICON_RUN_STOPS, ICON_RUN_DEFAULT_MS, ANIM_UNREAD_KEY, ANIM_UNREAD_MAX, ANIM_UNREAD_TTL_MS, readAnimUnread, writeAnimUnread, computeAnimUnreadNext, readInitialAnimUnread, trimAnimUnreadMap },
+    return { inject: ['slots', 'locale', 'sessions', 'uiSession', 'uiSession:sessionStatus'], __test: { shouldCompactRow, computeSidebarRight, cardWidthOf, PHASE_ORDER, makeLocalizer, DICT, waitLabel, firstTokenLabel, shouldRetryPrimary, ROUTE_RETRY_MS, buildRows, modeOf, COMPACT_W, COMPACT_ROWS, compactRowLimit, selectRunBarRows, summarizeRunRows, groupRows, activityOf, verdictOf, ctxRatio, readHidden, writeHidden, copyText, csvEscape, HIDDEN_KEY, Row, writeRouteUrl, postJson, getJson, sameIdSet, sameStateMap, ACTIVE_ARCHIVED, ARCHIVE_AVAILABLE, runSpeedLevel, speedRateOf, readStatePayload, SPEED_BOUNDS, SPEED_MULT, tokenTip, makeLocalizer, READING_RESERVE, migrateScopeDefaultV2, SCOPE_KEY, SCOPE_DEFAULT_V2_KEY, compactTierRows, sortCompactUrgent, readReadingReady, isCornerKey, normCorner, cornerSideOf, cornerPosOf, readDock, writeDock, normWorkspacePath, pathInsideWorkspace, sameWorkspaces, sameBoardList, sameBoardListStrict, sameBoardListNarrow, workspaceScopeOf, workspaceNameOf, workspaceColorOf, workspaceColorMapOf, wsColorCiede2000, shortWorkspaceLabel, workspaceLabelPosOf, measureTextPx, WS_LABEL_ROW_TEXT_W, WS_LABEL_SAFE_GAP, inWorkspaceScope, cornerRightLine, rightPanelLeftOf, PENDING_DONE_KEY, ALERT_ACK_KEY, PENDING_DONE_MAX, ALERT_ACK_MAX, readPendingDone, writePendingDone, readAlertAcks, writeAlertAcks, readIconStyle, writeIconStyle, ICON_STYLE_KEY, ICON_STYLE_LIST, iconRunCycleMs, iconRunBoost, ICON_LOOP_LIMIT, ICON_RUN_STOPS, ICON_RUN_DEFAULT_MS, ANIM_UNREAD_KEY, ANIM_UNREAD_MAX, ANIM_UNREAD_TTL_MS, readAnimUnread, writeAnimUnread, computeAnimUnreadNext, readInitialAnimUnread, trimAnimUnreadMap },
       apply(ctx) { let fallback = zh
         try { if (typeof navigator !== 'undefined' && typeof navigator.language === 'string'
             && !/^zh/i.test(navigator.language)) fallback = en

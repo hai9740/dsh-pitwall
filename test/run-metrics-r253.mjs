@@ -79,6 +79,7 @@ try {
     const rect = barRect
     return {
       mode: card ? card.getAttribute('data-mode') : null,
+      pager: (() => { const p = document.querySelector('[data-run-pager]'); return p ? p.textContent.trim() : null })(),
       cardH: card ? +card.getBoundingClientRect().height.toFixed(1) : null,
       cardW: card ? +card.getBoundingClientRect().width.toFixed(1) : null,
       footH: footRect ? +footRect.height.toFixed(1) : null,
@@ -119,6 +120,25 @@ try {
     }, { id, ids, byId, tick })
     await page.waitForTimeout(150)
   }
+
+  // 默认态已改为汇总（Σ）：先核对汇总，再点 Σ 进单条，下面 1–8 条原有单条断言照旧验证。
+  await waitBar(() => {
+    const bar = document.querySelector('[data-r253-runbar]')
+    const pager = document.querySelector('[data-run-pager]')
+    if (!bar || !pager) return false
+    const m = Object.fromEntries(Array.from(bar.querySelectorAll('[data-r253-k]')).map((el) => [el.getAttribute('data-r253-k'), el.textContent.trim()]))
+    return bar.getAttribute('data-run-view') === 'sum' && pager.textContent.trim() === 'Σ'
+      && bar.getAttribute('data-run-sub') === '1' && bar.getAttribute('data-run-total') === '25100'
+      && m.sub === '1' && m.speed === '—' && m.first === '800ms' && m.total === '25.1k'
+  })
+  let agg = await snap()
+  check('0 默认汇总态：Σ 在跑子智能体 1、速度 —（样本 0）、平均首字 800ms（当前步样本）、总 token 25.1k（A1 23400 + A2 0 + 空闲 B1 800 + B2 900）；页码 Σ',
+    agg.bar && agg.bar.speed === '' && agg.bar.ttft === '800' && agg.bar.total === '25100'
+      && agg.bar.metrics.sub === '1' && agg.bar.metrics.speed === '—' && agg.bar.metrics.first === '800ms' && agg.bar.metrics.total === '25.1k'
+      && agg.bar.aria.includes('在跑指标汇总') && agg.pager === 'Σ',
+    JSON.stringify({ pager: agg.pager, bar: agg.bar && { sub: agg.bar.sub, speed: agg.bar.speed, ttft: agg.bar.ttft, total: agg.bar.total, metrics: agg.bar.metrics } }))
+  await page.locator('[data-run-pager]').click({ timeout: 6000 })
+  await page.waitForTimeout(400)
 
   // 首轮 /state（A1 有 total=23400 与 800ms 首字）与卡片落位动画都完成后，再取检查 1–4 的快照。
   await waitBar(() => {

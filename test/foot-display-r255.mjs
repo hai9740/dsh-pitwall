@@ -123,6 +123,9 @@ try {
   page.on('pageerror', (err) => pageErrors.push(String(err && err.message ? err.message : err)))
   page.on('console', (msg) => { if (msg.type() === 'error') consoleErrors.push(String(msg.text())) })
   await page.waitForTimeout(700)
+  // 默认态已改为汇总（Σ）：先点 Σ 进单条，下面 1–15 条沿用单条口径；最坏态的分页/退化按新规则调整。
+  await page.locator('[data-run-pager]').click({ timeout: 6000 })
+  await page.waitForTimeout(400)
 
   const snap = () => page.evaluate(() => {
     const r2 = (x) => +x.toFixed(2)
@@ -215,7 +218,7 @@ try {
     await page.waitForTimeout(1100)
   }
   const runIds = baseIds.concat(['S1', 'S2'])
-  const logSnap = (s) => JSON.stringify({ spare: s.spare, runbar: s.bar && { w: s.bar.w, naturalW: s.bar.naturalW, overflow: s.bar.scrollOverflow, text: s.bar.text }, status: s.statusText, footH: s.footH, footOverflow: s.footOverflow })
+  const logSnap = (s) => JSON.stringify({ spare: s.spare, runbar: s.bar && { w: s.bar.w, naturalW: s.bar.naturalW, overflow: s.bar.scrollOverflow, text: s.bar.text, metrics: s.bar.metrics }, status: s.statusText, footH: s.footH, footOverflow: s.footOverflow, pager: s.pager, spark: s.spark })
 
   // ── 1. 正常值：子 2 / 268 tok/s / ≈8.4s / 134.7M，单态 1 跑 ─────────────────────
   await apply('normal', runIds)
@@ -224,21 +227,21 @@ try {
     s.mode === 'compact' && s.cardW === 264 && s.footH === 24 && s.footWrap === 'nowrap' && s.footOverflow === 0
       && s.spare !== null && s.spare >= 2 && s.bar && s.bar.inside && s.bar.h <= 24 && s.bar.scrollOverflow <= 0,
     logSnap(s))
-  check('2 正常场景：指标可见为「图标+数值」——子2 / 268 tok/s / ≈8.4s / 134.7M，四枚 8px 图标 aria-hidden，旧文字标签不再占位',
-    s.bar && s.bar.sub === '2' && s.bar.speed === '268' && s.bar.total === '134680179'
-      && s.bar.metrics.sub.text === '2' && s.bar.metrics.speed.text === '268tok/s'
+  check('2 正常场景：指标可见为「图标+数值」——子12（12 个子会话，1 在跑）/ 268 tok/s / ≈8.4s / 134.7M，四枚 8px 图标 aria-hidden，旧文字标签不再占位',
+    s.bar && s.bar.sub === '12' && s.bar.speed === '268' && s.bar.total === '134680179'
+      && s.bar.metrics.sub.text === '12' && s.bar.metrics.speed.text === '268tok/s'
       && s.bar.metrics.first.text === '≈8.4s' && s.bar.metrics.total.text === '134.7M'
       && Object.values(s.bar.metrics).every((m) => m.inside)
       && s.bar.icons.length === 4 && s.bar.icons.every((i) => i.w === 8 && i.h === 8 && i.hidden === 'true' && i.inside)
       && s.bar.metrics.speed.vs === '10px' && s.bar.metrics.speed.us === '8px' && s.bar.metrics.total.vs === '10px'
       && !/当前在跑|速度|首字|子智能体|总 token/.test(s.bar.text),
     JSON.stringify({ text: s.bar && s.bar.text, metrics: s.bar && s.bar.metrics, icons: s.bar && s.bar.icons }))
-  check('3 正常场景：全称与「平均」仍在 title / aria-label（当前在跑会话指标、子智能体 2（1 在跑）、速度 268 tok/s、平均首字、总 token 134.7M）',
+  check('3 正常场景：全称与「平均」仍在 title / aria-label（当前在跑会话指标、子智能体 12（1 在跑）、速度 268 tok/s、平均首字、总 token 134.7M）',
     s.bar && s.bar.aria.includes('当前在跑会话指标') && s.bar.aria.includes('R255 在跑主会话')
-      && s.bar.aria.includes('子智能体 2（1 在跑）') && s.bar.aria.includes('速度 268 tok/s')
+      && s.bar.aria.includes('子智能体 12（1 在跑）') && s.bar.aria.includes('速度 268 tok/s')
       && s.bar.aria.includes('平均首字（历史步骤均值）') && s.bar.aria.includes('总 token 134.7M')
       && s.bar.title === s.bar.aria
-      && s.bar.metrics.sub.title.includes('子智能体 2') && s.bar.metrics.sub.title.includes('1 在跑')
+      && s.bar.metrics.sub.title.includes('子智能体 12') && s.bar.metrics.sub.title.includes('1 在跑')
       && s.bar.metrics.speed.title.includes('速度 268 tok/s') && s.bar.metrics.first.title.includes('平均首字')
       && s.bar.metrics.first.title.includes('8.4s') && s.bar.metrics.total.title.includes('总 token 134.7M'),
     JSON.stringify({ aria: s.bar && s.bar.aria, titles: s.bar && Object.fromEntries(Object.entries(s.bar.metrics).map(([k, v]) => [k, v.title])) }))
@@ -264,15 +267,16 @@ try {
   // ── 3. 极端值：子 12 / 1035 tok/s / ≈10.0s / 999.9M / 12 跑 3 等 2 败 ──────────
   await apply('worst', allIds)
   s = await snap()
-  check('6 极端宽度：子12 / 1035 tok/s / ≈10.0s（首字标签最宽档）/ 999.9M 且状态 12跑3等2败 —— 指标组自然宽=实占宽、0 裁切、字自动退回 9/7、附加物（1/N 与火花）被藏、预算仍 ≥0',
+  check('6 极端宽度（单条 1/12，264px）：子12 / 1035 tok/s / 999.9M 与状态 12跑3等2败——切换钮 1/12 永不藏、火花被藏；四枚放不下时按退化链先藏「平均首字」，剩余指标回到 10/8、自然宽=实占宽、0 裁切、预算仍 ≥0',
     s.bar && s.bar.sub === '12' && s.bar.speed === '1035' && s.bar.total === '999900000'
+      && Object.keys(s.bar.metrics).join(',') === 'sub,speed,total'
       && s.bar.metrics.sub.text === '12' && s.bar.metrics.speed.text === '1035tok/s'
-      && s.bar.metrics.first.text === '≈10.0s' && s.bar.metrics.total.text === '999.9M'
-      && s.bar.text === '121035tok/s≈10.0s999.9M'
+      && s.bar.metrics.total.text === '999.9M'
+      && s.bar.text === '121035tok/s999.9M'
       && Math.abs(s.bar.naturalW - s.bar.w) <= 0.6 && s.bar.scrollOverflow <= 0 && s.bar.inside
       && Object.values(s.bar.metrics).every((m) => m.inside) && s.bar.icons.every((i) => i.inside)
-      && s.bar.metrics.total.vs === '9px' && s.bar.metrics.speed.us === '7px'
-      && s.pager === false && s.spark === false
+      && s.bar.metrics.total.vs === '10px' && s.bar.metrics.speed.us === '8px'
+      && s.pager === true && s.spark === false
       && s.spare !== null && s.spare >= 0 && s.footOverflow === 0 && s.footH === 24,
     logSnap(s))
   check('7 极端值：状态 跑12等3败2 完整显示且都在底栏内、右缘贴齐内容区；title 全称 + 可点提示含 12 在跑 / 3 待处理 / 2 失败',
