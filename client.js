@@ -4267,6 +4267,7 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
       // R259：底栏指标字号自适应（10/8 好读；放不下时退回 9/7）——记上一次量过的内容签名，内容没变不重复量
       const footFitRef = React.useRef('')
       const dataBaseRef = React.useRef('')
+      const footStructRef = React.useRef('')
       // R260（P1-5）：在跑指标「图例」浮层——点 runbar（或聚焦后 Enter/Space）展开；Esc / 点外面 / 再点一次收起
       const [legendOpen, setLegendOpen] = React.useState(false)
       const runBarRef = React.useRef(null)
@@ -4276,11 +4277,12 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
       const [sparkState, setSparkState] = React.useState({ id: '', pts: [] })
       // 宽度不够时先退回 9/7 字号；仍不够再把「小火花 + 1/N 微标」这类附加物藏掉（一个指标都不隐藏）
       // R301：底栏新增「自动轮换」胶囊（约 42×18）后，264px 窄卡更紧：分级退化只减装饰、不减数据——
-      // 0 默认(10/8+附加物) → 1 藏附加物 → 2 退回 9/7 → 3 胶囊收成 18×18 图标（title 仍给当前/下一套）
-      // → 4 再藏指标图标（数值/title/aria 一个不少）。级别受数据签名驱动，数据一变从 0 重新量。
+      // 0 默认(10/8+附加物) → 1 藏附加物 → 2 藏指标图标（数值/title/aria 一个不少；优先保 10/8 字号）
+      // → 3 退回 9/7 → 4 胶囊收成 18×18 图标（title 仍给当前/下一套）。结构变化（行/计数/模式）才回到 0 重排，
+      // 流式 token/速度每拍变化只在当前级别重测，避免图标每秒闪一下。
       const [barFitLevel, setBarFitLevel] = React.useState(0)
       const barExtraHidden = barFitLevel >= 1
-      const barIconsHidden = barFitLevel >= 4
+      const barIconsHidden = barFitLevel >= 2
       const toggleKids = (rid) => { setOpenKids((old) => { const next = Object.assign({}, old)
           if (next[rid] === true) delete next[rid]
           else next[rid] = true
@@ -5447,7 +5449,7 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
           h('i', { 'aria-hidden': 'true', style: { position: 'absolute', left: '-3px', right: '-3px', top: '-7px', bottom: '-7px' } }))
       }
       // R259/R301：指标字号自适应 + 自动轮换胶囊入底栏后的分级退化。平时数值 10px / 单位 8px；
-      // 放不下时逐级让一步（0 默认 → 1 藏火花/页码 → 2 字号 9/7 → 3 胶囊收成图标 → 4 指标图标让位），
+      // 放不下时逐级让一步（0 默认 → 1 藏火花/页码 → 2 指标图标让位 → 3 字号 9/7 → 4 胶囊收成图标），
       // 指标数值/全称（title+aria）/状态计数一个都不丢。用 layout effect 在绘制前量，内容没变不重复量。
       React.useLayoutEffect(() => {
         const card = cardRef.current
@@ -5462,9 +5464,13 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
         const statusEl = foot.querySelector('[data-r241-status="1"]')
         const statusSig = statusEl !== null && statusEl !== undefined ? statusEl.textContent : ''
         const baseSig = bar.textContent + '|' + String(runPageCount) + '|' + (mode || '') + '|' + statusSig
+        const structSig = String(runRow !== null && runRow !== undefined ? runRow.id : '') + '|' + String(runPageCount) + '|' + (mode || '') + '|' + statusSig
         if (dataBaseRef.current !== baseSig) { dataBaseRef.current = baseSig
-          if (barFitLevel > 0) { setBarFitLevel(0); footFitRef.current = ''
-            return
+          footFitRef.current = ''
+          if (footStructRef.current !== structSig) { footStructRef.current = structSig
+            if (barFitLevel > 0) { setBarFitLevel(0)
+              return
+            }
           }
         }
         const sig = baseSig + '|' + String(barFitLevel)
@@ -5476,7 +5482,7 @@ function WhaleMark(props) { const size = props && props.size === "lg" ? 26 : 20
           for (let i = 0; i < units.length; i += 1) units[i].style.fontSize = u
         }
         const over = () => bar.scrollWidth > bar.clientWidth + 0.5 || foot.scrollWidth > foot.clientWidth + 0.5
-        setSizes(barFitLevel >= 2 ? '9px' : '10px', barFitLevel >= 2 ? '7px' : '8px')
+        setSizes(barFitLevel >= 3 ? '9px' : '10px', barFitLevel >= 3 ? '7px' : '8px')
         // 注意：runbar 是 flex: 0 1 auto + min-width:0 + overflow:hidden —— 挤的时候是**它自己被压缩**（scrollWidth > clientWidth），
         // 外层 foot 的 scrollWidth 不一定涨；所以两处都要看。
         // 每级只让一步，让完由下一次 layout effect 再量。没有附加物时跳过第 1 级（藏了也没变化）。
@@ -7122,7 +7128,7 @@ a.download = '会话看板-' + t('csvScope' + (scope === 'all' ? 'All' : scope =
         for (const a of iconFadeAnimsRef.current) { try { a.cancel() } catch (_) {} }
         iconFadeAnimsRef.current = []
       }, [])
-      const iconRotateTight = barFitLevel >= 3
+      const iconRotateTight = barFitLevel >= 4
       const iconRotateButton = h('button', {
         key: 'icon-rotate', type: 'button', className: PREFIX + '-rotate',
         'data-icon-rotate': iconRotate ? '1' : '0',
