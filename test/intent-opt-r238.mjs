@@ -96,10 +96,14 @@ const snap = () => {
     statusParts: foot ? Array.from(foot.querySelectorAll('[data-r241-k]')).map((el) => {
       const dot = el.querySelector('i')
       const shortEl = el.querySelector('[data-r241-short]')
+      const numEl = el.querySelector('b')
       return { k: el.getAttribute('data-r241-k'), text: el.textContent.trim(), title: el.title,
         shortText: shortEl ? shortEl.textContent.trim() : null,
+        shortDisplay: shortEl ? getComputedStyle(shortEl).display : null,
         dotBg: dot ? getComputedStyle(dot).backgroundColor : null,
-        markColor: shortEl ? getComputedStyle(shortEl).color : null }
+        markColor: shortEl ? getComputedStyle(shortEl).color : null,
+        // 方案 D：可见文字是 <b> 数字、数字本身按语义色着色（markColor 旧字段读的是单字，已隐藏）
+        num: numEl ? numEl.textContent.trim() : null, numColor: numEl ? getComputedStyle(numEl).color : null }
     }) : [],
     statusAria: foot && foot.querySelector('[data-r241-status="1"]') ? foot.querySelector('[data-r241-status="1"]').getAttribute('aria-label') : null,
     footSkin: !!(foot && foot.querySelector('.dsh-pitwall-skin')),
@@ -240,11 +244,13 @@ try {
   // ── 3. 窄版底栏瘦身 + 管理入口收进表头右键菜单 ─────────────────────────────────
   // R241：窄版底栏压薄为细状态带，状态计数改「语义色点 + 数字 + 单字短标」，title/aria 仍给全称
   // R255：语义色从独立圆点移到单字上（跑/等/败 + 数字），紧凑度不变、含义仍由颜色+单字+全称三路给出。
-  check('10 窄版底栏只含紧凑状态短标（语义色单字+数字，title/aria 全称），不含已归档/回收站/换肤/隐藏恢复/今日完成',
+  // 方案 D（先生拍板纯数字着色）：单字隐藏，只显示数字、数字本身按语义色着色（含义由颜色 + 全称两路给出）。
+  check('10 窄版底栏只含紧凑状态数字（方案D 纯数字着色：数字按语义色着色三色互异、单字隐藏，title/aria 全称），不含已归档/回收站/换肤/隐藏恢复/今日完成',
     s.footText !== null && s.footH <= 34
       && ['已归档', '回收站', '换肤', '隐藏恢复', '今日完成', '本周完成', '本月完成'].every((k) => !s.footText.includes(k))
       && ['run', 'wait', 'fail'].every((k) => s.statusParts.some((p) => p.k === k && /\d/.test(p.text)
-        && p.shortText && p.markColor && p.markColor !== 'rgba(0, 0, 0, 0)'))
+        && p.num && p.numColor && p.numColor !== 'rgba(0, 0, 0, 0)' && p.shortDisplay === 'none'))
+      && new Set(s.statusParts.map((p) => p.numColor)).size === 3
       && ['在跑', '待处理', '失败'].every((k) => s.statusParts.some((p) => p.title && p.title.includes(k))
         && (s.statusAria || '').includes(k))
       && !s.footSkin && !s.footArchived && !s.footTrash,
