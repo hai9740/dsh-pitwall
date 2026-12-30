@@ -297,18 +297,20 @@ check('R281-3 同源不变量：buildRows 夹具（自身 idle + 子在跑）下
 check('R281-4 源码守卫：纯子会话在跑不落 waiting、不画火花、图例不列速度/首字/总 token；自身在跑四枚指标与等待态照旧', () => {
   assert(code.includes('const selfRun = runSelf'), 'runBarNode 用 runSelf 区分自身是否在跑')
   assert(code.includes('const waiting = selfRun && total === 0 && speed === null && ttft <= 0 && avgTtft <= 0'), 'waiting 必须有 selfRun 前置，纯子会话行不得落 waiting')
-  assert(code.includes('if (!selfRun || barExtraHidden || sparkState.id !== runRow.id'), '火花必须排除非自身在跑的行')
+  // 汇总态也不画单条速度火花（汇总速度为总吞吐，画某一条的曲线会误导），守卫补上 runAggregate 条件
+  assert(code.includes('if (runAggregate || !selfRun || barExtraHidden || sparkState.id !== runRow.id'), '火花必须排除非自身在跑的行与汇总态')
   assert(code.includes("runSubsOnlyAria: '该会话自身未在跑，子会话在跑'"), 'zh 文案写明自身未在跑')
   assert(code.includes("runSubsOnlyAria: 'This session is not running itself; subagents running'"), 'en 文案同步')
   assert(code.includes("'data-run-mode': selfRun ? 'self' : 'subs'"), 'data-run-mode 标记 self/subs')
-  assert(code.includes(": metric('sub', IconUsers(), String(subs), subRun > 0 ? '（' + String(subRun) + ' ' + t('running') + '）' : '', subTip)"), '纯子会话形态只渲染子会话数（total + 其中在跑）')
+  // R281 之后底栏汇总把渲染块重构成 runAggregate → selfRun → 纯子会话三分支，改用 parts.push(...)，守卫按当前写法同步
+  assert(code.includes("parts.push(metric('sub', IconUsers(), String(subs), subRun > 0 ? '（' + String(subRun) + ' ' + t('running') + '）' : '', subTip))"), '纯子会话形态只渲染子会话数（total + 其中在跑）')
   assert(code.includes("selfRun ? row('speed', IconBolt()"), '图例 speed 行仅在 selfRun 时列')
   assert(code.includes("selfRun ? row('first', IconTimer()"), '图例 first 行仅在 selfRun 时列')
   assert(code.includes("selfRun ? row('total', IconStack()"), '图例 total 行仅在 selfRun 时列')
-  assert(code.includes("selfRun ? (waiting ? h('span', { key: 'wait'"), '自身在跑的 waiting 分支保留')
-  assert(code.includes(": metric('speed', IconBolt(), speed !== null ? String(Math.round(speed)) : '—'"), '自身在跑的速度指标保留')
-  assert(code.includes("selfRun && !waiting ? metric('first'"), '自身在跑的首字指标保留')
-  assert(code.includes("selfRun && !waiting ? metric('total'"), '自身在跑的总 token 指标保留')
+  assert(code.includes("if (waiting) parts.push(h('span', { key: 'wait'"), '自身在跑的 waiting 分支保留')
+  assert(code.includes("else parts.push(metric('speed', IconBolt(), speed !== null ? String(Math.round(speed)) : '—'"), '自身在跑的速度指标保留')
+  assert(code.includes("if (!waiting && barFitLevel < 4) parts.push(metric('first'"), '自身在跑的首字指标保留')
+  assert(code.includes("if (!waiting && barFitLevel < 5) parts.push(metric('total'"), '自身在跑的总 token 指标保留')
 })
 
 console.log('')
